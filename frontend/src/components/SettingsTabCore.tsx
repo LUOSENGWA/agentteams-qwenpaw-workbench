@@ -1,6 +1,7 @@
 import type * as ReactNS from "react";
 
 import { normalizeHttpUrl } from "../lib/httpUrl";
+import { validateEntryDraft } from "../lib/entryDraft";
 import {
   clearExportPassword,
   entryUrl,
@@ -13,6 +14,7 @@ import {
   setExportPassword,
   testAddresses,
   verifyAdmin,
+  verifyEntry,
 } from "../api";
 import type {
   AddressEntry,
@@ -20,6 +22,7 @@ import type {
   ConfigTestResponse,
   ControllerAuthStatus,
   VerifyAdminResult,
+  VerifyEntryResult,
   WorkbenchConfig,
 } from "../api";
 import { useThemeColors } from "../theme";
@@ -87,6 +90,13 @@ export function useSettingsTabCore({
   // Dashboard 地址（可选）——仅用于 Worker 详情「打开 Tracing」跳转；
   // 空=未配置（入口隐藏）。
   const [dashboardUrl, setDashboardUrl] = React.useState("");
+  // D41 单一入口：一个入口地址（admin 账号/密码复用上方同一组字段——
+  // 单入口模式账号即 L1 管理员 = Matrix 账号）。
+  const [entryAddress, setEntryAddress] = React.useState("");
+  const [entryTesting, setEntryTesting] = React.useState(false);
+  const [entryResult, setEntryResult] = React.useState<VerifyEntryResult | null>(
+    null,
+  );
   // 控制台特效三档（默认 light；取代旧
   // consoleCalm bool——light=动画保留+模糊封顶 / off=全停 / full=原样）。
   const [fxMode, setFxMode] = React.useState<"light" | "off" | "full">(
@@ -498,6 +508,9 @@ export function useSettingsTabCore({
     );
     // admin 账号 / 网关地址回填；密码只标记「已配置」不回填。
     setAdminUsername(config.admin_username || "");
+    // D41 单一入口地址回填（旧多地址配置为空——不自动预填迁移建议，
+    // 避免用户顺手保存把旧部署（内外网不同入口）误迁成单入口）。
+    setEntryAddress(config.entry_url || "");
     // Higress 双地址（内/外网），legacy 单值回退内网框。
     setGatewayAdminUrl(
       entryUrl(config.gateway_admin_urls?.[0]) || config.gateway_admin_url || "",
@@ -526,6 +539,20 @@ export function useSettingsTabCore({
   }, [config]);
 
   const save = async () => {
+    // D41 单入口草稿校验（地址/必填/账号密码）——入口为空=旧多地址形态，
+    // 走原保存路径不受影响。
+    if (normalizeHttpUrl(entryAddress)) {
+      const draftErr = validateEntryDraft({
+        entry: entryAddress,
+        username: adminUsername,
+        password: adminPassword,
+        hasSavedPassword: Boolean(config?.admin_password),
+      });
+      if (draftErr) {
+        message.warning(tr(draftErr));
+        return;
+      }
+    }
     setSaving(true);
     try {
       const resp = await requestJson("/agentteams-proxy/config", {
@@ -557,6 +584,12 @@ export function useSettingsTabCore({
             },
             // Higress 双地址（凭据随条目，四族同构）。
             gateway_admin_urls: buildAddrEntries("gateway"),
+            // D41 单一入口（一个入口地址 + 一个 L1 管理员账号）。
+            // 空串=保持/回退旧多地址形态；非空=单入口：后端派生
+            // controller/matrix 地址并自动登录（响应 entry_auth）。
+            entry_url: normalizeHttpUrl(entryAddress),
+            admin_username: adminUsername.trim() || undefined,
+            admin_password: adminPassword.trim() || undefined,
             // Dashboard 地址（可选；空串=清空 → Tracing 入口隐藏）。
             // 规范化用 normalizeHttpUrl：显式 http/https 保留，去尾斜杠；
             // 无协议原样（链接侧 tracingUrl 按 https 优先补全）。
@@ -633,6 +666,27 @@ export function useSettingsTabCore({
         );
       }
       message.success(tr("配置已保存（已自动探测生效地址）"));
+      // D41 单入口：保存后后端自动用管理员账密登录并回传状态（token
+      // 落盘、Controller L1 直用）；失败=配置已存但连接未通，显性提示。
+      const entryAuth = (resp as { entry_auth?: VerifyEntryResult }).entry_auth;
+      if (entryAuth) {
+        setEntryResult(entryAuth);
+        if (entryAuth.ok) {
+          message.success(
+            tr("单入口连接成功（{state}）", {
+              state: entryAuth.admin ? tr("L1 管理员") : tr("只读账号"),
+            }),
+          );
+          void refreshControllerAuth();
+        } else if (entryAuth.error) {
+          message.warning(
+            tr("配置已保存，但入口登录失败：{err}", { err: entryAuth.error }),
+            8,
+          );
+        }
+      }
+      // 密码不回显：保存成功后清空输入框（空=留空保持不变）。
+      setAdminPassword("");
       onConfigChange();
       // 保存后立即连通性测试——用户当场看到两条路径的延迟与状态。
       // 草稿凭据随测（未保存也能当场验证公网门）。
@@ -750,6 +804,52 @@ export function useSettingsTabCore({
     [onConfigChange, refreshControllerAuth, tr],
   );
 
+  // D41 单一入口「测试连接」——草稿地址/账密直接验证（不落盘）。
+  const doVerifyEntry = React.useCallback(async () => {
+    const entry = normalizeHttpUrl(entryAddress);
+    const draftErr = validateEntryDraft({
+      entry,
+      username: adminUsername,
+      password: adminPassword,
+      hasSavedPassword: Boolean(config?.admin_password),
+    });
+    if (draftErr) {
+      message.warning(tr(draftErr));
+      return;
+    }
+    setEntryTesting(true);
+    setEntryResult(null);
+    try {
+      const res = await verifyEntry({
+        entry_url: entry,
+        admin_username: adminUsername.trim(),
+        admin_password: adminPassword.trim() || undefined,
+      });
+      setEntryResult(res);
+      if (res.ok) {
+        message.success(
+          tr("入口连接成功（{state}）", {
+            state: res.admin ? tr("L1 管理员") : tr("只读账号"),
+          }),
+        );
+      } else {
+        message.error(res.error || tr("入口连接失败"));
+      }
+    } catch (e) {
+      const err = e instanceof Error ? e.message : String(e);
+      setEntryResult({ ok: false, error: err });
+      message.error(err);
+    } finally {
+      setEntryTesting(false);
+    }
+  }, [
+    entryAddress,
+    adminUsername,
+    adminPassword,
+    config?.admin_password,
+    tr,
+  ]);
+
   const doLogin = async () => {
     if (!loginUser || !loginPassword) {
       message.warning(tr("先填写 Matrix 账号和密码"));
@@ -805,6 +905,12 @@ export function useSettingsTabCore({
     setGatewayWan,
     dashboardUrl,
     setDashboardUrl,
+    entryAddress,
+    setEntryAddress,
+    entryTesting,
+    entryResult,
+    setEntryResult,
+    doVerifyEntry,
     fxMode,
     setFxMode,
     verifying,

@@ -87,6 +87,11 @@ export function SettingsTabView(props: {
     setGatewayWan,
     dashboardUrl,
     setDashboardUrl,
+    entryAddress,
+    setEntryAddress,
+    entryTesting,
+    entryResult,
+    doVerifyEntry,
     fxMode,
     setFxMode,
     verifying,
@@ -276,13 +281,198 @@ export function SettingsTabView(props: {
         }}
         aria-disabled={config === null || undefined}
       >
-      {/* ：分节卡片化——「聊天页面」卡片。 */}
-      <div style={{ gridColumn: "1 / -1", ...cardBox, fontSize: 12, color: t.textSecondary, lineHeight: 1.7 }}>
-        {tr("内网和外网是同一服务器的两条访问路径（家里用内网 IP，外出用公网域名），无需手动切换——插件每 2 分钟自动重测全部地址（测延迟），自动切到最快可达的一条，外网/内网切换自动识别。")}
+      {/* ── D41 单一入口（默认形态）──────────────────────────────
+  AgentTeams 已收敛为一个入口地址：/api → Controller、/_matrix → Matrix、
+  /v1 → 模型网关；Console 不对外。插件只需「入口地址 + 一个 L1 管理员
+  账号」，controller/matrix/模型地址全部由入口自动派生。旧多地址配置
+  收进下方「高级 / 兼容配置」（默认收起，不丢字段、可回退）。 */}
+      <div
+        style={{
+          gridColumn: "1 / -1",
+          ...cardBox,
+          display: "grid",
+          gap: 14,
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <span style={{ fontWeight: 700 }}>{tr("AgentTeams 单一入口")}</span>
+          <span style={{ fontSize: 12, color: t.textSecondary }}>
+            {tr("一个地址 + 一个账号：内外网同一入口，Controller / Matrix / 模型地址由入口自动派生")}
+          </span>
+        </div>
+        <div style={{ display: "grid", gap: 10 }}>
+          <div>
+            <div style={{ fontWeight: 600, marginBottom: 4 }}>
+              {tr("AgentTeams 入口地址")}
+            </div>
+            <antd.Input
+              placeholder={tr("http://127.0.0.1:18080 或 https://agentteams.example.com（内外网同一入口）")}
+              aria-label={tr("AgentTeams 入口地址")}
+              value={entryAddress}
+              onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                setEntryAddress(e.target.value)
+              }
+            />
+          </div>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(260px, 100%), 1fr))",
+              gap: 10,
+            }}
+          >
+            <div>
+              <div style={{ fontWeight: 600, marginBottom: 4 }}>
+                {tr("管理员账号（L1 管理员）")}
+              </div>
+              <antd.Input
+                placeholder={tr("L1 管理员账号（通常 admin）")}
+                aria-label={tr("管理员账号（L1 管理员）")}
+                value={adminUsername}
+                onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                  setAdminUsername(e.target.value)
+                }
+              />
+            </div>
+            <div>
+              <div style={{ fontWeight: 600, marginBottom: 4 }}>
+                {tr("管理员密码")}
+              </div>
+              <antd.Input.Password
+                placeholder={
+                  config?.admin_password
+                    ? tr("已保存 · 留空保持不变")
+                    : tr("L1 管理员密码")
+                }
+                aria-label={tr("管理员密码")}
+                value={adminPassword}
+                onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                  setAdminPassword(e.target.value)
+                }
+              />
+            </div>
+          </div>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <antd.Button
+            type="primary"
+            loading={saving}
+            disabled={config === null}
+            onClick={() => void save()}
+          >
+            {tr("保存并验证入口")}
+          </antd.Button>
+          <antd.Button
+            loading={entryTesting}
+            disabled={config === null}
+            onClick={() => void doVerifyEntry()}
+          >
+            {tr("测试连接")}
+          </antd.Button>
+          <span
+            style={{
+              fontSize: 12,
+              color: authBad
+                ? (t.mode === "dark" ? "#ff7875" : "#cf1322")
+                : authGood
+                  ? (t.mode === "dark" ? "#95de64" : "#389e0d")
+                  : t.textSecondary,
+            }}
+          >
+            {config?.matrix?.user_id
+              ? tr("当前身份：{uid}", { uid: config.matrix.user_id })
+              : tr("尚未登录")}
+            {" · "}
+            {authLabel}
+          </span>
+        </div>
+        {entryResult ? (
+          entryResult.ok ? (
+            <div
+              style={{
+                fontSize: 12,
+                color: t.mode === "dark" ? "#95de64" : "#389e0d",
+                background: "rgba(82,196,26,0.08)",
+                padding: "6px 10px",
+                borderRadius: 6,
+              }}
+            >
+              <CheckIcon size={13} style={{ verticalAlign: "-2px" }} />{" "}
+              {tr("入口连接成功：{base} · {state}（等级 {level}）", {
+                base: entryResult.base || entryAddress,
+                state:
+                  entryResult.state === "matrix_l1"
+                    ? tr("Matrix L1")
+                    : tr("只读"),
+                level: String(entryResult.permissionLevel ?? 0),
+              })}
+              {entryResult.note ? ` — ${entryResult.note}` : ""}
+            </div>
+          ) : (
+            <div
+              style={{
+                fontSize: 12,
+                color: t.mode === "dark" ? "#ff7875" : "#cf1322",
+                background: "rgba(245,34,45,0.08)",
+                padding: "6px 10px",
+                borderRadius: 6,
+              }}
+            >
+              <WarnIcon size={13} style={{ verticalAlign: "-2px" }} />{" "}
+              {tr("入口连接失败：{err}", {
+                err: entryResult.error || tr("未知错误"),
+              })}
+            </div>
+          )
+        ) : null}
+        {config && !config.entry_url && config.entry_suggested ? (
+          <div
+            style={{
+              fontSize: 12,
+              color: t.textSecondary,
+              background: t.hoverBg,
+              padding: "6px 10px",
+              borderRadius: 6,
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              flexWrap: "wrap",
+            }}
+          >
+            <span>
+              {tr("检测到旧多地址配置（尚未迁移）。若你的部署已升级为单一入口，可填入建议地址并保存完成迁移：")}
+            </span>
+            <code>{config.entry_suggested}</code>
+            <antd.Button
+              size="small"
+              onClick={() => setEntryAddress(config.entry_suggested || "")}
+            >
+              {tr("填入")}
+            </antd.Button>
+          </div>
+        ) : null}
       </div>
 
+      {/* 旧多地址/凭据配置收进「高级 / 兼容配置」——默认收起。
+ 老用户仍可在这里维护旧字段（含 Controller token、Higress Console、
+ SGLang、地址模式、Matrix 手工登录）；字段与保存逻辑完全保留。 */}
+      <antd.Collapse
+        style={{ gridColumn: "1 / -1" }}
+        items={[
+          {
+            key: "legacy",
+            label: tr("高级 / 兼容配置（旧多地址、Controller token、Higress Console、SGLang、Matrix 手工登录）"),
+            children: (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns:
+                    "repeat(auto-fit, minmax(min(480px, 100%), 1fr))",
+                  alignItems: "start",
+                  gap: 24,
+                }}
+              >
 
-      {/* 「访问地址」卡片。 */}
       <div style={{ ...cardBox, display: "grid", gap: 16 }}>
         <div style={{ fontWeight: 700 }}>{tr("访问地址")}</div>
         {/* 凭据记忆状态总览——每个系统凭据是否已保存
@@ -1183,6 +1373,12 @@ export function SettingsTabView(props: {
         </div>
       </div>
       )}
+
+              </div>
+            ),
+          },
+        ]}
+      />
 
       <div style={{ gridColumn: "1 / -1" }}>
         <antd.Button

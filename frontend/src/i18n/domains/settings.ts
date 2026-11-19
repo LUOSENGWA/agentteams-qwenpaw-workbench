@@ -218,4 +218,48 @@ export const settingsDict: Record<string, { en: string }> = {
   "Tracing 是 Dashboard 的能力，插件只做跳转；未配置 Dashboard 地址时「打开 Tracing」按钮隐藏。": {
     en: "Tracing lives in the Dashboard — this plugin only links to it. The \"Open Tracing\" button is hidden until a Dashboard URL is configured.",
   },
+  // ── D41 单一入口（entry_url + 一个 L1 管理员账号）──
+  "AgentTeams 单一入口": { en: "AgentTeams single entry" },
+  "一个地址 + 一个账号：内外网同一入口，Controller / Matrix / 模型地址由入口自动派生": {
+    en: "One URL + one account: the same entry inside and outside, Controller / Matrix / model addresses are derived from it",
+  },
+  "AgentTeams 入口地址": { en: "AgentTeams entry URL" },
+  "http://127.0.0.1:18080 或 https://agentteams.example.com（内外网同一入口）": {
+    en: "http://127.0.0.1:18080 or https://agentteams.example.com (same entry for LAN/WAN)",
+  },
+  "管理员账号（L1 管理员）": { en: "Admin account (L1 admin)" },
+  "L1 管理员账号（通常 admin）": { en: "L1 admin account (usually admin)" },
+  "管理员密码": { en: "Admin password" },
+  "L1 管理员密码": { en: "L1 admin password" },
+  "已保存 · 留空保持不变": { en: "Saved · leave blank to keep" },
+  "保存并验证入口": { en: "Save and verify entry" },
+  "测试连接": { en: "Test connection" },
+  "当前身份：{uid}": { en: "Current identity: {uid}" },
+  "尚未登录": { en: "Not signed in" },
+  "入口连接成功（{state}）": { en: "Entry connected ({state})" },
+  "入口连接成功：{base} · {state}（等级 {level}）": {
+    en: "Entry connected: {base} · {state} (level {level})",
+  },
+  "入口连接失败": { en: "Entry connection failed" },
+  "入口连接失败：{err}": { en: "Entry connection failed: {err}" },
+  "只读账号": { en: "Read-only account" },
+  "Matrix L1": { en: "Matrix L1" },
+  "检测到旧多地址配置（尚未迁移）。若你的部署已升级为单一入口，可填入建议地址并保存完成迁移：": {
+    en: "Legacy multi-address config detected (not migrated). If the deployment now has a single entry, fill in the suggested URL and save to migrate:",
+  },
+  "填入": { en: "Fill in" },
+  "高级 / 兼容配置（旧多地址、Controller token、Higress Console、SGLang、Matrix 手工登录）": {
+    en: "Advanced / compatibility (legacy multi-address, Controller token, Higress Console, SGLang, manual Matrix login)",
+  },
+  "单入口连接成功（{state}）": { en: "Single entry connected ({state})" },
+  "配置已保存，但入口登录失败：{err}": {
+    en: "Config saved, but entry login failed: {err}",
+  },
+  "请填写 AgentTeams 入口地址": { en: "Enter the AgentTeams entry URL" },
+  "请填写管理员账号（L1 管理员）": { en: "Enter the admin account (L1 admin)" },
+  "请填写管理员密码（L1 管理员）": { en: "Enter the admin password (L1 admin)" },
+  "入口地址不能包含空格（示例 http://agentteams.example.com）": {
+    en: "The entry URL must not contain spaces (e.g. http://agentteams.example.com)",
+  },
+  "入口地址仅支持 http/https": { en: "The entry URL only supports http/https" },
 };

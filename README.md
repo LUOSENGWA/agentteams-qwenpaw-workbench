@@ -1,6 +1,6 @@
 # AgentTeams QwenPaw Workbench（AgentTeams 团队工作台）
 
-**版本 Version**：0.5.1 ｜ **作者 Author**：LUOSENGWA
+**版本 Version**：0.5.2-alpha.1 ｜ **作者 Author**：LUOSENGWA
 **依赖要求 Requirements**：QwenPaw 2.0–2.2（`qwenpaw_version: >=2.0.0, <3.0.0`，2.1+ 解锁宿主技能详情/知识图谱/重索引；2.0 下对应功能自动降级）+ AgentTeams Controller（HiClaw 集群）
 
 > 英文版: [README-en.md](README-en.md) ｜ 更新日志: [CHANGELOG.md](CHANGELOG.md)（[en](CHANGELOG-en.md)）
@@ -26,7 +26,7 @@ A team workbench for AgentTeams (HiClaw) clusters through QwenPaw: manage teams,
 | 宿主技能 | 宿主 Agent（本机助手）技能管理（SkillPool：清单/详情/启停/新建/ZIP 上传；宿主 2.0 下详情 404 自动降级） |
 | 自检 | L0-L3 分层自检（L0 本地环境 / L1 连通性 / L2 认证与 API / L3 房间实测） |
 | 运维 | 集群负载、容器日志（L1）；模型网关路由只读目录（路由名=网关 /v1 入口、上游 provider+权重、授权 consumer，L1 可查，Controller 版本门控 404 隐藏，v0.5.0-beta.12.5） |
-| 配置 | Controller 地址/凭据、Matrix 登录、深色主题、启动页开关 |
+| 配置 | **单一入口**（一个 AgentTeams 入口地址 + 一个 L1 管理员账号，Controller/Matrix/模型地址由入口派生；旧多地址配置收进高级兼容区）、Matrix 登录、深色主题、启动页开关 |
 
 ## 文档 Documentation
 
@@ -116,11 +116,20 @@ The built ZIP is equivalent to a release ZIP — install per the Installation se
 
 安装后打开工作台 → **配置**：
 
-1. **Matrix 地址**（必填至少一个）：内网 + 外网两个入口（`http://<node>:6867`）——自动测延迟、切最快、定期重测，无需手动切换
-2. **认证模式**（二选一）：
-   - **L2 普通成员（默认）**：选「Matrix 登录」，填自己的 Matrix 账号（用户名 + 密码，入职时交付）。L2 仅能读写自己 `accessibleTeams` 范围内的数据（上游  认证 + 范围过滤）
-   - **L1 管理员**：粘贴 Controller admin token（`docker exec agentteams-controller cat /var/run/agentteams/cli-token`，一次性，保存后永久记住）
-3. **Controller 地址**（可选，全量团队视图才需要）：AgentTeams Controller 的 API 地址，支持多地址故障转移
+### 单一入口（默认，推荐）
+
+AgentTeams 已收敛为单一入口（Higress 统一暴露一个地址：`/api` → Controller、`/_matrix` → Matrix、`/v1` → 模型网关；Console 不对外）。设置页只需 3 个字段：
+
+1. **AgentTeams 入口地址**：内外网同一个入口（如 `http://127.0.0.1:18080` 或 `https://agentteams.example.com`）——Controller / Matrix / 模型地址由入口自动派生，无需再分别填写
+2. **管理员账号**：L1 管理员账号（通常 `admin`）
+3. **管理员密码**
+
+点 **保存并验证入口**：插件用管理员账密在入口完成 Matrix 登录，并用 `GET /api/v1/me` 确认 L1（`permissionLevel=1`）——成功后 Controller 管理面 / 聊天 / 通知直接可用，不再需要手工粘贴 Controller token 或建立 Console 会话（单入口部署 Console 不对外，模型管理面相关功能自动降级）。
+
+### 高级 / 兼容配置（旧多地址）
+
+旧版多地址配置（Matrix/Controller 内外网双地址、Controller token、Higress Console、SGLang、地址模式、Matrix 手工登录）原样保留，收进 **高级 / 兼容配置** 折叠区（默认收起），字段可继续编辑保存——回退/老版本插件仍能读取。旧配置迁移到单入口：填入入口地址 + 管理员账号密码后保存即可（旧字段不硬删；清空入口地址保存 = 回退旧多地址形态）。
+
 4. 点 **保存并自检**—— 自检 tab 会逐项验证 L0-L3（本地环境/连通性/认证与 API/房间实测）
 
 ## 卸载 Uninstall

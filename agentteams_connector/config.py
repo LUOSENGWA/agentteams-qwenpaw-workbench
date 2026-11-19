@@ -35,8 +35,11 @@ from .config_entries import (  # noqa: F401
     build_auth_map,
     credential_gaps,
     credential_state,
+    derive_entry_addresses,
+    entry_from_legacy,
     headers_with_auth,
     merge_address_entries,
+    normalize_entry_url,
     persisted_credential_kinds,
     redact,
 )
@@ -146,6 +149,8 @@ def _config_signature(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     if not isinstance(data, dict):
         return {
             "mode": None,
+            "schema": None,
+            "entry": False,
             "admin_user": False,
             "admin_pass": False,
             "console_session": False,
@@ -154,6 +159,9 @@ def _config_signature(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     matrix = data.get("matrix") or {}
     return {
         "mode": data.get("address_mode"),
+        # D41 单入口形态（single/legacy）+ 是否已配置入口地址。
+        "schema": data.get("config_schema"),
+        "entry": bool(str(data.get("entry_url") or "").strip()),
         "admin_user": bool(str(data.get("admin_username") or "").strip()),
         "admin_pass": bool(str(data.get("admin_password") or "").strip()),
         "console_session": bool(str(data.get("console_session") or "").strip()),
@@ -471,6 +479,10 @@ def load_config() -> Dict[str, Any]:
             "sglang",
             "matrix",
             "address_mode",
+            # D41 单一入口（不加入 → 落盘值重载时被丢）。
+            "entry_url",
+            "config_schema",
+            "legacy_migrated",
         ):
             if key in raw and raw[key] is not None:
                 merged[key] = raw[key]
@@ -530,6 +542,21 @@ def load_config() -> Dict[str, Any]:
             if legacy:
                 sg["urls"] = [legacy]
             sg.pop("url", None)
+        # ── D41 单一入口归一 ───────────────────────────────────────
+        # 入口地址存在 = 单入口形态：controller/matrix canonical 列表由
+        # 入口派生（同一 origin；consumer 走 router._raw_addresses，各自
+        # 拼 /api/v1、/_matrix 路径）。旧多地址配置（entry_url 为空）保持
+        # 原列表原样读取——不自动改写（旧部署内外网可能不是同一入口，
+        # 盲目迁移会断连；迁移由用户在设置页显式保存触发）。
+        _entry = normalize_entry_url(merged.get("entry_url"))
+        if _entry:
+            merged["entry_url"] = _entry
+            merged["config_schema"] = "single"
+            merged.update(derive_entry_addresses(_entry))
+        else:
+            merged["entry_url"] = ""
+            merged["config_schema"] = "legacy"
+            merged["legacy_migrated"] = False
         # 自愈/缺失路径（_stat_key=None，文件在调用中重写或不存在）不缓存
         # ——下次 load 按新文件 stat 判定，避免缓存与重写后内容失配。
         if _stat_key is not None:
@@ -615,6 +642,27 @@ def update_config(
  force_persist=True 显式放行。文件不存在（全新安装首写）不受影响。
  """
     merged = load_config()
+    # ── D41 单一入口写入 ─────────────────────────────────────────
+    # 新前端只提交 entry_url（+ 管理员账号密码）；这里把旧列表写成入口
+    # 派生值（老版本插件/回退时仍能读到可拨号的 controller/matrix 地址），
+    # 并打 config_schema 标记。旧 gateway/sglang/token/console 字段一律
+    # 不动（旧字段保留读取，不硬删）。entry_url 为空 = 回退旧多地址形态。
+    if "entry_url" in patch and isinstance(patch["entry_url"], str):
+        _prev_entry = normalize_entry_url(merged.get("entry_url"))
+        _new_entry = normalize_entry_url(patch["entry_url"])
+        if _new_entry and _new_entry != "***":
+            _had_legacy_lists = bool(
+                merged.get("controller_urls") or merged.get("matrix_homeservers")
+            )
+            merged["entry_url"] = _new_entry
+            merged["config_schema"] = "single"
+            merged.update(derive_entry_addresses(_new_entry))
+            # 从旧多地址配置迁移 → 记账（审计/排障可查；旧字段仍在盘上）。
+            if not _prev_entry and _had_legacy_lists:
+                merged["legacy_migrated"] = True
+        elif not _new_entry:
+            merged["entry_url"] = ""
+            merged["config_schema"] = "legacy"
     # 地址条目 str | {url, auth?}——按位置合并（保留旧秘密）。
     for key in ("matrix_homeservers", "controller_urls"):
         if key in patch and isinstance(patch[key], list):

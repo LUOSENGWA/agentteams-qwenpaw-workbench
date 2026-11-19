@@ -1,3 +1,12 @@
+## 0.5.2-alpha.1 (D41 single-entry settings: one entry URL + one L1 admin account · 2026-11-17)
+
+AgentTeams now converges to a single entry (Higress exposes one address: `/api` → Controller, `/_matrix` → Matrix, `/v1` → model gateway; Console is not public). Settings collapse from multiple addresses/credentials to **one entry URL + one admin account**; all other addresses are derived.
+
+- Settings: 3 fields (entry URL / L1 admin account / admin password); "Save and verify entry" saves + auto-signs-in + confirms L1 via `GET /api/v1/me`; "Test connection" validates drafts without persisting
+- Backend config: new `entry_url` (`config_schema`: single/legacy); derives `controller_urls`/`matrix_homeservers` from the entry origin; legacy multi-address fields stay readable and are not deleted; first migration records `legacy_migrated` (clearing the entry rolls back)
+- Single-account session: the admin account is the L1 Matrix account; after saving, the plugin logs in via `POST /_matrix/client/v3/login`, stores `matrix.*` (redacted, never returned to the frontend); legacy controller_token / console_session remain available under Advanced
+- Frontend: legacy multi-address/credentials moved into a collapsed "Advanced / compatibility" section; single-entry draft validation is a pure function with a node test
+- Tests: new backend `tests/test_single_entry_config.py` and `tests/test_entry_auth.py`; frontend `tsc --noEmit`, `vite build`, `node --test tests/entryDraft.test.mts`
 ## 0.5.1 (first stable release: chat parity finish · provider/model pairing · pre-release audit cleanup · 2026-11-17)
 
 First stable release, leaving the `0.5.0-beta` line: packages the `0.5.0-beta.17.2`–`17.6` chat line, enforced provider/model pairing on every write path, and the full pre-release audit cleanup. Per-version details live in the `beta.17.x` entries below; release notes in `方案与设计/工作台插件/release/RELEASE-v0.5.1.md`.

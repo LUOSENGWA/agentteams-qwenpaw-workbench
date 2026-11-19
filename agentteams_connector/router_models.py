@@ -115,6 +115,14 @@ class ConfigTestRequest(BaseModel):
     gateway: Optional[List[Any]] = None  # Higress 双地址列表
 
 
+class VerifyEntryRequest(BaseModel):
+    """D41 单一入口验证请求（草稿值可未保存；"***"/空密码 = 用已存值）。"""
+
+    entry_url: Optional[str] = None
+    admin_username: Optional[str] = None
+    admin_password: Optional[str] = None  # "***" = 用已存值
+
+
 class VerifyAdminRequest(BaseModel):
     """L1 管理员验证二选一（同 dashboard 语义，仅 L1 使用）。
 
@@ -149,6 +157,9 @@ _CONFIG_KEY_TYPES: Dict[str, type] = {
     "controller_token": str,
     "admin_username": str,
     "admin_password": str,
+    "entry_url": str,
+    "config_schema": str,
+    "legacy_migrated": bool,
     "gateway_admin_url": str,
     "console_session": str,
     "dashboard_url": str,

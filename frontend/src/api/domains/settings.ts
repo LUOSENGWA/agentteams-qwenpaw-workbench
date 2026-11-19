@@ -214,6 +214,14 @@ export interface WorkbenchConfig {
   controllerTokenSource?: string;
   // 地址手动固定档（auto=自动切换[默认] / lan=固定内网 / wan=固定外网）。
   address_mode?: "auto" | "lan" | "wan";
+  // ── D41 单一入口（AgentTeams entry）────────────────────────
+  // 一个入口地址 + 一个 L1 管理员账号；controller/matrix/模型地址由入口
+  // 自动派生（同一 origin）。旧多地址配置 config_schema=legacy 时
+  // entry_url 为空、entry_suggested 给出只读迁移建议。
+  entry_url?: string;
+  config_schema?: "single" | "legacy" | string;
+  legacy_migrated?: boolean;
+  entry_suggested?: string;
 }
 
 // 登录态/凭据健康（后端纯进程内状态，零外发请求）。
@@ -336,6 +344,34 @@ export async function verifyAdmin(body: {
   // 验证通过会持久化凭据/建 Console 会话 → auth-status 三态可能翻转。
   invalidateTags(["auth-status"]);
   return r;
+}
+
+/** D41 单一入口验证结果（登录 + GET {entry}/api/v1/me 的 L1 判定）。 */
+export interface VerifyEntryResult {
+  ok: boolean;
+  mode?: "entry" | string;
+  base?: string;
+  user_id?: string;
+  permissionLevel?: number;
+  admin?: boolean;
+  state?: "matrix_l1" | "matrix_scoped" | "unknown" | string;
+  error?: string | null;
+  note?: string;
+}
+
+/** D41 单一入口验证（草稿值可未保存；密码 "***"/省略 = 用已存值）。
+ * 后端流程：入口 Matrix 登录换 token → /api/v1/me 读 permissionLevel；
+ * 不落盘（保存走 PUT /config，保存后后端自动登录并回传 entry_auth）。 */
+export async function verifyEntry(body: {
+  entry_url?: string;
+  admin_username?: string;
+  admin_password?: string;
+}): Promise<VerifyEntryResult> {
+  return (await requestJson("/agentteams-proxy/config/verify-entry", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })) as VerifyEntryResult;
 }
 
 /** 连通性测试结构化诊断（点击展开详情）——
