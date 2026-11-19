@@ -1,3 +1,16 @@
+## 0.5.1-beta1.3（L2 分权 UX 修复：L1-only 控件/入口/区块对 L2 整块不渲染 · 2026-11-18）
+
+用户反馈：L2 账号到处看到「需要 L1 账号 / 需要 Controller 管理员 token」类提示，但 L2 没有 L1 账号、提示无用。本批把 L1-only 的**入口/区块**从「disabled + 提示」改为**对 L2 整块不渲染**（L1 行为逐处保持不变）；数据只读展示与 L2 自身功能（团队拓扑 / 文件 / 自检 / 配置 / Worker 会话）保留。
+
+- **L1 判定统一**：沿用 WorkbenchPageData.isAdmin（controllerAuth.admin 或显式 Controller token；matrix_scoped=L2/L3 → false），manage 各域 hasToken 同源；resourceControl 纯函数仍为 L1 写路径 fail-closed 门（注释更新）
+- **管理栏 9 域（ManageRail）**：models（原有）+ **crd / people / cluster / knowledge** 扩为 adminOnly——L2 整行不渲染（9 行 → 4 行：团队/文件/自检/配置）；ManagePage 域守卫扩展：深链/记忆域误入 L1 域时重定向回团队域；CrdSection / PeopleSection 域外早退对 L2 改 return null（不再显「需要 L1」Alert；L1 内 admin 加载瞬态提示不变）
+- **团队域 L1 子件**：千锻注入入口卡 L2 整卡不渲染（含「需 L1 管理 token」禁用态）；团队设置齿轮（CrdCfgForm 管理面）L2 不渲染（避免落入「管理数据未就绪」）；建队入口本就 hasToken 门控（不变）
+- **Worker 详情**：模型配置卡去掉 L2 的「修改模型配置需 L1 管理权限」提示行（编辑属性本就 l1-only，卡片退化为只读摘要）；资源卡对 L2 隐藏 3 张 L1 管理面卡（运行配置 / LLM 调优 / 运行时升级）——原先是只读降级 + 提示；环境变量卡维持 envEditable 后端遮蔽语义（不变）
+- **模型域**：403 竞态兜底改中性「数据不可用」（复用既有键），不再显 L1 措辞（模型域对 L2 已整体隐藏）
+- **i18n**：删除 6 个不再使用的 L1 提示键（千锻注入需 L1 管理 token / 修改模型配置需 L1 管理权限 / CRD 管理需要 Controller 管理员 token（L1）+ 其描述 / 建队表单需 L1 / 仅 L1 管理员可查看只读路由目录）；DICT 3002 → 2996；L1 路径仍在用的键（L1-only 字段提示 / 人员域加载瞬态 / 仅管理员可创建或删除资源）保留
+- **harness**：P0-B manage 页断言更新——L1 9 行 / L2 4 行 + zh 变体标签缺席断言（L1 域不入 L2 rail / L2 可见域齐全 / L1 九域标签齐全），4 页断言 48 → 51
+- **验证**：tsc --noEmit 0 错 / vite build 绿 / i18n-gate DICT=2996 缺 0 重 0 / P0-B harness 重跑 4 页（运行记录见发布回执）/ QwenPaw002(:8089) + QwenPaw003(:8090) force 安装 + 三件套核验（plugin list 版本 / dist sha256 对账 / /api/plugins loaded=true）
+
 ## 0.5.1-beta1.2（前端 P0-B 第二批：NMH 注意力卡 + 任务向导 + 管理 9 域 + KB 降级 · 2026-11-18）
 
 P0-B 五项：① NMH 单题注意力卡（resolve 端点 + 404 legacy 回退 + 409 本地去重）② nmh_lock 只读决策卡 ③ 新建任务向导三步（room_id 强关联新项目）④ 管理页并入 ManageRail 9 域（models 仅 admin）⑤ 版本收敛。另 Knowledge API 探测优雅降级（真实 indexer 未接线、默认 503）全链路「小 Tag、不弹窗」。

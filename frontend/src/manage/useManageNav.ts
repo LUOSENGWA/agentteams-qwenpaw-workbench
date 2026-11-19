@@ -19,7 +19,10 @@ const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
 
 /** P0-B item4：5→9 域正式并入 ManageRail（知识库/模型/自检/配置 = 原独立
- * tab 的全页组件；models 仅管理员可见，门控在 ManageRail/WorkbenchPage）。 */
+ * tab 的全页组件）。
+ * 0.5.1-beta1.3 L2 分权：models/crd/people/cluster/knowledge 整域 = L1
+ * 管理面，L2 账号在 ManageRail 整行隐藏（深链/记忆域误入由 ManagePage
+ * 域守卫重定向回团队域）。 */
 export type ManageSection =
   | "team"
   | "crd"

@@ -62,7 +62,8 @@ export interface ManagePageProps extends ManageData {
   initialSection?: ManageSection;
   /** P0-B item4：域变更上抛（WorkbenchPage 持久化/刷新副作用/admin 守门）。 */
   onSectionChange?: (s: ManageSection) => void;
-  /** P0-B item4：管理员门控（ManageRail 隐藏模型行 + 模型域守卫）。 */
+  /** L1 门控（P0-B item4 起；0.5.1-beta1.3 扩展）：ManageRail 隐藏全部
+   *  adminOnly 行（模型/CRD/人员/集群/知识库）+ 域守卫（深链/记忆域误入重定向）。 */
   isAdmin?: boolean;
   /** P0-B item4：全页域渲染（原独立 tab 组件，WorkbenchPage 注入）。 */
   renderKnowledge?: () => ReactNS.ReactNode;
@@ -272,9 +273,13 @@ function ManagePage(props: ManagePageProps) {
 
   // P0-B item4：全页域判定（知识库/模型/自检/配置绕过栏 grid 单栏铺满）。
   const isFullPage = (FULL_PAGE_SECTIONS as readonly string[]).includes(section);
-  // 模型域仅管理员（rail 行已隐藏；此处守深链/记忆域误入）。
+  // L1 域守卫（rail 行对 L2 已隐藏；此处守深链/记忆域误入）：
+  // 模型/CRD/人员/集群/知识库 = 整域 L1 管理面，L2 一律回团队域。
+  const L1_SECTIONS = ["models", "crd", "people", "cluster", "knowledge"] as const;
   React.useEffect(() => {
-    if (section === "models" && !isAdmin) setSection("team");
+    if (!isAdmin && (L1_SECTIONS as readonly string[]).includes(section)) {
+      setSection("team");
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section, isAdmin]);
 

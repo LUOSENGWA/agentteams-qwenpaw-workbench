@@ -70,7 +70,6 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   },
   "无匹配团队 / 成员": { en: "No matching teams / members" },
   "管理数据未就绪": { en: "Admin data not ready" },
-  "千锻注入需 L1 管理 token": { en: "Millforge injection requires an L1 admin token" },
   "该团队不是 Team CR（如「未分组」），千锻注入需要团队目标": {
     en: "This team is not a Team CR (e.g. “Ungrouped”); Millforge injection needs a team target",
   },
@@ -109,9 +108,6 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   // 复用 workflow/worker/team 域既有键，不重复登记。
   "模型配置": { en: "Model Config" },
   "当前值": { en: "Current" },
-  "修改模型配置需 L1 管理权限（Controller 管理员 token）": {
-    en: "Editing model config requires L1 admin access (Controller admin token)",
-  },
 
   // ── 资源卡（P3/fd26b75）──
   "并发 / 上下文 / shell 组（L1 可编辑）": {
@@ -161,12 +157,6 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   // ── CRD 域（P4）──
   "创建团队": { en: "Create Team" },
   "员工入职": { en: "Onboard Human" },
-  "CRD 管理需要 Controller 管理员 token（L1）": {
-    en: "CRD management requires the Controller admin token (L1)",
-  },
-  "到设置页填 Controller 地址 + 管理员 token 后可创建/配置 Human / Team / Worker CRD。": {
-    en: "Fill in the Controller address + admin token on the Settings page to create/configure Human / Team / Worker CRDs.",
-  },
   "管理数据加载中…": { en: "Loading admin data…" },
   "Human CRD 入职（名字 / 团队 / 权限档位）；初始密码只显示一次": {
     en: "Human CRD onboarding (name / team / permission level); the initial password is shown once",

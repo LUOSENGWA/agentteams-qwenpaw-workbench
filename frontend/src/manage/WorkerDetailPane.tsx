@@ -604,11 +604,8 @@ export default function WorkerDetailPane({
             ? ` · ${tr("未读取到 Provider（保存时保持不变）")}`
             : ""}
         </div>
-        {!l1 ? (
-          <div style={{ marginTop: 6, fontSize: 11, color: t.textSecondary }}>
-            {tr("修改模型配置需 L1 管理权限（Controller 管理员 token）")}
-          </div>
-        ) : null}
+        {/* 0.5.1-beta1.3：L2 不再显「修改模型配置需 L1 管理权限」提示——
+            编辑入口本身已 l1-only（点击/键盘属性不挂），卡片退化为只读摘要。 */}
       </div>
       {/* 状态卡（方案 §4.1.3：唤醒/休眠/重启 L1-only；重启 = #1473） */}
       <antd.Card

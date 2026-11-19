@@ -123,9 +123,6 @@ export const teamDict: Record<string, { en: string }> = {
   "选择左侧模板条目查看预览（只读）": {
     en: "Select a template entry on the left to preview (read-only)",
   },
-  "需要 L1 管理员（已配置 Controller token）才能打开建队表单": {
-    en: "An L1 admin (Controller token configured) is required to open the team-creation form",
-  },
   "模板来源（千锻模板 pack/id，仅记录，不执行编译器）": {
     en: "Template source (Millforge pack/id — recorded only, compiler not executed)",
   },

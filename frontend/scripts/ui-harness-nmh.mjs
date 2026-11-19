@@ -9,7 +9,8 @@
  *             全组零 pageerror（S1）
  *  wiz page   三步向导（项目/房间 → 需求描述 → 确认）：选入口 → 填
  *             标题/描述 → 预览；既有项目模式截图（S5-S7）
- *  manage page admin 9 行 / 非 admin 8 行（模型行 adminOnly 门控）（S6-S7）
+ *  manage page L1 9 行 / L2 4 行（L1 域整行隐藏：CRD/人员/集群/知识库/模型，
+ *             0.5.1-beta1.3；S6-S7c，zh 变体加标签缺席断言）
  *  kb page    ?probe=503 未接线标签 / 404 未部署标签 / 200 无标签，
  *             全程无错误弹窗（S8-S10）
  * 运行：cd frontend && node scripts/ui-harness-nmh.mjs
@@ -187,7 +188,7 @@ for (const { w, h } of VIEWPORTS) {
   await ctx.close();
 }
 
-// ── manage page：9/8 行门控 ──
+// ── manage page：L1 域门控（0.5.1-beta1.3：L2 不渲染 CRD/人员/集群/知识库/模型行）──
 for (const theme of ["light", "dark"]) {
   const lang = theme === "light" ? "zh" : "en";
   const { ctx, page, errs } = await openPage("manage", 1440, 900, theme, lang);
@@ -195,7 +196,27 @@ for (const theme of ["light", "dark"]) {
   const adminCount = await page.locator('[data-harness="rail-admin"] button').count();
   const nonCount = await page.locator('[data-harness="rail-nonadmin"] button').count();
   assert("S6 admin rail 9 行 (" + theme + ")", adminCount === 9, "count=" + adminCount);
-  assert("S7 非 admin rail 8 行（模型行隐藏）(" + theme + ")", nonCount === 8, "count=" + nonCount);
+  assert("S7 L2 rail 4 行（L1 域整行隐藏）(" + theme + ")", nonCount === 4, "count=" + nonCount);
+  if (lang === "zh") {
+    const nonTexts = (await page.locator('[data-harness="rail-nonadmin"] button').allTextContents()).join("|");
+    const adminTexts = (await page.locator('[data-harness="rail-admin"] button').allTextContents()).join("|");
+    assert(
+      "S7b L2 rail 无 L1 域入口（CRD/人员/集群/知识库/模型）",
+      ["CRD 管理", "人员管理", "集群管理", "知识库"].every((s) => nonTexts.indexOf(s) === -1) &&
+        nonTexts.indexOf("模型") === -1,
+      nonTexts,
+    );
+    assert(
+      "S7c L2 rail 保留可见域（团队/文件/自检/配置）",
+      ["团队管理", "文件管理", "自检", "配置"].every((s) => nonTexts.indexOf(s) !== -1),
+      nonTexts,
+    );
+    assert(
+      "S6b admin rail 9 域标签齐全",
+      ["团队管理", "CRD 管理", "人员管理", "文件管理", "集群管理", "知识库", "模型", "自检", "配置"].every((s) => adminTexts.indexOf(s) !== -1),
+      adminTexts,
+    );
+  }
   assert("S6 manage 零 pageerror (" + theme + ")", errs.length === 0, errs.join("; ").slice(0, 300));
   await ctx.close();
 }

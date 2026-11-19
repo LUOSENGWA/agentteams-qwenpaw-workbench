@@ -118,7 +118,11 @@ export default function PeopleSection({ nav, cols, data, variant }: ManageSectio
   const t = useThemeColors();
   const tr = useT();
   // L1 门控（人员域整体 = L1 管理面，见头注）。
-  if (!(data.hasToken && data.admin)) {
+  // 0.5.1-beta1.3：L2（hasToken=false）整域不渲染（不再显「需要 L1」引导；
+  // rail 行已隐藏 + ManagePage 域守卫兜底深链误入）。
+  if (!data.hasToken) return null;
+  // L1 内管理数据未就绪瞬态（沿用原提示，L1 行为不变）。
+  if (!data.admin) {
     return (
       <div style={{ display: "grid", gap: 8, padding: 12 }}>
         <antd.Alert

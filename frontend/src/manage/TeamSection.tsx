@@ -530,9 +530,9 @@ function TeamTopologyPane({
     () => (data.admin?.teams ?? []).find((x) => x.name === teamName) ?? null,
     [data.admin, teamName],
   );
-  const mfDisabledReason = !data.hasToken
-    ? tr("千锻注入需 L1 管理 token")
-    : !data.admin
+  // 千锻注入 = L1 操作：L2 整卡隐藏（见下方 MillforgeEntryCard 门控），
+  // 此 reason 只服务 L1 内的目标缺失/数据瞬态。
+  const mfDisabledReason = !data.admin
       ? tr("管理数据未就绪")
       : !adminTeam
         ? tr("该团队不是 Team CR（如「未分组」），千锻注入需要团队目标")
@@ -603,41 +603,49 @@ function TeamTopologyPane({
           {tr("成员")} {team.workers.length}
         </span>
         <div style={{ flex: 1 }} />
-        <button
-          type="button"
-          onClick={() => nav.openTeamSettings()}
-          title={tr("团队设置")}
-          aria-label={tr("团队设置")}
-          style={{
-            width: 44,
-            height: 44,
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-            border: "none",
-            background: "transparent",
-            color: t.textSecondary,
-            borderRadius: 8,
-            cursor: "pointer",
-            flexShrink: 0,
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.background = t.hoverBg;
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = "transparent";
-          }}
-        >
-          <SettingsIcon size={16} />
-        </button>
+        {/* 团队设置 = L1 管理面（CrdCfgForm）：L2（!hasToken）不渲染入口
+            （0.5.1-beta1.3）——避免 L2 点入后落在「管理数据未就绪」提示。 */}
+        {data.hasToken ? (
+          <button
+            type="button"
+            onClick={() => nav.openTeamSettings()}
+            title={tr("团队设置")}
+            aria-label={tr("团队设置")}
+            style={{
+              width: 44,
+              height: 44,
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              border: "none",
+              background: "transparent",
+              color: t.textSecondary,
+              borderRadius: 8,
+              cursor: "pointer",
+              flexShrink: 0,
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = t.hoverBg;
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = "transparent";
+            }}
+          >
+            <SettingsIcon size={16} />
+          </button>
+        ) : null}
       </div>
-      {/* 千锻入口卡（整卡按钮 → 注入 / 自定义团队 / 模块更新 / 注入历史） */}
-      <MillforgeEntryCard
-        t={t}
-        tr={tr}
-        disabledReason={mfDisabledReason}
-        onClick={() => adminTeam && onOpenMillforge(adminTeam)}
-      />
+      {/* 千锻入口卡（整卡按钮 → 注入 / 自定义团队 / 模块更新 / 注入历史）。
+          千锻注入 = L1 操作：L2（!hasToken）整卡不渲染（0.5.1-beta1.3，
+          不再显「需 L1 管理 token」禁用态）。 */}
+      {data.hasToken ? (
+        <MillforgeEntryCard
+          t={t}
+          tr={tr}
+          disabledReason={mfDisabledReason}
+          onClick={() => adminTeam && onOpenMillforge(adminTeam)}
+        />
+      ) : null}
       {/* 节点列表：名字 + 头像 + 状态灯（点节点 → 右栏详情，P2） */}
       <div style={{ display: "grid", gap: 4 }}>
         {ordered.map((w) => {

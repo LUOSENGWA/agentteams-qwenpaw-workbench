@@ -179,9 +179,11 @@ function ModelsTab() {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (msg.includes("403")) {
-        // L2 会话：#1242 只读目录仅 L1 可读。
+        // #1242 只读目录仅 L1 可读：模型域对 L2 已整体隐藏（ManageRail
+        // adminOnly + ManagePage 域守卫），此分支只兜底竞态/深链——
+        // 显中性空态（复用既有「数据不可用」键），不再显 L1 提示（0.5.1-beta1.3）。
         setSource("none");
-        setNote(tr("仅 L1 管理员可查看只读路由目录（当前会话无权限）"));
+        setNote(tr("数据不可用"));
       } else if (msg.includes("404")) {
         // 旧 controller（#1242 未部署）/ Console 均不可用。
         setSource("none");

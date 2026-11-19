@@ -9,8 +9,11 @@
 // 技能/运行时升级 900；竖屏 narrow → NarrowSheet）。内容懒挂载——
 // 弹窗关闭时零后台负载（各面板自持 30s 轮询/懒加载，只在打开时运行）。
 //
-// 权限：L2 写权由各面板自身 l1/403 门控（运行配置 L1-only 字段只读、
-// 工具 PATCH 403 转只读等，与旧拓扑同语义）；「环境变量」卡仅 envEditable
+// 权限（0.5.1-beta1.3 L2 分权 UX 修复）：L1 管理面卡（运行配置 / LLM 调优 /
+// 运行时升级）对 L2（!hasToken）**整卡不渲染**——原先只读降级 + 「需 L1」
+// 提示，L2 无 L1 账号提示无用，按要求直接隐藏（面板内 l1 门控保留兜底）。
+// 其余卡的 L2 写权由各面板自身 l1/403 门控（工具 PATCH 403 转只读等）；
+// 「环境变量」卡仅 envEditable
 // 明确 false（L2 遮蔽）时隐藏，undefined 照常出卡（旧 Controller 无字段 /
 // 16.61 列表投影丢 envEditable → 面板不得消失；面板内 detail 诚实降级）。
 //
@@ -61,6 +64,9 @@ import {
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
 const antd = host.antd;
+
+/** L1 管理面卡（0.5.1-beta1.3）：L2（!hasToken）整卡不渲染。 */
+const L1_ONLY_CARD_IDS = new Set(["cfg", "llm", "upgrade"]);
 
 interface ResourceCardDef {
   id: string;
@@ -279,8 +285,11 @@ export default function ResourceCards({
     );
     // 16.31 运行时过滤：非 qwenpaw → 去掉 QwenPaw-only 卡（通用卡保留；
     // 极端组合下全空 = 空 grid，布局自适应不塌，面板内部 gate 仍兜底）。
-    return nonQwenpaw ? list.filter((c) => !c.qwenpawOnly) : list;
-  }, [worker.envEditable, worker.env, worker.mcpServers, worker.skills, worker.runtime, worker.name, envCount, tr, nonQwenpawRuntime, surfaceReady, wfilesSupported]);
+    // 0.5.1-beta1.3：L2（!hasToken）再滤掉 L1 管理面卡（cfg/llm/upgrade）。
+    return (nonQwenpaw ? list.filter((c) => !c.qwenpawOnly) : list).filter(
+      (c) => hasToken || !L1_ONLY_CARD_IDS.has(c.id),
+    );
+  }, [worker.envEditable, worker.env, worker.mcpServers, worker.skills, worker.runtime, worker.name, envCount, tr, nonQwenpawRuntime, surfaceReady, wfilesSupported, hasToken]);
 
   // 16.31：切 worker（运行时/envEditable 变化）后已打开的卡若被过滤掉
   // → 关掉弹窗（防 openCard 悬空 = 空标题空内容 Modal）。

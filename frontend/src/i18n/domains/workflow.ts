@@ -59,9 +59,6 @@ export const workflowDict: Record<string, { en: string }> = {
   "路由目录为空——检查 Higress 是否已配置 AI 路由": {
     en: "Route catalog is empty — check whether Higress has AI routes configured",
   },
-  "仅 L1 管理员可查看只读路由目录（当前会话无权限）": {
-    en: "Only L1 admins can view the read-only route catalog (current session lacks permission)",
-  },
   "模型网关数据不可用——Console 会话未配置且 Controller 版本过旧（需含 #1242 路由目录端点）": {
     en: "Model gateway data unavailable — no Console session and the Controller predates the #1242 route catalog endpoint",
   },
