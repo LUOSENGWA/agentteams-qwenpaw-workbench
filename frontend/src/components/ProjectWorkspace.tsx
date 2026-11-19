@@ -96,6 +96,12 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
   // 次列 / <768 单窗全屏。右栏侧栏形态只给宽屏（中屏收 Drawer）。
   const tier: "wide" | "mid" | "narrow" =
     winW >= 1280 ? "wide" : winW >= 768 ? "mid" : "narrow";
+  // 宽屏加载后拖入窄屏：Drawer 初值 true 会残留为全宽覆盖层（Drawer portal
+  // 到 body，还会盖过其它 keep-alive tab）——进入窄屏 tier 自动收起；悬浮钮
+  // 仍可重新打开（窄屏右栏唯一入口）。
+  React.useEffect(() => {
+    if (tier === "narrow") setRailOpen(false);
+  }, [tier]);
   const sideRail = tier === "wide";
   // 右栏开合：初值按「常驻侧栏」形态；Drawer 形态默认收起。
   const [railOpen, setRailOpen] = React.useState<boolean>(
