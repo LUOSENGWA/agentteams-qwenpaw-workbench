@@ -1,6 +1,6 @@
-## 0.5.2 (1.2.8-series adaptation complete · stable release · 2026-11-19)
+## 0.5.2-beta6 (1.2.8-series adaptation complete · milestone closure batch · beta series, batch 6 · 2026-11-19)
 
-> **Framing**: 0.5.2 = the release-ready version adapted to the AgentTeams **v1.2.8 series** source (landed across five beta batches, beta1–beta5); **1.2.8 is the current milestone of the adaptation line, not its end** — upstream keeps evolving (1.2.9+ is on the way) and the workbench keeps tracking (planning folder `1.2.6-1.2.9+`, git aca33a67).
+> **Framing (2026-11-19, maintainer ruling)**: **no stable declared** — stable requires the full acceptance flow (production update + primary-host install verification) to complete first; versioning stays on the beta series (this batch = beta6 milestone-closure batch, no new features). **Adaptation classification**: ① **1.2.8-release adaptation** = beta1–beta5 (P0 none / P1 ×3 / P2 ×4 / docs ×2, **complete**); ② **1.2.8–1.2.9+ line** = upstream has not started 1.2.9 features yet (v1.2.8..main = 1 plugin-fix commit, zero endpoint-surface change), the current work is **service-related** (service-side cutover/migration sequence + staging verification; see the upstream gap reports, GAPSCAN series). 1.2.8 = current milestone of the adaptation line, not its end (planning folder `1.2.6-1.2.9+`).
 
 - **Scope closed (all landed; see the beta1–beta5 sections)**:
   - P0 = none (v1.2.7→v1.2.8 added optional fields only; the 0.5.2 baseline is compatible, GAPSCAN §0).
@@ -8,6 +8,7 @@
   - P2 ×4 + docs ×2: manager model connectivity / OpenClaw autonomy check / skill-failure badge / password reset + docs/15 endpoint table (zh+en) + runtimeLabels degradation note (beta5 `820c4d2`).
   - Chat-surface 16 items (task-room archive family #1652 etc.) = user-deferred, out of 0.5.2 scope.
 - **Next**: future refactors build on the 0.5.2 mainline (feat/project-nav-v2); 1.2.9+ increments tracked in `../state/r1-2/WB-1.2.9-GAPSCAN-DRAFT.md` (upstream v1.2.8..main currently 1 commit, zero consumption-surface change).
+- **This batch**: package-lock.json version alignment (3-way release-consistency gate; the 0.5.2-era bumps had missed the lock, fixed in beta6) + the framing note above. No new feature code.
 - **Gates**: tsc 0 / full vitest / pytest 11/11 / build + bundle probes (recorded per batch).
 - **Not pushed** (awaiting the user's "push").
 
