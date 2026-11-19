@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ui-harness-wiz</title>
+<link rel="stylesheet" href="/node_modules/antd/dist/antd.min.css" />
+</head>
+<body>
+<div id="root"></div>
+<script src="/node_modules/react/umd/react.development.js"></script>
+<script src="/node_modules/react-dom/umd/react-dom.development.js"></script>
+<script src="/node_modules/dayjs/dayjs.min.js"></script>
+<script src="/node_modules/antd/dist/antd.min.js"></script>
+<script>
+const params = new URLSearchParams(location.search);
+window.QwenPaw = {
+  host: {
+    React: window.React,
+    antd: window.antd,
+    getApiUrl: (p) => p,
+    getApiToken: () => "",
+    useLocale: () => (params.get("lang") === "en" ? "en" : "zh"),
+    useTheme: () => (params.get("theme") === "dark" ? "dark" : "light"),
+  },
+};
+// fetch 桩：既有项目列表 fixture（wizard 打开即拉）；其余 404。
+window.fetch = async (url) => {
+  const u = String(url);
+  if (u.indexOf("/agentteams-proxy/controller/api/v1/projects") !== -1) {
+    const body = JSON.stringify({
+      projects: [
+        { project_id: "p-1", title: "搜索体验优化", team_id: "Alpha", room_id: "!r1:hs", status: "active" },
+        { project_id: "p-2", title: "计费系统迁移", team_id: "Beta", source_room_id: "!r2:hs", status: "planning" },
+      ],
+    });
+    return { ok: true, status: 200, json: async () => JSON.parse(body), text: async () => body };
+  }
+  return {
+    ok: false,
+    status: 404,
+    json: async () => ({ detail: "not found" }),
+    text: async () => "404 page not found",
+  };
+
+};
+</script>
+<script src="/harness/bundle-wiz.js"></script>
+</body>
+</html>
+

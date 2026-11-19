@@ -1,0 +1,133 @@
+// P0-B item3 — 新建任务向导纯函数单测（node --test；Node 24 原生类型擦除）。
+// 运行：cd frontend && node --test tests/new-task-wizard.test.mts
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+  WIZARD_DESC_MAX,
+  WIZARD_TITLE_MAX,
+  buildIntakeText,
+  buildProjectBody,
+  classifyProjectCreateError,
+  dmNameTemplate,
+  initialDraft,
+  projectRoomFor,
+  validateStep,
+} from "../src/lib/newTaskWizard.ts";
+
+const targets = [
+  { key: "t1-l", label: "Alice (Leader)", team: "Alpha", mxid: "@a:hs" },
+  { key: "mgr", label: "Ops Manager", mxid: "@m:hs", crossTeam: true },
+];
+const projects = [
+  { key: "p1", title: "Proj1", roomId: "!r1:hs" },
+  { key: "p2", title: "Proj2", sourceRoomId: "!r2:hs" },
+  { key: "p3", title: "NoRoom" },
+];
+const ctx = { targets, existingProjects: projects };
+
+test("initialDraft：mode 透传、字段空", () => {
+  assert.deepEqual(initialDraft(), {
+    mode: "new-project",
+    targetKey: "",
+    existingKey: "",
+    title: "",
+    description: "",
+  });
+  assert.equal(initialDraft("existing-project").mode, "existing-project");
+});
+
+test("validateStep step1：新群模式必选目标", () => {
+  assert.deepEqual(validateStep(1, initialDraft(), ctx), ["请选择团队/Leader/Manager 入口"]);
+  assert.deepEqual(validateStep(1, { ...initialDraft(), targetKey: "t1-l" }, ctx), []);
+});
+
+test("validateStep step1：既有模式必选项目且项目须有房间", () => {
+  const d = initialDraft("existing-project");
+  assert.deepEqual(validateStep(1, d, ctx), ["请选择一个既有项目"]);
+  assert.deepEqual(validateStep(1, { ...d, existingKey: "p3" }, ctx), ["所选项目无关联房间（无法发送需求）"]);
+  assert.deepEqual(validateStep(1, { ...d, existingKey: "p1" }, ctx), []);
+  assert.deepEqual(validateStep(1, { ...d, existingKey: "p2" }, ctx), []);
+});
+
+test("validateStep step2：标题/描述必填与上限", () => {
+  const d = initialDraft();
+  assert.deepEqual(validateStep(2, d, ctx), ["请输入任务标题", "请输入需求描述"]);
+  assert.deepEqual(
+    validateStep(2, { ...d, title: "t".repeat(WIZARD_TITLE_MAX + 1) }, ctx),
+    ["标题超过上限（100 字）", "请输入需求描述"],
+  );
+  assert.deepEqual(
+    validateStep(2, { ...d, description: "d".repeat(WIZARD_DESC_MAX + 1) }, ctx),
+    ["请输入任务标题", "描述超过上限（2000 字）"],
+  );
+  assert.deepEqual(validateStep(2, { ...d, title: "T", description: "D" }, ctx), []);
+  assert.deepEqual(validateStep(3, d, ctx), []);
+});
+
+test("projectRoomFor：room_id 优先、source_room_id 兜底（trim）", () => {
+  assert.equal(projectRoomFor({ key: "x", title: "x", roomId: " !a ", sourceRoomId: "!b" }), "!a");
+  assert.equal(projectRoomFor({ key: "x", title: "x", roomId: "  ", sourceRoomId: "!b" }), "!b");
+  assert.equal(projectRoomFor({ key: "x", title: "x" }), "");
+});
+
+test("dmNameTemplate：带/不带 team", () => {
+  assert.deepEqual(dmNameTemplate(targets[0]), {
+    key: "私聊 · {team} · {name}",
+    params: { team: "Alpha", name: "Alice (Leader)" },
+  });
+  assert.deepEqual(dmNameTemplate(targets[1]), { key: "私聊 · {name}", params: { name: "Ops Manager" } });
+});
+
+test("buildProjectBody：source_room_id 强关联 + 可选 team_id", () => {
+  const body = buildProjectBody({ ...initialDraft(), title: " T " }, "!room:hs", "@me:hs", "Alpha");
+  assert.deepEqual(body, {
+    title: "T",
+    source: "workbench-wizard",
+    requester: "@me:hs",
+    team_id: "Alpha",
+    source_room_id: "!room:hs",
+  });
+  assert.equal("team_id" in buildProjectBody({ ...initialDraft(), title: "T" }, "!r:hs", "@me:hs"), false);
+  assert.equal("team_id" in buildProjectBody({ ...initialDraft(), title: "T" }, "!r:hs", "@me:hs", "  "), false);
+});
+
+test("buildIntakeText：行结构（头 + 标题/需求/团队入口 [+项目][+期望][+发起人]）", () => {
+  const L = { header: "【发起任务】", title: "标题", requirement: "需求", team: "团队", entry: "入口", expected: "期望", requester: "发起人", project: "项目", crossTeam: "跨团队" };
+  const txt = buildIntakeText(
+    { ...initialDraft(), title: "T1", description: "D1", expected: "E1" },
+    { target: targets[0], mode: "new-project", requester: "@me:hs" },
+    L,
+  );
+  const nl = String.fromCharCode(10);
+  assert.deepEqual(txt.split(nl), [
+    "【发起任务】",
+    "",
+    "【标题】T1",
+    "【需求】D1",
+    "【团队】Alpha / 入口: Alice (Leader)",
+    "【期望】E1",
+    "【发起人】@me:hs",
+  ]);
+  const txt2 = buildIntakeText(
+    { ...initialDraft(), title: "T2", description: "D2" },
+    { target: targets[1], mode: "existing-project", projectTitle: "Proj1" },
+    L,
+  );
+  assert.deepEqual(txt2.split(nl), [
+    "【发起任务】",
+    "",
+    "【标题】T2",
+    "【需求】D2",
+    "【团队】跨团队 / 入口: Ops Manager",
+    "【项目】Proj1",
+  ]);
+});
+
+test("classifyProjectCreateError：404/409/403/4xx/其他", () => {
+  assert.equal(classifyProjectCreateError(404), "项目创建端点不可用（controller 未部署 /api/v1/projects）");
+  assert.equal(classifyProjectCreateError(409), "项目已存在（id 冲突）");
+  assert.equal(classifyProjectCreateError(403), "无该团队访问权限（项目创建被拒）");
+  assert.equal(classifyProjectCreateError(422), "项目创建参数校验失败");
+  assert.equal(classifyProjectCreateError(500), "项目创建失败");
+});
