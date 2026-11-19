@@ -26,10 +26,10 @@ test("完整草稿通过", () => {
 
 test("缺地址/账号/密码分别报可读错误", () => {
   assert.match(validateEntryDraft({ ...ok, entry: " " }) || "", /入口地址/);
-  assert.match(validateEntryDraft({ ...ok, username: "" }) || "", /管理员账号/);
+  assert.match(validateEntryDraft({ ...ok, username: "" }) || "", /Matrix 账号/);
   assert.match(
     validateEntryDraft({ ...ok, password: "", hasSavedPassword: false }) || "",
-    /管理员密码/,
+    /Matrix 密码/,
   );
 });
 

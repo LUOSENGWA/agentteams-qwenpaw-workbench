@@ -215,7 +215,7 @@ export interface WorkbenchConfig {
   // 地址手动固定档（auto=自动切换[默认] / lan=固定内网 / wan=固定外网）。
   address_mode?: "auto" | "lan" | "wan";
   // ── D41 单一入口（AgentTeams entry）────────────────────────
-  // 一个入口地址 + 一个 L1 管理员账号；controller/matrix/模型地址由入口
+  // 一个入口地址 + 一个 Matrix 账号；controller/matrix/模型地址由入口
   // 自动派生（同一 origin）。旧多地址配置 config_schema=legacy 时
   // entry_url 为空、entry_suggested 给出只读迁移建议。
   entry_url?: string;
