@@ -5,8 +5,16 @@
 // ProjectTimeline（timeline.tsx）/WorkflowEventsTimeline/干预三块引用一并移除。
 
 import type * as ReactNS from "react";
-import { type WorkflowEvent, cancelTask } from "../api";
+import {
+  type WorkflowEvent,
+  type TaskExecutionMeta,
+  cancelTask,
+  classifyMetaError,
+  getTaskMeta,
+  parseTaskMetaExecution,
+} from "../api";
 import ArtifactLines from "../components/ArtifactLines";
+import { RUNTIME_LABELS } from "../components/WorkerManageShared";
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
 import { canEditTaskMeta } from "../lib/metaEntry";
@@ -135,6 +143,54 @@ export function TaskInspectionDrawer(props: {
     !!taskId && status !== "" && !TERMINAL_NODE_STATUSES.includes(status);
   // R13：备注入口（复用 16.113 meta 编辑器；端点 405 → metaSupported=false 隐藏）。
   const canEditMeta = canEditTaskMeta(metaSupported, !!onOpenMeta);
+  // #1651（1.2.8 恢复围栏）：任务执行 / 恢复记录 = 任务 meta 的 execution 块，
+  // Manager 只读面（写侧 POST /tasks/{id}/execution 要求 worker/team-leader
+  // 服务账号身份——Manager 403，本面板无手动续跑动作）。按 open/taskId/team
+  // 变化重取（ev 对象身份随看板每次渲染变化，不入依赖）。
+  const teamId = ev?.team_id;
+  const [execState, setExecState] = React.useState<
+    { exec: TaskExecutionMeta | null; error: string | null } | null
+  >(null);
+  React.useEffect(() => {
+    if (!open || !taskId) {
+      setExecState(null);
+      return;
+    }
+    let cancelled = false;
+    setExecState(null);
+    (async () => {
+      try {
+        const res = await getTaskMeta(taskId, teamId);
+        if (!cancelled)
+          setExecState({
+            exec: parseTaskMetaExecution(res.text),
+            error: null,
+          });
+      } catch (err) {
+        if (cancelled) return;
+        const kind = classifyMetaError(err);
+        // 405（老控制器无路由）/ 404（TaskMeta 未落盘）= 无数据不显；其余诚实显形。
+        setExecState(
+          kind === "unsupported" || kind === "not_found"
+            ? { exec: null, error: null }
+            : {
+                exec: null,
+                error: err instanceof Error ? err.message : String(err),
+              },
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, taskId, teamId]);
+  const ex = execState?.exec ?? null;
+  const cp = ex?.checkpoint;
+  const cpTotal = cp ? cp.completed_steps.length + cp.remaining_steps.length : 0;
+  const cpPct =
+    cp && cpTotal > 0
+      ? Math.round((cp.completed_steps.length / cpTotal) * 100)
+      : 0;
   return (
     <antd.Drawer
       open={open}
@@ -206,6 +262,112 @@ export function TaskInspectionDrawer(props: {
                 <div>
                   <div style={{ color: t.textSecondary, fontSize: 11, marginBottom: 3 }}>{tr("取消原因")}</div>
                   <div>{detail.cancel_reason}</div>
+                </div>
+              ) : null}
+              {/* #1651（1.2.8 恢复围栏）：任务执行 / 恢复记录——task meta 的
+               execution 块只读显形。无数据 / 形状不符 / 老控制器 → 本节不显。 */}
+              {execState && execState.error ? (
+                <div style={{ fontSize: 11, color: t.textSecondary }}>
+                  {tr("读取任务执行状态失败")}:{" "}
+                  <span style={{ fontFamily: "monospace" }}>{execState.error}</span>
+                </div>
+              ) : null}
+              {ex ? (
+                <div>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                    <span style={{ color: t.textSecondary, fontSize: 11 }}>{tr("运行时执行")}</span>
+                    <antd.Tag
+                      color={
+                        ex.state === "needs_verification"
+                          ? "orange"
+                          : ex.state === "released"
+                            ? "green"
+                            : ex.state === "cancelled"
+                              ? "default"
+                              : "blue"
+                      }
+                      style={{ margin: 0 }}
+                    >
+                      {ex.state === "active"
+                        ? tr("执行中")
+                        : ex.state === "needs_verification"
+                          ? tr("待核验")
+                          : ex.state === "released"
+                            ? tr("已释放")
+                            : ex.state === "cancelled"
+                              ? tr("已取消")
+                              : ex.state}
+                    </antd.Tag>
+                    {!TERMINAL_NODE_STATUSES.includes(status) ? (
+                      <antd.Tag color="volcano" style={{ margin: 0 }}>{tr("可恢复任务")}</antd.Tag>
+                    ) : null}
+                    {ex.handoff_id ? (
+                      <antd.Tag color="purple" style={{ margin: 0, maxWidth: "100%", overflow: "hidden" }}>
+                        {tr("运行时交接恢复")} · {ex.handoff_id}
+                      </antd.Tag>
+                    ) : null}
+                  </div>
+                  <div style={{ fontSize: 11.5, display: "grid", gap: 2, marginTop: 4 }}>
+                    <div>
+                      {tr("运行时")}: {RUNTIME_LABELS[ex.runtime] ?? ex.runtime} · {tr("代")}:{" "}
+                      <span style={{ fontFamily: "monospace" }}>{ex.generation}</span>
+                    </div>
+                    <div>
+                      {tr("实例")}: <span style={{ fontFamily: "monospace", overflowWrap: "anywhere" }}>{ex.instance_id}</span>
+                    </div>
+                    <div>
+                      {tr("进程")}: <span style={{ fontFamily: "monospace", overflowWrap: "anywhere" }}>{ex.process_id}</span>
+                    </div>
+                  </div>
+                  {cp ? (
+                    <div style={{ marginTop: 6, display: "grid", gap: 4 }}>
+                      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                        <antd.Progress percent={cpPct} size="small" style={{ width: 130, margin: 0 }} />
+                        <span style={{ fontSize: 11, color: t.textSecondary }}>
+                          {tr("检查点 v{v} · 已完成 {n} / 剩余 {m}", { v: cp.version, n: cp.completed_steps.length, m: cp.remaining_steps.length })}
+                        </span>
+                      </div>
+                      {cp.operation || cp.delivery ? (
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                          {cp.operation ? (
+                            <antd.Tag
+                              color={cp.operation.state === "verified" ? "green" : cp.operation.state === "unknown" ? "orange" : "blue"}
+                              style={{ margin: 0, maxWidth: "100%", overflow: "hidden" }}
+                            >
+                              {tr("核验操作：{s}", {
+                                s:
+                                  cp.operation.state === "verified"
+                                    ? tr("已核验")
+                                    : cp.operation.state === "started"
+                                      ? tr("已启动")
+                                      : cp.operation.state === "unknown"
+                                        ? tr("未知")
+                                        : cp.operation.state,
+                              })}
+                            </antd.Tag>
+                          ) : null}
+                          {cp.delivery ? (
+                            <antd.Tag color={cp.delivery === "delivered" ? "green" : "gold"} style={{ margin: 0 }}>
+                              {cp.delivery === "delivered" ? tr("已投递") : cp.delivery === "pending" ? tr("待投递") : cp.delivery}
+                            </antd.Tag>
+                          ) : null}
+                        </div>
+                      ) : null}
+                      {cp.result ? (
+                        <div style={{ fontSize: 11 }}>
+                          {tr("结果产物")}: <span style={{ fontFamily: "monospace", overflowWrap: "anywhere" }}>{cp.result.key}</span>
+                        </div>
+                      ) : null}
+                      {cp.saved_at ? (
+                        <div style={{ fontSize: 10.5, color: t.textSecondary }}>
+                          {tr("保存于")}: {cp.saved_at}
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <div style={{ color: t.textSecondary, fontSize: 10.5, marginTop: 5, lineHeight: 1.5 }}>
+                    {tr("恢复由 worker 自动认领：实例重启或交接完成后，该实例的 worker 重新认领并续跑（worker 侧恢复协议；本面板只读，无手动续跑动作）")}
+                  </div>
                 </div>
               ) : null}
               {/* 共享 ArtifactLines（与拓扑任务详情行

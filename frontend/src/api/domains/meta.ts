@@ -192,6 +192,174 @@ export async function getTaskMeta(
   });
 }
 
+// ── 任务执行 / 恢复记录（1.2.8 #1651 恢复围栏；GET /tasks/{id}/meta 原文消费）──
+//
+// 源 = v1.2.8 internal/server/task_recovery.go 的 taskExecution /
+// taskCheckpoint（execution 块随版本化任务 meta 落盘；worker 的 claim /
+// checkpoint / release 写它）。写侧端点 POST /tasks/{id}/execution 与
+// GET /tasks/recoverable 均要求 worker/team-leader 服务账号身份
+// （Manager/Admin 403「team worker identity required」）——**工作台不可
+// 写、不可列**；Manager 侧可见性 = 本 GET 原文读（与 #1540 备注编辑器同
+// 端点）。解析为纯函数，形状不符 → null（保旧值纪律，同 workerChatStatus；
+// 渲染层拿到 null 即不显该节，不编造）。
+
+export interface TaskExecutionArtifact {
+  key: string;
+  sha256: string;
+  size: number;
+}
+
+export interface TaskExecutionOperation {
+  id?: string;
+  /** started | unknown | verified（外部操作结果不确定时保留 unknown 待核验）。 */
+  state: string;
+  evidence?: string;
+}
+
+export interface TaskExecutionCheckpoint {
+  version: number;
+  /** Go nil 切片 marshal 为 null → 归一为 []。 */
+  completed_steps: string[];
+  remaining_steps: string[];
+  operation?: TaskExecutionOperation;
+  /** 同上：nil → []。 */
+  artifacts: TaskExecutionArtifact[];
+  result?: TaskExecutionArtifact;
+  /** pending | delivered。 */
+  delivery?: string;
+  saved_at?: string;
+}
+
+export interface TaskExecutionMeta {
+  generation: number;
+  instance_id: string;
+  process_id: string;
+  runtime: string;
+  /** active | needs_verification | released | cancelled。 */
+  state: string;
+  checkpoint?: TaskExecutionCheckpoint;
+  /** 运行时交接恢复发起的执行才携带（handoff request id）。 */
+  handoff_id?: string;
+}
+
+function isStrArr(v: unknown): v is string[] {
+  return Array.isArray(v) && v.every((s) => typeof s === "string");
+}
+
+function optStr(v: unknown): string | undefined {
+  return typeof v === "string" && v !== "" ? v : undefined;
+}
+
+function parseArtifact(v: unknown): TaskExecutionArtifact | null {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  if (
+    typeof o.key !== "string" ||
+    typeof o.sha256 !== "string" ||
+    typeof o.size !== "number"
+  )
+    return null;
+  return { key: o.key, sha256: o.sha256, size: o.size };
+}
+
+/** checkpoint 块形状守卫（纯函数）：不符 → null（整块不显，不半渲染）。 */
+export function parseTaskCheckpoint(raw: unknown): TaskExecutionCheckpoint | null {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.version !== "number") return null;
+  // nil 切片（Go marshal → null）归一为 []；非 string[]/null → 不符。
+  if (o.completed_steps !== null && !isStrArr(o.completed_steps)) return null;
+  if (o.remaining_steps !== null && !isStrArr(o.remaining_steps)) return null;
+  const cp: TaskExecutionCheckpoint = {
+    version: o.version,
+    completed_steps: isStrArr(o.completed_steps) ? (o.completed_steps as string[]) : [],
+    remaining_steps: isStrArr(o.remaining_steps) ? (o.remaining_steps as string[]) : [],
+    artifacts: [],
+  };
+  if (o.operation !== undefined) {
+    if (o.operation === null) return null;
+    const opObj = o.operation as Record<string, unknown>;
+    if (typeof opObj.state !== "string") return null;
+    const operation: TaskExecutionOperation = { state: opObj.state };
+    const opId = optStr(opObj.id);
+    if (opId) operation.id = opId;
+    const opEv = optStr(opObj.evidence);
+    if (opEv) operation.evidence = opEv;
+    cp.operation = operation;
+  }
+  if (o.artifacts !== undefined) {
+    if (o.artifacts === null) cp.artifacts = [];
+    else if (Array.isArray(o.artifacts)) {
+      const arts: TaskExecutionArtifact[] = [];
+      for (const a of o.artifacts) {
+        const pa = parseArtifact(a);
+        if (pa === null) return null;
+        arts.push(pa);
+      }
+      cp.artifacts = arts;
+    } else return null;
+  } else {
+    cp.artifacts = [];
+  }
+  if (o.result !== undefined) {
+    if (o.result === null) return null; // omitempty 指针不产出 null
+    const pr = parseArtifact(o.result);
+    if (pr === null) return null;
+    cp.result = pr;
+  }
+  if (o.delivery === null) return null;
+  const del = optStr(o.delivery);
+  if (del) cp.delivery = del;
+  if (o.saved_at === null) return null;
+  const saved = optStr(o.saved_at);
+  if (saved) cp.saved_at = saved;
+  return cp;
+}
+
+/** execution 块形状守卫（纯函数）：不符 → null。 */
+export function parseTaskExecution(raw: unknown): TaskExecutionMeta | null {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  if (
+    typeof o.generation !== "number" ||
+    typeof o.instance_id !== "string" ||
+    typeof o.process_id !== "string" ||
+    typeof o.runtime !== "string" ||
+    typeof o.state !== "string"
+  )
+    return null;
+  const exec: TaskExecutionMeta = {
+    generation: o.generation,
+    instance_id: o.instance_id,
+    process_id: o.process_id,
+    runtime: o.runtime,
+    state: o.state,
+  };
+  // omitempty 指针/字符串字段：Go marshal 不会产出 null——出现即形状不符。
+  if (o.handoff_id === null) return null;
+  const handoff = optStr(o.handoff_id);
+  if (handoff) exec.handoff_id = handoff;
+  if (o.checkpoint !== undefined) {
+    const cp = parseTaskCheckpoint(o.checkpoint);
+    if (cp === null) return null;
+    exec.checkpoint = cp;
+  }
+  return exec;
+}
+
+/** 从 meta.json 原文（GET /tasks/{id}/meta 200 body）取 execution 块。
+ * 非法 JSON / 非对象 / 无 execution 块 / 形状不符 → null（诚实不显）。 */
+export function parseTaskMetaExecution(metaText: string): TaskExecutionMeta | null {
+  let v: unknown;
+  try {
+    v = JSON.parse(metaText);
+  } catch {
+    return null;
+  }
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return null;
+  return parseTaskExecution((v as Record<string, unknown>).execution);
+}
+
 /** PUT 任务 meta（同项目契约；team 消歧 ?team=）。 */
 export async function putTaskMeta(
   id: string,

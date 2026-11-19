@@ -1,3 +1,13 @@
+## 0.5.2-beta3（1.2.8 适配 · beta 系列第 3 批：中断任务续跑可见性 · 2026-11-19）
+
+1.2.8 适配 beta 系列第 3 批：P1-② 中断任务续跑可见性（#1651 task-scoped 恢复围栏）。**落地前对读 1.2.8 task_recovery.go，修正 gapscan 初案**：`GET /tasks/recoverable` 与 `POST /tasks/{id}/execution` 均要求 worker/team-leader 服务账号身份（Manager/Admin → 403 "team worker identity required"）——**工作台（Manager 面）不可列、不可写**；Manager 侧可见性面 = `GET /tasks/{id}/meta` 原文读（与 #1540 备注编辑器同端点）——任务 meta 的 `execution` 块即恢复围栏记录的正源。
+
+- **feat(api)：任务执行 / 恢复记录解析（meta.ts 扩展）**：`parseTaskExecution` / `parseTaskCheckpoint` / `parseTaskMetaExecution`——形状守卫逐字对齐 v1.2.8 taskExecution / taskCheckpoint（execution = generation / instance_id / process_id / runtime / state + checkpoint{version, completed_steps, remaining_steps, operation, artifacts, result, delivery, saved_at} + handoff_id）；Go nil 切片（marshal → null）归一为 []；omitempty 指针 / 字符串字段（operation / result / delivery / saved_at / handoff_id / checkpoint）出现 null 即形状不符；形状不符 → null（保旧值纪律——渲染层不显，不编造）。
+- **feat(workflowboard)：任务巡检 Drawer 执行节（TaskInspectionDrawer）**：打开时读任务 meta（409 按 ?team= 消歧）只读显形 execution 块——状态标签（active / needs_verification / released / cancelled）+「可恢复任务」标记（任务非终态）+ 运行时交接恢复 tag（handoff_id 在场）；运行时 / 代 / 实例 / 进程；检查点进度条（已完成 / 剩余）+ 核验操作态 + 投递态 + 结果产物 + 保存于；说明文案「恢复由 worker 自动认领：实例重启或交接完成后，该实例的 worker 重新认领并续跑（worker 侧恢复协议；本面板只读，无手动续跑动作）」——**工作台不提供续跑按钮**（写侧端点要求 worker-SA 身份，Manager 侧续跑即协议违规）；无数据 / 形状不符 / 404（TaskMeta 未落盘）/ 405（老控制器）→ 整节不显，其余失败诚实显形。
+- **i18n**：workflow 域新增 20 键中英（执行状态 / 检查点进度 / 核验操作 / 投递 / 恢复说明），i18n-coverage 门全过。
+- **test**：tests/meta-task-execution.vitest.test.ts 13 例（完整形状 / 最小形状 / null 切片归一 / 必填标量类型不符 / omitempty null 拒绝 / operation 缺 state / 非法 JSON / 无 execution 块）。
+- **版本载体**：plugin.json / frontend/package.json → 0.5.2-beta3；dist 按仓库约定重建（新文案转义形态在包内已验证）。
+- **验证**：vitest 53 文件 / 697 测试全过（2 个 jsdom 环境错误 = 仓库已注明的 node runner 边界，非回归）；tsc --noEmit 0；pytest tests/test_entry_auth.py 11/11；dist 重建 EXIT=0（759 modules）。
 ## 0.5.2-beta2（1.2.8 适配 · beta 系列第 2 批：运行时切换（Harness 交接）UI · 2026-11-19）
 
 1.2.8 适配 beta 系列第 2 批：P1-① runtime-handoff 消费（GAPSCAN 唯一 P0 纪律项——切换运行时必须走 runtime-handoff 协议，**禁用裸 PUT spec.runtime**，直改 CRD 会绕过 preflight/checkpoint/恢复状态机）。协议逐行对齐 v1.2.8 controller 源码（worker_runtime_handoff.go + service.WorkerRuntimeState + backend.ValidRuntime 实读），状态文案与 dashboard v1.4.3 worker-runtime-handoff.tsx 同口径并补 1.2.8 状态机实读的 source_lost 档。
