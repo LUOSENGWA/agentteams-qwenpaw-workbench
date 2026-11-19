@@ -1,3 +1,12 @@
+## 0.5.2-alpha.1（D41 单一入口设置：一个入口地址 + 一个 L1 管理员账号 · 2026-11-17）
+
+AgentTeams 已收敛为单一入口（Higress 统一暴露一个地址：`/api` → Controller、`/_matrix` → Matrix、`/v1` → 模型网关，Console 不对外）。设置页从「多套地址 + 多套凭据」收敛为**一个入口地址 + 一个管理员账号**，其余地址由入口派生。
+
+- **设置页三字段**：AgentTeams 入口地址 / 管理员账号（L1）/ 管理员密码；「保存并验证入口」= 保存 + 自动登录 + `GET /api/v1/me` 确认 L1；「测试连接」可用草稿值直接验证（不落盘）
+- **后端 config 收敛**：新增 `entry_url`（`config_schema`: single/legacy）；入口存在时派生 `controller_urls`/`matrix_homeservers` 为同一 origin（Controller=`/api/v1`、Matrix=`/_matrix`），旧多地址字段保留读取、不硬删；旧配置迁移写回新字段并记 `legacy_migrated`（清空入口 = 回退旧形态）
+- **单账号自动会话**：管理员账密即 Matrix 账号（L1），保存后自动 `POST /_matrix/client/v3/login` 换 token 并落盘 `matrix.*`（脱敏，永不回前端），Controller 管理面/聊天/通知直接可用；旧 controller_token / console_session 仍作为高级兼容配置生效
+- **前端**：旧多地址/凭据配置收进「高级 / 兼容配置」折叠区（默认收起，字段与保存逻辑保留）；单入口草稿校验（URL/必填/账号密码）纯函数化并加 node 单测
+- **测试**：后端新增 `tests/test_single_entry_config.py`（归一/迁移/派生/redact/PUT 校验/自动登录/controller_auth 与 attention 经入口地址）与 `tests/test_entry_auth.py`（登录/me/L1 判定/token 复用/落盘）；前端 `tsc --noEmit` + `vite build` + `node --test tests/entryDraft.test.mts`
 ## 0.5.1（首个正式版：聊天对齐收口 · 模型成对写入 · 发版前审计清理 · 2026-11-17）
 
 首个正式版，脱离 `0.5.0-beta` 线：内容 = `0.5.0-beta.17.2`–`17.6` 聊天线 + 模型 provider/model 成对写入强制执行 + 发版前全量审计清理。逐版明细见下方各 `beta.17.x` 条目，发布说明见 `方案与设计/工作台插件/release/RELEASE-v0.5.1.md`。

@@ -551,6 +551,7 @@ from .router_models import (  # noqa: E402
     SearchRequest,
     TokenValidationError,
     VerifyAdminRequest,
+    VerifyEntryRequest,
     _ADDRESS_ENTRY_LISTS,
     _CONFIG_KEY_TYPES,
     _SECRET_FIELDS_TOP,

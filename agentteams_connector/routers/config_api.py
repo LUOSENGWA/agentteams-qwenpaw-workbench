@@ -15,6 +15,7 @@ from ..router import (
     ConfigTestRequest,
     TokenValidationError,
     VerifyAdminRequest,
+    VerifyEntryRequest,
     _address_list,
     _count_gateway_aliases,
     _headers_for,
@@ -106,6 +107,17 @@ async def _resolve_config_addresses(data: Any) -> List[str]:
  """
     if not isinstance(data, dict):
         return []
+    warnings: List[str] = []
+    # D41 单入口：entry_url 是单值地址，与四族列表同路径解析协议
+    # （无协议 → https 优先探测；入口派生列表随后由 update_config 生成）。
+    _entry_raw = data.get("entry_url")
+    if isinstance(_entry_raw, str) and _entry_raw.strip():
+        _entry_entries, _entry_infos = await _resolve_address_entries(
+            [_entry_raw.strip()]
+        )
+        if _entry_entries:
+            data["entry_url"] = config_mod.address_url(_entry_entries[0])
+        warnings.extend(_scheme_warnings(_entry_infos))
     jobs = []
     for key in ("matrix_homeservers", "controller_urls", "gateway_admin_urls"):
         if key in data:
@@ -114,11 +126,10 @@ async def _resolve_config_addresses(data: Any) -> List[str]:
     if isinstance(sglang, dict) and "urls" in sglang:
         jobs.append((sglang, "urls"))
     if not jobs:
-        return []
+        return sorted(set(warnings))
     results = await asyncio.gather(
         *[_resolve_address_entries(container[key]) for container, key in jobs]
     )
-    warnings: List[str] = []
     for (container, key), (resolved, infos) in zip(jobs, results):
         container[key] = resolved
         warnings.extend(_scheme_warnings(infos))
@@ -187,6 +198,13 @@ def build_config_router() -> APIRouter:
         # 再犯一次无需翻日志）。
         out["config_rev"] = config_mod.config_rev()
         out["config_health"] = config_mod.config_health()
+        # D41 迁移提示：旧多地址配置 → 建议的单一入口（只读、不落盘；
+        # 前端据此提示「检测到旧配置，可填写入口地址迁移」）。
+        out["entry_suggested"] = (
+            ""
+            if str(cfg.get("entry_url") or "").strip()
+            else config_mod.entry_from_legacy(cfg)
+        )
         out["write_audit"] = list(config_mod._CONFIG_WRITE_AUDIT)
         return out
 
@@ -232,6 +250,18 @@ def build_config_router() -> APIRouter:
  返回 tokenRequired/admin 等派生字段（token 值永不出现）。
  """
         cfg = config_mod.load_config()
+        # D41 单入口：若还没有 Matrix token 但有管理员账密 → 自动登录
+        # （保存后/重装后首次进入认证页也能直接拿到 L1 能力，用户零手工）。
+        if str(cfg.get("entry_url") or "").strip():
+            try:
+                from .. import entry_auth  # noqa: PLC0415 - 避免循环导入
+
+                _session = await entry_auth.ensure_admin_session(cfg)
+                if _session.get("logged_in"):
+                    cfg = config_mod.load_config()
+                    controller_auth.invalidate_controller_auth_cache()
+            except Exception:  # noqa: BLE001 - 自动登录失败按原探测口径报
+                pass
         return await controller_auth.probe_controller_auth(cfg)
 
     @router.put("/config")
@@ -279,6 +309,47 @@ def build_config_router() -> APIRouter:
                 )
         if _gap_msgs:
             raise HTTPException(status_code=400, detail="；".join(_gap_msgs))
+        # ── D41 单入口校验（URL/必填/账号密码）────────────────────
+        # 旧多地址形态（entry_url 为空且未配置）不受影响：老前端/老配置
+        # 走原校验路径。单入口 = 一个入口地址 + 一个 L1 管理员账号，缺一
+        # 不可保存（避免「保存成功但连不上」）。
+        _entry_patch = incoming.get("entry_url")
+        _entry_effective = config_mod.normalize_entry_url(
+            _entry_patch
+            if isinstance(_entry_patch, str)
+            else prev.get("entry_url")
+        )
+        if _entry_effective:
+            if any(ch.isspace() for ch in _entry_effective):
+                raise HTTPException(
+                    status_code=400,
+                    detail="入口地址格式无效：不能包含空格（示例 http://agentteams.example.com）",
+                )
+            if "://" in _entry_effective and _entry_effective.split("://", 1)[0].lower() not in (
+                "http",
+                "https",
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail="入口地址仅支持 http/https 协议",
+                )
+            _entry_user = str(
+                incoming.get("admin_username")
+                or prev.get("admin_username")
+                or ""
+            ).strip()
+            if not _entry_user:
+                raise HTTPException(
+                    status_code=400,
+                    detail="单入口模式必须填写管理员账号（L1 管理员）",
+                )
+            _pw_patch = str(incoming.get("admin_password") or "").strip()
+            _has_saved_pw = bool(str(prev.get("admin_password") or "").strip())
+            if not ((_pw_patch and _pw_patch != "***") or _has_saved_pw):
+                raise HTTPException(
+                    status_code=400,
+                    detail="单入口模式必须填写管理员密码（L1 管理员）",
+                )
         # 无协议地址 → merge 前解析协议（https 优先；显式协议不覆盖）——
         # 落盘即解析后的 URL，后续拨号不再被强制 http。放在修订号校验之前：
         # 探测耗时（最长 2×timeout）不得扩大「校验通过→写入」的竞态窗口。
@@ -340,6 +411,22 @@ def build_config_router() -> APIRouter:
             raise HTTPException(
                 status_code=500, detail=f"配置写入失败：{exc}"
             )
+        # ── D41 单入口：保存后自动用管理员账密登录（token 落盘）──
+        # 一个账号即可：Matrix 登录 → /api/v1/me 确认 L1 → Controller 管理面
+        # 直用；失败不 500（保存本身成功，状态回给前端显形）。
+        _entry_auth: Dict[str, Any] | None = None
+        if str(merged.get("entry_url") or "").strip():
+            from .. import entry_auth  # noqa: PLC0415 - 避免循环导入
+
+            try:
+                _entry_auth = await entry_auth.ensure_admin_session(merged)
+            except Exception as exc:  # noqa: BLE001 - 登录失败不拖累保存
+                _entry_auth = {
+                    "ok": False,
+                    "error": f"{type(exc).__name__}: {exc}",
+                }
+            if _entry_auth.get("logged_in"):
+                merged = config_mod.load_config()
         # 登录身份变更（同 /login 语义）→ 清聚合缓存 + 重启 sync 游标。
         # 只按 user_id 判定——普通保存配置（未换账号）不触发重启。
         if (prev.get("matrix") or {}).get("user_id") != (
@@ -373,6 +460,9 @@ def build_config_router() -> APIRouter:
             # scheme_unresolved = 探测不到服务，已按 https 保存（安全默认）；
             # 前端据此提示用户「服务只支持 http 时请显式写 http://」。
             _resp["warnings"] = _scheme_warns
+        # D41 单入口登录结果（token 值永不出现；状态给前端显形）。
+        if _entry_auth is not None:
+            _resp["entry_auth"] = _entry_auth
         return _resp
 
     # ── 完整配置备份/恢复 ─────────────────
@@ -632,6 +722,35 @@ def build_config_router() -> APIRouter:
             # （行 url 仍按 https 显示，前端提示显式写 http://）。
             "warnings": _scheme_warns,
         }
+
+    @router.post("/config/verify-entry")
+    async def verify_entry(body: VerifyEntryRequest) -> Dict[str, Any]:
+        """D41 单一入口验证（草稿入口 + 管理员账密，不落盘）。
+
+  流程：POST {entry}/_matrix/client/v3/login 换 token →
+  GET {entry}/api/v1/me 读 permissionLevel。成功返回身份/L1 等级；
+  密码可传 "***" 或省略 = 用已保存值（脱敏占位符语义，与 verify-admin
+  一致）。旧多地址形态也可用（显式传 entry_url），不影响现有字段。
+  """
+        cfg = await asyncio.to_thread(config_mod.load_config)
+        entry = str(body.entry_url or cfg.get("entry_url") or "").strip()
+        username = str(
+            body.admin_username or cfg.get("admin_username") or ""
+        ).strip()
+        password = str(body.admin_password or "")
+        if not password or password == "***":
+            password = str(cfg.get("admin_password") or "")
+        if not entry:
+            return {"ok": False, "error": "请填写 AgentTeams 入口地址"}
+        if not username:
+            return {"ok": False, "error": "请填写管理员账号（L1 管理员）"}
+        if not password:
+            return {"ok": False, "error": "请填写管理员密码（L1 管理员）"}
+        from .. import entry_auth  # noqa: PLC0415 - 避免循环导入
+
+        result = await entry_auth.verify_entry(entry, username, password)
+        result.setdefault("mode", "entry")
+        return result
 
     @router.post("/config/verify-admin")
     async def verify_admin(body: VerifyAdminRequest) -> Dict[str, Any]:

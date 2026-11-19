@@ -42,6 +42,49 @@ def address_url(entry: Any) -> str:
     return ""
 
 
+# ── D41 单一入口（AgentTeams entry）helper ──────────────────────────
+# 设计：AgentTeams 已收敛为「一个入口地址」（Higress 单一入口）——
+# /api/* → Controller，/_matrix/* → Matrix homeserver，/v1/* → 模型网关，
+# Console 不对外。插件只需 entry_url + 一个 L1 管理员账密；controller /
+# matrix 的 canonical 地址列表都由入口派生（同一 origin）。旧多地址配置
+# 保留读取（config_schema=legacy），迁移后旧字段不硬删（回退/老版本可读）。
+
+
+def normalize_entry_url(raw: Any) -> str:
+    """入口地址归一：去首尾空白 + 去尾斜杠（无协议原样保留——保存时统一
+ 解析协议，与其它地址条目同路径）。"""
+    return str(raw or "").strip().rstrip("/")
+
+
+def derive_entry_addresses(entry: Any) -> Dict[str, List[str]]:
+    """单一入口 → controller / matrix canonical 地址列表。
+
+ 同一 origin 上 controller 在 /api/v1、matrix 在 /_matrix（由入口路由），
+ 故列表元素就是入口 origin 本身；拨号点各自拼服务路径。
+ """
+    e = normalize_entry_url(entry)
+    if not e:
+        return {"controller_urls": [], "matrix_homeservers": []}
+    return {"controller_urls": [e], "matrix_homeservers": [e]}
+
+
+def entry_from_legacy(config: Dict[str, Any]) -> str:
+    """旧多地址配置 → 推导的入口候选（只读展示/迁移提示，绝不自动落盘）。
+
+ 顺序：controller（管理面主入口）> matrix > gateway。空/全空 → ""。
+ 旧部署的内外网两条路径可能并非同一 origin 的单一入口（例如 matrix 与
+ controller 端口不同）——所以这里只做「建议」，是否迁移由用户显式保存。
+ """
+    if not isinstance(config, dict):
+        return ""
+    for key in ("controller_urls", "matrix_homeservers", "gateway_admin_urls"):
+        for entry in config.get(key) or []:
+            url = address_url(entry)
+            if url:
+                return url.rstrip("/")
+    return ""
+
+
 _SCHEME_HEAD_RE = re.compile(r"[a-zA-Z][a-zA-Z0-9+.\-]*")
 
 
@@ -370,6 +413,13 @@ _DEFAULTS: Dict[str, Any] = {
     # "lan"=固定内网[列表索引 0] / "wan"=固定外网[索引 1]）——固定档失败
     # 诚实报错不 failover，探测循环照跑只供显示。
     "address_mode": "auto",
+    # ── D41 单一入口（AgentTeams entry）────────────────────────
+    # 新版默认形态：只有一个入口地址 + 一个 L1 管理员账号；controller /
+    # matrix / 模型都由入口派生。config_schema 标记当前配置形态
+    # （single=单入口 / legacy=旧多地址），旧字段全部保留读取。
+    "entry_url": "",
+    "config_schema": "legacy",
+    "legacy_migrated": False,
     "matrix": {
         "user_id": "",
         "access_token": "",
