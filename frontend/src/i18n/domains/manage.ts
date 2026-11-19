@@ -877,4 +877,30 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "meta 必须是 JSON 对象（不接受数组/标量）": { en: "meta must be a JSON object (arrays/scalars not accepted)" },
   "升序": { en: "Ascending" },
   "降序": { en: "Descending" },
+
+  // ── 运行时切换卡（0.5.2-beta2，#263/#1655 runtime handoff）──
+  "运行时切换（Harness）": { en: "Runtime switch (Harness)" },
+  "当前运行时": { en: "Current runtime" },
+  "请求": { en: "Request" },
+  "正在读取交接状态…": { en: "Reading handoff state…" },
+  "读取交接状态失败": { en: "Failed to read handoff state" },
+  "（存量）": { en: "(legacy)" },
+  "目标实例启动异常": { en: "Target instance failed to start" },
+  "选择目标运行时": { en: "Select target runtime" },
+  "开始切换": { en: "Start switch" },
+  "确认运行时切换？": { en: "Confirm runtime switch?" },
+  "将停止当前实例并从目标运行时重新拉起；进行中的任务会被中断，状态尽量保存后恢复。": { en: "The current instance will be stopped and restarted from the target runtime; in-progress tasks will be interrupted. State is saved and restored where possible." },
+  "提交切换请求失败": { en: "Failed to submit the switch request" },
+  "{name} 已切换到 {r}": { en: "{name} switched to {r}" },
+  // phase 状态文案（与 dashboard worker-runtime-handoff.tsx 同口径 +
+  // 补 source_lost（1.2.8 状态机实读））：
+  "预检中": { en: "Preflight" },
+  "停止领取新工作": { en: "Draining (no new work)" },
+  "已保存检查点": { en: "Checkpoint saved" },
+  "源实例失联": { en: "Source instance lost" },
+  "正在停止旧实例": { en: "Stopping old instance" },
+  "已确认旧实例停止": { en: "Old instance stopped" },
+  "正在创建目标实例": { en: "Creating target instance" },
+  "等待新实例就绪": { en: "Waiting for new instance" },
+  "运行时已切换": { en: "Runtime switched" },
 };

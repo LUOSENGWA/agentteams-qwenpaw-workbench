@@ -1,3 +1,15 @@
+## 0.5.2-beta2（1.2.8 适配 · beta 系列第 2 批：运行时切换（Harness 交接）UI · 2026-11-19）
+
+1.2.8 适配 beta 系列第 2 批：P1-① runtime-handoff 消费（GAPSCAN 唯一 P0 纪律项——切换运行时必须走 runtime-handoff 协议，**禁用裸 PUT spec.runtime**，直改 CRD 会绕过 preflight/checkpoint/恢复状态机）。协议逐行对齐 v1.2.8 controller 源码（worker_runtime_handoff.go + service.WorkerRuntimeState + backend.ValidRuntime 实读），状态文案与 dashboard v1.4.3 worker-runtime-handoff.tsx 同口径并补 1.2.8 状态机实读的 source_lost 档。
+
+- **feat(manage): 运行时切换卡（RuntimeHandoffCard 新）**：Worker 详情右栏位于状态卡与检查点卡之间——当前运行时 + 目标下拉（6 值，当前值禁用）+「开始切换」（危险操作确认：停当前实例、进行中的任务会被中断）；在途态 = source → target + phase 状态标签（9 档，含 source_lost）+ 请求 id + target_failure 红字告警；在途 2s 轮询至 completed，完成 = 成功提示 + 缓存失效 + 写后强读（#1407）；L1-only（与唤醒/休眠/重启同门控）；GET 404/405（老控制器）整卡隐藏、其它读失败诚实显形 + 重读。
+- **feat(api): runtimeHandoff 域（新）**：`fetchRuntimeHandoff`（GET + 响应头取 ETag）/ `startRuntimeHandoff`（POST 恰 {request_id, target_runtime} 两键——服务端 DisallowUnknownFields——+ 条件头二选一：有读回 ETag → If-Match 带引号 CAS，无 → If-None-Match: *）；kind/schema_version 形状守卫；request_id 生成器恒满足上游 validHandoffID（正则 + ≤128）；404/405/409/428/403/503 错误码语义入文档注释。
+- **feat(crdmanage): 建表运行时选项 4 → 6**：Worker 创建表单 + 建队成员表单补 openhuman/codex（同源 WORKER_RUNTIME_OPTIONS = v1.2.8 ValidRuntime 全集 − 退役 copaw；上游增运行时只改这一处）。
+- **chore(shared): codex 显示名/颜色**：RUNTIME_LABELS / RUNTIME_TAG_COLOR 补 Codex（blue）。
+- **i18n**：manage 域新增 20 键中英（卡标题 / 9 档 phase 文案 / 确认与错误文案），i18n-coverage 门全过。
+- **test**：tests/runtime-handoff.vitest.test.ts 13 例（快照映射 + ETag 剥引号 / 形状守卫 / request_id 上游正则 + 2000 次唯一性 / POST 条件头二选一 + body 恰两键 / worker 名 URL 编码 / 目标 6 值 / phase 9 值 / 终态判定）。
+- **版本载体**：plugin.json / frontend/package.json → 0.5.2-beta2；dist 按仓库约定重建（新文案以转义形式在包内已验证）。
+- **验证**：vitest 52 文件 / 684 测试全过；tsc --noEmit 0；pytest tests/test_entry_auth.py 11/11；dist 重建 EXIT=0（759 modules）。
 ## 0.5.2-beta1（AgentTeams 1.2.8 / Dashboard v1.4.3 适配 · beta 系列第 1 批 · 2026-11-19）
 
 1.2.8 适配 beta 系列第 1 批：将 0.5.1-beta1.7（统一入口 /dashboard 子路径探测 + 建议值预填）与 beta1.8（selfcheck L1 Dashboard 信息行 + 发布对齐文档）内容并入，升正式版。官方配套发布：**AgentTeams 1.2.8**（v1.2.8 = #1673）+ **Dashboard v1.4.3**（= v1.4.2 + #281 项目 API 子路径修复）。

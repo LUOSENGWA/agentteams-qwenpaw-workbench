@@ -62,8 +62,8 @@ export function phaseMeta(phase: string): { label: string; color: string } {
  * 参考 dashboard RuntimeBadge 配色）：qwenpaw 橙 / openclaw 蓝 / copaw 绿 /
  * hermes 紫 / openhuman 青（对齐 dashboard runtime-meta badgeClass）。
  * 补 deepseek-harness 洋红（上游新运行时，新建 Worker
- * 可选后 Worker 行/Manager 表标签需着色；copaw 退役但存量 CR 可能仍显示，
- * 颜色保留兼容）。 */
+ * 可选后 Worker 行/Manager 表标签需着色）、codex 蓝（v1.2.8 #1632 第六
+ * 运行时；copaw 退役但存量 CR 可能仍显示，颜色保留兼容）。 */
 export const RUNTIME_TAG_COLOR: Record<string, string> = {
   qwenpaw: "orange",
   openclaw: "geekblue",
@@ -71,6 +71,7 @@ export const RUNTIME_TAG_COLOR: Record<string, string> = {
   hermes: "purple",
   openhuman: "cyan",
   "deepseek-harness": "magenta",
+  codex: "blue",
 };
 
 /** 运行时显示名（运行时版本标签用；CRD runtime 值 → 产品名）。
@@ -82,7 +83,20 @@ export const RUNTIME_LABELS: Record<string, string> = {
   hermes: "Hermes",
   openhuman: "OpenHuman",
   "deepseek-harness": "DeepSeek Harness",
+  codex: "Codex",
 };
+
+/** Worker 可创建/可切换运行时选项（6 值，v1.2.8 backend.ValidRuntime 全集
+ * − copaw（退役，仅存量 CR 显示，不作新建/切换选项）。创建表单与
+ * 运行时切换卡同源——上游增运行时只改这一处。 */
+export const WORKER_RUNTIME_OPTIONS: { value: string; label: string }[] = [
+  { value: "openclaw", label: "OpenClaw" },
+  { value: "hermes", label: "Hermes" },
+  { value: "qwenpaw", label: "QwenPaw" },
+  { value: "deepseek-harness", label: "DeepSeek Harness" },
+  { value: "openhuman", label: "OpenHuman" },
+  { value: "codex", label: "Codex" },
+];
 
 /** 状态一致性：容器 running + CRD 状态非异常 = 一致（容器行可隐藏）。
  * CRD state 为空（未同步）时仅看容器：running = 一致。 */

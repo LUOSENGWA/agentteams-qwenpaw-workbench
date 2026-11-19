@@ -17,6 +17,7 @@ import {
   validateModelValue,
 } from "../modelUnion";
 import ModelPicker, { type ModelPickerProvider } from "../components/ModelPicker";
+import { WORKER_RUNTIME_OPTIONS } from "../components/WorkerManageShared";
 import type { ThemeColors } from "../theme";
 import { CheckIcon, ClipIcon, CloseIcon, WarnIcon } from "../components/icons";
 import FieldLabel from "./FieldLabel";
@@ -138,20 +139,16 @@ t,
               setNw((p) => ({ ...p, name: e.target.value }))
             }
           />
-          {/* 运行时下拉 4 项——copaw 退役移除、
-deepseek-harness 补上（上游 RuntimeDeepSeekHarness 常量实锤）、
-默认 qwenpaw（安装脚本 AGENTTEAMS_DEFAULT_WORKER_RUNTIME:-qwenpaw）。 */}
+          {/* 运行时下拉 6 项（0.5.2-beta2 补 openhuman/codex——v1.2.8
+ backend.ValidRuntime 全集 − copaw 退役；与切换卡/建队表单同源
+ WORKER_RUNTIME_OPTIONS）、默认 qwenpaw（安装脚本
+ AGENTTEAMS_DEFAULT_WORKER_RUNTIME:-qwenpaw）。 */}
           <FieldLabel>{tr("运行时")}</FieldLabel>
           <antd.Select
             size="small"
             value={nw.runtime}
             onChange={(v: string) => setNw((p) => ({ ...p, runtime: v }))}
-            options={[
-              { value: "openclaw", label: "OpenClaw" },
-              { value: "hermes", label: "Hermes" },
-              { value: "qwenpaw", label: "QwenPaw" },
-              { value: "deepseek-harness", label: "DeepSeek Harness" },
-            ]}
+            options={WORKER_RUNTIME_OPTIONS}
             style={{ width: "100%" }}
           />
           {/* C1a-2 provider-first：唯一 ModelPicker（Provider → Model，候选按

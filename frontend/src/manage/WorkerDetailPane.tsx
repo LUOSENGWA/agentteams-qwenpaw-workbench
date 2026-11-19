@@ -77,6 +77,7 @@ import { resourceControlDeniedHint } from "../lib/resourceControl";
 import { tracingUrl } from "../lib/tracingUrl";
 import ModelEditModal from "./ModelEditModal";
 import CheckpointCard from "./CheckpointCard";
+import RuntimeHandoffCard from "./RuntimeHandoffCard";
 import WorkerChatsModal from "./WorkerChatsModal";
 import { dmTargetFor } from "./dmTarget";
 import ResourceCards from "./ResourceCards";
@@ -743,6 +744,14 @@ export default function WorkerDetailPane({
           </div>
         ) : null}
       </antd.Card>
+      {/* 运行时切换卡（0.5.2-beta2，#263/#1655）：L1 门控 + 404/405
+          诚实降级隐藏；ETag CAS + phase 2s 轮询（域文件实读 1.2.8 契约）。 */}
+      <RuntimeHandoffCard
+        key={"handoff-" + worker.name}
+        worker={worker}
+        l1={!!l1}
+        onRefreshAdmin={onRefreshAdmin}
+      />
       {/* 检查点卡（旧拓扑 CheckpointCard 迁入，只读 + 懒加载：展开才拨
           /checkpoints/{status,graph}；四态各自降级，失败不外溢到其它面板）。
           key=worker.name：切 Worker 强制复位折叠/数据态。 */}
