@@ -845,10 +845,6 @@ export default function TeamSection({ nav, cols, data, variant }: ManageSectionP
     useCallerLevel({ admin: data.admin, myUserId: data.myUserId, hasToken: data.hasToken }),
   );
 
-  // 列表态右栏留空（用户明确要求）——四栏下右栏改显引导不留空。
-  // hooks 之后才允许提前返回。
-  if (variant === "right" && nav.teamView === "list" && cols !== 4) return null;
-
   // ── Manager zone (team management top) ──
 
 
@@ -870,6 +866,13 @@ export default function TeamSection({ nav, cols, data, variant }: ManageSectionP
       />
     );
   }, [nav.selectedManager, data.admin, data.onRefreshAdmin, data.hasToken, data.onDm]);
+
+  // 列表态右栏留空（用户明确要求）——四栏下右栏改显引导不留空。
+  // 注意：必须在全部 hooks 之后提前返回（P0-5 四 tab 壳下 ManagePage 容器
+  // 测量由 2 栏→4 栏切换会翻转本条件；若在 useMemo 前 return 会触发
+  // React #300「Rendered more hooks than during the previous render」——旧
+  // 壳下该 bug 潜伏未显，四 tab 实测复现）。
+  if (variant === "right" && nav.teamView === "list" && cols !== 4) return null;
 
   // Manager 行：和团队并列在列表里（"一个等级"）。
 
