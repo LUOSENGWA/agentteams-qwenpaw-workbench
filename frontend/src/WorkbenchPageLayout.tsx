@@ -17,7 +17,7 @@ export interface WorkbenchPageLayoutCtx {
   t: ReturnType<typeof useThemeColors>;
   tr: ReturnType<typeof useT>;
   tab: string;
-  readUiState: (key: string) => { tab?: string; roomId?: string; wfView?: string; wfTopo?: string; chatSplitW?: string; chatListHidden?: string; chatForceWide?: string };
+  readUiState: (key: string) => { tab?: string; roomId?: string; wfView?: string; wfTopo?: string; chatSplitW?: string; chatListHidden?: string; chatForceWide?: string; projSplitW?: string };
   mergeUiState: (patch: Record<string, string>) => void;
   UI_STATE_KEY: string;
   setActiveRoom: React.Dispatch<React.SetStateAction<TeamRoom | null>>;
@@ -261,7 +261,35 @@ export function useWorkbenchChatLayout(ctx: WorkbenchPageLayoutCtx) {
     [chatSplitW, mergeUiState],
   );
 
- // // 「☰ 房间列表」按钮不再 absolute 浮在聊天区左上角（与 RoomChat 顶栏
+   // 项目 tab 左栏宽（0.5.1-beta1.5 两列结构：col1 项目 + col2 项目群，
+  // 比聊天 tab 单列宽——独立持久化，默认 500，拖拽 380–680）。
+  const [projSplitW, setProjSplitW] = React.useState<number>(() => {
+    const v = Number(readUiState(UI_STATE_KEY).projSplitW);
+    return Number.isFinite(v) && v >= 380 && v <= 680 ? v : 500;
+  });
+  const startProjSplitDrag = React.useCallback(
+    (e: ReactNS.MouseEvent) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startW = projSplitW;
+      const clamp = (w: number) => Math.min(680, Math.max(380, w));
+      const onMove = (ev: globalThis.MouseEvent) => {
+        setProjSplitW(clamp(startW + (ev.clientX - startX)));
+      };
+      const onUp = (ev: globalThis.MouseEvent) => {
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+        mergeUiState({
+          projSplitW: String(clamp(startW + (ev.clientX - startX))),
+        });
+      };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    },
+    [projSplitW, mergeUiState],
+  );
+
+// // 「☰ 房间列表」按钮不再 absolute 浮在聊天区左上角（与 RoomChat 顶栏
   // ← 返回 键重叠）——有房间时经 headerPrefix 进 RoomChat 顶栏最左
   // （Element 汉堡位）；无房间时（占位页）仍浮在左上角（无顶栏可挂）。
  // useMemo 钉住引用（headerPrefix 传给
@@ -303,5 +331,7 @@ export function useWorkbenchChatLayout(ctx: WorkbenchPageLayoutCtx) {
     closeChatRoom,
     startChatSplitDrag,
     chatListToggleBtn,
+    projSplitW,
+    startProjSplitDrag,
   };
 }

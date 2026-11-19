@@ -1,14 +1,16 @@
-// ProjectWorkspace.tsx — 项目页三栏壳（P0-5 四 tab 收敛）。
+// ProjectWorkspace.tsx — 项目页窗口壳（P0-5 四 tab 收敛；0.5.1-beta1.5 窗口模型）。
 //
-// 布局权威 = UI 规格 20261117：左栏＝会话/项目列表（搜索+排序在列表组件内）、
-// 中栏＝聊天、右栏＝「工作流 / 产物」子 tab。P0 不重做视觉，只做壳重排：
-// - 宽屏（≥800，与聊天分栏同源判定）：左栏可折叠/可拖宽（复用聊天 tab 记忆）
-//   + 中栏 + 右栏（窗口 ≥1024 常驻侧栏；<1024 收为可开合侧板/Drawer）；
-// - 窄屏（<800）：沿用微信式单屏语义——列表页 ↔ 全屏聊天；
-//   右栏内容收进 Drawer（右下角悬浮按钮开合），不挤占聊天宽度。
+// 布局权威 = UI 规格 20261117 + 02-UI规格 §窗口模型（每个顶 tab = 独立窗口，
+// 按屏宽适配）。项目 tab 窗口 = 左栏两列（col1 项目 / col2 该项目群）+ 中栏
+// 聊天 + 右栏「工作流 / 产物」：
+// - 宽屏（≥1280）：四区并排；右栏常驻侧栏；
+// - 中屏（768–1279）：收右栏为 Drawer（悬浮钮开合）；左栏两列保留；
+// - 窄屏（<768）：单窗全屏 back-stack——项目列表 → 项目群（selectedProjectNode）
+//   → 全屏聊天（center）；右栏 Drawer。
+// 聊天自身分栏阈值（800）与窗口 tier 阈值不同源——本壳只用 tier。
 //
-// 槽位（left/center/workflow/artifacts）由 WorkbenchPage 注入现有组件，
-// 本壳不取数、不改业务状态——降低 P0 风险，便于 P1 换数据源。
+// 槽位（left/center/selectedProjectNode/workflow/artifacts）由 WorkbenchPage
+// 注入现有组件，本壳不取数、不改业务状态。
 
 import type * as ReactNS from "react";
 import { useT } from "../i18n";
@@ -40,8 +42,8 @@ export interface ProjectWorkspaceProps {
   /** 右栏子 tab（持久化于 WorkbenchPage ui-state）。 */
   rightTab: WbRightTab;
   onRightTabChange: (next: WbRightTab) => void;
-  /** 宽屏判定（≥800，与聊天分栏同源）。 */
-  wide: boolean;
+  /** 窄屏 back-stack 中间层：选中项目的群列表（全屏）；null/undefined = 无选中。 */
+  selectedProjectNode?: ReactNS.ReactNode | null;
   /** 左栏折叠态（复用聊天 tab 的 chatListHidden 记忆）。 */
   leftHidden: boolean;
   /** 左栏宽（复用 chatSplitW）。 */
@@ -63,7 +65,7 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
     artifacts,
     rightTab,
     onRightTabChange,
-    wide,
+    selectedProjectNode,
     leftHidden,
     leftWidth,
     onStartLeftDrag,
@@ -90,10 +92,14 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
       if (raf) cancelAnimationFrame(raf);
     };
   }, []);
-  const sideRail = wide && winW >= RIGHT_RAIL_MIN_WIN;
-  // 右栏开合：初值按「常驻侧栏」形态；窄窗/Drawer 形态默认收起。
+  // 窗口模型 tier（02-UI规格 §窗口模型断点）：≥1280 多栏 / 768–1279 收右栏与
+  // 次列 / <768 单窗全屏。右栏侧栏形态只给宽屏（中屏收 Drawer）。
+  const tier: "wide" | "mid" | "narrow" =
+    winW >= 1280 ? "wide" : winW >= 768 ? "mid" : "narrow";
+  const sideRail = tier === "wide";
+  // 右栏开合：初值按「常驻侧栏」形态；Drawer 形态默认收起。
   const [railOpen, setRailOpen] = React.useState<boolean>(
-    () => window.innerWidth >= RIGHT_RAIL_MIN_WIN,
+    () => window.innerWidth >= 1280,
   );
   const railVisible = sideRail && railOpen;
 
@@ -213,11 +219,13 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
     </antd.Drawer>
   ) : null;
 
-  if (!wide) {
-    // 窄屏微信式单屏：有选中房间 = 全屏聊天，否则列表页；右栏走 Drawer。
+  if (tier === "narrow") {
+    // 窄屏单窗 back-stack：全屏聊天（center）> 选中项目群（selectedProjectNode）
+    // > 项目列表（left，ProjectSidebar 窄屏自渲染 col1）。
+    // 返回路径：聊天 onBack → 项目群 ‹ 返回 → 项目列表（再点选中项取消）。
     return (
       <div style={{ height: "100%", minHeight: 0, position: "relative" }}>
-        {center ?? left}
+        {center ?? (selectedProjectNode ?? left)}
         {!railVisible ? railToggle : null}
         {railDrawer}
       </div>

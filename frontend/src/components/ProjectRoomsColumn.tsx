@@ -1,0 +1,274 @@
+// 项目页左栏 col2（0.5.1-beta1.5「项目→群」两级结构，布局权威 = 20261117 草图）：
+// 选中项目后的群/会话列表——权威数据源 GET /api/v1/projects/{id}/rooms
+// （ProjectRoomsResponse：kind=project/source/task）> 端点未部署时快照派生
+// （deriveProjectRooms，来源仍是写入端字段，非名称推断）。
+// 行展示 = 房间名 + kind 标签 + 最后消息时间 + 未读徽标；
+// 全/群/私过滤与排序同 TeamOverview 判据（群 = member_count>2）；
+// 项目无房间 → 空态（不回退旧全量会话列表——beta1.4 单栏结构的回归面）。
+import { type ProjectRoomsResponse, type TeamRoom, type WorkflowEvent } from "../api";
+import { useT } from "../i18n";
+import { useThemeColors } from "../theme";
+import { deriveProjectRooms, normalizeRoomId } from "../lib/projectRooms";
+import { MessageIcon } from "./icons";
+
+const host = window.QwenPaw.host;
+const React = host.React;
+const antd = host.antd;
+
+/** 房间行时间：今日 = HH:mm；跨日 = M/D HH:mm。 */
+function fmtRoomTime(ts?: number): string {
+  if (!ts || !Number.isFinite(ts)) return "";
+  const d = new Date(ts);
+  const now = new Date();
+  const hm =
+    String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  return d.toDateString() === now.toDateString()
+    ? hm
+    : d.getMonth() + 1 + "/" + d.getDate() + " " + hm;
+}
+
+type RoomCat = "all" | "group" | "dm";
+type RoomSort = "recent" | "name";
+
+/** 权威 rooms（snake_case）与快照派生（ProjectRoomRef）的统一行源。 */
+type RoomRef = {
+  roomId: string;
+  kind: "project" | "source" | "task";
+  taskId?: string;
+  title?: string;
+};
+
+interface RoomRow {
+  roomId: string;
+  kind: "project" | "source" | "task";
+  taskId?: string;
+  name: string;
+  lastTs: number;
+  unread: number;
+  memberCount: number;
+  joined: boolean;
+}
+
+export interface ProjectRoomsColumnProps {
+  /** 选中项目（提供标题 + 快照派生 fallback 源）。 */
+  project: WorkflowEvent;
+  /** 房间缓存（名称/时间/未读/已加入判定）。 */
+  rooms: TeamRoom[];
+  /** 权威 /rooms 数据：undefined = 尚未取；null = 端点未部署（404）；对象 = 权威。 */
+  data: ProjectRoomsResponse | null | undefined;
+  onOpenRoom: (roomId: string) => void;
+  /** 返回（取消选中项目 → 全量会话列表 / 窄屏返回项目列表）。 */
+  onBackToAll: () => void;
+}
+
+export function ProjectRoomsColumn({
+  project,
+  rooms,
+  data,
+  onOpenRoom,
+  onBackToAll,
+}: ProjectRoomsColumnProps) {
+  const t = useThemeColors();
+  const tr = useT();
+  const [cat, setCat] = React.useState<RoomCat>("all");
+  const [sort, setSort] = React.useState<RoomSort>("recent");
+
+  const roomByNorm = React.useMemo(() => {
+    const m = new Map<string, TeamRoom>();
+    for (const r of rooms) {
+      const k = normalizeRoomId(r.room_id);
+      if (k && !m.has(k)) m.set(k, r);
+    }
+    return m;
+  }, [rooms]);
+
+  const allRows = React.useMemo<RoomRow[]>(() => {
+    const refs: RoomRef[] = data
+      ? data.rooms.map((r) => ({
+          roomId: r.room_id,
+          kind: r.kind,
+          ...(r.task_id ? { taskId: r.task_id } : {}),
+          ...(r.title ? { title: r.title } : {}),
+        }))
+      : deriveProjectRooms({
+          projectRoomId: project.projectRoomId,
+          sourceRoomId: project.room_id,
+          taskRooms: (project.taskDetails ?? []).map((td) => ({
+            taskId: td.task_id,
+            roomId: td.room_id,
+          })),
+          title: project.title,
+        });
+    return refs.map((room) => {
+      const cached = roomByNorm.get(normalizeRoomId(room.roomId));
+      return {
+        roomId: room.roomId,
+        kind: room.kind,
+        ...(room.taskId ? { taskId: room.taskId } : {}),
+        name: cached?.name || room.title || room.roomId.split(":")[0],
+        lastTs: cached?.last_ts ?? 0,
+        unread: cached?.unread ?? 0,
+        memberCount: cached?.member_count ?? 0,
+        joined: !!cached,
+      };
+    });
+  }, [data, roomByNorm, project]);
+
+  const visible = React.useMemo(() => {
+    const arr = allRows.filter((r) =>
+      cat === "all" ? true : cat === "group" ? r.memberCount > 2 : r.memberCount <= 2,
+    );
+    arr.sort((a, b) =>
+      sort === "name" ? a.name.localeCompare(b.name) : (b.lastTs || 0) - (a.lastTs || 0),
+    );
+    return arr;
+  }, [allRows, cat, sort]);
+
+  const kindLabel = (kind: string): string =>
+    kind === "project" ? tr("项目群") : kind === "source" ? tr("来源房") : tr("任务房");
+  const kindColor = (kind: string): string =>
+    kind === "project" ? "blue" : kind === "source" ? "geekblue" : "cyan";
+
+  const header = (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 6,
+        padding: "8px 10px 4px",
+        flexShrink: 0,
+      }}
+    >
+      <button
+        type="button"
+        onClick={onBackToAll}
+        title={tr("返回项目列表")}
+        style={{
+          border: "none",
+          background: "transparent",
+          color: t.textSecondary,
+          cursor: "pointer",
+          fontSize: 13,
+          padding: "0 2px",
+          lineHeight: "18px",
+        }}
+      >
+        ‹
+      </button>
+      <antd.Typography.Text
+        style={{ flex: 1, minWidth: 0, fontSize: 12, color: t.textSecondary }}
+        ellipsis={{ tooltip: project.title || project.runId }}
+      >
+        {tr("项目房间（{n}）", { n: allRows.length })}
+      </antd.Typography.Text>
+    </div>
+  );
+
+  const catCounts = React.useMemo(
+    () => ({
+      all: allRows.length,
+      group: allRows.filter((r) => r.memberCount > 2).length,
+      dm: allRows.filter((r) => r.memberCount <= 2).length,
+    }),
+    [allRows],
+  );
+  const filters = (
+    <div style={{ display: "flex", alignItems: "center", gap: 4, padding: "0 10px 4px", flexShrink: 0 }}>
+      <antd.Segmented
+        size="small"
+        block
+        value={cat}
+        onChange={(v: string | number) => setCat(v as RoomCat)}
+        options={[
+          { label: tr("全部") + "（" + catCounts.all + "）", value: "all" },
+          { label: tr("团队群（{n}）", { n: catCounts.group }), value: "group" },
+          { label: tr("私聊") + "（" + catCounts.dm + "）", value: "dm" },
+        ]}
+      />
+      <antd.Segmented
+        size="small"
+        value={sort}
+        onChange={(v: string | number) => setSort(v as RoomSort)}
+        options={[
+          { label: tr("时间 ↓"), value: "recent" },
+          { label: tr("名称 A-Z"), value: "name" },
+        ]}
+      />
+    </div>
+  );
+
+  const body =
+    data === undefined ? (
+      <div style={{ padding: 10, display: "flex", justifyContent: "center" }}>
+        <antd.Spin size="small" />
+      </div>
+    ) : visible.length === 0 ? (
+      <div style={{ padding: "14px 10px", fontSize: 12, color: t.textSecondary, lineHeight: 1.7 }}>
+        <div>{tr("尚未登记房间")}</div>
+        <div style={{ fontSize: 11 }}>
+          {tr("该项目尚未登记房间——项目群/任务房创建后会出现在这里")}
+        </div>
+        {data === null ? (
+          <div style={{ fontSize: 10, marginTop: 4 }}>
+            {tr("房间为快照派生（rooms 端点未部署）")}
+          </div>
+        ) : null}
+      </div>
+    ) : (
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "0 6px 8px" }}>
+        {visible.map((r) => (
+          <div
+            key={r.roomId}
+            onClick={r.joined ? () => onOpenRoom(r.roomId) : undefined}
+            title={r.joined ? r.name : tr("未加入——暂无法打开聊天")}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              padding: "6px 6px",
+              borderRadius: 6,
+              cursor: r.joined ? "pointer" : "default",
+              opacity: r.joined ? 1 : 0.65,
+            }}
+          >
+            <antd.Tag
+              color={kindColor(r.kind)}
+              style={{ fontSize: 10, lineHeight: "16px", marginRight: 0, flexShrink: 0 }}
+            >
+              {kindLabel(r.kind)}
+            </antd.Tag>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <antd.Typography.Text
+                style={{ display: "block", fontSize: 13, color: t.text }}
+                ellipsis={{ tooltip: r.name }}
+              >
+                {r.name}
+              </antd.Typography.Text>
+            </div>
+            {r.unread > 0 ? (
+              <antd.Badge
+                count={r.unread}
+                size="small"
+                style={{ flexShrink: 0 }}
+              />
+            ) : (
+              <span style={{ fontSize: 11, color: t.textSecondary, flexShrink: 0 }}>
+                {fmtRoomTime(r.lastTs)}
+              </span>
+            )}
+            {r.joined ? (
+              <MessageIcon size={11} style={{ color: t.textSecondary, flexShrink: 0 }} />
+            ) : null}
+          </div>
+        ))}
+      </div>
+    );
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
+      {header}
+      {filters}
+      {body}
+    </div>
+  );
+}

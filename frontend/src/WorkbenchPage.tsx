@@ -48,6 +48,7 @@ import { useWorkbenchChatLayout } from "./WorkbenchPageLayout";
 import { ProjectWorkspace } from "./components/ProjectWorkspace";
 import { ProjectOverview } from "./components/ProjectOverview";
 import { ProjectSidebar } from "./components/ProjectSidebar";
+import { ProjectRoomsColumn } from "./components/ProjectRoomsColumn";
 import { resolveTabRoute, type WbManageSection } from "./lib/tabRoute";
 import { useWorkbenchDerived } from "./WorkbenchPageDerived";
 import {
@@ -554,12 +555,12 @@ export default function WorkbenchPage() {
     onThreadPanelLayout,
     shellH,
     chatWide,
-    chatSplitW,
     chatListHidden,
     setChatListHiddenPersist,
     closeChatRoom,
-    startChatSplitDrag,
     chatListToggleBtn,
+    projSplitW,
+    startProjSplitDrag,
   } = useWorkbenchChatLayout({
     t,
     tr,
@@ -651,14 +652,17 @@ export default function WorkbenchPage() {
     setChatListHiddenPersist,
   });
 
-  // 阶段 1：项目首次展开时取权威 rooms 端点（fetchProjectRooms 内置 15s 缓存）；
-  // null = 端点未部署（UI 从快照派生并标注），undefined = 尚未取（Spin）。
+  // 阶段 1 / beta1.5：项目被选中或展开时取权威 rooms 端点（fetchProjectRooms
+  // 内置 15s 缓存）；null = 端点未部署（UI 从快照派生并标注），undefined = 尚未取（Spin）。
   const [roomsByProject, setRoomsByProject] = React.useState<
     Record<string, ProjectRoomsResponse | null | undefined>
   >({});
   React.useEffect(() => {
+    // beta1.5：选中项目（col2 过滤）也触发取数——不再只依赖展开态。
     const missing = workflowEvents.filter(
-      (ev) => expandedProjects[ev.runId] && !(ev.runId in roomsByProject),
+      (ev) =>
+        (expandedProjects[ev.runId] || ev.runId === selectedProjectId) &&
+        !(ev.runId in roomsByProject),
     );
     if (missing.length === 0) return;
     let cancelled = false;
@@ -681,7 +685,7 @@ export default function WorkbenchPage() {
     return () => {
       cancelled = true;
     };
-  }, [expandedProjects, workflowEvents, roomsByProject]);
+  }, [expandedProjects, workflowEvents, roomsByProject, selectedProjectId]);
 
   // R2：移动端快捷条（≤600px 才显示；桌面不渲染）。
   const quickBarVisible = useQuickBarVisible();
@@ -879,7 +883,9 @@ export default function WorkbenchPage() {
       embedded
     />
   );
-  // P0-5：项目页三栏壳——左=会话列表（原 chat 列表）、中=聊天、右=工作流/产物。
+  // P0-5 / beta1.5：项目页窗口壳——左=两列（col1 项目列表 / col2 选中项目的
+  // 群列表；未选中项目时 col2 = 全量会话列表）、中=聊天、右=工作流/产物。
+  // 窄屏 <768 = 单窗 back-stack（项目列表 → 项目群 → 聊天）。
   // 未选房间的中栏占位（原 chat tab 占位页原样搬入）。
   const chatPlaceholderEl = (
     <div
@@ -953,6 +959,7 @@ export default function WorkbenchPage() {
       onSelectProject={(rid) => {
         setSelProject(rid);
       }}
+      onClearSelection={() => setSelProject("")}
       onOpenRoom={(rid) => {
         void openRoom(rid);
       }}
@@ -970,10 +977,26 @@ export default function WorkbenchPage() {
       artifacts={artifactsRailEl}
       rightTab={rightTab}
       onRightTabChange={setRightTab}
-      wide={chatWide}
+      selectedProjectNode={
+        selectedProjectEv ? (
+          <ProjectRoomsColumn
+            project={selectedProjectEv}
+            rooms={rooms}
+            data={
+              selectedProjectId in roomsByProject
+                ? roomsByProject[selectedProjectId]
+                : undefined
+            }
+            onOpenRoom={(rid) => {
+              void openRoom(rid);
+            }}
+            onBackToAll={() => setSelProject("")}
+          />
+        ) : null
+      }
       leftHidden={chatListHidden}
-      leftWidth={chatSplitW}
-      onStartLeftDrag={startChatSplitDrag}
+      leftWidth={projSplitW}
+      onStartLeftDrag={startProjSplitDrag}
       leftToggle={chatListToggleBtn}
       onHideLeft={() => setChatListHiddenPersist(true)}
     />
