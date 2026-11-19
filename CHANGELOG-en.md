@@ -1,12 +1,12 @@
-## 0.5.2 (Official 1.2.8 / Dashboard v1.4.3 adaptation release · 2026-11-19)
+## 0.5.2-beta1 (1.2.8 / Dashboard v1.4.3 adaptation · beta series, batch 1 · 2026-11-19)
 
-Official 1.2.8 adaptation release: folds the 0.5.1-beta1.7 (unified-entry /dashboard subpath probe + suggestion prefill) and beta1.8 (selfcheck L1 Dashboard info row + release-alignment docs) content into a stable version. Official companion releases: **AgentTeams 1.2.8** (v1.2.8 = #1673) + **Dashboard v1.4.3** (= v1.4.2 + #281 project-API base-path fix).
+1.2.8 adaptation beta series, batch 1: folds the 0.5.1-beta1.7 (unified-entry /dashboard subpath probe + suggestion prefill) and beta1.8 (selfcheck L1 Dashboard info row + release-alignment docs) content into a stable version. Official companion releases: **AgentTeams 1.2.8** (v1.2.8 = #1673) + **Dashboard v1.4.3** (= v1.4.2 + #281 project-API base-path fix).
 
 - **Adaptation verdict (verified)**: #1673 is a server-internal team-room alias fix (no /teams API shape change); #281 is a Dashboard-internal project-API BASE_PATH fix (not consumed by the plugin); #1669 per-human manager rooms are not referenced by the plugin → **no API-shape adaptation**; alignment is entry visibility + release documentation.
 - **Folded from beta1.7**: `probe_dashboard` subpath probe + suggestion prefill (save still user-confirmed) + single-entry account wording Matrix-ized (c6915fd) + gate-channel fix.
 - **Folded from beta1.8**: selfcheck L1 "Dashboard (/dashboard)" info row (non-gating; hidden in legacy multi-address form); 01-install / 02-quickstart / 12-config (zh+en) release-alignment notes (updated to v1.4.3 in this version).
-- **Version plan**: 0.5.2 = the 1.2.8 adaptation release; **subsequent refactors build on 0.5.2**. Feature-scope cross-reference: `WB-DASH-COMMITS-1.4.md` (dashboard v1.4.0→v1.4.3 commit survey; chat surface deferred); code-level gaps: `WB-1.2.8-GAPSCAN.md`.
-- **Version carriers**: plugin.json / frontend/package.json → 0.5.2; dist rebuilt per repo convention.
+- **Version plan**: the 0.5.2 adaptation proceeds as a **beta series** (0.5.2-betaN, bumped per batch) and turns stable **0.5.2** once complete; **subsequent refactors build on the 0.5.2 line**. Feature-scope cross-reference: `WB-DASH-COMMITS-1.4.md` (dashboard v1.4.0→v1.4.3 commit survey; chat surface deferred); code-level gaps: `WB-1.2.8-GAPSCAN.md`.
+- **Version carriers**: plugin.json / frontend/package.json → 0.5.2-beta1; dist rebuilt per repo convention.
 - **Verification**: pytest tests/test_entry_auth.py 11/11; selfcheck import check clean; vitest 51 files / 671 tests; tsc --noEmit 0; dist rebuild EXIT=0.
 
 ## 0.5.1-beta1.8 (Release alignment for 1.2.8 / Dashboard v1.4.2: selfcheck Dashboard info row + release docs · 2026-11-19)

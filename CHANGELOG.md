@@ -1,12 +1,12 @@
-## 0.5.2（AgentTeams 1.2.8 / Dashboard v1.4.3 适配正式版 · 2026-11-19）
+## 0.5.2-beta1（AgentTeams 1.2.8 / Dashboard v1.4.3 适配 · beta 系列第 1 批 · 2026-11-19）
 
-1.2.8 适配正式版：将 0.5.1-beta1.7（统一入口 /dashboard 子路径探测 + 建议值预填）与 beta1.8（selfcheck L1 Dashboard 信息行 + 发布对齐文档）内容并入，升正式版。官方配套发布：**AgentTeams 1.2.8**（v1.2.8 = #1673）+ **Dashboard v1.4.3**（= v1.4.2 + #281 项目 API 子路径修复）。
+1.2.8 适配 beta 系列第 1 批：将 0.5.1-beta1.7（统一入口 /dashboard 子路径探测 + 建议值预填）与 beta1.8（selfcheck L1 Dashboard 信息行 + 发布对齐文档）内容并入，升正式版。官方配套发布：**AgentTeams 1.2.8**（v1.2.8 = #1673）+ **Dashboard v1.4.3**（= v1.4.2 + #281 项目 API 子路径修复）。
 
 - **适配结论（已核实）**：#1673 为服务器内部 team room 别名修复（/teams API 形状不变）；#281 为 Dashboard 内部 project API BASE_PATH 修复（插件不消费）；#1669 manager 个人房间插件不引用 → **无 API 形状适配**，适配体现为入口可见性 + 发布对齐文档。
 - **并入 beta1.7**：`probe_dashboard` 子路径探测 + 建议值自动预填（保存仍用户确认）+ 单入口账号文案 Matrix 化（c6915fd）+ gate 通道修正。
 - **并入 beta1.8**：selfcheck L1「Dashboard (/dashboard)」信息行（非门控、旧多地址形态隐藏）；01-install / 02-quickstart / 12-config（zh+en）发布对齐注记（本版更新为 v1.4.3 口径）。
-- **版本规划**：0.5.2 = 1.2.8 适配版，**后续重构基于 0.5.2**。功能范围对照见 `WB-DASH-COMMITS-1.4.md`（dashboard v1.4.0→v1.4.3 commit 整理，聊天面缓做），代码级差距见 `WB-1.2.8-GAPSCAN.md`。
-- **版本载体**：plugin.json / frontend/package.json → 0.5.2；dist 按仓库约定重建。
+- **版本规划**：0.5.2 适配按 **beta 系列**推进（0.5.2-betaN，逐批 bump），全部完成后转正式 **0.5.2**；**后续重构基于 0.5.2 线**。功能范围对照见 `WB-DASH-COMMITS-1.4.md`（dashboard v1.4.0→v1.4.3 commit 整理，聊天面缓做），代码级差距见 `WB-1.2.8-GAPSCAN.md`。
+- **版本载体**：plugin.json / frontend/package.json → 0.5.2-beta1；dist 按仓库约定重建。
 - **验证**：pytest tests/test_entry_auth.py 11/11；selfcheck 导入自检 0 错；vitest 51 文件 / 671 测试；tsc --noEmit 0；dist 重建 EXIT=0。
 
 ## 0.5.1-beta1.8（1.2.8 / Dashboard v1.4.2 官方发布适配：自检 Dashboard 信息行 + 发布对齐文档 · 2026-11-19）
