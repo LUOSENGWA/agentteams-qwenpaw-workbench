@@ -8,7 +8,7 @@ After install, the **AgentTeams Workbench** entry appears on the console home pa
 
 Since 0.5.1-beta1 the Settings page has just **3 fields**: **AgentTeams entry URL → admin account → admin password**.
 
-> **Release alignment**: AgentTeams **1.2.8 (v1.2.8)** is the official release; the unified entry (`AGENTTEAMS_UNIFIED_ENTRY=1`) is the default form for new deployments, and the companion **Dashboard v1.4.2** is served at the `<entry>/dashboard` subpath (optional route). This plugin (0.5.1 line, beta1.7+) is adapted to that form.
+> **Release alignment**: AgentTeams **1.2.8 (v1.2.8)** is the official release; the unified entry (`AGENTTEAMS_UNIFIED_ENTRY=1`) is the default form for new deployments, and the companion **Dashboard v1.4.3** (= v1.4.2 + #281 project-API base-path fix) is served at the `<entry>/dashboard` subpath (optional route). This plugin **0.5.2** (0.5.1 line; beta1.7+ content folded in) is adapted to that form.
 
 ### ① AgentTeams entry URL (required)
 

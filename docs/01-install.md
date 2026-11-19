@@ -50,7 +50,7 @@ QwenPaw 控制台 → 插件管理 → 上传 ZIP。
 2. **管理员账号**：L1 管理员账号（通常 `admin`）——**就是 Matrix 账号**；
 3. **管理员密码**。
 
-点 **保存并验证入口**：插件自动完成 Matrix 登录并用 `GET /api/v1/me` 确认 L1（`permissionLevel=1`），成功后 Controller 管理面/聊天/通知直接可用，无需再粘贴 Controller token。旧部署或旧 Controller 1.2.6 可展开「高级 / 兼容配置」继续用旧多地址字段（官方版本：AgentTeams 1.2.8 / Dashboard v1.4.2，统一入口为默认形态；Dashboard 位于 `<入口>/dashboard`）。详见 [配置参考](./12-config.md)。
+点 **保存并验证入口**：插件自动完成 Matrix 登录并用 `GET /api/v1/me` 确认 L1（`permissionLevel=1`），成功后 Controller 管理面/聊天/通知直接可用，无需再粘贴 Controller token。旧部署或旧 Controller 1.2.6 可展开「高级 / 兼容配置」继续用旧多地址字段（官方版本：AgentTeams 1.2.8 / Dashboard v1.4.3，统一入口为默认形态；Dashboard 位于 `<入口>/dashboard`）。详见 [配置参考](./12-config.md)。
 
 ## 装完验证
 
