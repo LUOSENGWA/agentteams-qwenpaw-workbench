@@ -11,6 +11,7 @@ import {
   requestJsonConditional,
   getCachedRooms,
   httpErrorStatus,
+  httpErrorDetail,
 } from "../shared";
 import {
   cachedRequest,
@@ -103,6 +104,14 @@ export interface AttentionItem {
   notified?: TeamAttentionNotified | null;
   /** Controller 任务详情 URL（行 url）。 */
   url?: string;
+  // ── NMH 结构化载体（#NMH：feat/nmh-backend 透传，map[string]any 原样；
+  // 项目端点键 nmh/nmh_lock（snake_case），团队端点键 nmh/nmhLock
+  // （camelCase）——双轨命名，teamRowToAttentionItem 归一到 nmh/nmh_lock）。
+  // 缺席 = 旧形态记录（诚实降级，绝不伪造）。 ──
+  /** NMH 问题 envelope（record 级 attention[].nmh，kind=nmh_question）。 */
+  nmh?: NmhEnvelope | null;
+  /** NMH 终局锁定（task 级 meta nmhLock；仅终局显式 resolve 写入）。 */
+  nmh_lock?: NmhLock | null;
 }
 
 /** 本地已答记录（去重 + 已回答历史）。 */
@@ -178,6 +187,11 @@ export interface TeamAttentionRow {
   roomId?: string | null;
   /** Controller 任务详情 URL。 */
   url?: string | null;
+  // NMH 结构化载体（camelCase 轨道——controller team inbox 行键名）。
+  /** NMH 问题 envelope（行 nmh）。 */
+  nmh?: Record<string, unknown> | null;
+  /** NMH 终局锁定（行 nmhLock）。 */
+  nmhLock?: Record<string, unknown> | null;
 }
 
 /** fetchTeamAttention 结果（unsupported = 端点 404 未部署，非错误）。 */
@@ -256,6 +270,61 @@ export async function answerAttention(
   })) as { ok: boolean; key?: string; event_id?: string; answered_at?: string };
   invalidateTags(["attention"]);
   return r;
+}
+
+/** TH-4 resolve 端点请求体（contracts/attention.json + attention_resolve.go 契约）：
+ * resolution=所选 option id（自由文本须 evidence.freeform=true 声明，否则
+ * 400 resolution_not_an_option）；comment≤500 runes；evidence≤4KB JSON object；
+ * expectedEventId 把答案绑定到所展示问题（视图过期 → 409 重试）。 */
+export interface AttentionResolveBody {
+  expectedEventId?: string;
+  resolution: string;
+  comment?: string;
+  evidence?: Record<string, unknown>;
+}
+
+/** TH-4 resolve 端点响应（controller 200 体；idempotent=true = 重复提交命中幂等）。 */
+export interface AttentionResolveResult {
+  taskId?: string;
+  resolved?: boolean;
+  idempotent?: boolean;
+  resolvedVia?: string;
+  resolvedBy?: string;
+  resolvedAt?: string;
+  eventId?: string;
+}
+
+/** resolve 结果：成功=控制器已落 trace（resolvedVia=dashboard）；
+ * 失败=状态透传——**404 由调用方判定回退 legacy answer**（旧 controller
+ * 未部署该端点，或项目/任务不存在——回退链路对两者都诚实）；
+ * 409 = 已答/无待答/任务已变更（本地去重口径，UI 置已答不重试）；
+ * 403 = 非团队人类成员；400 = 校验失败（resolution/evidence 形态）。 */
+export type AttentionResolveOutcome =
+  | { ok: true; result: AttentionResolveResult }
+  | { ok: false; status: number; message?: string };
+
+export async function resolveAttention(
+  projectId: string,
+  taskId: string,
+  body: AttentionResolveBody,
+): Promise<AttentionResolveOutcome> {
+  const path = `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/attention/${encodeURIComponent(taskId)}/resolve`;
+  try {
+    const r = (await requestJson(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    })) as AttentionResolveResult;
+    invalidateTags(["attention"]);
+    return { ok: true, result: r };
+  } catch (e) {
+    return {
+      ok: false,
+      status: httpErrorStatus(e) ?? 0,
+      message:
+        httpErrorDetail(e) || (e instanceof Error ? e.message : String(e)),
+    };
+  }
 }
 
 /** 任务房间 room_id 解析：payload 自带优先；缺失时按房间名约定回退——
@@ -346,5 +415,19 @@ export function teamRowToAttentionItem(row: TeamAttentionRow): AttentionItem {
     freeform: row.freeform ?? undefined,
     notified: row.notified ?? null,
     url: row.url ?? undefined,
+    // NMH 双轨归一：团队行 camelCase（nmh/nmhLock）→ 聚合视图
+    // snake_case（nmh/nmh_lock）；纯对象透传（类型化视图走
+    // buildNmhQuestionView/lockPlanSections，不在此做语义解析）。
+    nmh: (row.nmh ?? null) as NmhEnvelope | null,
+    nmh_lock: (row.nmhLock ?? null) as NmhLock | null,
   };
 }
+
+// ─────────────────────────────────────────────────────────────────────
+// NMH 结构化载体（#NMH structured carrier，contracts/attention.json 契约；
+// controller 透传 map[string]any，前端在此做「类型化只读视图」）。
+// 纪律：envelope 字段全可选；缺席 = 旧形态（返回 null，UI 不渲染 NMH 卡——
+// 🏳️ fail-closed，绝不伪造题面/选项/锁定态）。
+
+import type { NmhEnvelope, NmhLock } from "../../lib/nmh";
+export * from "../../lib/nmh";
