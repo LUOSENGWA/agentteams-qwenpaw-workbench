@@ -984,6 +984,23 @@ export default function WorkbenchPage() {
     </div>
   );
 
+  // P0-5：顶栏 4 tab 标签（窄屏收紧图标/间距，保证 390px 下四项全可见
+  // ——旧 10 tab 横向滚动语义不再需要，4 项应一屏放下）。
+  const tabLabel = (
+    Icon: React.ComponentType<{ size?: number }>,
+    label: string,
+  ) => (
+    <span
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: narrow ? 4 : 6,
+      }}
+    >
+      <Icon size={narrow ? 14 : 15} /> {label}
+    </span>
+  );
+
   return (
     <antd.ConfigProvider theme={themeCfg}>
     <WbViewportProvider value={vpValue}>
@@ -1316,10 +1333,10 @@ export default function WorkbenchPage() {
         }}
       >
         {[
-          { key: "home", label: <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><HomeIcon size={15} /> {tr("首页")}</span> },
-          { key: "projects", label: <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><FolderIcon size={15} /> {tr("项目")}</span> },
-          { key: "team", label: <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><TeamIcon size={15} /> {tr("管理")}</span> },
-          { key: "inbox", label: <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BellIcon size={15} /> {tr("通知")}</span> },
+          { key: "home", label: tabLabel(HomeIcon, tr("首页")) },
+          { key: "projects", label: tabLabel(FolderIcon, tr("项目")) },
+          { key: "team", label: tabLabel(TeamIcon, tr("管理")) },
+          { key: "inbox", label: tabLabel(BellIcon, tr("通知")) },
         ]
           .map((item) => {
           const active = tab === item.key;
@@ -1335,8 +1352,8 @@ export default function WorkbenchPage() {
                 border: "none",
                 background: "transparent",
                 cursor: "pointer",
-                padding: narrow ? "5px 9px" : "9px 14px",
-                fontSize: narrow ? 13 : 13.5,
+                padding: narrow ? "5px 6px" : "9px 14px",
+                fontSize: narrow ? 12.5 : 13.5,
                 whiteSpace: "nowrap",
                 color: active ? PRIMARY : t.textSecondary,
                 fontWeight: active ? 700 : 400,
@@ -1344,7 +1361,7 @@ export default function WorkbenchPage() {
                 transition: "color 0.15s, border-color 0.15s",
                 display: "inline-flex",
                 alignItems: "center",
-                gap: 6,
+                gap: narrow ? 4 : 6,
               }}
               onMouseEnter={(e) => {
                 if (!active)
