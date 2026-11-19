@@ -8,6 +8,8 @@
 
 配置页主体只有 **3 个字段**（0.5.1-beta1 起）：**AgentTeams 入口地址 → 管理员账号 → 管理员密码**。
 
+> **官方版本对齐**：AgentTeams **1.2.8（v1.2.8）** 已正式发布，统一入口（`AGENTTEAMS_UNIFIED_ENTRY=1`）是新部署的默认形态；配套 Dashboard **v1.4.3**（= v1.4.2 + #281 项目 API 子路径修复）以 `<入口>/dashboard` 子路径提供（可选路由）。本插件 **0.5.2**（0.5.1 系列，beta1.7+ 内容并入）已按该形态适配。
+
 ### ① AgentTeams 入口地址（必填）
 
 填 Higress 统一暴露的**单一入口**（内外网同一地址），例如：
@@ -16,6 +18,8 @@
 - 生产：`https://agentteams.example.com`
 
 同一入口上 `/api` 走 Controller、`/_matrix` 走 Matrix、`/v1` 走模型网关——**Controller/Matrix/模型地址都由入口自动派生，不需要另填**。
+
+> **Core ≥1.2.8 统一入口**（`AGENTTEAMS_UNIFIED_ENTRY=1`，1.2.8 起默认安装形态）：Dashboard 挂在 `<入口>/dashboard` 子路径（可选路由）。插件「保存并验证入口」成功后会自动探测 `/dashboard` 并预填 Dashboard 地址（仅预填表单，保存仍由你确认）；Dashboard 重建后网关路由自动重收敛，入口地址无需重填。
 
 ### ② 管理员账号 + ③ 管理员密码（L1 管理员）
 

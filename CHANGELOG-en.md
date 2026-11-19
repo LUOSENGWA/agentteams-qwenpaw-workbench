@@ -1,3 +1,33 @@
+## 0.5.2 (Official 1.2.8 / Dashboard v1.4.3 adaptation release · 2026-11-19)
+
+Official 1.2.8 adaptation release: folds the 0.5.1-beta1.7 (unified-entry /dashboard subpath probe + suggestion prefill) and beta1.8 (selfcheck L1 Dashboard info row + release-alignment docs) content into a stable version. Official companion releases: **AgentTeams 1.2.8** (v1.2.8 = #1673) + **Dashboard v1.4.3** (= v1.4.2 + #281 project-API base-path fix).
+
+- **Adaptation verdict (verified)**: #1673 is a server-internal team-room alias fix (no /teams API shape change); #281 is a Dashboard-internal project-API BASE_PATH fix (not consumed by the plugin); #1669 per-human manager rooms are not referenced by the plugin → **no API-shape adaptation**; alignment is entry visibility + release documentation.
+- **Folded from beta1.7**: `probe_dashboard` subpath probe + suggestion prefill (save still user-confirmed) + single-entry account wording Matrix-ized (c6915fd) + gate-channel fix.
+- **Folded from beta1.8**: selfcheck L1 "Dashboard (/dashboard)" info row (non-gating; hidden in legacy multi-address form); 01-install / 02-quickstart / 12-config (zh+en) release-alignment notes (updated to v1.4.3 in this version).
+- **Version plan**: 0.5.2 = the 1.2.8 adaptation release; **subsequent refactors build on 0.5.2**. Feature-scope cross-reference: `WB-DASH-COMMITS-1.4.md` (dashboard v1.4.0→v1.4.3 commit survey; chat surface deferred); code-level gaps: `WB-1.2.8-GAPSCAN.md`.
+- **Version carriers**: plugin.json / frontend/package.json → 0.5.2; dist rebuilt per repo convention.
+- **Verification**: pytest tests/test_entry_auth.py 11/11; selfcheck import check clean; vitest 51 files / 671 tests; tsc --noEmit 0; dist rebuild EXIT=0.
+
+## 0.5.1-beta1.8 (Release alignment for 1.2.8 / Dashboard v1.4.2: selfcheck Dashboard info row + release docs · 2026-11-19)
+
+Plugin adaptation batch after the official release of AgentTeams 1.2.8 (v1.2.8 = #1673) and the companion Dashboard v1.4.2 (includes the #274 unified-entry subpath + #278 sign-in). Verified: #1673 is a server-internal team-room alias fix (no /teams API shape change), #281 is a Dashboard-internal project-API base-path fix (not consumed by the plugin) — **no API-shape differences to adapt**; the #1669 per-human manager rooms are not referenced by the plugin (verified earlier). This batch adds visibility:
+
+- **feat(selfcheck): new "Dashboard (/dashboard)" info row in L1**: in unified-entry form it probes via `probe_dashboard` (200/3xx/401/403 = available, 404/405 = not published, unreachable = unknown) and shows the status + URL in the detail; **non-gating** (the route is optional — absence is not unhealthy); hidden in legacy multi-address form (no entry_url).
+- **docs (zh/en) release alignment**: 02-quickstart "release alignment" note, 01-install official-release sentence, 12-config compatibility section entry for 1.2.8 / v1.4.2 (unified entry as the default form, /dashboard as an optional route, prefill + selfcheck row explanation).
+- **Version carriers**: plugin.json / frontend/package.json → 0.5.1-beta1.8; dist rebuilt per repo convention.
+- **Verification**: pytest tests/test_entry_auth.py 11/11; selfcheck_levels import check clean; vitest 51 files / 671 tests; tsc --noEmit 0 (previous batch); dist rebuild EXIT=0.
+
+## 0.5.1-beta1.7 (Single-entry Dashboard subpath: /dashboard probe + suggested prefill + Matrix wording for entry auth + gate-channel fix · 2026-11-19)
+
+Aligned with upstream #274 (dashboard unified entry; shiyiyue1102's subpath fix: since Core 1.2.8 the default install form is `AGENTTEAMS_UNIFIED_ENTRY=1` with the Dashboard served at `<entry>/dashboard`): after a successful single-entry verification the plugin now probes the Dashboard route and offers a suggested URL. Also lands fix/single-entry-matrix-wording (entry account copy corrected from "L1 admin" to "Matrix account", cherry-pick c6915fd) and a vitest-channel fix (argv-anchored gate test excluded from vitest; the gate channel remains authoritative).
+
+- **feat(settings): single-entry /dashboard subpath probe + suggested prefill (#274 alignment)**: `entry_auth.probe_dashboard` (200/3xx/401/403 = published, 404/405 = not published, unreachable = unknown; read-only, never raises); `verify_entry` attaches `dashboard{url,available,status}` on success; the frontend pre-fills the suggested URL only when the Dashboard field is empty (form prefill only — saving is still user-confirmed); the result panel shows "Dashboard available / this entry does not expose /dashboard"; zh+en i18n; `tests/test_entry_auth.py` +4 (200/302 available, 404 not published, unreachable unknown). Docs: 02-quickstart (zh/en) unified-entry section documents the Dashboard subpath.
+- **fix(settings): single-entry account copy says Matrix, not L1 admin (c6915fd, cherry-pick of c5e7951)**: "Admin account (L1 admin)" → "Matrix account", placeholder "L1 admin account (usually admin)" → "Matrix account (usually admin)", "Admin password" → "Matrix password" (aria-labels / placeholders / validation copy); permission-level status rows ("L1 admin") are unchanged.
+- **fix(gate): exclude model-provider-follow from the vitest channel**: it is a gate-channel test (primary channel `node scripts/vitest-gate.mjs`, 16/16 green); its path anchor requires `process.argv[1]`'s parent to be frontend/, which under vitest points at the npx-cached vitest itself → top-level readSrc ENOENT reported as a suite failure; the gate channel is unaffected.
+- **Version carriers**: plugin.json / frontend/package.json → 0.5.1-beta1.7; dist rebuilt per repo convention (ASCII + \\uXXXX escape form; new copy verified present in the bundle in escaped form).
+- **Verification**: pytest tests/test_entry_auth.py 11/11; vitest 51 files / 671 tests passing; tsc --noEmit 0; bash gate (model-provider-follow) 16/16.
+
 ## 0.5.1-beta1.6 (Refactor wrap-up: rebase onto upstream 0.5.1 + bilingual i18n completion + stale-test fixes + version-carrier alignment, 2026-11-19)
 
 Workbench plugin refactor wrap-up batch: feat/project-nav-v2 linearly replayed onto upstream 0.5.1 (agentteams/main) — 24 patch-identical duplicate commits + 9 pure dist rebuilds + 2 merges + 2 release commits equivalent to upstream 42debef skipped with evidence; 19 unique commits replayed, non-dist tree byte-identical to pre-rebase — then residue audited, bilingual i18n gaps filled, stale assertions fixed, all version carriers aligned, dist rebuilt per repo convention.

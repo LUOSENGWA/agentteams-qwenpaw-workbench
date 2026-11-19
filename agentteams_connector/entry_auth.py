@@ -168,6 +168,37 @@ async def probe_me(
     }
 
 
+async def probe_dashboard(base: str, timeout: float = 5.0) -> Dict[str, Any]:
+    """GET {entry}/dashboard → 探测统一入口是否启用 dashboard 路由。
+
+    Core ≥1.2.8 统一入口（AGENTTEAMS_UNIFIED_ENTRY=1）只暴露一个网关地址，
+    Dashboard 挂在 <entry>/dashboard 子路径（可选路由）：
+    - 200/3xx/401/403 = 路由已发布（可能重定向到 sign-in 或需要鉴权）；
+    - 404/405 = 未发布该路由；全部候选不可达 → unknown（available=None）。
+    只读探测，返回数据不抛。
+    """
+    last_status: int | None = None
+    for candidate in _entry_candidates(base):
+        origin = candidate.rstrip("/")
+        try:
+            async with GatedAsyncClient(timeout=timeout, verify=False) as client:
+                resp = await client.get(origin + "/dashboard", allow_redirects=False)
+        except Exception:  # noqa: BLE001
+            continue
+        code = int(resp.status_code)
+        if code in (200, 301, 302, 307, 308, 401, 403):
+            return {"ok": True, "url": origin + "/dashboard", "available": True, "status": code}
+        if code in (404, 405):
+            return {"ok": True, "url": origin + "/dashboard", "available": False, "status": code}
+        last_status = code
+    return {
+        "ok": False,
+        "url": str(base or "").rstrip("/") + "/dashboard",
+        "available": None,
+        "status": last_status,
+    }
+
+
 async def verify_entry(
     entry_url: str,
     username: str,
@@ -200,6 +231,15 @@ async def verify_entry(
         out["note"] = "账号验证成功，但权限等级不是 L1（{level}）——单入口模式需要 L1 管理员账号".format(
             level=out["permissionLevel"]
         )
+    if out["ok"]:
+        # 统一入口部署下 Dashboard 挂在 <entry>/dashboard：顺手探测并给出
+        # 建议值（前端仅在 Dashboard 地址为空时自动填入，保存仍由用户确认）。
+        dash = await probe_dashboard(login["base"])
+        out["dashboard"] = {
+            "url": out["base"] + "/dashboard",
+            "available": dash.get("available"),
+            "status": dash.get("status"),
+        }
     return out
 
 

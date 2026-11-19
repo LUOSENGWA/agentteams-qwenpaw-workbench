@@ -32,6 +32,7 @@ The **Test connection** button runs the same validation with unsaved draft value
 - **Legacy multi-address config** (Matrix/Controller LAN+WAN entries, Controller token, Higress Console, SGLang, address mode, …) stays readable after upgrade; the Settings page shows a "legacy multi-address config detected" hint with a one-click suggested entry to migrate.
 - Migration writes the new fields only (`entry_url` + `config_schema=single`) and derives the canonical addresses; **legacy fields are not hard-deleted** (rollback / older plugin versions can still read them).
 - Saving with an empty entry URL **rolls back to the legacy multi-address form**; the advanced fields take effect again.
+- **Official releases 1.2.8 (v1.2.8) / Dashboard v1.4.3**: the unified entry is the default form for new deployments; the Dashboard lives at `<entry>/dashboard` (optional route). After a successful entry verification the plugin probes it and pre-fills the Dashboard URL when empty; selfcheck L1 shows an informational "Dashboard (/dashboard)" row (non-gating).
 - **Legacy Controller 1.2.6** has no `/api/v1/me`: chat/room-side features still work with a single entry, but management surfaces require a Controller token under **Advanced / compatibility** (compat path). Newer Controllers (#1573+) accept the L1 Matrix account directly, no token required.
 
 ## Advanced / compatibility (collapsed by default)

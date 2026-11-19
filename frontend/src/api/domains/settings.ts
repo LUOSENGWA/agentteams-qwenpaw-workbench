@@ -357,6 +357,8 @@ export interface VerifyEntryResult {
   state?: "matrix_l1" | "matrix_scoped" | "unknown" | string;
   error?: string | null;
   note?: string;
+  /** 统一入口 /dashboard 子路径探测（Core ≥1.2.8）：available=null = 不可达/未知。 */
+  dashboard?: { url?: string; available?: boolean | null; status?: number } | null;
 }
 
 /** D41 单一入口验证（草稿值可未保存；密码 "***"/省略 = 用已存值）。

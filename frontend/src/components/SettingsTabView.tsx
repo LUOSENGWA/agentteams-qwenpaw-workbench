@@ -406,6 +406,15 @@ export function SettingsTabView(props: {
                 level: String(entryResult.permissionLevel ?? 0),
               })}
               {entryResult.note ? ` — ${entryResult.note}` : ""}
+              {entryResult.dashboard?.available === true ? (
+                <div>
+                  {tr("Dashboard 可用：{url}（已自动填入，保存前可修改）", {
+                    url: entryResult.dashboard.url || "",
+                  })}
+                </div>
+              ) : entryResult.dashboard?.available === false ? (
+                <div>{tr("该入口未启用 /dashboard（可手动填写 Dashboard 地址）")}</div>
+              ) : null}
             </div>
           ) : (
             <div
