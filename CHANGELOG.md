@@ -1,3 +1,15 @@
+## 0.5.1-beta1.2（前端 P0-B 第二批：NMH 注意力卡 + 任务向导 + 管理 9 域 + KB 降级 · 2026-11-18）
+
+P0-B 五项：① NMH 单题注意力卡（resolve 端点 + 404 legacy 回退 + 409 本地去重）② nmh_lock 只读决策卡 ③ 新建任务向导三步（room_id 强关联新项目）④ 管理页并入 ManageRail 9 域（models 仅 admin）⑤ 版本收敛。另 Knowledge API 探测优雅降级（真实 indexer 未接线、默认 503）全链路「小 Tag、不弹窗」。
+
+- **NMH 单题卡（item 1）**：attention record nmh envelope → NmhQuestionCard：一次一问（第 i/N 题 + 终局判定 phase=lock/index≥total）、应答面 = 持久展示面、suggested 仅徽章绝不自动选中/提交；无源或 envelope 不完整不渲染（🏳️ fail-closed）；回答走 POST /api/v1/projects/{id}/attention/{taskId}/resolve，404 → legacy answer 回退、409 → 本地去重（已答三态标签：端点/legacy/去重）
+- **锁定决策卡（item 2）**：task 级 nmh_lock 只读：locked_at 服务端 UTC 只展示绝不本地计算；决策树节点 answered/pending；spec 四字段（goal/acceptance/out_of_scope/decision_class）缺字段缺行；其余字段 extras 原样透传；AttentionPanel 两分支共用（平铺或 NMH 卡，锁定态都可见）
+- **任务向导（item 3）**：项目/房间选择（新群/既有项目）→ 需求描述（标题≤100/描述≤2000/期望选填）→ 确认发起；room_id 强关联：先 openDm 建 DM 房（create-or-reuse）→ POST /api/v1/projects 带 source_room_id（CreateProject 唯一 create 阶段房间字段）→ intake 需求消息发进房间；不做 TASK: id 命名、不猜 room_id；项目创建失败分类提示（404 未部署/409 冲突/403 无权限/4xx 参数）且房间已落地可重试；intake 失败 warning 不停
+- **管理 9 域（item 4）**：管理域 5→9，新增 knowledge/models/selfcheck/settings 全页域；models 仅 admin 可见（rail 行级 + 渲染双守卫）；去 WorkbenchPage 临时入口行（ManagePage 常驻 + initialSection 深链 + onSectionChange 单向同步）
+- **KB 优雅降级（硬约束）**：Knowledge API 默认 503 upstream_unavailable（真实 indexer 未接线）→ KB 页探测 GET /agentteams-proxy/controller/api/v1/knowledge/scopes（不新增代理 target）：200=available / 503+upstream_unavailable=not-wired（预期态）/ 404、405=not-deployed（controller 未部署该路由）/ 其他与网络失败=error；页顶小 Tag、禁错误弹窗、探测永不抛错
+- **纯函数抽取（可测性）**：lib/nmh.ts / lib/kbProbe.ts / lib/newTaskWizard.ts 零 import、零 i18n（错误 = 字典键字面量，组件层 tr），node --test 直跑；新增 22 条单测
+- **验证**：tsc --noEmit 0 错 / vite build 绿 / i18n-gate DICT=3002 缺 0 重 0 / node --test 6 文件 36 用例全绿（新增 22）/ vitest-gate 89 PASS 0 FAIL（8/8 套件）/ 裸 node --test 红名单 55 文件与基线完全一致不新增 / 本地宿主机 force 热装，restartCount=0
+
 ## 0.5.1-beta1.1（前端 P0 第一批：4 tab 收敛壳 + i18n P0 十条修复 · 2026-11-18）
 
 顶栏由 10 个 tab 收敛为 **4 个（首页 / 项目 / 管理 / 通知）**，项目页合并原聊天/工作流/产物为三栏工作区，原独立入口收进管理页临时入口行；移动端同一套 4 tab。同步修复 I18N 审计 P0 十条与字典 2 处缺陷（en 残留中文 / 占位符不一致）。
