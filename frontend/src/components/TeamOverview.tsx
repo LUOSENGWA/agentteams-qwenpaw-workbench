@@ -47,6 +47,10 @@ interface TeamOverviewProps {
  * （Leader/Worker/Manager）——「私聊」视图按对象角色分区显示；
  * 无此 prop 或查不到角色时退回扁平列表（人类 DM 归「其他」）。 */
   workerRoleByMxid?: Record<string, string>;
+  /** 嵌入态（阶段 1 项目页左栏 ProjectSidebar 内嵌）——隐藏「群聊」标题行
+   * （标题/人数徽标/当前身份）；工具行（筛选/排序/刷新/搜索/全部已读）保留。
+   * 默认 false：现有调用方逐像素不变。 */
+  embedded?: boolean;
 }
 
 function TeamOverview(props: TeamOverviewProps) {
@@ -69,6 +73,7 @@ function TeamOverview(props: TeamOverviewProps) {
     roomProjectNames,
     attentionPendingByRoom,
     workerRoleByMxid,
+    embedded = false,
   } = props;
   const [filter, setFilter] = React.useState<"all" | "group" | "dm">("all");
   // B3：房间收藏（客户端本地 localStorage——Element 无房间级收藏协议：
@@ -262,19 +267,23 @@ function TeamOverview(props: TeamOverviewProps) {
           flexWrap: "wrap",
         }}
       >
-        <antd.Typography.Title level={4} style={{ margin: 0 }}>
-          {tr("团队房间")}
-        </antd.Typography.Title>
-        <antd.Badge
-          count={totalMembers}
-          showZero
-          overflowCount={999}
-          style={{ backgroundColor: PRIMARY }}
-        />
-        {user_id ? (
-          <antd.Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {tr("当前身份：")} {user_id}
-          </antd.Typography.Text>
+        {!embedded ? (
+          <>
+            <antd.Typography.Title level={4} style={{ margin: 0 }}>
+              {tr("团队房间")}
+            </antd.Typography.Title>
+            <antd.Badge
+              count={totalMembers}
+              showZero
+              overflowCount={999}
+              style={{ backgroundColor: PRIMARY }}
+            />
+            {user_id ? (
+              <antd.Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                {tr("当前身份：")} {user_id}
+              </antd.Typography.Text>
+            ) : null}
+          </>
         ) : null}
         <div style={{ flex: 1 }} />
         {onMarkAllRead ? (

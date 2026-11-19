@@ -50,6 +50,8 @@ export function useWorkbenchUi() {
     // P0-5：项目页右栏子 tab（workflow / artifacts）+ 管理页域（team/…/settings）。
     rightTab?: string;
     manageSection?: string;
+    // 阶段 1：项目页选中项目（概览）——"" = 未选中。
+    selectedProject?: string;
   } => {
     try {
       const raw = window.localStorage.getItem(key);
@@ -94,6 +96,7 @@ export function useWorkbenchUi() {
       inboxSubTab?: string;
       rightTab?: string;
       manageSection?: string;
+      selectedProject?: string;
     } | null
   >(null);
   if (initialUi.current === null) {

@@ -10,6 +10,8 @@ import {
   type WorkerTreeTeam,
   type WorkflowEvent,
   type AuthStatus,
+  fetchProjectRooms,
+  type ProjectRoomsResponse,
 } from "./api";
 import RoomChat from "./components/RoomChat";
 import { MobileQuickBar, useQuickBarVisible } from "./components/MobileQuickBar";
@@ -44,6 +46,8 @@ import { useWorkbenchEvents } from "./WorkbenchPageEvents";
 import { useWorkbenchChatActions } from "./WorkbenchPageActions";
 import { useWorkbenchChatLayout } from "./WorkbenchPageLayout";
 import { ProjectWorkspace } from "./components/ProjectWorkspace";
+import { ProjectOverview } from "./components/ProjectOverview";
+import { ProjectSidebar } from "./components/ProjectSidebar";
 import { resolveTabRoute, type WbManageSection } from "./lib/tabRoute";
 import { useWorkbenchDerived } from "./WorkbenchPageDerived";
 import {
@@ -324,14 +328,36 @@ export default function WorkbenchPage() {
     tr,
   });
 
+  // 阶段 1「项目→房间」导航：项目页主区选中项目（概览）——持久化（"" = 未选中）；
+  // 项目树展开态为会话级（不持久，刷新回收起默认态）。
+  const [selectedProjectId, setSelectedProjectIdState] = React.useState<string>(
+    () => initialUi.current?.selectedProject || "",
+  );
+  const setSelProject = React.useCallback(
+    (runId: string) => {
+      setSelectedProjectIdState(runId);
+      mergeUiState({ selectedProject: runId });
+    },
+    [mergeUiState],
+  );
+  const [expandedProjects, setExpandedProjects] = React.useState<
+    Record<string, boolean>
+  >({});
+  const toggleExpandProject = React.useCallback((runId: string) => {
+    setExpandedProjects((prev) => ({ ...prev, [runId]: !prev[runId] }));
+  }, []);
+
   // P0-5：项目详情落「项目」页——先选右栏工作流子 tab（「查看派发」语义），
   // 再复用 Data 层既有 handleOpenProject（设置选中 run + 切 projects tab）。
   const openProject = React.useCallback(
     (runId: string) => {
       setRightTab("workflow");
       handleOpenProject(runId);
+      // 阶段 1：同时选中该项目（主区概览）——深链 /projects/:uid 与房间内项目
+      // pill 同路径；已开房间不受影响（中栏 chatRoomEl 优先于概览）。
+      setSelProject(runId);
     },
-    [setRightTab, handleOpenProject],
+    [setRightTab, handleOpenProject, setSelProject],
   );
 
   // attention 决策面（NMH §8）——顶栏 badge / 全局弹窗 / 通知页「待决策」
@@ -625,6 +651,38 @@ export default function WorkbenchPage() {
     setChatListHiddenPersist,
   });
 
+  // 阶段 1：项目首次展开时取权威 rooms 端点（fetchProjectRooms 内置 15s 缓存）；
+  // null = 端点未部署（UI 从快照派生并标注），undefined = 尚未取（Spin）。
+  const [roomsByProject, setRoomsByProject] = React.useState<
+    Record<string, ProjectRoomsResponse | null | undefined>
+  >({});
+  React.useEffect(() => {
+    const missing = workflowEvents.filter(
+      (ev) => expandedProjects[ev.runId] && !(ev.runId in roomsByProject),
+    );
+    if (missing.length === 0) return;
+    let cancelled = false;
+    for (const ev of missing) {
+      void (async () => {
+        try {
+          const data = await fetchProjectRooms(ev.runId, ev.team_id);
+          if (!cancelled)
+            setRoomsByProject((prev) =>
+              ev.runId in prev ? prev : { ...prev, [ev.runId]: data },
+            );
+        } catch {
+          if (!cancelled)
+            setRoomsByProject((prev) =>
+              ev.runId in prev ? prev : { ...prev, [ev.runId]: null },
+            );
+        }
+      })();
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [expandedProjects, workflowEvents, roomsByProject]);
+
   // R2：移动端快捷条（≤600px 才显示；桌面不渲染）。
   const quickBarVisible = useQuickBarVisible();
   const handleQuickBarSelect = React.useCallback(
@@ -818,6 +876,7 @@ export default function WorkbenchPage() {
       onGlobalSearch={openGlobalSearch}
       onMarkAllRead={handleMarkAllRead}
       markingAllRead={markingAllRead}
+      embedded
     />
   );
   // P0-5：项目页三栏壳——左=会话列表（原 chat 列表）、中=聊天、右=工作流/产物。
@@ -860,10 +919,52 @@ export default function WorkbenchPage() {
     />
   );
   const artifactsRailEl = <Artifacts rooms={rooms} />;
+  // 阶段 1：项目概览（主区）——选中项目才渲染；未选中 → null（中栏落回聊天/占位）。
+  const selectedProjectEv = React.useMemo(
+    () =>
+      workflowEvents.find((ev) => ev.runId === selectedProjectId) ?? null,
+    [workflowEvents, selectedProjectId],
+  );
+  const projectOverviewEl = selectedProjectEv ? (
+    <ProjectOverview
+      project={selectedProjectEv}
+      rooms={rooms}
+      roomsData={
+        selectedProjectId in roomsByProject
+          ? roomsByProject[selectedProjectId]
+          : undefined
+      }
+      onBack={() => setSelProject("")}
+      onOpenRoom={(rid) => {
+        void openRoom(rid);
+      }}
+    />
+  ) : null;
+  // 阶段 1：项目页左栏——上=项目树（一级=项目，展开见该项目 rooms），
+  // 下=会话列表（TeamOverview embedded；无项目归属的会话仍可见，不回归）。
+  const projectSidebarEl = (
+    <ProjectSidebar
+      projects={workflowEvents}
+      loading={workflowLoading}
+      rooms={rooms}
+      selectedProjectId={selectedProjectId}
+      expanded={expandedProjects}
+      onToggleExpand={toggleExpandProject}
+      onSelectProject={(rid) => {
+        setSelProject(rid);
+      }}
+      onOpenRoom={(rid) => {
+        void openRoom(rid);
+      }}
+      roomsByProject={roomsByProject}
+    >
+      {chatListEl}
+    </ProjectSidebar>
+  );
   const projectTabChildren = (
     <ProjectWorkspace
-      left={chatListEl}
-      center={chatRoomEl}
+      left={projectSidebarEl}
+      center={chatRoomEl ?? projectOverviewEl}
       placeholder={chatPlaceholderEl}
       workflow={workflowRailEl}
       artifacts={artifactsRailEl}

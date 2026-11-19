@@ -51,6 +51,8 @@ interface TaskTransition {
 export interface TaskDetail {
   task_id: string;
   project_id?: string;
+  /** 任务房（TaskMeta room_id；controller taskDetail.room_id，omitempty）。 */
+  room_id?: string;
   status?: string;
   spec_path?: string;
   assigned_to?: string;
@@ -97,6 +99,9 @@ export interface WorkflowEvent {
     }>;
     history?: unknown[];
   };
+  /** 项目群房间（controller workflowResponse.project_room_id = meta room_id；
+   * 旧 Controller 不透出 → 缺。注意 room_id 字段是 source_room_id=发起房，两者不同）。 */
+  projectRoomId?: string;
   room_id: string;
   room_name: string;
   sender: string;
@@ -524,54 +529,21 @@ function isoToMs(v: unknown): number {
   return Number.isNaN(t) ? 0 : t;
 }
 
-/** /13.16（B3 关联判定——两轮根因）：项目↔房间。
- * 实盘根因（源码 + 部署真值双证）：
- * ① 项目群真 ID 写在 meta.json 的 `project_room_id`，Controller 的 Go
- * projectMeta 结构体只挑 source_room_id 透传 → API 从不暴露项目群 ID；
- * ② workflow.room_id（= meta.source_room_id）只是「发起房间」——QQ 发起
- * 为 `qq:...`、DM 发起为 DM 房间 → 与项目群 room_id 严格相等恒 miss；
- * ③ 13.15 只补了 `Project: <title>` 名称源，但**新项目（按 create_task_room 约定建的）根本
- * 没有 `Project:` 房**——teamharness MCP create_task_room 建的**任务房
- * 命名 `TASK：<projectId>`**（server.py L245/L249 契约；实盘 76 房间
- * 对表：6 个 TASK 房全部漏配）→ 13.16 补第三源。
- * 三源判定（任一命中即关联）：
- * ① source_room_id 严格匹配（`matrix:` 前缀归一后比较）；
- * ② 旧约定项目房：房间名/话题 = `Project: <项目名>`（create-project.sh，
- * 引号容错——兼容手工改名/带引号变体）；
- * ③ 新约定任务房：房间名 = `TASK：<projectId>`（全/半角冒号容错）→ 与
- * `ev.runId`（= project_id）精确相等——房间名内嵌项目 ID，直连正源。
- * 上游若日后暴露 project_room_id（待提 PR），本函数优先其为准源。 */
-export function roomMatchesProject(
-  roomId: string,
-  roomName: string | undefined,
-  roomTopic: string | undefined,
-  ev: WorkflowEvent,
-): boolean {
-  if (!roomId) return false;
-  const stripQ = (s: string) => s.trim().replace(/^['"“”‘’\s]+|['"“”‘’\s]+$/g, "");
-  const norm = (s: string) => s.trim().replace(/^matrix:/i, "");
-  // ① 源房间（Controller 轨 = wf.source_room_id；连接器轨 = 物理房间）。
-  const src = typeof ev.room_id === "string" ? ev.room_id.trim() : "";
-  if (src && norm(src) === norm(roomId)) return true;
-  const title = typeof ev.title === "string" ? ev.title.trim() : "";
-  const runId = typeof ev.runId === "string" ? ev.runId.trim() : "";
-  for (const v of [roomName, roomTopic]) {
-    const s = typeof v === "string" ? stripQ(v) : "";
-    if (!s) continue;
-    // ② 旧约定：项目房命名 `Project: <标题>`（create-project.sh 建）。
-    if (title && s === `Project: ${title}`.trim()) return true;
-    // ③ 新约定：任务房命名 `TASK：<projectId>`（teamharness create_task_room，
-    // server.py「Project task rooms are named TASK：<projectId>」；全角/半角
-    // 冒号容错）——房间名内嵌项目 ID = 直连正源（13.15 实盘
-    // 证明新项目只有任务房、无 `Project:` 房）。
-    const m = /^TASK[:：]\s*(.+)$/.exec(s);
-    if (m) {
-      const pid = stripQ(m[1]);
-      if (pid && runId && pid === runId) return true;
-    }
-  }
-  return false;
-}
+// 项目↔房间关联判定（B3 关联判定，13.16 三源 → 阶段 1 权威化）：
+// 判定实现搬至 lib/projectRooms.ts（纯函数，node --test 可单测）。
+// 阶段 1 重构：第 5 参 authoritativeIds = 写端房间 id 集合（project_room_id /
+// source_room_id / tasks_detail[].room_id，见 lib）→ 严格匹配；无权威数据
+// （null）→ 跑旧三源名称启发式（fallback 轨，非权威判定）。
+// 此处再导出——既有消费方（./api barrel）导入路径不变。
+export {
+  roomMatchesProject,
+  authoritativeRoomIds,
+  deriveProjectRooms,
+  normalizeRoomId,
+  sameRoomId,
+  type ProjectRoomRef,
+  type ProjectRoomSource,
+} from "../../lib/projectRooms";
 
 /** project + workflow → WorkflowEvent（UI 契约映射）。edges 反推 dependsOn。 */function mapProjectWorkflow(
   proj: Record<string, unknown>,
@@ -692,6 +664,11 @@ export function roomMatchesProject(
         }
       : {}),
     room_id: typeof wf.source_room_id === "string" ? wf.source_room_id : "",
+    // 阶段 1：权威项目群房间（写端字段；旧 Controller 无此键 → undefined）。
+    projectRoomId:
+      typeof wf.project_room_id === "string" && wf.project_room_id
+        ? wf.project_room_id
+        : undefined,
     room_name: "",
     sender: "",
     team_id:
@@ -889,4 +866,80 @@ export async function createProject(
   })) as Record<string, unknown>;
   invalidateTags(["workflow", "projects"]);
   return r;
+}
+
+// --- 阶段 1「项目→房间」导航：权威房间列表端点（controller ≥ rooms 分支）---
+
+/** 项目的一个权威关联房间（controller GET /api/v1/projects/{id}/rooms）。
+ * kind：project=项目群房（meta room_id）/ source=发起房（meta source_room_id）/
+ * task=任务房（TaskMeta room_id；task_id + title 仅任务房携带）。
+ * room_id 为原始 Matrix room id（寻址用，勿归一）。 */
+export interface ProjectRoomInfo {
+  room_id: string;
+  kind: "project" | "source" | "task";
+  task_id?: string;
+  title?: string;
+}
+
+export interface ProjectRoomsResponse {
+  project_id: string;
+  team_id?: string;
+  rooms: ProjectRoomInfo[];
+}
+
+/** 项目权威房间列表（只读）。404 = 端点未部署（旧 Controller）→ 返回 null，
+ * 调用方用 deriveProjectRooms 从 workflow 快照派生诚实展示（不当错误）；
+ * 跨团队重名项目必带 teamId（裸 id = 409 ambiguous，同 /events 契约）。
+ * 15s 缓存（tags: projects——projects 刷新时整体失效）。 */
+export async function fetchProjectRooms(
+  projectId: string,
+  teamId?: string,
+): Promise<ProjectRoomsResponse | null> {
+  const q = teamId ? `?team=${encodeURIComponent(teamId)}` : "";
+  return cachedRequest(
+    `projectRooms/${encodeURIComponent(projectId)}/${teamId || ""}`,
+    15_000,
+    async () => {
+      try {
+        const raw = (await requestJson(
+          `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/rooms${q}`,
+        )) as Record<string, unknown>;
+        const rooms = (Array.isArray(raw.rooms) ? raw.rooms : [])
+          .map((r) => {
+            const o = (typeof r === "object" && r !== null ? r : {}) as Record<
+              string,
+              unknown
+            >;
+            return {
+              room_id: typeof o.room_id === "string" ? o.room_id : "",
+              kind:
+                o.kind === "source"
+                  ? ("source" as const)
+                  : o.kind === "task"
+                    ? ("task" as const)
+                    : ("project" as const),
+              ...(typeof o.task_id === "string" && o.task_id
+                ? { task_id: o.task_id }
+                : {}),
+              ...(typeof o.title === "string" && o.title
+                ? { title: o.title }
+                : {}),
+            };
+          })
+          .filter((r: { room_id: string }) => r.room_id);
+        return {
+          project_id:
+            typeof raw.project_id === "string" ? raw.project_id : projectId,
+          ...(typeof raw.team_id === "string" && raw.team_id
+            ? { team_id: raw.team_id }
+            : {}),
+          rooms,
+        } as ProjectRoomsResponse;
+      } catch (e) {
+        if (httpErrorStatus(e) === 404) return null;
+        throw e;
+      }
+    },
+    { tags: ["projects"] },
+  );
 }

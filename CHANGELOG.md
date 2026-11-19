@@ -1,3 +1,14 @@
+## 0.5.1-beta1.4（阶段 1「项目→房间」导航重构：项目页左栏一级=项目 + 权威房间关联 · 2026-11-18）
+
+验收口径：L1 项目展开即见全部门 rooms；无项目归属的会话仍可见（不回归）；深链 /projects/:uid 可直达。数据正确性优先：前端消费 controller 权威项目↔房间归属（workflowResponse.project_room_id + 只读 GET /api/v1/projects/{id}/rooms），名称启发式降级为 fallback 并标注。
+
+- **项目页左栏（ProjectSidebar 新）**：一级 = 项目树（搜索 + 时间/名称排序 + 展开/收起）；项目下 = 概览 + 该项目全部 rooms——权威数据源 GET /api/v1/projects/{id}/rooms 端点（未部署 404 → 从 workflow 快照派生并标注「房间为快照派生」）；尚无房间诚实空态；房间行已加入可点、未加入置灰标注。二级 = 会话列表（TeamOverview 新增 embedded 态——「团队房间」标题行隐藏，筛选/排序/刷新/搜索/全部已读工具行保留）——无项目归属的会话仍可见，不回归
+- **项目概览（ProjectOverview 新）**：选中项目的主区详情页——返回（取消选中）+ 标题 + 状态；元信息卡（状态/计划类型/团队/更新时间/协调者）；房间列表带 kind 徽章（项目群/来源房/任务房 + 任务标题）；已加入房间点开聊天，未加入诚实提示「未加入——暂无法打开聊天」（openRoom 缓存查无房间，不可谎报）
+- **导航与持久化**：openProject（深链 /projects/:uid 与房间内项目 pill）同时选中项目——主区显示概览（无激活房间时）；选中项目持久化 ui-state（selectedProject，"" = 未选中），展开态会话级；返回路径 = RoomChat 返回（关房间 → 概览重现）+ 概览返回（取消选中 → 列表）
+- **数据层**：WorkflowEvent.projectRoomId（= controller workflowResponse.project_room_id，旧 Controller 缺）+ TaskDetail.room_id（taskDetail.room_id）；fetchProjectRooms（15s 缓存；404 → null = 端点未部署；跨团队重名项目必带 teamId，同 /events 契约）；roomMatchesProject 搬 lib/projectRooms.ts 纯函数化 + 第 5 参权威房间 id 集合（写端字段 project_room_id/source_room_id/tasks_detail[].room_id → 严格匹配；无权威数据 → 旧三源名称启发式 fallback 轨）——房间卡/活动轨标签（roomProjectByRoom/roomProjectNames）仅在 ev.projectRoomId 存在时走权威模式，现网 L1 部署（旧 Controller）行为逐字不变
+- **纯函数（可测性）**：lib/projectRooms.ts（normalizeRoomId/sameRoomId/deriveProjectRooms/authoritativeRoomIds/roomMatchesProject）零导入，node --test 直跑；tests/project-rooms.test.mts 8 例（严格 vs fallback vs 去重/优先级/前缀归一）
+- **验证**：tsc --noEmit 0 错 / vite build 绿 / i18n-gate DICT=3009 缺 0 重 0 / node --test 全绿（新增 8）/ 双容器 force 安装 + 本地 staging 栈（controller+service 含 rooms 端点）端到端验证（项目创建 → rooms 端点权威归属 → 插件左栏验收，见发布回执）
+
 ## 0.5.1-beta1.3（L2 分权 UX 修复：L1-only 控件/入口/区块对 L2 整块不渲染 · 2026-11-18）
 
 用户反馈：L2 账号到处看到「需要 L1 账号 / 需要 Controller 管理员 token」类提示，但 L2 没有 L1 账号、提示无用。本批把 L1-only 的**入口/区块**从「disabled + 提示」改为**对 L2 整块不渲染**（L1 行为逐处保持不变）；数据只读展示与 L2 自身功能（团队拓扑 / 文件 / 自检 / 配置 / Worker 会话）保留。

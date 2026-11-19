@@ -3,6 +3,7 @@
 // 壳持有的 React state 经 ctx 传入，标识符保持原名。
 
 import {
+  authoritativeRoomIds,
   roomMatchesProject,
   type AdminData,
   type TeamRoom,
@@ -65,7 +66,24 @@ export function useWorkbenchDerived(ctx: WorkbenchPageDerivedCtx) {
     const m: Record<string, WorkflowEvent> = {};
     for (const room of rooms) {
       for (const ev of workflowEvents) {
-        if (roomMatchesProject(room.room_id, room.name, undefined, ev)) {
+        if (
+          roomMatchesProject(
+            room.room_id,
+            room.name,
+            undefined,
+            ev,
+            // 阶段 1：写端权威房间集合（project_room_id/source_room_id/任务房）；
+            // null = 无权威数据（旧 Controller）→ 名称启发式 fallback。
+            authoritativeRoomIds({
+              projectRoomId: ev.projectRoomId,
+              sourceRoomId: ev.room_id,
+              taskRooms: (ev.taskDetails ?? []).map((td) => ({
+                taskId: td.task_id,
+                roomId: td.room_id,
+              })),
+            }),
+          )
+        ) {
           m[room.room_id] = ev;
           break;
         }
@@ -193,7 +211,24 @@ export function useWorkbenchDerived(ctx: WorkbenchPageDerivedCtx) {
     const m: Record<string, string[]> = {};
     for (const room of rooms) {
       for (const ev of workflowEvents) {
-        if (roomMatchesProject(room.room_id, room.name, undefined, ev)) {
+        if (
+          roomMatchesProject(
+            room.room_id,
+            room.name,
+            undefined,
+            ev,
+            // 阶段 1：写端权威房间集合（project_room_id/source_room_id/任务房）；
+            // null = 无权威数据（旧 Controller）→ 名称启发式 fallback。
+            authoritativeRoomIds({
+              projectRoomId: ev.projectRoomId,
+              sourceRoomId: ev.room_id,
+              taskRooms: (ev.taskDetails ?? []).map((td) => ({
+                taskId: td.task_id,
+                roomId: td.room_id,
+              })),
+            }),
+          )
+        ) {
           const list = m[room.room_id] || (m[room.room_id] = []);
           const title = ev.title || ev.runId;
           if (!list.includes(title)) list.push(title);

@@ -1,6 +1,26 @@
 // workflow 域 i18n 字典（自 i18n.ts 按域拆分）：工作流与产物（看板/卡片/项目文件面板/干预/审批卡）。
 
 export const workflowDict: Record<string, { en: string }> = {
+  // ── 阶段 1「项目→房间」导航：项目页左栏 / 项目概览 ──
+  "搜索项目": { en: "Search projects" },
+  "项目群": { en: "Project room" },
+  "来源房": { en: "Source room" },
+  "任务房": { en: "Task room" },
+  "尚未登记房间": { en: "No rooms registered yet" },
+  "未加入——暂无法打开聊天": { en: "Not joined — chat cannot be opened yet" },
+  "返回项目列表": { en: "Back to project list" },
+  "项目房间（{n}）": { en: "Project rooms ({n})" },
+  "房间为快照派生（rooms 端点未部署）": {
+    en: "Rooms derived from snapshot (rooms endpoint not deployed)",
+  },
+  "该项目尚未登记房间——项目群/任务房创建后会出现在这里": {
+    en: "No rooms registered for this project yet — they appear here once project/task rooms are created",
+  },
+  "计划类型": { en: "Plan type" },
+  "协调者": { en: "Coordinator" },
+  "暂无项目——项目经 projectflow 登记后显示": {
+    en: "No projects yet — they appear once registered via projectflow",
+  },
   // ── 第二批：产物页 / 运维 / 管理 / 工作流 / 树 ──
   "项目产物": { en: "Project Artifacts" },
   "信号事件（SIG-*）": { en: "Signal events (SIG-*)" },
