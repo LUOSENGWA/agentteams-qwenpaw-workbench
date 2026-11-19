@@ -34,6 +34,7 @@ import { MenuIcon } from "../components/icons";
 import { ReloadIcon } from "../components/WorkerManageShared";
 import ManageRail from "./ManageRail";
 import {
+  FULL_PAGE_SECTIONS,
   useManageNav,
   type ManageSection,
   type ManageSectionRequest,
@@ -57,6 +58,17 @@ export interface ManagePageProps extends ManageData {
    * 域 + 实体）。裸 section 字符串 = 只落域（旧行为），对象额外选中实体。 */
   sectionRequest?: ManageSectionRequest | null;
   onSectionRequestConsumed?: () => void;
+  /** P0-B item4：初始域（WorkbenchPage 记忆/深链；挂载时生效）。 */
+  initialSection?: ManageSection;
+  /** P0-B item4：域变更上抛（WorkbenchPage 持久化/刷新副作用/admin 守门）。 */
+  onSectionChange?: (s: ManageSection) => void;
+  /** P0-B item4：管理员门控（ManageRail 隐藏模型行 + 模型域守卫）。 */
+  isAdmin?: boolean;
+  /** P0-B item4：全页域渲染（原独立 tab 组件，WorkbenchPage 注入）。 */
+  renderKnowledge?: () => ReactNS.ReactNode;
+  renderModels?: () => ReactNS.ReactNode;
+  renderSelfCheck?: () => ReactNS.ReactNode;
+  renderSettings?: () => ReactNS.ReactNode;
 }
 
 /** 左栏展开态持久化 key（任务书指定 manage.railOpen）。 */
@@ -92,12 +104,27 @@ const SECTION_TITLE: Record<ManageSection, string> = {
   people: "人员管理",
   files: "文件管理",
   cluster: "集群管理",
+  // P0-B item4：正式并入 ManageRail 的 4 个全页域。
+  knowledge: "知识库",
+  models: "模型",
+  selfcheck: "自检",
+  settings: "配置",
 };
 
 function ManagePage(props: ManagePageProps) {
   const t = useThemeColors();
   const tr = useT();
-  const nav = useManageNav();
+  const { initialSection, onSectionChange, isAdmin } = props;
+  const nav = useManageNav(initialSection);
+  // 域变更统一走 tracked（内部 state + 上抛 WorkbenchPage 持久化）。
+  const { setSection: navSetSection } = nav;
+  const setSection = React.useCallback(
+    (s: ManageSection) => {
+      navSetSection(s);
+      onSectionChange?.(s);
+    },
+    [navSetSection, onSectionChange],
+  );
   // #1407 强一致读标记：最近一次「写后强读」经上游 ETag 复核（响应带
   // X-Consistency: strong）时页头显「已同步（强一致）」；无头（端点不
   // 支持/复核失败）不显示——诚实降级，不做全局切换开关。
@@ -122,6 +149,10 @@ function ManagePage(props: ManagePageProps) {
     l1TokenMode,
     workerSessionByName,
     onOpenSettings,
+    renderKnowledge,
+    renderModels,
+    renderSelfCheck,
+    renderSettings,
     rooms,
     attentionPendingByRoom,
     dashboardUrl,
@@ -201,8 +232,7 @@ function ManagePage(props: ManagePageProps) {
   }, []);
 
   // ── section 深链消费（首页 SGLang 卡 → 集群管理；命令面板 → 实体；
-  // 一次性）──
-  const { setSection } = nav;
+  // 一次性；P0-B item4：深链可落 9 域任意一个（setSection 已 tracked 上抛）──
   React.useEffect(() => {
     if (!sectionRequest) return;
     if (typeof sectionRequest === "string") {
@@ -239,6 +269,23 @@ function ManagePage(props: ManagePageProps) {
     setPeopleView,
     setClusterView,
   } = nav;
+
+  // P0-B item4：全页域判定（知识库/模型/自检/配置绕过栏 grid 单栏铺满）。
+  const isFullPage = (FULL_PAGE_SECTIONS as readonly string[]).includes(section);
+  // 模型域仅管理员（rail 行已隐藏；此处守深链/记忆域误入）。
+  React.useEffect(() => {
+    if (section === "models" && !isAdmin) setSection("team");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section, isAdmin]);
+
+  const renderFullPage = () =>
+    section === "knowledge"
+      ? renderKnowledge?.()
+      : section === "models"
+        ? renderModels?.()
+        : section === "selfcheck"
+          ? renderSelfCheck?.()
+          : renderSettings?.();
 
   // ── 栏内容：variant 驱动各 section（mid / right / full）──
   const renderSection = (v: ManageVariant) =>
@@ -589,6 +636,26 @@ function ManagePage(props: ManagePageProps) {
             {renderSection(l2Variant)}
           </div>
         </div>
+      ) : isFullPage ? (
+        // ── P0-B item4：全页域（知识库/模型/自检/配置）单栏铺满；
+        // 域导航 rail 保留（≥3 栏展开时内联成第一列；窄屏走抽屉）──
+        <div
+          style={{
+            flex: "1 1 auto",
+            minHeight: 0,
+            display: "grid",
+            gap: 12,
+            gridTemplateColumns:
+              cols >= 2 && railOpen ? "200px minmax(400px, 1fr)" : "minmax(400px, 1fr)",
+          }}
+        >
+          {cols >= 2 && railOpen ? (
+            <div style={paneStyle}>
+              <ManageRail section={section} onSelect={setSection} isAdmin={isAdmin} />
+            </div>
+          ) : null}
+          <div style={paneStyle}>{renderFullPage()}</div>
+        </div>
       ) : cols >= 2 ? (
         // ── 2/3/4 栏：中栏 + 右栏（3 栏 wide 且展开时左栏内联成第三列；
         // 4 栏域导航恒内联成第一列（收起 56 icon-only），L1 列表列常显；
@@ -609,6 +676,7 @@ function ManagePage(props: ManagePageProps) {
                 section={section}
                 onSelect={setSection}
                 collapsed={cols === 4 && !railOpen}
+                isAdmin={isAdmin}
               />
             </div>
           ) : null}
@@ -639,6 +707,7 @@ function ManagePage(props: ManagePageProps) {
               setSection(s);
               setRailPersist(false);
             }}
+            isAdmin={isAdmin}
           />
         </antd.Drawer>
       ) : null}

@@ -31,7 +31,7 @@ import ManagePage from "./manage/ManagePage";
 import type { ManageSectionRequest } from "./manage/useManageNav";
 import { AttentionDecisionModal } from "./components/AttentionDecisionModal";
 import ControllerTokenGate from "./components/ControllerTokenGate";
-import { TeamIcon, HomeIcon, MessageIcon, BellIcon, NotesIcon, SearchIcon, BrainIcon, SettingsIcon, FolderIcon, TargetIcon } from "./components/icons";
+import { TeamIcon, HomeIcon, MessageIcon, BellIcon, SearchIcon, FolderIcon, TargetIcon } from "./components/icons";
 import KnowledgeBase from "./components/KnowledgeBase";
 import ModelsTab from "./ModelsTab";
 import { WbTooltip } from "./components/WbTooltip";
@@ -448,12 +448,18 @@ export default function WorkbenchPage() {
   const requestManageSection = React.useCallback(
     (s: ManageSectionRequest) => {
       setManageSectionReq(s);
-      // P0-5：管理页临时入口行——深链先落「团队管理」域（ManagePage 承接）。
-      setManageSection("team");
+      // P0-B item4：深链直接落目标域（ManageRail 九域均可达；ManagePage
+      // 消费 sectionRequest 落域并回执，此处先置 state 供持久化/刷新副作用）。
+      setManageSection(typeof s === "string" ? s : s.section);
       setTab("team");
       scrollTabIntoView("team");
     },
     [setManageSection, setTab, scrollTabIntoView],
+  );
+  // P0-B item4：ManagePage 域变更上抛（稳定引用，不击穿 React.memo）。
+  const handleManageSectionChange = React.useCallback(
+    (s: WbManageSection) => setManageSection(s),
+    [],
   );
   const clearManageSectionReq = React.useCallback(() => setManageSectionReq(null), []);
 
@@ -872,114 +878,57 @@ export default function WorkbenchPage() {
     />
   );
 
-  // P0-5：管理页 = ManagePage + 原独立 tab 的临时入口行（P1 正式并入 ManageRail）。
-  // 非管理员无「模型」入口（沿用原 tab 门控）；记忆的模型域对非管理员回退团队域。
-  const effectiveManageSection: WbManageSection =
-    manageSection === "models" && !isAdmin ? "team" : manageSection;
-  const manageEntryItems: {
-    key: WbManageSection;
-    label: string;
-    Icon: typeof TeamIcon;
-  }[] = [
-    { key: "team", label: tr("团队管理"), Icon: TeamIcon },
-    ...(isAdmin
-      ? [{ key: "models" as WbManageSection, label: tr("模型"), Icon: BrainIcon }]
-      : []),
-    { key: "knowledge", label: tr("知识库"), Icon: NotesIcon },
-    { key: "selfcheck", label: tr("自检"), Icon: SearchIcon },
-    { key: "settings", label: tr("配置"), Icon: SettingsIcon },
-  ];
+  // P0-B item4：管理页正式并入 ManageRail（九域：团队/CRD/人员/文件/集群
+  // + 知识库/模型/自检/配置全页域）——原「临时入口行」删除，恒 ManagePage。
+  // 模型域仅管理员（ManageRail 行级门控 + ManagePage/WorkbenchPage 双守卫
+  // 回退团队域）；知识库域切域刷新走上方 knowledgeTick 副作用。
   const teamTabChildren = (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
-      <div
-        style={{
-          flex: "0 0 auto",
-          display: "flex",
-          alignItems: "center",
-          gap: 4,
-          flexWrap: "wrap",
-          paddingBottom: 8,
-          marginBottom: 10,
-          borderBottom: `1px solid ${t.border}`,
-        }}
-      >
-        {manageEntryItems.map((item) => {
-          const active = effectiveManageSection === item.key;
-          return (
-            <button
-              key={item.key}
-              type="button"
-              data-manage-section={item.key}
-              onClick={() => setManageSection(item.key)}
-              style={{
-                border: "none",
-                background: "transparent",
-                cursor: "pointer",
-                padding: narrow ? "6px 10px" : "7px 14px",
-                fontSize: 13,
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                color: active ? PRIMARY : t.textSecondary,
-                fontWeight: active ? 700 : 400,
-                borderBottom: `2px solid ${active ? PRIMARY : "transparent"}`,
-              }}
-            >
-              <item.Icon size={14} /> {item.label}
-            </button>
-          );
-        })}
-      </div>
-      <div
-        style={{
-          flex: "1 1 auto",
-          minHeight: 0,
-          ...(effectiveManageSection === "team" ? null : { overflowY: "auto" as const }),
-        }}
-      >
-        {effectiveManageSection === "knowledge" ? (
-          <KnowledgeBase refreshTick={knowledgeTick} />
-        ) : effectiveManageSection === "models" ? (
-          <ModelsTab />
-        ) : effectiveManageSection === "selfcheck" ? (
-          <SelfCheckTab config={config} layout={selfCheckLayout} />
-        ) : effectiveManageSection === "settings" ? (
-          <SettingsTab
-            onLoginSuccess={onLoginSuccess}
-            config={config}
-            configLoadState={configLoadState}
-            onRetryConfig={handleConfigRetry}
-            onConfigChange={handleConfigChange}
-            chatForceWide={chatForceWide}
-            onChatForceWideChange={setChatForceWidePersist}
-            sseState={sseState}
-          />
-        ) : (
-          <ManagePage
-            teams={workerTree}
-            admin={adminData}
-            treeLoading={spawnLoading}
-            adminLoading={adminLoading}
-            adminFailCount={adminFailCount}
-            onRefreshTree={refreshTree}
-            onRefreshAdmin={refreshAdmin}
-            onDm={handleDmStable}
-            onOpenSettings={gotoSettings}
-            hasToken={isAdmin}
-            activeRef={teamActiveRef}
-            treeSource={treeSource}
-            workerSessionByName={workerSessionStates.byName}
-            myUserId={config?.matrix?.user_id || ""}
-            l1TokenMode={isAdmin && !config?.admin_username}
-            rooms={rooms}
-            attentionPendingByRoom={
-              attention?.deployed ? attentionPendingByRoom : undefined
-            }
-            dashboardUrl={config?.dashboard_url || ""}
-            sectionRequest={manageSectionReq}
-            onSectionRequestConsumed={clearManageSectionReq}
-          />
-        )}
+      <div style={{ flex: "1 1 auto", minHeight: 0 }}>
+        <ManagePage
+          teams={workerTree}
+          admin={adminData}
+          treeLoading={spawnLoading}
+          adminLoading={adminLoading}
+          adminFailCount={adminFailCount}
+          onRefreshTree={refreshTree}
+          onRefreshAdmin={refreshAdmin}
+          onDm={handleDmStable}
+          onOpenSettings={gotoSettings}
+          hasToken={isAdmin}
+          activeRef={teamActiveRef}
+          treeSource={treeSource}
+          workerSessionByName={workerSessionStates.byName}
+          myUserId={config?.matrix?.user_id || ""}
+          l1TokenMode={isAdmin && !config?.admin_username}
+          rooms={rooms}
+          attentionPendingByRoom={
+            attention?.deployed ? attentionPendingByRoom : undefined
+          }
+          dashboardUrl={config?.dashboard_url || ""}
+          sectionRequest={manageSectionReq}
+          onSectionRequestConsumed={clearManageSectionReq}
+          initialSection={manageSection}
+          onSectionChange={handleManageSectionChange}
+          isAdmin={isAdmin}
+          renderKnowledge={() => <KnowledgeBase refreshTick={knowledgeTick} />}
+          renderModels={() => <ModelsTab />}
+          renderSelfCheck={() => (
+            <SelfCheckTab config={config} layout={selfCheckLayout} />
+          )}
+          renderSettings={() => (
+            <SettingsTab
+              onLoginSuccess={onLoginSuccess}
+              config={config}
+              configLoadState={configLoadState}
+              onRetryConfig={handleConfigRetry}
+              onConfigChange={handleConfigChange}
+              chatForceWide={chatForceWide}
+              onChatForceWideChange={setChatForceWidePersist}
+              sseState={sseState}
+            />
+          )}
+        />
       </div>
     </div>
   );

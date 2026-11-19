@@ -18,7 +18,18 @@ import type * as ReactNS from "react";
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
 
-export type ManageSection = "team" | "crd" | "people" | "cluster" | "files";
+/** P0-B item4：5→9 域正式并入 ManageRail（知识库/模型/自检/配置 = 原独立
+ * tab 的全页组件；models 仅管理员可见，门控在 ManageRail/WorkbenchPage）。 */
+export type ManageSection =
+  | "team"
+  | "crd"
+  | "people"
+  | "cluster"
+  | "files"
+  | "knowledge"
+  | "models"
+  | "selfcheck"
+  | "settings";
 export type TeamView = "list" | "topology" | "worker" | "settings";
 export type CrdView = "list" | "human" | "team" | "worker";
 export type PeopleView = "list" | "access" | "perm";
@@ -78,8 +89,16 @@ export interface ManageNav {
   selectFile: (name: string | null) => void;
 }
 
-export function useManageNav(): ManageNav {
-  const [section, setSection] = React.useState<ManageSection>("team");
+/** 全页域（知识库/模型/自检/配置）——ManagePage 渲染时绕过栏 grid 单栏铺满。 */
+export const FULL_PAGE_SECTIONS: readonly ManageSection[] = [
+  "knowledge",
+  "models",
+  "selfcheck",
+  "settings",
+];
+
+export function useManageNav(initial?: ManageSection): ManageNav {
+  const [section, setSection] = React.useState<ManageSection>(initial ?? "team");
   const [teamView, setTeamView] = React.useState<TeamView>("list");
   const [selectedTeam, setSelectedTeam] = React.useState<string | null>(null);
   const [selectedWorker, setSelectedWorker] = React.useState<string | null>(null);
