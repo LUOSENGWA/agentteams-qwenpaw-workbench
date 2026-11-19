@@ -1,3 +1,13 @@
+## 0.5.1-beta1.7（单入口 Dashboard 子路径：/dashboard 探测 + 建议值自动预填 + 验证文案 Matrix 化 + gate 通道修正 · 2026-11-19）
+
+对齐上游 #274（dashboard 统一入口，shiyiyue1102 子路径修复：Core ≥1.2.8 起 `AGENTTEAMS_UNIFIED_ENTRY=1` 默认安装形态，Dashboard 挂在 `<入口>/dashboard`）：单入口验证成功后自动探测 Dashboard 路由并给出建议值；同时落地 fix/single-entry-matrix-wording（单一入口账密文案由「L1 管理员」更正为「Matrix 账号」，cherry-pick c6915fd）与 vitest 通道修正（argv 锚定的 gate 测试排除出 vitest，gate 通道仍为权威）。
+
+- **feat(settings): 单入口 /dashboard 子路径探测 + 建议预填（#274 对齐）**：`entry_auth.probe_dashboard`（200/3xx/401/403=已发布，404/405=未发布，不可达=unknown，只读不抛）；`verify_entry` 成功时附 `dashboard{url,available,status}`；前端仅在「Dashboard 地址为空」时自动预填建议值（只预填表单，保存仍由用户确认），结果面板显示「Dashboard 可用/未启用 /dashboard」；i18n 中英双语；`tests/test_entry_auth.py` +4（200/302 可用、404 未发布、不可达 unknown）。文档：02-quickstart（zh/en）统一入口节补 Dashboard 子路径说明。
+- **fix(settings): 单一入口账号文案 Matrix 化（c6915fd，cherry-pick c5e7951）**：「管理员账号（L1 管理员）」→「Matrix 账号」，「L1 管理员账号（通常 admin）」→「Matrix 账号（通常 admin）」，「管理员密码」→「Matrix 密码」（aria-labels/占位符/校验文案同步）；权限等级显示（「L1 管理员」状态行）保持不变。
+- **fix(gate): model-provider-follow 排除出 vitest 通道**：该文件为 gate 通道测试（主通道 `node scripts/vitest-gate.mjs`，16/16 绿），路径锚点依赖 `process.argv[1]` 上一级为 frontend/，vitest 下 argv[1] 指向 npx 缓存内 vitest 自身 → 顶层 readSrc ENOENT 误报套件失败；gate 通道不受影响。
+- **版本载体**：plugin.json / frontend/package.json → 0.5.1-beta1.7；dist 按仓库约定重建（ASCII + \uXXXX 转义形态，新文案以转义形式在包内已验证）。
+- **验证**：pytest tests/test_entry_auth.py 11/11；vitest 51 文件 / 671 测试全过；tsc --noEmit 0；bash gate（model-provider-follow）16/16。
+
 ## 0.5.1-beta1.6（重构收尾：rebase 至上游 0.5.1 + i18n 双语补全 + 陈旧测试修复 + 版本载体对齐 · 2026-11-19）
 
 工作台插件重构收尾批：feat/project-nav-v2 线性重放至上游 0.5.1（agentteams/main）之上（24 个 patch-identical 重复 commit + 9 个纯 dist 重建 + 2 个 merge + 2 个与上游 42debef 等价的发版 commit 按证据跳过；19 个独有 commit 重放，非 dist 树与重放前零差异），清理旧残留、补齐中英双语缺口、修复陈旧断言、对齐全部版本载体，按仓库约定重建 dist。

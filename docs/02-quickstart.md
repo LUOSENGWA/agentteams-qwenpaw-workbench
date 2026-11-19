@@ -17,6 +17,8 @@
 
 同一入口上 `/api` 走 Controller、`/_matrix` 走 Matrix、`/v1` 走模型网关——**Controller/Matrix/模型地址都由入口自动派生，不需要另填**。
 
+> **Core ≥1.2.8 统一入口**（`AGENTTEAMS_UNIFIED_ENTRY=1`，1.2.8 起默认安装形态）：Dashboard 挂在 `<入口>/dashboard` 子路径（可选路由）。插件「保存并验证入口」成功后会自动探测 `/dashboard` 并预填 Dashboard 地址（仅预填表单，保存仍由你确认）；Dashboard 重建后网关路由自动重收敛，入口地址无需重填。
+
 ### ② 管理员账号 + ③ 管理员密码（L1 管理员）
 
 - 账号 = **L1 管理员账号**（通常 `admin`），它**就是 Matrix 账号**，不是另一套系统账号。

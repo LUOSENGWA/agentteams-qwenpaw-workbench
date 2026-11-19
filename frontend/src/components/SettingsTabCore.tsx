@@ -827,6 +827,11 @@ export function useSettingsTabCore({
       });
       setEntryResult(res);
       if (res.ok) {
+        // 统一入口（Core ≥1.2.8）：Dashboard 挂在 <entry>/dashboard，
+        // 探测可用且当前为空时自动填入（仅填表，保存仍由用户确认）。
+        if (res.dashboard?.available === true && res.dashboard.url && !dashboardUrl.trim()) {
+          setDashboardUrl(res.dashboard.url);
+        }
         message.success(
           tr("入口连接成功（{state}）", {
             state: res.admin ? tr("L1 管理员") : tr("只读账号"),
@@ -847,6 +852,7 @@ export function useSettingsTabCore({
     adminUsername,
     adminPassword,
     config?.admin_password,
+    dashboardUrl,
     tr,
   ]);
 

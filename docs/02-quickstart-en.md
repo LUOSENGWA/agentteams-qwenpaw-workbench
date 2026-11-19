@@ -17,6 +17,8 @@ Enter the **single entry** exposed by Higress (the same address inside and outsi
 
 On that origin `/api` routes to the Controller, `/_matrix` to Matrix and `/v1` to the model gateway — **Controller/Matrix/model addresses are derived from the entry; no separate input needed**.
 
+> **Core ≥1.2.8 unified entry** (`AGENTTEAMS_UNIFIED_ENTRY=1`, the default install form since 1.2.8): the Dashboard is served at the `<entry>/dashboard` subpath (optional route). After **Save and verify entry** succeeds, the plugin probes `/dashboard` and pre-fills the Dashboard URL (form prefill only — saving is still your call); after a Dashboard recreation the gateway routes re-converge automatically, so the entry URL never needs re-entry.
+
 ### ② Admin account + ③ Admin password (L1 admin)
 
 - The account is the **L1 admin account** (usually `admin`) and it **is the Matrix account**, not a separate system account.
