@@ -8,6 +8,14 @@ export const generalDict: Record<string, { en: string }> = {
   "聊天": { en: "Chat" },
   "团队管理": { en: "Team Management" },
   "更多": { en: "More" },
+  // ── P0-5 四 tab 收敛：顶栏标题 / 副标题 / 待处理状态条模板 ──
+  "团队工作台": { en: "Team Workbench" },
+  "多团队工作台（首页/项目/管理/通知）": {
+    en: "Multi-team workbench (home / projects / manage / inbox)",
+  },
+  "（{i} 待干预 · {a} 待审批 · {c} 待介入 · {r} 个房间 @你）": {
+    en: "({i} interventions · {a} approvals · {c} interrupts · {r} rooms @you)",
+  },
   // ── 全局命令面板（⌘K，反向对齐 dashboard R1）──
   "人员": { en: "People" },
   "快捷入口": { en: "Quick links" },

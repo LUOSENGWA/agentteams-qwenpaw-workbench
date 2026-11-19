@@ -460,7 +460,7 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
       setActiveRoom(room);
       // 开房间必落 chat tab（首页最近动态点行不跳转——
       // 此前 writeUiState(tab=home) + 调用方漏 setTab → 房间开了但停在首页）。
-      writeUiState("chat", room.room_id);
+      writeUiState("projects", room.room_id);
       void refreshMessages(room);
       return true;
     },
@@ -480,7 +480,7 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
   // eventId 可选 → 跳房间并定位到该条消息（房间通知 @你 跳转）。
   const handleGotoRoom = React.useCallback(
     (roomId: string, eventId?: string) => {
-      setTab("chat");
+      setTab("projects");
       const ok = openRoom(roomId);
       if (eventId) setJumpToEventId(eventId);
       if (ok) return;
@@ -499,7 +499,7 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
                   : [...prev, fresh],
             );
             setActiveRoom(fresh);
-            writeUiState("chat", roomId);
+            writeUiState("projects", roomId);
             void refreshMessages(fresh);
           } else {
             message.warning(

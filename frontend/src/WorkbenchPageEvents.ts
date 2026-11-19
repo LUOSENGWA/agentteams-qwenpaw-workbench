@@ -121,7 +121,7 @@ export function useWorkbenchEvents(ctx: WorkbenchPageEventsCtx) {
   // SSE 帧回调闭包里的抽屉开合镜像（75 房集群下 room_message 高频到达，
   // 抽屉没开时递增 tick=纯浪费；抽屉自带 4s poller 会补齐期间增量）。
   const chatsDrawerOpenRef = React.useRef(false);
-  chatsDrawerOpenRef.current = tab === "chat" && chatsWorker !== null;
+  chatsDrawerOpenRef.current = tab === "projects" && chatsWorker !== null;
   const handleOpenWorkerChats = React.useCallback(
     (w: string) => setChatsWorker(w),
     [],

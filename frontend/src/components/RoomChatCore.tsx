@@ -259,7 +259,7 @@ export function useRoomChatCore(props: RoomChatProps) {
   // 覆盖层，不关会「浮在别的 tab 之上」；宽屏内联面板隐藏于非激活 tab
   // 无副作用，但统一关闭更干净（重开 chat tab 点消息可再开，thread 仍在
   // localStorage，重开插件宽屏侧栏可恢复）。
-  const chatTabActive1514 = useTabActive("chat");
+  const chatTabActive1514 = useTabActive("projects");
   React.useEffect(() => {
     if (chatTabActive1514) return;
     if (activeThread) setActiveThread(null);
@@ -920,7 +920,7 @@ export function useRoomChatCore(props: RoomChatProps) {
     intervalMs: 15000,
  // 布尔快照（非 chat 互切不重渲）。
     active:
-      useTabActive("chat") && !!roomWorkerName && !!roomId,
+      useTabActive("projects") && !!roomWorkerName && !!roomId,
   });
 
   if (!room) {

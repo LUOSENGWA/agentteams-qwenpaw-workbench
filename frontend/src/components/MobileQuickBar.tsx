@@ -1,11 +1,11 @@
 // MobileQuickBar.tsx — ≤600px 底部固定快捷条（R2）。
 //
-// 四项固定 文件/工作流/消息/设置（tab key 与 WorkbenchPage 顶层一致），
+// 四项固定 首页/项目/管理/通知（P0-5 四 tab；tab key 与 WorkbenchPage 顶层一致），
 // 44px 高 + safe-area 内边距；桌面（宽 >600px）不渲染。父级按
 // useQuickBarVisible 给内容区补底部内边距，避免遮住最后一行。
 
 import type * as ReactNS from "react";
-import { BoxIcon, MessageIcon, SettingsIcon, TopologyIcon } from "./icons";
+import { BellIcon, FolderIcon, HomeIcon, TeamIcon } from "./icons";
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
 import { QUICK_BAR_ITEMS, shouldShowQuickBar } from "../lib/mobileQuickBar";
@@ -14,10 +14,10 @@ const host = window.QwenPaw.host;
 const React = host.React;
 
 const ICONS: Record<string, ReactNS.ComponentType<{ size?: number }>> = {
-  artifacts: BoxIcon,
-  workflow: TopologyIcon,
-  chat: MessageIcon,
-  settings: SettingsIcon,
+  home: HomeIcon,
+  projects: FolderIcon,
+  team: TeamIcon,
+  inbox: BellIcon,
 };
 
 export function useQuickBarVisible(): boolean {

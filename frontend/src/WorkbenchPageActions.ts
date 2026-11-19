@@ -325,8 +325,8 @@ export function useWorkbenchChatActions(ctx: WorkbenchPageActionsCtx) {
           setCachedRooms(p0);
           const direct = p0.rooms.find((r) => r.room_id === roomId);
           if (direct) {
-            setTabState("chat");
-            writeUiState("chat", roomId);
+            setTabState("projects");
+            writeUiState("projects", roomId);
             setActiveRoom(direct);
             void refreshMessages(direct);
             message.success(tr("已打开 {target} 的个人房间", { target: mxid }));
@@ -369,8 +369,8 @@ export function useWorkbenchChatActions(ctx: WorkbenchPageActionsCtx) {
           // 开 DM 必切聊天 tab——从团队管理/首页发起时此前房间
           // 在后台打开、屏幕停在原地，用户视角「说已创建实际没有」（与
           // openRoom「开房间必落聊天 tab」同模式，跳转修复的私聊版）。
-          setTabState("chat");
-          writeUiState("chat", dm.room_id);
+          setTabState("projects");
+          writeUiState("projects", dm.room_id);
           setActiveRoom(room);
           void refreshMessages(room);
         } else {

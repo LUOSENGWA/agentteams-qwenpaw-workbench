@@ -105,8 +105,9 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
   const handleOpenProject = React.useCallback(
     (runId: string) => {
       setSelectedRunId(runId);
-      setTabState("workflow");
-      writeUiState("workflow", activeRoom?.room_id || null);
+      // P0-5：项目详情落「项目」页（工作流=右栏子 tab；选中 run 由右栏看板高亮）。
+      setTabState("projects");
+      writeUiState("projects", activeRoom?.room_id || null);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [activeRoom, writeUiState],
@@ -458,7 +459,7 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
   // messages（最高频渲染组件 × 消息数组大）。messages 引用只在 mergeForward
   // 换数组时变（无变化复用 prev）→ 扫描只随消息到达发生。
   const chatHasWfCards = React.useMemo(
-    () => tab === "chat" && messages.some((m) => m.workflow != null),
+    () => tab === "projects" && messages.some((m) => m.workflow != null),
     [tab, messages],
   );
 
@@ -468,7 +469,7 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
   // 15s 前的数据。2s 去抖防止快速切 tab 连环拉取。
   const workflowLastFetchRef = React.useRef(0);
   React.useEffect(() => {
-    if (tab !== "workflow" && !chatHasWfCards) return;
+    if (tab !== "projects" && !chatHasWfCards) return;
     const now = Date.now();
     if (now - workflowLastFetchRef.current < 2000) return;
     workflowLastFetchRef.current = now;
@@ -652,15 +653,8 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
     void refreshAdmin(true);
   }, [isAdmin, refreshAdmin]);
 
-  // 记忆 tab=models 但当前非管理员（config/能力已就绪）→ 回首页。
-  // config ready 前不判——管理员配置异步窗口内 isAdmin 短暂为 false，
-  // 不能误踢。能力探测未返回时 isAdmin 回退显式 token 判定（不误判）。
-  React.useEffect(() => {
-    if (tab === "models" && !isAdmin && configLoadState === "ready") {
-      setTabState("home");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, isAdmin, configLoadState]);
+  // P0-5：原「记忆 tab=models 非管理员回首页」守卫已上移 WorkbenchPage
+  // （models 收进管理页临时入口行后，按 manageSection 判定并回团队域）。
 
   // 账号切换（登录成功）= 数据源全切——清本地旧账号数据 + 全量重取。
   // 与后端联动：/login 已同步清 60s 聚合缓存（rooms/workflow/artifacts/
