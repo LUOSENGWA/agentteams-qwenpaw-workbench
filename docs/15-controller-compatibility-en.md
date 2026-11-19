@@ -26,6 +26,38 @@ The workbench gets its data from the AgentTeams Controller. Some features depend
 - **Runtime upgrades**: QwenPaw Worker runtime → 2.2.1 (`4179b9df`), Manager runtime → QwenPaw 2.2 (`d6150f20`) — v1.2.4 images ship the new runtimes
 - All merged into main (author: predominantly LUOSENGWA); the tag awaits the release cut
 
+## v1.2.5–v1.2.8 endpoint family (0.5.2 adaptation line, verified against upstream v1.2.8 source 2026-11-19)
+
+The table above covers the v1.2.3→v1.2.4 period. The 0.5.2 workbench series adapts the **v1.2.5–v1.2.8 family** of controller endpoints (verified line-by-line against the upstream v1.2.8 source `dc3c3545`; see `state/r1-2/WB-1.2.8-GAPSCAN.md`). **v1.2.8 is the current milestone of the adaptation line, not its end**: upstream keeps evolving (v1.2.9+ is on the way) and the workbench keeps tracking it. The workbench sets no version gate — on an older controller these features are simply invisible.
+
+### v1.2.5+ already consumed (shipped in 0.5.2)
+
+| Feature (workbench UI location) | Data endpoint | Behavior when missing |
+|------|------|------|
+| Worker env (edit / effective-env readback) | `PUT /workers/{name}` (`env`/`envEditable`) | older controllers silently ignore the field (save succeeds, value inert) |
+| Worker gateway identity probe + consumer auth repair | `POST /workers/{name}/gateway-probe` · `POST /gateway/consumers/{name}/bind` | raw error surfaced (404/501 = older controller) |
+| Coding CLI install / upgrade / config | worker coding-cli endpoints | entry hidden |
+| Worker checkpoints / project intervention timeline | `/workers/{name}/checkpoints/{graph,status}` · `/projects/{p}/history` | 404/405 → timeline not rendered (honest degradation) |
+| Skill center (catalog / assignment matrix) | skills endpoints | entry hidden |
+| LLM tuning (retries / rate limits / stream idle timeout) | `PUT /workers/{name}` field-level merge | unknown fields silently ignored |
+| Worker channels / workspace files / quotas / model access | channel proxy · wfiles · quota · modelAccess endpoints | auto-hidden / 404 placeholder card |
+
+### New in v1.2.8 (0.5.2 beta line, incrementally adapted)
+
+| Feature (workbench UI location) | Data endpoint | Behavior when missing |
+|------|------|------|
+| Runtime diagnostics (Cluster → Diagnostics) | `GET /monitoring` · `GET /monitoring/{kind}/{name}/logs` | 404/405 → note + fallback to "component logs" card (Docker API proxy) |
+| Runtime handoff (worker detail → runtime switch) | `GET/POST /workers/{name}/runtime-handoff` (ETag) | 404/405 → entry hidden |
+| Recoverable interrupted tasks visibility (checkpoint card) | `GET /tasks/recoverable` | 404/405 → block not rendered |
+| Manager model connectivity (Manager detail → model connectivity card) | `GET /managers/{name}/model-status` · `POST /managers/{name}/gateway-probe` | status line hidden; probe button shows the raw error |
+| OpenClaw autonomy check (worker env panel) | `PUT /workers/{name}` `llmHeartbeatEnabled` | older controllers ignore the field (value not read back → switch snaps back) |
+| Skill load-failure badge (worker status card / skill panel) | `skillWarnings` in `GET /workers` status | field absent → badge / alert not shown |
+| Password reset (People → reset password) | `POST /humans/{name}/reset-password` + `passwordResetAvailable` on list rows | field absent → entry hidden (route never hit) |
+| task-rooms archive family | task-rooms archive endpoint | pending (chat-surface batch, deferred) |
+
+- `POST /gateway/assets/...` (model/MCP catalog probing) is a **dashboard-side** endpoint; the workbench does not consume it, so it is not listed above.
+- "Older controller" = any of v1.2.7 or earlier; missing features uniformly degrade to "hidden or raw error" — no crashes, no fabricated data.
+
 ## Rule (no version gate on the workbench side)
 
 - The workbench **applies no version gate**: everything is "render if the data is there, hide if not" — new features on an old controller are invisible (not errors), and old features on a new controller are all visible.

@@ -1,3 +1,19 @@
+## 0.5.2-beta5 (1.2.8-series adaptation · beta series, batch 5: P2 batch — manager model connectivity / autonomy-check switch / skill-failure badges / password reset · 2026-11-19)
+
+> **Framing**: the 1.2.8 series is the current milestone of the adaptation line, not its end — the line keeps tracking upstream (1.2.9+ is on the way); the planning folder has been renamed to `1.2.6-1.2.9+` (git aca33a67).
+
+- **P2 batch landed (0.5.2 = v1.2.8-series adapted version, four items)**:
+  - **Manager model connectivity** (Manager detail → model connectivity card): `GET /managers/{name}/model-status` (configured/model, read-only, never dials upstream) + `POST /managers/{name}/gateway-probe` (`{kind:"model"}` only — mcp is rejected with 400) → configured/unconfigured tag + "probe model gateway" button + result alert (message/latencyMs/consumer) + Matrix-room announcement note.
+  - **OpenClaw autonomy check** (worker env panel): `llmHeartbeatEnabled` tri-state switch (nil = off for ordinary workers / follows team cadence for leaders; Manager/Admin only; written to the CRD, effective after container rebuild).
+  - **Skill load-failure badge** (worker status card / resource card / skill panel): `skillWarnings` → status-card row + card desc counter + panel-top warning alert (non-blocking — already-loaded skills unaffected; first 5 items + remainder count).
+  - **Password reset** (People → reset password): `POST /humans/{name}/reset-password` (RoleAdmin only; 8–128 chars and not all-whitespace; 204) + list-row `passwordResetAvailable` gates the entry (field absent → hidden, route never hit).
+- **API layer (crd.ts)**: `probeManagerGateway` / `fetchManagerModelStatus` (older-controller 404/405 → null degradation) / `validateResetPassword` (pure, rune-length, vitest-covered) / `resetHumanPassword` (204 → void + tag invalidation).
+- **Docs**: docs/15 (zh+en) gains the v1.2.5→v1.2.8 endpoint table (workbench-side consumption; the gateway-assets family is dashboard-side, not listed); runtimeLabels gains the honest-degradation note (dictionary covers openclaw/hermes faces only; other runtimes fall back to the upstream English label); WB-1.2.8-GAPSCAN framing banner updated.
+- **Error-surface discipline (no fabrication)**: older-controller 404/405 → null/undefined → not rendered or honest degradation; 403 surfaces the server-side role semantics; 409 surfaces the account reason; 503 surfaces "feature not enabled"; on older controllers the autonomy-check switch saves but does not read back → snaps back (documented in docs/15).
+- **Gates**: tsc 0 / full vitest / pytest 11/11 / build + bundle probes (0.5.2-beta5 + new CJK wording + reset-password path).
+- **Version carriers**: plugin.json / frontend/package.json → 0.5.2-beta5; dist rebuilt per repo convention.
+- **Not pushed** (awaiting user's "push"); 0.5.2 stable is decided after the final batch.
+
 ## 0.5.2-beta4 (1.2.8 adaptation · beta series, batch 4: runtime diagnostics (monitoring) · 2026-11-19)
 
 1.2.8 adaptation beta series, batch 4: P1-③ runtime diagnostics visibility (the closing P1 batch of #1651). The endpoint contract is pinned line-by-line against v1.2.8 controller internal/server/monitoring.go @ dc3c35452 (snapshot + logs routes, monitoringTarget / backend.ContainerMetrics structs, parameter bounds, error semantics) — **unlike P1-②, monitoring has no worker service-account gate**: RequireAuthz(ActionGet, "monitoring") — Manager/Admin can read directly (the 403 trap does not apply); read-only GET, no write actions.

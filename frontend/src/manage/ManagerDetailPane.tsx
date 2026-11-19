@@ -24,6 +24,9 @@ import {
   fetchManagerFull,
   updateManager,
   updateManagerModel,
+  probeManagerGateway,
+  fetchManagerModelStatus,
+  httpErrorDetail,
   type ManagerInfo,
   type McpServerInfo,
 } from "../api";
@@ -474,6 +477,55 @@ export default function ManagerDetailPane({
     }
   }, [manager.name, cfg, onRefreshAdmin, tr, loadFull]);
 
+  // ── 模型连通性（1.2.8 #1650）：model-status 只读状态行（挂载拉一次，
+  // 不轮询——配置变化走模型配置卡保存后的强读）+ 模型网关身份探测按钮。
+  // 旧 Controller 无端点 → modelStatus=null，状态行不显（诚实降级）。──
+  const [probeBusy, setProbeBusy] = React.useState(false);
+  const [probeRes, setProbeRes] = React.useState<{
+    ok: boolean;
+    text: string;
+    sub?: string;
+  } | null>(null);
+  const [modelStatus, setModelStatus] = React.useState<{
+    configured: boolean;
+    model: string;
+  } | null>(null);
+
+  React.useEffect(() => {
+    if (!l1) {
+      setModelStatus(null);
+      return;
+    }
+    let live = true;
+    setModelStatus(null);
+    void fetchManagerModelStatus(manager.name).then((s) => {
+      if (live) setModelStatus(s);
+    });
+    return () => {
+      live = false;
+    };
+  }, [manager.name, l1]);
+
+  const probeModel = React.useCallback(async () => {
+    setProbeBusy(true);
+    setProbeRes(null);
+    try {
+      const r = await probeManagerGateway(manager.name);
+      setProbeRes({
+        ok: r.success === true,
+        text: r.message || (r.success ? tr("探测成功") : tr("探测失败")),
+        sub: tr("{consumer} · {ms} ms", {
+          consumer: r.consumer || "—",
+          ms: String(r.latencyMs ?? "—"),
+        }),
+      });
+    } catch (e) {
+      setProbeRes({ ok: false, text: httpErrorDetail(e) || tr("探测失败") });
+    } finally {
+      setProbeBusy(false);
+    }
+  }, [manager.name, tr]);
+
   // 切 manager 不复用旧 spec / 草稿 / 弹窗态（置于此=所有 state 已声明）。
   React.useEffect(() => {
     setFull(null);
@@ -483,6 +535,8 @@ export default function ManagerDetailPane({
     setSkillsModal(false);
     setMcpModal(false);
     setEnvModal(false);
+    setProbeRes(null);
+    setModelStatus(null);
   }, [manager.name]);
 
   // ── 摘要派生（full 未就绪/旧版无字段 → 诚实降级）──
@@ -658,6 +712,64 @@ export default function ManagerDetailPane({
       {/* 容器日志（旧 ManagerDetail 日志入口迁入）：默认收起、点击才加载；
           端点需管理员 token → L1 门控，无 token 不显。 */}
       <ManagerLogsCard managerName={manager.name} enabled={l1} />
+
+      {/* 模型连通性（1.2.8 #1650）：状态行 = GET model-status（只读、不拨号）；
+          探测 = POST gateway-probe（服务端以 Manager 持久身份拨号，20s 超时）。
+          旧 Controller 无端点 → 状态行不显、探测按钮报错码照实呈现。 */}
+      <div
+        style={{
+          display: "grid",
+          gap: 6,
+          padding: "10px 14px",
+          borderRadius: 8,
+          background: t.cardBg,
+          border: `1px solid ${t.border}`,
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <BulbIcon size={14} style={{ color: t.textSecondary, flexShrink: 0 }} />
+          <span style={{ fontSize: 12, fontWeight: 600, color: t.text }}>
+            {tr("模型连通性")}
+          </span>
+          {modelStatus ? (
+            <antd.Tag
+              color={modelStatus.configured ? "green" : "orange"}
+              style={{ margin: 0 }}
+            >
+              {modelStatus.configured ? tr("已配置") : tr("未配置")}
+            </antd.Tag>
+          ) : null}
+          <div style={{ flex: 1 }} />
+          {l1 ? (
+            <antd.Button
+              size="small"
+              loading={probeBusy}
+              onClick={() => void probeModel()}
+            >
+              {tr("探测模型网关")}
+            </antd.Button>
+          ) : null}
+        </div>
+        <div style={{ fontSize: 11, color: t.textSecondary }}>
+          {manager.model || tr("未配置")}
+          {manager.modelProvider ? ` · ${manager.modelProvider}` : ""}
+        </div>
+        {probeRes ? (
+          <antd.Alert
+            type={probeRes.ok ? "success" : "error"}
+            showIcon
+            message={probeRes.text}
+            description={probeRes.sub}
+            closable
+            onClose={() => setProbeRes(null)}
+          />
+        ) : null}
+        <div style={{ fontSize: 11, color: t.textSecondary, lineHeight: 1.6 }}>
+          {tr(
+            "探测 = 以 Manager 已保存的模型/身份向网关发一次最小请求（服务端 20s 超时，不改任何配置）。探测失败/恢复由 Controller 在 Matrix 房间通告，本面板不另显。",
+          )}
+        </div>
+      </div>
 
       {/* 模型配置（弹窗编辑，与 Worker 详情面板共用 ModelEditModal） */}
       <ConfigCard

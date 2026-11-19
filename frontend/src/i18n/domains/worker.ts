@@ -88,6 +88,18 @@ export const workerDict: Record<string, { en: string }> = {
   "探测成功": { en: "Probe succeeded" },
   "探测失败": { en: "Probe failed" },
   "{consumer} · {ms} ms": { en: "{consumer} · {ms} ms" },
+  // ── 模型连通性（Manager，1.2.8 #1650）+ 自主检查（OpenClaw LLM 心跳，1.2.8 #252）──
+  "模型连通性": { en: "Model Connectivity" },
+  "探测 = 以 Manager 已保存的模型/身份向网关发一次最小请求（服务端 20s 超时，不改任何配置）。探测失败/恢复由 Controller 在 Matrix 房间通告，本面板不另显。": {
+    en: "Probe = one minimal request to the gateway with the Manager's saved model/identity (server-side 20s timeout, no configuration changed). Probe failure/recovery is announced by the Controller in the Matrix room; this panel shows nothing further.",
+  },
+  "自主检查": { en: "Autonomous Check" },
+  "模型驱动自主检查（LLM 心跳）": { en: "Model-driven autonomous check (LLM heartbeat)" },
+  "未设 = 普通 Worker 默认关、Leader 跟随团队心跳周期。仅 Manager/Admin 可改；保存后写入 CRD，容器重建后生效。": {
+    en: "Unset = off by default for plain workers; the Leader follows the team heartbeat period. Only Manager/Admin can change it; saved to the CRD, takes effect after the container is rebuilt.",
+  },
+  "已开启自主检查": { en: "Autonomous check enabled" },
+  "已关闭自主检查": { en: "Autonomous check disabled" },
   // ── 运行配置面板（13.7 QwenPaw 对齐）──
   "记忆后端": { en: "Memory backend" },
   "长期记忆后端（memory_manager_backend）。remelight=轻量本地记忆，adbpg=AnalyticDB PG 向量记忆。L2 白名单键，可编辑。": { en: "Long-term memory backend (memory_manager_backend). remelight = lightweight local, adbpg = AnalyticDB PG. L2 whitelisted, editable." },

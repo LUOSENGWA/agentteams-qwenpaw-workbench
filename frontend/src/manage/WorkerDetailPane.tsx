@@ -646,6 +646,22 @@ export default function WorkerDetailPane({
           label={tr("上次完成")}
           value={worker.lastFinishAt ? fmtRfc3339(worker.lastFinishAt) : "—"}
         />
+        {/* 技能装载/启用异常（1.2.8 运行时自报，非阻塞）：有值才显行；
+            完整异常文本在「技能」面板顶部 Alert。 */}
+        {worker.skillWarnings?.length ? (
+          <Row
+            label={tr("技能异常")}
+            value={
+              <antd.Tag
+                color="warning"
+                style={{ margin: 0 }}
+                title={worker.skillWarnings.join("\n")}
+              >
+                {tr("{n} 项加载异常", { n: worker.skillWarnings.length })}
+              </antd.Tag>
+            }
+          />
+        ) : null}
         {/* loop 预算行：404/失败时 loop=null → 整行不显。 */}
         {loop ? (
           <Row

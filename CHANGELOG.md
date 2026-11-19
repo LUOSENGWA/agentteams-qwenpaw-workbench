@@ -1,3 +1,19 @@
+## 0.5.2-beta5（1.2.8 系列适配 · beta 系列第 5 批：P2 批（Manager 模型连通性 / 自主检查开关 / 技能异常徽标 / 重置密码）· 2026-11-19）
+
+> **口径**：1.2.8 系列是适配线的当前里程碑，不是终点——适配线随上游（1.2.9+ 在路上）继续推进；方案目录已改名 `1.2.6-1.2.9+`（git aca33a67）。
+
+- **P2 批落地（0.5.2 = v1.2.8 系列适配版，四件）**：
+  - **Manager 模型连通性**（Manager 详情 → 模型连通性卡）：`GET /managers/{name}/model-status`（configured/model，只读、永不拨上游）+ `POST /managers/{name}/gateway-probe`（仅 `{kind:"model"}`，mcp 会被 400 拒绝）→ 已配置/未配置 Tag + 「探测模型网关」按钮 + 结果 Alert（message/latencyMs/consumer）+ Matrix 房间通告注。
+  - **OpenClaw 自主检查**（Worker 环境面板）：`llmHeartbeatEnabled` 三态开关（nil = 普通 Worker 默认关 / Leader 跟随团队心跳周期；仅 Manager/Admin 可改；写 CRD、容器重建后生效）。
+  - **技能加载异常徽标**（Worker 状态卡 / 资源卡 / 技能面板）：`skillWarnings` → 状态卡「技能异常」行 + 卡片 desc 计数 + 面板顶部 warning Alert（非阻塞——已装载技能不受影响；前 5 条 + 余量计数）。
+  - **重置密码**（人员 → 重置密码）：`POST /humans/{name}/reset-password`（仅 RoleAdmin；8–128 字符且非全空白；204）+ 列表行 `passwordResetAvailable` 门控入口（无字段不显示、不触发路由）。
+- **API 层（crd.ts）**：`probeManagerGateway` / `fetchManagerModelStatus`（旧控制器 404/405 → null 降级）/ `validateResetPassword`（纯函数，rune 计长，vitest 覆盖）/ `resetHumanPassword`（204 → void + 标签失效）。
+- **文档**：docs/15（中英）新增 v1.2.5→v1.2.8 系列端点表（工作台侧消费口径；gateway-assets 族 = dashboard 侧，未列）；runtimeLabels 补诚实降级注（词典仅 openclaw/hermes face，其余运行时回落上游英文 label）；WB-1.2.8-GAPSCAN 口径横幅更新。
+- **错误面纪律（不编造）**：旧控制器 404/405 → null/undefined → 不渲染或诚实降级；403 显服务端角色语义；409 显账号不可重置原因；503 显功能未启用；自主检查开关在旧控制器上保存成功但读不回 → 回弹（docs/15 已注）。
+- **门**：tsc 0 / vitest 全量 / pytest 11/11 / build + bundle 探针（0.5.2-beta5 + 新 CJK 文案 + reset-password 路径）。
+- **版本载体**：plugin.json / frontend/package.json → 0.5.2-beta5；dist 按仓库约定重建。
+- **未推送**（等用户「推」）；0.5.2 stable 以最终批收口后定。
+
 ## 0.5.2-beta4（1.2.8 适配 · beta 系列第 4 批：运行时诊断（monitoring）· 2026-11-19）
 
 1.2.8 适配 beta 系列第 4 批：P1-③ 运行时诊断可见性（#1651 P1 收尾批）。端点契约逐字对读 v1.2.8 controller internal/server/monitoring.go @ dc3c35452（snapshot + logs 两路由、monitoringTarget / backend.ContainerMetrics 结构体、参数上下限、错误语义）——**与 P1-② 不同，monitoring 无 worker 服务账号门**：RequireAuthz(ActionGet, "monitoring")，Manager/Admin 直接可读（403 陷阱不适用）；只读 GET，无写动作。

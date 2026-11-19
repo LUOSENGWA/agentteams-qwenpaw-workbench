@@ -28,6 +28,9 @@ import {
   fetchHumanDetail,
   fetchSglangModels,
   getQuota,
+  httpErrorDetail,
+  resetHumanPassword,
+  validateResetPassword,
   type AdminData,
   type HumanInfo,
   type QuotaResponse,
@@ -375,6 +378,13 @@ function PeopleDetail({ nav, data, t, tr }: SubProps) {
   const [maOpen, setMaOpen] = React.useState(false);
   // 工作区访问弹窗（H2 #1502）——按需挂载（waOpen 才拨号，不预取）。
   const [waOpen, setWaOpen] = React.useState(false);
+  // 重置密码（1.2.8 #1665）：入口显隐 = passwordResetAvailable（服务端列表行
+  // omitempty：部署已启用 且 账号可重置）+ canControl（L1）；权限由服务端
+  // 独立核（平台 Admin），403 照实呈现。换人即关弹窗、清草稿。
+  const [resetOpen, setResetOpen] = React.useState(false);
+  const [resetPw, setResetPw] = React.useState("");
+  const [resetBusy, setResetBusy] = React.useState(false);
+  const [resetErr, setResetErr] = React.useState("");
   const selectedName = human ? human.name : null;
 
   const refreshQuota = React.useCallback(async () => {
@@ -396,6 +406,9 @@ function PeopleDetail({ nav, data, t, tr }: SubProps) {
     setQuotaState(null);
     setQuotaFailed(false);
     setQuotaOpen(false);
+    setResetOpen(false);
+    setResetPw("");
+    setResetErr("");
     if (selectedName) void refreshQuota();
   }, [selectedName, refreshQuota]);
 
@@ -474,6 +487,29 @@ function PeopleDetail({ nav, data, t, tr }: SubProps) {
       );
     } finally {
       setDelBusy(false);
+    }
+  };
+
+  // 重置密码（1.2.8 #1665）：POST /humans/{name}/reset-password {newPassword}
+  // 8–128 字符（validateResetPassword 预检镜像服务端 rune 规则）；204 = 成功
+  // （服务端清 Matrix initialPassword + 记审计 human_password_reset）。
+  const doResetPassword = async () => {
+    if (!human) return;
+    if (validateResetPassword(resetPw) !== null) return;
+    setResetBusy(true);
+    setResetErr("");
+    try {
+      await resetHumanPassword(human.name, resetPw);
+      antd.message.success(tr("人员 {name} 的密码已重置", { name: human.name }));
+      setResetOpen(false);
+      setResetPw("");
+      void onRefresh(true, true);
+    } catch (e) {
+      setResetErr(
+        httpErrorDetail(e) || (e instanceof Error ? e.message : String(e)),
+      );
+    } finally {
+      setResetBusy(false);
     }
   };
 
@@ -797,6 +833,44 @@ function PeopleDetail({ nav, data, t, tr }: SubProps) {
             )}
           </span>
         </div>
+        {/* 第六张卡：重置密码（1.2.8 #1665）——显隐门 = 服务端列表行
+            passwordResetAvailable（部署已启用 且 账号可重置：非系统管理员 /
+            非外部身份源 / Matrix 账号已建）+ canControl（L1）；有值才渲染，
+            旧 Controller 无字段 = 不显。 */}
+        {canControl && human.passwordResetAvailable === true ? (
+          <button
+            type="button"
+            onClick={() => {
+              setResetErr("");
+              setResetOpen(true);
+            }}
+            style={entryStyle(t)}
+          >
+            <ShieldIcon
+              size={16}
+              style={{ color: t.textSecondary, flexShrink: 0 }}
+            />
+            <span style={{ flex: 1, minWidth: 0, display: "grid", gap: 2 }}>
+              <span style={{ fontSize: 12.5, fontWeight: 600, color: t.text }}>
+                {tr("重置密码")}
+              </span>
+              <span
+                style={{
+                  fontSize: 11,
+                  color: t.textSecondary,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {tr("新密码 8–128 字符；成功后旧初始密码即失效（仅平台 Admin）")}
+              </span>
+            </span>
+            <span style={{ color: t.textSecondary, fontSize: 15, flexShrink: 0 }}>
+              ›
+            </span>
+          </button>
+        ) : null}
       </div>
 
       {/* 危险区：删除人员（L1；Controller 仅 admin 放行）——输入名字确认。
@@ -851,6 +925,53 @@ function PeopleDetail({ nav, data, t, tr }: SubProps) {
             onPressEnter={() => void doDeleteHuman()}
             aria-label={tr("输入 {name} 以确认删除", { name: human.name })}
           />
+        </div>
+      </antd.Modal>
+
+      {/* 重置密码模态框（1.2.8 #1665）：单输入 + 预检（8–128 字符、非全空白）；
+          204 成功；错误（403 非平台 Admin / 409 账号不可重置 / 502 / 503）
+          照实显形。密码只存组件内存，不落 localStorage、不打印日志。 */}
+      <antd.Modal
+        open={resetOpen}
+        title={tr("重置密码 — {name}", { name: human.name })}
+        okText={tr("确认重置")}
+        cancelText={tr("取消")}
+        okButtonProps={{
+          disabled: validateResetPassword(resetPw) !== null,
+          loading: resetBusy,
+        }}
+        onCancel={() => setResetOpen(false)}
+        onOk={() => void doResetPassword()}
+      >
+        <div style={{ display: "grid", gap: 8 }}>
+          <span style={{ fontSize: 12, color: t.textSecondary }}>
+            {tr(
+              "新密码 8–128 个字符。重置后该人员下次登录须用新密码；此前生成的初始密码立即失效。操作记入审计日志。",
+            )}
+          </span>
+          <antd.Input.Password
+            value={resetPw}
+            onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) => {
+              setResetPw(e.target.value);
+              setResetErr("");
+            }}
+            onPressEnter={() => void doResetPassword()}
+            placeholder={tr("新密码")}
+            aria-label={tr("新密码")}
+          />
+          {validateResetPassword(resetPw) === "too_short" ||
+          validateResetPassword(resetPw) === "too_long" ? (
+            <span style={{ fontSize: 11, color: "red" }}>
+              {tr("密码需为 8–128 个字符")}
+            </span>
+          ) : validateResetPassword(resetPw) === "blank" ? (
+            <span style={{ fontSize: 11, color: "red" }}>
+              {tr("密码不能全为空白字符")}
+            </span>
+          ) : null}
+          {resetErr ? (
+            <antd.Alert type="error" showIcon message={resetErr} />
+          ) : null}
         </div>
       </antd.Modal>
 

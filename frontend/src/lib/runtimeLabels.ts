@@ -7,6 +7,8 @@
 // - 本表是我们自己的中文命名词典：覆盖两个运行时的全部**面向用户**的 face；
 //   纯技术阈值类 face 保持英文原 id（翻译反而误导）。
 // - 字段标题仍用 surface 下发的 `label`（上游英文），这里只处理 face 级。
+// - 词典仅覆盖 openclaw/hermes 两个运行时；其余运行时的 face 走 fallback 链
+//   回落上游下发的英文 label（或原 id）——诚实降级，不是翻译遗漏。
 
 export type RuntimeName = "openclaw" | "hermes" | string;
 

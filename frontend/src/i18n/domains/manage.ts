@@ -155,6 +155,16 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "该运行时的审批配置面（surface 驱动）": {
     en: "This runtime's approval config surface (surface-driven)",
   },
+  // ── 技能装载/启用异常（1.2.8 运行时自报，非阻塞）──
+  "技能异常": { en: "Skill failures" },
+  "{n} 项加载异常": { en: "{n} load failure(s)" },
+  " · {n} 项加载异常": { en: " · {n} load failure(s)" },
+  "{n} 项技能加载/启用异常（非阻塞——已装载技能不受影响）": {
+    en: "{n} skill load/enable failures (non-blocking — loaded skills are unaffected)",
+  },
+  "…另 {n} 项（完整列表见 Worker status）": {
+    en: "…plus {n} more (full list in Worker status)",
+  },
 
   // ── CRD 域（P4）──
   "创建团队": { en: "Create Team" },
@@ -864,6 +874,20 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "这是入职时生成的初始密码，可能已因改密而失效；敏感信息，请勿转发或写入工单。修改后的密码不在此处。": {
     en: "This is the initial password generated at onboarding; it may already be invalid if the password was changed. It is sensitive — do not forward it or paste it into tickets. Passwords changed later are not shown here.",
   },
+  // ── 重置密码（1.2.8 #1665，仅平台 Admin）──
+  "重置密码": { en: "Reset Password" },
+  "新密码 8–128 字符；成功后旧初始密码即失效（仅平台 Admin）": {
+    en: "New password, 8–128 characters; the old initial password is invalidated once the reset succeeds (platform Admin only)",
+  },
+  "人员 {name} 的密码已重置": { en: "Password for {name} has been reset" },
+  "重置密码 — {name}": { en: "Reset password — {name}" },
+  "确认重置": { en: "Confirm reset" },
+  "新密码": { en: "New password" },
+  "新密码 8–128 个字符。重置后该人员下次登录须用新密码；此前生成的初始密码立即失效。操作记入审计日志。": {
+    en: "New password, 8–128 characters. After the reset, this person must log in with the new password; the previously generated initial password is invalidated immediately. The action is recorded in the audit log.",
+  },
+  "密码需为 8–128 个字符": { en: "Password must be 8–128 characters" },
+  "密码不能全为空白字符": { en: "Password cannot be all whitespace" },
   // ── 0.5.1 发版前清理批：Manager 详情状态卡 / 模型设置高级区英文词键（调用点为英文词，补 zh 回中）──
   "Temperature": { en: "Temperature", zh: "温度" },
   "Phase": { en: "Phase", zh: "阶段" },

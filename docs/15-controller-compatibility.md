@@ -26,6 +26,38 @@
 - **运行时升级**：QwenPaw Worker runtime → 2.2.1（`4179b9df`）、Manager runtime → QwenPaw 2.2（`d6150f20`）——v1.2.4 的镜像自带新 runtime
 - 全部已合并入 main（作者 = LUOSENGWA 为主）；tag 待发布生成
 
+## v1.2.5–v1.2.8 系列端点（0.5.2 适配线，2026-11-19 对上游 v1.2.8 源码核实）
+
+上表覆盖 v1.2.3→v1.2.4 期。工作台 0.5.2 系列适配的是**v1.2.5–v1.2.8 系列**端点（逐条对上游核心 v1.2.8 源码 `dc3c3545` 核实，见 `state/r1-2/WB-1.2.8-GAPSCAN.md`）。**v1.2.8 是适配线的当前里程碑，不是终点**：上游持续演进（1.2.9+ 在路上），工作台随上游继续适配。工作台不设版本门——旧 Controller 上这些新功能只是不可见。
+
+### v1.2.5+ 已消费（0.5.2 既有）
+
+| 功能（工作台 UI 位置） | 数据端点 | 缺失时的表现 |
+|------|------|------|
+| Worker 环境变量（env 编辑 / 生效环境回读） | `PUT /workers/{name}`（`env`/`envEditable`） | 旧控制器静默忽略字段（保存不报错、值不生效） |
+| Worker 网关身份探测 + Consumer 鉴权修复 | `POST /workers/{name}/gateway-probe` · `POST /gateway/consumers/{name}/bind` | 错误码原样显示（404/501 = 旧控制器） |
+| Coding CLI 安装 / 升级 / 配置 | worker coding-cli 系列端点 | 入口隐藏 |
+| Worker 检查点 / 项目干预时间线 | `/workers/{name}/checkpoints/{graph,status}` · `/projects/{p}/history` | 404/405 → 时间线不渲染（诚实降级） |
+| 技能中心（目录 / 分配矩阵） | skills 系列端点 | 入口隐藏 |
+| LLM 调优（重试 / 限速 / 流式空闲超时） | `PUT /workers/{name}` 字段级合并 | 旧控制器静默忽略未知字段 |
+| Worker 频道 / 工作区文件 / 配额 / 模型授权 | channel proxy · wfiles · quota · modelAccess 系列端点 | 自动隐藏 / 404 占位卡 |
+
+### v1.2.8 新增（0.5.2 beta 系列，增量适配）
+
+| 功能（工作台 UI 位置） | 数据端点 | 缺失时的表现 |
+|------|------|------|
+| 运行时诊断（集群 → 运行时诊断） | `GET /monitoring` · `GET /monitoring/{kind}/{name}/logs` | 404/405 → 提示 + 回落「组件日志」卡（Docker API 代理） |
+| 运行时交接（Worker 详情 → 运行时切换） | `GET/POST /workers/{name}/runtime-handoff`（ETag） | 404/405 → 入口隐藏 |
+| 中断任务可恢复性（检查点卡） | `GET /tasks/recoverable` | 404/405 → 块不渲染 |
+| Manager 模型连通性（Manager 详情 → 模型连通性卡） | `GET /managers/{name}/model-status` · `POST /managers/{name}/gateway-probe` | 状态行不显示；探测按钮显错误码 |
+| OpenClaw 自主检查开关（Worker 环境面板） | `PUT /workers/{name}` `llmHeartbeatEnabled` | 旧控制器忽略该字段（读不回 → 开关回弹） |
+| 技能加载异常徽标（Worker 状态卡 / 技能面板） | `GET /workers` status 的 `skillWarnings` | 无字段 → 徽标 / 提示不显示 |
+| 重置密码（人员 → 重置密码） | `POST /humans/{name}/reset-password` + 列表行 `passwordResetAvailable` | 无字段 → 入口隐藏（不触发路由） |
+| task-rooms 归档族 | task-rooms 归档端点 | 缓做（chat 面批次，未排期） |
+
+- `POST /gateway/assets/...（模型/MCP 目录探测）` 是 **dashboard 侧**端点，工作台不直接消费，未列入上表。
+- 「旧 Controller」= v1.2.7 及更早任一版本；缺失时一律「隐藏或原样显示错误码」——不崩、不编造数据。
+
 ## 规则（工作台侧无版本门）
 
 - 工作台**不做版本门**：一律「数据在才渲染，不在就不渲染」——旧 Controller 上新功能 = 不可见（不是报错），新 Controller 上老功能 = 全可见。

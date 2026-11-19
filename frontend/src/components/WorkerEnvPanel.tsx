@@ -168,6 +168,30 @@ function WorkerEnvPanel({
     sub?: string;
   } | null>(null);
 
+  // 自主检查（OpenClaw LLM 心跳，1.2.8 #252）：写 = PUT /workers/{name}
+  // {llmHeartbeatEnabled: bool} 字段级合并（只发该字段，其余 spec 不动）。
+  // 服务端：403 = 非 Manager/Admin；400 = 非 openclaw（渲染已按 runtime 门控，
+  // 到不了这里）；404/405 = 旧 Controller 无字段。读 = WorkerResponse 顶层
+  // *bool omitempty（undefined=未设：普通 Worker 默认关、Leader 跟随团队周期）。
+  const [hbBusy, setHbBusy] = React.useState(false);
+  const [hbErr, setHbErr] = React.useState("");
+  const setHb = React.useCallback(
+    async (v: boolean) => {
+      setHbBusy(true);
+      setHbErr("");
+      try {
+        await updateWorker(worker.name, { llmHeartbeatEnabled: v });
+        antd.message.success(tr(v ? "已开启自主检查" : "已关闭自主检查"));
+        onChanged?.();
+      } catch (e) {
+        setHbErr(httpErrorDetail(e) || String(e));
+      } finally {
+        setHbBusy(false);
+      }
+    },
+    [worker.name, tr, onChanged],
+  );
+
   // 运行时环境（容器 PID 1 实际生效 env，只读；15.27「QwenPaw 运行时
   // 环境变量预填充」正源——Controller detail GET 不回显 spec.env，此处
   // 读容器真实环境）。懒加载：首次展开才拉（有 exec 成本）。
@@ -708,6 +732,36 @@ function WorkerEnvPanel({
             </div>
           ) : null}
         </div>
+      ) : null}
+
+      {/* 自主检查（OpenClaw LLM 心跳，1.2.8 #252）：runtime=openclaw + L1
+          才渲染（非 openclaw 写会被服务端 400，不显入口=零噪音）；开关态
+          正源 = worker.llmHeartbeatEnabled（undefined=未设，按关渲染 + 注记）。 */}
+      {worker.runtime === "openclaw" && l1 ? (
+        <React.Fragment>
+          <antd.Divider style={{ margin: "4px 0" }}>
+            {tr("自主检查")}
+          </antd.Divider>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <antd.Switch
+              size="small"
+              checked={worker.llmHeartbeatEnabled === true}
+              loading={hbBusy}
+              onChange={(v: boolean) => void setHb(v)}
+            />
+            <span style={{ fontSize: 12, color: t.text }}>
+              {tr("模型驱动自主检查（LLM 心跳）")}
+            </span>
+          </div>
+          <div style={{ fontSize: 11, color: t.textSecondary, lineHeight: 1.6 }}>
+            {tr(
+              "未设 = 普通 Worker 默认关、Leader 跟随团队心跳周期。仅 Manager/Admin 可改；保存后写入 CRD，容器重建后生效。",
+            )}
+          </div>
+          {hbErr ? (
+            <div style={{ fontSize: 11, color: t.fail }}>{hbErr}</div>
+          ) : null}
+        </React.Fragment>
       ) : null}
 
       {/* 网关探测 */}

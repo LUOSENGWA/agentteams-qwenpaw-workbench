@@ -192,11 +192,16 @@ export default function ResourceCards({
       {
         id: "skills",
         title: tr("技能"),
-        desc: nonQwenpaw
-          ? tr("该运行时的技能配置面（surface 驱动）")
-          : (worker.skills?.length ?? 0) > 0
-            ? tr("已配 {n} 项 · 目录 / 分配矩阵", { n: worker.skills?.length ?? 0 })
-            : tr("目录 / 分配矩阵（MCP 独立卡）"),
+        desc:
+          (nonQwenpaw
+            ? tr("该运行时的技能配置面（surface 驱动）")
+            : (worker.skills?.length ?? 0) > 0
+              ? tr("已配 {n} 项 · 目录 / 分配矩阵", { n: worker.skills?.length ?? 0 })
+              : tr("目录 / 分配矩阵（MCP 独立卡）")) +
+          // 技能装载/启用异常（1.2.8 运行时自报，omitempty）：有值才附注。
+          (worker.skillWarnings?.length
+            ? tr(" · {n} 项加载异常", { n: worker.skillWarnings.length })
+            : ""),
         icon: BrainIcon,
         width: 900,
       },
@@ -371,8 +376,8 @@ export default function ResourceCards({
           );
         case "plugins":
           return <WorkerPluginsPanel worker={worker} sheet />;
-        case "skills":
-          return nonQwenpawRuntime ? (
+        case "skills": {
+          const skillsPanel = nonQwenpawRuntime ? (
             <WorkerRuntimeConfigSurface
               key={`surf-skills-${worker.name}`}
               name={worker.name}
@@ -385,6 +390,40 @@ export default function ResourceCards({
           ) : (
             <SkillCenter onlyWorker={worker.name} sections={["catalog", "matrix"]} />
           );
+          // 技能装载/启用异常（1.2.8 运行时自报）：有值才渲染 Alert（零噪音）。
+          const swarns = worker.skillWarnings;
+          if (!swarns || swarns.length === 0) return skillsPanel;
+          return (
+            <div style={{ display: "grid", gap: 8 }}>
+              <antd.Alert
+                type="warning"
+                showIcon
+                message={tr(
+                  "{n} 项技能加载/启用异常（非阻塞——已装载技能不受影响）",
+                  { n: swarns.length },
+                )}
+                description={swarns
+                  .slice(0, 5)
+                  .map((w, i) => (
+                    <div
+                      key={i}
+                      style={{ fontFamily: "monospace", fontSize: 11 }}
+                    >
+                      {w}
+                    </div>
+                  ))}
+              />
+              {swarns.length > 5 ? (
+                <div style={{ fontSize: 11, color: t.textSecondary }}>
+                  {tr("…另 {n} 项（完整列表见 Worker status）", {
+                    n: swarns.length - 5,
+                  })}
+                </div>
+              ) : null}
+              {skillsPanel}
+            </div>
+          );
+        }
         case "tools":
           return nonQwenpawRuntime ? (
             <WorkerRuntimeConfigSurface
