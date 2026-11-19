@@ -7,7 +7,7 @@ AgentTeams QwenPaw Workbench (`agentteams-qwenpaw-workbench`) is a **one-stop te
 
 ## Quick start (3 steps)
 
-1. **Install**: `qwenpaw plugin install agentteams-qwenpaw-workbench-v0.5.0-beta.16.zip` (see [Install & upgrade](./01-install-en.md))
+1. **Install**: `qwenpaw plugin install agentteams-qwenpaw-workbench-v0.5.1-beta1.zip` (see [Install & upgrade](./01-install-en.md))
 2. **Configure**: open the plugin page → Settings tab → default Matrix login mode (L2, no token); paste the admin token (L1) only if you need full management rights (see [5-minute quickstart](./02-quickstart-en.md))
 3. **Go**: home overview, dispatch a task, join a team room, handle approvals
 
@@ -26,7 +26,7 @@ AgentTeams QwenPaw Workbench (`agentteams-qwenpaw-workbench`) is a **one-stop te
 | 09 | [Approvals](./09-approvals-en.md) | In-plugin approvals + host inbox approval bridge (@ mechanism explained) |
 | 10 | [Notifications](./10-notifications-en.md) | Notification center, room invites, desktop toasts |
 | 11 | [Skill center & MCP](./11-skills-en.md) | Skill catalog, Worker×skill matrix, MCP matrix |
-| 12 | [Configuration reference](./12-config-en.md) | Address auto-probing, dual auth modes, L1/L2 permission matrix |
+| 12 | [Configuration reference](./12-config-en.md) | Single entry (one URL + one L1 admin account), legacy multi-address migration/compatibility, L1/L2 permission matrix |
 | 13 | [Self-check & ops](./13-selfcheck-ops-en.md) | L0-L3 layered self-check, cluster load |
 | 14 | [Architecture & security](./14-architecture-en.md) | In-process proxy, zero-credential principle, known limitations |
 | 15 | [Controller version compatibility](./15-controller-compatibility-en.md) | why some features are not visible: feature × controller version matrix, behavior when missing |
@@ -36,7 +36,7 @@ AgentTeams QwenPaw Workbench (`agentteams-qwenpaw-workbench`) is a **one-stop te
 | Component | Requirement |
 |-----------|-------------|
 | QwenPaw host | 2.0 – 2.2.x (on 2.0, 2.1+ features auto-degrade) |
-| AgentTeams cluster | Controller (API source of truth) + Matrix homeserver (rooms/chat) |
+| AgentTeams cluster | AgentTeams single entry (Higress; recommended, D41) or a legacy Controller (API source of truth) + Matrix homeserver (rooms/chat) |
 | Browser | Modern Chromium-based (3D graph needs WebGL; auto-falls back to 2D) |
 
 ## License

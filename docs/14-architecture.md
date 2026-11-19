@@ -30,7 +30,7 @@
 
 ## 权限模型
 
-L1（admin token）/ L2（Matrix level-2 Human）两级，路由级权限门——能力矩阵见 [配置参考](./12-config.md)。L2 的边界 = 该 Matrix 账号在集群里的可访问范围（房间成员 + 项目权限），不是插件放宽出来的。
+L1（单入口管理员账号，或旧版 admin token）/ L2（Matrix 普通成员）两级，路由级权限门——能力矩阵见 [配置参考](./12-config.md)。新版 Controller（#1573+）接受 L1 Matrix 账号（`/api/v1/me` 的 `permissionLevel=1`）；旧版 Controller 1.2.6 没有该端点，管理面仍需 Controller token。L2 的边界 = 该 Matrix 账号在集群里的可访问范围（房间成员 + 项目权限），不是插件放宽出来的。
 
 ## 双版本兼容策略
 

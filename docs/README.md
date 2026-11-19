@@ -7,7 +7,7 @@ AgentTeams QwenPaw Workbench（`agentteams-qwenpaw-workbench`）是 AgentTeams�
 
 ## 快速开始（3 步）
 
-1. **安装**：`qwenpaw plugin install agentteams-qwenpaw-workbench-v0.5.0-beta.16.zip`（详见 [安装与升级](./01-install.md)）
+1. **安装**：`qwenpaw plugin install agentteams-qwenpaw-workbench-v0.5.1-beta1.zip`（详见 [安装与升级](./01-install.md)）
 2. **配置**：打开插件页 → 配置 tab → 默认 Matrix 登录模式（L2，无需 token）；需要全量管理权再填管理员 token（L1）（详见 [5 分钟上手](./02-quickstart.md)）
 3. **开工**：首页看全局概览，发起任务 / 进团队群聊 / 处理审批
 
@@ -26,7 +26,7 @@ AgentTeams QwenPaw Workbench（`agentteams-qwenpaw-workbench`）是 AgentTeams�
 | 09 | [审批](./09-approvals.md) | 插件内审批 + 宿主收件箱审批桥（@ 机制详解） |
 | 10 | [通知](./10-notifications.md) | 通知中心、房间邀请、桌面提醒 |
 | 11 | [技能中心与 MCP](./11-skills.md) | 技能目录、Worker×技能矩阵、MCP 矩阵 |
-| 12 | [配置参考](./12-config.md) | 地址自动探测、双模式认证、L1/L2 权限矩阵 |
+| 12 | [配置参考](./12-config.md) | 单入口（一个地址 + 一个 L1 管理员账号）、旧多地址迁移/兼容、L1/L2 权限矩阵 |
 | 13 | [自检与运维](./13-selfcheck-ops.md) | L0-L3 分层自检、集群负载 |
 | 14 | [架构与安全](./14-architecture.md) | 进程内代理、零凭据原则、已知限制 |
 | 15 | [Controller 版本兼容](./15-controller-compatibility.md) | 为什么有些功能看不到：功能 × Controller 版本要求矩阵、缺失时表现 |
@@ -36,7 +36,7 @@ AgentTeams QwenPaw Workbench（`agentteams-qwenpaw-workbench`）是 AgentTeams�
 | 组件 | 要求 |
 |------|------|
 | QwenPaw 宿主 | 2.0 – 2.2.x（2.0 下 2.1+ 新功能自动降级） |
-| AgentTeams 集群 | Controller（API 正源）+ Matrix homeserver（房间/聊天） |
+| AgentTeams 集群 | AgentTeams 单一入口（Higress，推荐，D41）或旧版 Controller（API 正源）+ Matrix homeserver（房间/聊天） |
 | 浏览器 | 现代 Chromium 系（3D 图谱需 WebGL，缺失自动回退 2D） |
 
 ## 许可

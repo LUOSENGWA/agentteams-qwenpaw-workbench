@@ -6,27 +6,26 @@ After install, the **AgentTeams Workbench** entry appears on the console home pa
 
 ## Step 2: configure (Settings tab)
 
-Three inputs on the Settings page: **Matrix address (required) → auth mode (pick one) → Controller address (optional)**.
+Since 0.5.1-beta1 the Settings page has just **3 fields**: **AgentTeams entry URL → admin account → admin password**.
 
-### ① Matrix address (at least one required)
+### ① AgentTeams entry URL (required)
 
-Two entries — LAN + WAN (one is enough). LAN/WAN are two access paths to the same server, **no manual switching needed** — the plugin automatically re-measures all addresses on a schedule (latency) and auto-switches to the fastest reachable one; LAN/WAN transitions are detected automatically.
+Enter the **single entry** exposed by Higress (the same address inside and outside), e.g.:
 
-### ② Auth mode (pick one)
+- Local/test environment (d41 single entry): `http://127.0.0.1:18080`
+- Production: `https://agentteams.example.com`
 
-| Mode | What it needs | What it can do | For whom |
-|------|---------------|----------------|----------|
-| **Matrix login (L2, default)** | Your own **Matrix account + password** (handed over at onboarding; the "current identity" mxid shows after login) | View the teams this account can access; project operations (start/pause/artifacts); full chat / approvals / notifications / knowledge base | Day-to-day team members (L2 Humans) |
-| **Admin token (L1)** | Paste the content of `/var/run/agentteams/cli-token` from the server (one-time; remembered permanently after saving) | Everything in L2 + CRD management (onboarding / team creation / reconfiguration / deletion) + full Worker/Team status views + cluster load | Deployment admins / cluster owners |
+On that origin `/api` routes to the Controller, `/_matrix` to Matrix and `/v1` to the model gateway — **Controller/Matrix/model addresses are derived from the entry; no separate input needed**.
 
-> Note: the Controller's Matrix auth only accepts **level-2 Human accounts** — level-1 admin accounts get 401. If your Matrix account is an admin, use L1 token mode, or ask your deployment admin to change that Human to level 2 (the permission self-check shows your current level).
+### ② Admin account + ③ Admin password (L1 admin)
 
-### ③ Controller address (optional)
+- The account is the **L1 admin account** (usually `admin`) and it **is the Matrix account**, not a separate system account.
+- Click **Save and verify entry**: the plugin signs in to Matrix at the entry with these credentials and confirms `permissionLevel=1` (L1) via `GET /api/v1/me`. Afterwards Controller management surfaces / chat / notifications work directly — **no manual Controller token required**.
+- Leave the password blank when already saved to keep it unchanged; **Test connection** validates unsaved draft values first.
 
-- **Only needed for the full cross-team views.** Enter one or more addresses (e.g. `http://<node>:8090`); on save the plugin measures latency to each and auto-switches to the fastest, then re-probes adaptively in the background (low frequency when stable; a single address is not probed).
-- If left empty: the plugin works off room-side data (chat / approvals / attachment scanning still work); cross-team project/artifact overviews are unavailable.
+> **Legacy deployments / old Controller 1.2.6**: legacy multi-address config is preserved after upgrade; if the deployment has no unified entry yet or runs Controller 1.2.6, expand **Advanced / compatibility** and keep using the legacy fields (Matrix/Controller addresses, Controller token, Higress Console, …). The Settings page offers a one-click migration when it detects legacy multi-address config. See the [Configuration reference](./12-config-en.md).
 
-Hit **Save & self-check** — the Self-check tab verifies L0-L3 item by item. Saved settings persist locally (browser + plugin backend) and survive restarts.
+Config is persisted locally in the plugin backend and survives restarts/upgrades; then run the Self-check tab to verify L0-L3.
 
 ## Step 3: go
 
@@ -37,9 +36,9 @@ Hit **Save & self-check** — the Self-check tab verifies L0-L3 item by item. Sa
 
 ## Permission cheat sheet (L1 vs L2)
 
-| Capability | L2 (Matrix) | L1 (token) |
+| Capability | L2 (regular Matrix member) | L1 (single-entry admin) |
 |------------|:---:|:---:|
-| Team/Worker lists (within the account's accessible scope) | ✅ | ✅ |
+| Team/Worker lists (within the account scope) | ✅ | ✅ |
 | Chat / approvals / notifications / knowledge base | ✅ | ✅ |
 | Project operations (start/pause/artifacts) | ✅ (accessible projects) | ✅ |
 | CRD management (team creation / onboarding / reconfiguration / deletion) | ❌ | ✅ |
@@ -47,4 +46,5 @@ Hit **Save & self-check** — the Self-check tab verifies L0-L3 item by item. Sa
 | Cluster load (SGLang/GPU) | ❌ | ✅ |
 | Skill matrix / MCP matrix writes | own team only | full |
 
-Full matrix in [Configuration reference](./12-config-en.md).
+Full matrix and legacy multi-address notes: [Configuration reference](./12-config-en.md).
+

@@ -30,7 +30,7 @@ browser page JS ──(local host API only)──> /agentteams-proxy/* routes (i
 
 ## Permission model
 
-Two levels — L1 (admin token) / L2 (Matrix level-2 Human) — with a route-level permission gate. The capability matrix is in [Configuration reference](./12-config-en.md). L2's boundary is exactly what that Matrix account can access in the cluster (room membership + project permissions) — nothing the plugin widens.
+Two levels — L1 (single-entry admin account, or a legacy admin token) / L2 (regular Matrix member) — with a route-level permission gate. The capability matrix is in [Configuration reference](./12-config-en.md). Newer Controllers (#1573+) accept an L1 Matrix account (`permissionLevel=1` from `/api/v1/me`); legacy Controller 1.2.6 has no such endpoint and still needs a Controller token for management surfaces. L2's boundary is exactly what that Matrix account can access in the cluster (room membership + project permissions) — nothing the plugin widens.
 
 ## Dual-version compatibility strategy
 

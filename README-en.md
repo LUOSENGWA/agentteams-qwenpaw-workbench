@@ -23,7 +23,7 @@ A team workbench for AgentTeams (HiClaw) clusters through QwenPaw: manage teams,
 | Host Skills | Skill management for the local QwenPaw instance (SkillPool — host skills, not worker skills) |
 | Self-check | L0-L3 layered self-check (L0 local environment / L1 connectivity / L2 auth & API / L3 per-room live test) |
 | Ops | Cluster load, container logs (L1) |
-| Config | Controller address / credentials, Matrix login, dark theme, start-page toggle |
+| Config | **Single entry** (one AgentTeams entry URL + one L1 admin account; Controller/Matrix/model addresses derived from it; legacy multi-address config under the collapsed Advanced/compatibility section), Matrix login, dark theme, start-page toggle |
 
 ## Documentation
 
@@ -31,31 +31,31 @@ Product-grade feature docs (bilingual, one page per feature): [docs/](./docs/REA
 
 ## Installation
 
-> Consistent with the official QwenPaw plugin docs: plugin operations can only be performed while QwenPaw is **offline**.
+> QwenPaw 2.x supports **hot install while running** (the CLI/console automatically use the hot-install API — no shutdown needed; reload the plugin / hard-refresh afterwards). Offline install remains supported.
 
 **Option 1: Console UI (recommended)**
 
 1. Open the QwenPaw console → **Settings → Plugin Manager**
-2. Click **Install** and select the ZIP file (`agentteams-qwenpaw-workbench-v0.5.0-beta.16.zip`, available in [Releases](https://github.com/LUOSENGWA/agentteams-qwenpaw-workbench/releases))
+2. Click **Install** and select the ZIP file (`agentteams-qwenpaw-workbench-v0.5.1-beta1.zip`, available in [Releases](https://github.com/LUOSENGWA/agentteams-qwenpaw-workbench/releases))
 3. Refresh the console after install — **AgentTeams QwenPaw Workbench** (with the AgentTeams logo icon) appears in the sidebar
 
 **Option 2: CLI**
 
 ```bash
 # stop QwenPaw first, then install from a local path
-qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.0-beta.16.zip
+qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.1-beta1.zip
 
 # install from a URL (ZIP supported)
-qwenpaw plugin install https://example.com/agentteams-qwenpaw-workbench-v0.5.0-beta.16.zip
+qwenpaw plugin install https://example.com/agentteams-qwenpaw-workbench-v0.5.1-beta1.zip
 
 # force reinstall (in-place upgrade)
-qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.0-beta.16.zip --force
+qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.1-beta1.zip --force
 ```
 
 **Option 3: GitHub Release URL**
 
 ```bash
-qwenpaw plugin install https://github.com/LUOSENGWA/agentteams-qwenpaw-workbench/releases/download/v0.5.0-beta.16/agentteams-qwenpaw-workbench-v0.5.0-beta.16.zip
+qwenpaw plugin install https://github.com/LUOSENGWA/agentteams-qwenpaw-workbench/releases/download/v0.5.1/agentteams-qwenpaw-workbench-v0.5.1.zip
 ```
 
 (The Console install dialog also accepts a URL.)
@@ -108,12 +108,23 @@ cd .. && bash tools/pack-plugin-zip.sh
 
 Open the workbench → **Config**:
 
-1. **Matrix address** (at least one required): two entries — LAN + WAN (`http://<node>:6867`); auto latency probing, auto-switch to the fastest, periodic re-probe — no manual switching
-2. **Auth mode** (choose one):
-   - **L2 regular member (default)**: select "Matrix login" and enter your own Matrix account (username + password, delivered at onboarding). L2 can only read/write data within its `accessibleTeams` scope (upstream  auth + scope filtering)
-   - **L1 admin**: paste the Controller admin token (`docker exec agentteams-controller cat /var/run/agentteams/cli-token`, one-time, remembered permanently after saving)
-3. **Controller address** (optional, only needed for the full cross-team views): the AgentTeams Controller API address; multi-address failover supported
-4. Click **Save & self-check** — the  Self-check tab verifies L0-L3 item by item (local environment / connectivity / auth & API / per-room live test)
+### Single entry (default, recommended)
+
+AgentTeams converges to a single entry (Higress exposes one address: `/api` → Controller, `/_matrix` → Matrix, `/v1` → model gateway; Console is not public). Only 3 fields are needed:
+
+1. **AgentTeams entry URL**: the same entry inside and outside (e.g. `http://127.0.0.1:18080` or `https://agentteams.example.com`) — Controller / Matrix / model addresses are derived from it automatically;
+2. **Admin account**: the L1 admin account (usually `admin`) — **this is the Matrix account**;
+3. **Admin password**.
+
+Click **Save and verify entry**: the plugin signs in to Matrix at the entry with these credentials and confirms L1 (`permissionLevel=1`) via `GET /api/v1/me` — afterwards Controller management surfaces / chat / notifications work directly, with no manual Controller token and no Higress Console session (Console is not public on single-entry deployments; model-management surfaces auto-degrade).
+
+### Advanced / compatibility (legacy multi-address)
+
+Legacy multi-address config (Matrix/Controller LAN+WAN entries, Controller token, Higress Console, SGLang, address mode, manual Matrix login) is preserved and moved into the collapsed **Advanced / compatibility** section (collapsed by default) — fields stay editable and older plugin versions can still read them. To migrate from legacy config, fill in the entry URL + admin credentials and save (legacy fields are not hard-deleted; clearing the entry URL rolls back to the legacy form).
+
+**Note**: legacy Controller 1.2.6 has no `/api/v1/me` — with a single entry, management surfaces require a Controller token under Advanced (newer Controllers accept the L1 Matrix account directly).
+
+After saving, run the **Self-check tab** to verify L0-L3 item by item. Full field reference: [Configuration reference](docs/12-config-en.md).
 
 ## Uninstall
 
@@ -129,7 +140,7 @@ qwenpaw plugin uninstall agentteams-qwenpaw-workbench
 | Symptom | Resolution |
 |---------|------------|
 | Console re-upload of a ZIP returns 409 | Remove the old version first, then install (or use CLI `--force`) |
-| Self-check L1 fails (Controller unreachable) | Verify the Controller address and network; for multi-node deployments list all addresses |
+| Self-check L1 fails (entry unreachable) | Single entry: verify the entry URL and network; legacy multi-address deployments: verify the Controller/Matrix addresses, list all addresses for multi-node setups |
 | L2 shows "no permission" | Expected — L2 can only access its own team's data; admin operations such as worker config changes require L1 |
 | 3D graph unavailable | Falls back to the 2D graph automatically when the browser lacks WebGL |
 | Room not visible / cannot enter | You must be invited first (team-scope rooms are invited automatically by the platform; accept in the "Invites" area once invited) |
