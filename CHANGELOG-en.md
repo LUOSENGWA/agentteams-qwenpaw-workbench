@@ -1,3 +1,12 @@
+## 0.5.1-beta1.8 (Release alignment for 1.2.8 / Dashboard v1.4.2: selfcheck Dashboard info row + release docs · 2026-11-19)
+
+Plugin adaptation batch after the official release of AgentTeams 1.2.8 (v1.2.8 = #1673) and the companion Dashboard v1.4.2 (includes the #274 unified-entry subpath + #278 sign-in). Verified: #1673 is a server-internal team-room alias fix (no /teams API shape change), #281 is a Dashboard-internal project-API base-path fix (not consumed by the plugin) — **no API-shape differences to adapt**; the #1669 per-human manager rooms are not referenced by the plugin (verified earlier). This batch adds visibility:
+
+- **feat(selfcheck): new "Dashboard (/dashboard)" info row in L1**: in unified-entry form it probes via `probe_dashboard` (200/3xx/401/403 = available, 404/405 = not published, unreachable = unknown) and shows the status + URL in the detail; **non-gating** (the route is optional — absence is not unhealthy); hidden in legacy multi-address form (no entry_url).
+- **docs (zh/en) release alignment**: 02-quickstart "release alignment" note, 01-install official-release sentence, 12-config compatibility section entry for 1.2.8 / v1.4.2 (unified entry as the default form, /dashboard as an optional route, prefill + selfcheck row explanation).
+- **Version carriers**: plugin.json / frontend/package.json → 0.5.1-beta1.8; dist rebuilt per repo convention.
+- **Verification**: pytest tests/test_entry_auth.py 11/11; selfcheck_levels import check clean; vitest 51 files / 671 tests; tsc --noEmit 0 (previous batch); dist rebuild EXIT=0.
+
 ## 0.5.1-beta1.7 (Single-entry Dashboard subpath: /dashboard probe + suggested prefill + Matrix wording for entry auth + gate-channel fix · 2026-11-19)
 
 Aligned with upstream #274 (dashboard unified entry; shiyiyue1102's subpath fix: since Core 1.2.8 the default install form is `AGENTTEAMS_UNIFIED_ENTRY=1` with the Dashboard served at `<entry>/dashboard`): after a successful single-entry verification the plugin now probes the Dashboard route and offers a suggested URL. Also lands fix/single-entry-matrix-wording (entry account copy corrected from "L1 admin" to "Matrix account", cherry-pick c6915fd) and a vitest-channel fix (argv-anchored gate test excluded from vitest; the gate channel remains authoritative).

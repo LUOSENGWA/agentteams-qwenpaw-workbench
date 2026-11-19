@@ -32,6 +32,7 @@
 - **旧多地址配置**（Matrix/Controller 内外网双地址、Controller token、Higress Console、SGLang、地址模式等）升级后**保留读取**；设置页会提示「检测到旧多地址配置」，可一键填入建议入口并保存完成迁移。
 - 迁移只写新字段（`entry_url` + `config_schema=single`）并派生 canonical 地址；**旧字段不硬删**（回退/老版本插件仍可读）。
 - 清空入口地址后保存 = **回退旧多地址形态**，高级区字段继续生效。
+- **官方版本 1.2.8（v1.2.8）/ Dashboard v1.4.2**：统一入口为新部署默认形态，Dashboard 位于 `<入口>/dashboard`（可选路由）；验证入口成功后插件自动探测并在 Dashboard 地址为空时预填建议值，自检 L1 附「Dashboard (/dashboard)」信息行（不参与门控）。
 - **旧版 Controller 1.2.6** 没有 `/api/v1/me`：单入口下聊天/房间侧功能可用，但管理面需要在「高级 / 兼容配置」里填 Controller token（兼容路径）。新版 Controller（#1573+）的 L1 Matrix 账号直接可管理，不需要 token。
 
 ## 高级 / 兼容配置（默认收起）

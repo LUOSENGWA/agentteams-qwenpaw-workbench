@@ -50,7 +50,7 @@ Open the plugin page → **Config tab**; by default only 3 fields are needed:
 2. **Admin account**: the L1 admin account (usually `admin`) — **this is the Matrix account**;
 3. **Admin password**.
 
-Click **Save and verify entry**: the plugin signs in to Matrix and confirms L1 (`permissionLevel=1`) via `GET /api/v1/me`; afterwards Controller management surfaces/chat/notifications work directly, with no manual Controller token. Legacy deployments or old Controller 1.2.6 can expand **Advanced / compatibility** and keep using legacy fields. See the [Configuration reference](./12-config-en.md).
+Click **Save and verify entry**: the plugin signs in to Matrix and confirms L1 (`permissionLevel=1`) via `GET /api/v1/me`; afterwards Controller management surfaces/chat/notifications work directly, with no manual Controller token. Legacy deployments or old Controller 1.2.6 can expand **Advanced / compatibility** and keep using legacy fields (official releases: AgentTeams 1.2.8 / Dashboard v1.4.2; unified entry is the default form and the Dashboard lives at `<entry>/dashboard`). See the [Configuration reference](./12-config-en.md).
 
 ## Verify after install
 

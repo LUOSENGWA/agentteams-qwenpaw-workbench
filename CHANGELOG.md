@@ -1,3 +1,12 @@
+## 0.5.1-beta1.8（1.2.8 / Dashboard v1.4.2 官方发布适配：自检 Dashboard 信息行 + 发布对齐文档 · 2026-11-19）
+
+AgentTeams 1.2.8（v1.2.8 = #1673）与配套 Dashboard v1.4.2（含 #274 统一入口子路径 + #278 登录页）正式发布后的插件适配批。核实结论：#1673 为服务器内部 team room 别名修复（/teams API 形状不变）、#281 为 Dashboard 内部 project API BASE_PATH 修复（插件不消费）——**无 API 形状差异需改**；#1669 manager 个人房间插件不引用（前次核实）。本批落地可见性：
+
+- **feat(selfcheck): L1 新增「Dashboard (/dashboard)」信息行**：统一入口形态下探 `probe_dashboard`（200/3xx/401/403=可用、404/405=未启用、不可达=unknown），detail 显示状态与 URL；**不参与 ok 门控**（可选路由，未发布不代表不健康）；旧多地址形态（无 entry_url）不显示。
+- **docs（zh/en）发布对齐**：02-quickstart「官方版本对齐」注记、01-install 官方版本句、12-config 兼容节 1.2.8/v1.4.2 条目（统一入口默认形态 + /dashboard 可选路由 + 预填/自检行说明）。
+- **版本载体**：plugin.json / frontend/package.json → 0.5.1-beta1.8；dist 按仓库约定重建。
+- **验证**：pytest tests/test_entry_auth.py 11/11；selfcheck_levels 导入自检 0 错；vitest 51 文件 / 671 测试；tsc --noEmit 0（前批）；dist 重建 EXIT=0。
+
 ## 0.5.1-beta1.7（单入口 Dashboard 子路径：/dashboard 探测 + 建议值自动预填 + 验证文案 Matrix 化 + gate 通道修正 · 2026-11-19）
 
 对齐上游 #274（dashboard 统一入口，shiyiyue1102 子路径修复：Core ≥1.2.8 起 `AGENTTEAMS_UNIFIED_ENTRY=1` 默认安装形态，Dashboard 挂在 `<入口>/dashboard`）：单入口验证成功后自动探测 Dashboard 路由并给出建议值；同时落地 fix/single-entry-matrix-wording（单一入口账密文案由「L1 管理员」更正为「Matrix 账号」，cherry-pick c6915fd）与 vitest 通道修正（argv 锚定的 gate 测试排除出 vitest，gate 通道仍为权威）。
