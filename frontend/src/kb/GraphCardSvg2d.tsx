@@ -156,7 +156,7 @@ export function Graph2DView({
                   style={{ padding: 0, height: "auto", fontSize: 12 }}
                   onClick={() => applyFocus(null)}
                 >
-                  <TargetIcon size={11} style={{ verticalAlign: "-1px", marginRight: 3 }} /> {focusLabel} · 退出
+                  <TargetIcon size={11} style={{ verticalAlign: "-1px", marginRight: 3 }} /> {tr(focusLabel)} · {tr("退出")}
                 </antd.Button>
               ) : null}
               {infoNode
@@ -176,8 +176,8 @@ export function Graph2DView({
                   setFocus(null);
                   animateTo(view, 320);
                 }}
-                title="复位视野"
-                aria-label="复位视野"
+                title={tr("复位视野")}
+                aria-label={tr("复位视野")}
               >
                 ⟳
               </antd.Button>

@@ -1,6 +1,7 @@
 // 工作流域（/projects-workflow、/workflow/events、controller /api/v1/projects/*）：DAG/事件/摘要/项目控制。
 
 import { getCachedRooms, httpErrorDetail, httpErrorStatus, recordConsistencyRead, requestJson, requestJsonConditional, requestJsonFull } from "../shared";
+import { translate } from "../../i18n";
 import {
   cachedRequest,
   invalidateTags,
@@ -608,7 +609,8 @@ export {
   const rawLoop = (wf.loop ?? {}) as Record<string, unknown>;
   return {
     runId: String(proj.project_id || ""),
-    title: wfTitle || String(proj.title || "未命名任务"),
+    title: wfTitle || String(proj.title || translate("未命名任务")),
+
     status: String(wf.status || proj.status || "unknown"),
     summary: typeof wf.summary === "string" ? wf.summary : "",
     steps: (Array.isArray(wf.tasks_detail) ? wf.tasks_detail : []) as unknown[],

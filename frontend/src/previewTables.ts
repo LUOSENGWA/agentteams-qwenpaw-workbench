@@ -1,4 +1,5 @@
 import { strFromU8, unzipSync } from "fflate";
+import { translate } from "./i18n";
 
 /** 表格预览解析——csv（RFC4180-lite）+ xlsx（fflate 解包 +
  * DOMParser 解析 sheet XML，零重依赖：不引 SheetJS 400KB+）。
@@ -55,13 +56,13 @@ export function parseDelimited(
     rows.push(row);
   }
   const clean = rows.filter((r) => r.some((c) => c.trim() !== ""));
-  if (clean.length < 1) throw new Error("表格为空");
+  if (clean.length < 1) throw new Error(translate("表格为空"));
   const header = clean[0].slice(0, MAX_COLS);
   let rowsOut = clean.slice(1);
   let note = "";
   if (rowsOut.length > MAX_ROWS) {
     rowsOut = rowsOut.slice(0, MAX_ROWS);
-    note = `仅显示前 ${MAX_ROWS} 行（共 ${clean.length - 1} 行），完整内容请下载`;
+    note = translate("仅显示前 {a} 行（共 {b} 行），完整内容请下载", { a: MAX_ROWS, b: clean.length - 1 });
   }
   rowsOut = rowsOut.map((r) => {
     const rr = r.slice(0, MAX_COLS);
@@ -88,7 +89,7 @@ export function parseXlsx(buffer: ArrayBuffer): TableData {
   try {
     files = unzipSync(new Uint8Array(buffer));
   } catch (e) {
-    throw new Error(`不是有效的 xlsx 文件：${e instanceof Error ? e.message : String(e)}`);
+    throw new Error(translate("不是有效的 xlsx 文件：{e}", { e: e instanceof Error ? e.message : String(e) }));
   }
   const readXml = (p: string): Document | null => {
     const b = files[p];
@@ -133,7 +134,7 @@ export function parseXlsx(buffer: ArrayBuffer): TableData {
     }
   }
   const sdoc = readXml(sheetFile) || readXml("xl/worksheets/sheet1.xml");
-  if (!sdoc) throw new Error("xlsx 内未找到工作表数据");
+  if (!sdoc) throw new Error(translate("xlsx 内未找到工作表数据"));
   // 3) 行/单元格
   const rowsOut: string[][] = [];
   let maxCols = 0;
@@ -164,13 +165,13 @@ export function parseXlsx(buffer: ArrayBuffer): TableData {
     rowsOut.push(dense);
     if (dense.length > maxCols) maxCols = dense.length;
   }
-  if (rowsOut.length < 1) throw new Error("工作表为空");
+  if (rowsOut.length < 1) throw new Error(translate("工作表为空"));
   const header = rowsOut[0].slice(0, MAX_COLS);
   let body = rowsOut.slice(1);
   let note = "";
   if (body.length > MAX_ROWS) {
     body = body.slice(0, MAX_ROWS);
-    note = `仅显示前 ${MAX_ROWS} 行（共 ${rowsOut.length - 1} 行），完整内容请下载`;
+    note = translate("仅显示前 {a} 行（共 {b} 行），完整内容请下载", { a: MAX_ROWS, b: rowsOut.length - 1 });
   }
   body = body.map((r) => {
     const rr = r.slice(0, MAX_COLS);

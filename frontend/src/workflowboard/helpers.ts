@@ -6,6 +6,7 @@ import type * as ReactNS from "react";
 import type { WorkflowEvent, WorkflowNode } from "../api";
 import type { ThemeColors } from "../theme";
 import type { DagNodeColor } from "../components/WorkflowDag";
+import { translate } from "../i18n";
 
 export const PRIMARY = "var(--app-accent, #FF7F16)";
 
@@ -47,7 +48,7 @@ export function fmtTime(ts: number): string {
   const d = new Date(ts);
   const hh = String(d.getHours()).padStart(2, "0");
   const mm = String(d.getMinutes()).padStart(2, "0");
-  return `${d.getMonth() + 1}月${d.getDate()}日 ${hh}:${mm}`;
+  return translate("{m}月{d}日 {hh}:{mm}", { m: d.getMonth() + 1, d: d.getDate(), hh, mm });
 }
 
 /** DAG 节点配色（主题感知；stroke 与 STATUS_COLOR 同源——看板/DAG 一致）。 */
@@ -96,7 +97,7 @@ export function nodeLabel(n: WorkflowNode): string {
   if (name) return name;
   // 空串 id 兜底（15.14 真盘：节点 id 为空时旧逻辑返回 ""→ 卡标题行
   // 塌 0 高的诱因之一）——恒返回非空显示值。
-  return typeof n.id === "string" && n.id.trim() ? n.id : "节点";
+  return typeof n.id === "string" && n.id.trim() ? n.id : translate("节点");
 }
 
 /** 显示用短名：nodeLabel 的值若为 MXID → 短名（title 悬停仍走原名）。 */

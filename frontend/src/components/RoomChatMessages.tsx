@@ -318,7 +318,7 @@ minHeight: 0 是 flex 高度链必配项（教训 #615：
               type="secondary"
               style={{ display: "block", textAlign: "center", padding: 24 }}
             >
-              正在加载消息…
+              {tr("正在加载消息…")}
             </antd.Typography.Text>
           ) : (
             <antd.Empty description={tr("还没有消息，发一条打个招呼吧")} />

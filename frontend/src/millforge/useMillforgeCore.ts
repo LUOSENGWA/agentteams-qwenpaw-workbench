@@ -28,6 +28,7 @@ import {
   type MillforgeSource,
   type MillforgeTemplateSpec,
 } from "../api";
+import { translate } from "../i18n";
 import type { TrFn } from "../crdmanage/types";
 
 const host = window.QwenPaw.host;
@@ -236,7 +237,12 @@ export function useMillforgeCore(tr: TrFn) {
       const d = await millforgeImport(ref.trim() || "main");
       setImportMsg({
         ok: true,
-        text: `导入成功：${d.pack}（${d.files} 个文件，commit ${String(d.commit || "").slice(0, 7)}${d.has_compiler ? "" : "，未含编译器"}）`,
+        text:
+          translate("导入成功：{pack}（{n} 个文件，commit {sha}）", {
+            pack: d.pack,
+            n: d.files,
+            sha: String(d.commit || "").slice(0, 7),
+          }) + (d.has_compiler ? "" : translate("，未含编译器")),
       });
       await loadPacks();
       setPack(d.pack);

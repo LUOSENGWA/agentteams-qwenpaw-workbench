@@ -597,7 +597,7 @@ function PeopleDetail({ nav, data, t, tr }: SubProps) {
         </div>
       </div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        <antd.Tag color={levelMeta.color}>{levelMeta.label}</antd.Tag>
+        <antd.Tag color={levelMeta.color}>{tr(levelMeta.label)}</antd.Tag>
         <antd.Tag>
           {tr("可访问 {n} 团队", { n: human.accessibleTeams?.length ?? 0 })}
         </antd.Tag>

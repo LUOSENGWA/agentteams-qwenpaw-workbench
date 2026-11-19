@@ -412,4 +412,48 @@ export const chatDict: Record<string, { en: string }> = {
   "{n} 正在输入": { en: "{n} is typing" },
   "{a} 和 {b} 正在输入": { en: "{a} and {b} are typing" },
   "{a} 和其他 {x} 人正在输入": { en: "{a} and {x} others are typing" },
+  // ── i18n 审计（2026-11-19）：文件预览 / 发起任务草稿 / 下载上传 ──
+  "正在加载消息…": { en: "Loading messages…" },
+  "代理抓取 HTTP {s}": { en: "Proxy fetch HTTP {s}" },
+  "代理抓取 {e}": { en: "Proxy fetch {e}" },
+  "直连 HTTP {s}": { en: "Direct fetch HTTP {s}" },
+  "直连 {e}": { en: "Direct fetch {e}" },
+  "无可用请求路径（mxc 需媒体代理，直链需 http）": {
+    en: "No usable request path (mxc URLs need the media proxy; direct links need http)",
+  },
+  "图片超过 8MB，请直接下载": { en: "Image exceeds 8MB — please download it instead" },
+  "Excel 文件超过 4MB，请直接下载": { en: "Excel file exceeds 4MB — please download it instead" },
+  "预览解析失败：{e}": { en: "Preview parse failed: {e}" },
+  "文本超过 2MB，请直接下载": { en: "Text exceeds 2MB — please download it instead" },
+  "内容是网页而非 markdown（附件地址指向页面兜底，或文件本身是 HTML），请让发送方重新上传": {
+    en: "Content is a web page, not markdown (the attachment URL points to a fallback page, or the file itself is HTML) — ask the sender to re-upload",
+  },
+  "文件超过 2MB，请直接下载": { en: "File exceeds 2MB — please download it instead" },
+  "二进制文件，请直接下载": { en: "Binary file — please download it instead" },
+  "该附件没有可用的文件地址": { en: "This attachment has no usable file URL" },
+  "原始值：": { en: "Raw value:" },
+  "发送方可能用了非 Matrix 的直链且已失效。请在聊天里点「下载」按钮，或让 Worker 重新上传文件。": {
+    en: "The sender may have used a non-Matrix direct link that has since expired. Click “Download” in chat, or ask the worker to re-upload.",
+  },
+  "文件内容拉取失败": { en: "Failed to fetch file content" },
+  "原始地址：{u}": { en: "Original URL: {u}" },
+  "新窗口打开原链接": { en: "Open original link in a new window" },
+  "加载预览…": { en: "Loading preview…" },
+  "列{n}": { en: "Column {n}" },
+  "@{name} 你好，我想发起一个新任务：\n\n【任务目标】\n（在这里描述你要做什么，例如：调研竞品 X 的定价策略并输出报告）\n\n【期望产出】\n（例如：一份 Markdown 报告，周五前）\n\n请先确认需求，有不清楚的直接问我。": {
+    en: "@{name} Hi, I'd like to start a new task:\n\n[Goal]\n(Describe what you want done, e.g. research competitor X's pricing and produce a report)\n\n[Expected output]\n(e.g. a Markdown report by Friday)\n\nPlease confirm the requirements first — ask me directly if anything is unclear.",
+  },
+  "操作系统「下载」文件夹（桌面版不提供下载列表，如 Windows C:\\Users\\<用户名>\\Downloads）": {
+    en: "The OS “Downloads” folder (the desktop app has no download list, e.g. Windows C:\\Users\\<user>\\Downloads)",
+  },
+  "浏览器默认下载目录": { en: "The browser's default download folder" },
+  "已下载到{w}：{f}": { en: "Saved to {w}: {f}" },
+  "上传失败 HTTP {s}": { en: "Upload failed HTTP {s}" },
+  "表格为空": { en: "Table is empty" },
+  "仅显示前 {a} 行（共 {b} 行），完整内容请下载": {
+    en: "Showing first {a} rows ({b} total) — download for the full content",
+  },
+  "不是有效的 xlsx 文件：{e}": { en: "Not a valid xlsx file: {e}" },
+  "xlsx 内未找到工作表数据": { en: "No worksheet data found in the xlsx" },
+  "工作表为空": { en: "Worksheet is empty" },
 };

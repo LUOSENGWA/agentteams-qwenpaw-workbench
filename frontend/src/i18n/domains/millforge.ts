@@ -187,4 +187,12 @@ export const millforgeDict: Record<string, { en: string }> = {
   "控制器不支持插件列表（无法检测已装版本）": {
     en: "The controller does not expose the plugin list (installed version unknown)",
   },
+  // ── i18n 审计（2026-11-19）：core 技能 / 语言切换 / 导入结果补 en ──
+  "core 技能": { en: "Core skill" },
+  "core 技能：": { en: "Core skill:" },
+  "中文": { en: "Chinese" },
+  "导入成功：{pack}（{n} 个文件，commit {sha}）": {
+    en: "Imported: {pack} ({n} files, commit {sha})",
+  },
+  "，未含编译器": { en: ", without compiler" },
 };

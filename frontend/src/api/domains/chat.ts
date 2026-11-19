@@ -1,6 +1,7 @@
 // 聊天/Matrix 域（/matrix/*、/artifacts）：房间消息取数与聚合、发送/编辑/撤回、搜索、已读、房间权限与静音。
 
 import { requestJson } from "../shared";
+import { translate } from "../../i18n";
 import { cachedRequest, invalidateTags } from "../../requestCache";
 import { FILE_REFS_CONTENT_KEY, parseFileRefs } from "../../lib/file-refs";
 import type { FileRef } from "../../lib/file-refs";
@@ -408,10 +409,10 @@ export async function downloadViaHost(
     try {
       const isElectron = /electron/i.test(navigator.userAgent || "");
       const where = isElectron
-        ? "操作系统「下载」文件夹（桌面版不提供下载列表，如 Windows C:\\Users\\<用户名>\\Downloads）"
-        : "浏览器默认下载目录";
+        ? translate("操作系统「下载」文件夹（桌面版不提供下载列表，如 Windows C:\\Users\\<用户名>\\Downloads）")
+        : translate("浏览器默认下载目录");
       window.QwenPaw?.host?.antd?.message?.success?.(
-        `已下载到${where}：${filename}`,
+        translate("已下载到{w}：{f}", { w: where, f: filename }),
       );
     } catch {
       /* 宿主 antd 不可用时静默——下载本身已成功 */
@@ -823,7 +824,7 @@ export async function uploadMedia(file: File): Promise<string> {
   });
   const data = (await resp.json()) as { content_uri?: string; detail?: string };
   if (!resp.ok || !data.content_uri) {
-    throw new Error(data.detail || `上传失败 HTTP ${resp.status}`);
+    throw new Error(data.detail || translate("上传失败 HTTP {s}", { s: resp.status }));
   }
   return data.content_uri;
 }

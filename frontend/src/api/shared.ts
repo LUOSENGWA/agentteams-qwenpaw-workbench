@@ -5,6 +5,7 @@
 // 写面（POST/DELETE）不包。
 
 import { isLocalHost } from "../hostEnv";
+import { translate } from "../i18n";
 import { tryLocalConfigEndpoint } from "../localConfigBackend";
 import { NOT_MODIFIED } from "../requestCache";
 import type { RoomMessage, RoomMessagesPage } from "./domains/chat";
@@ -91,7 +92,9 @@ export async function requestJsonFull(
       e instanceof DOMException && e.name === "AbortError";
     if (aborted) {
       const err = new Error(
-        `请求超时（${Math.round((timeoutMs || 0) / 1000)}s）——网络或后端冷启动中，稍后点刷新重试`,
+        translate("请求超时（{s}s）——网络或后端冷启动中，稍后点刷新重试", {
+          s: Math.round((timeoutMs || 0) / 1000),
+        }),
       );
       // 15.29 标记：超时≠失败（服务端可能仍在完成写——coding-cli settings
       // 同步写尾延迟可达分钟级），调用方可读回验证而非直接报失败。

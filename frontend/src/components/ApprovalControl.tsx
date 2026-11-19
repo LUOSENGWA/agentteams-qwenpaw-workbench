@@ -284,7 +284,7 @@ function ApprovalControl({
         antd.message.success(
           `${tr("「{name}」工具执行安全已设为 {lv}（live 生效）", {
             name: workerName,
-            lv: APPROVAL_LABEL[lv] || lv,
+            lv: tr(APPROVAL_LABEL[lv] || lv),
           })}`,
         );
       };
@@ -430,7 +430,7 @@ function ApprovalControl({
                 color={APPROVAL_COLOR[level]}
                 style={{ margin: 0, fontSize: 11, whiteSpace: "nowrap" }}
               >
-                {tr("当前模式")}: {APPROVAL_LABEL[level] || level}（{level}）
+                {tr("当前模式")}: {tr(APPROVAL_LABEL[level] || level)}（{level}）
               </antd.Tag>
               {sel && sel !== level ? (
                 <antd.Button
@@ -440,7 +440,7 @@ function ApprovalControl({
                   loading={busy}
                   onClick={() => void apply(sel)}
                 >
-                  {tr("应用")}: {APPROVAL_CARD_LABEL[sel] || sel}
+                  {tr("应用")}: {tr(APPROVAL_CARD_LABEL[sel] || sel)}
                 </antd.Button>
               ) : (
                 <span style={{ color: t.textSecondary, fontSize: 11 }}>

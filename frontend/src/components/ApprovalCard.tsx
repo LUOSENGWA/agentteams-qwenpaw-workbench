@@ -110,7 +110,7 @@ export default function ApprovalCard({
         </antd.Tag>
         {approval.findingsCount > 0 ? (
           <span style={{ fontSize: 11, color: t.textSecondary }}>
-            {approval.findingsCount} 项发现
+            {tr("{n} 项发现", { n: approval.findingsCount })}
           </span>
         ) : null}
       </div>

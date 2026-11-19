@@ -212,7 +212,7 @@ export default function MillforgeTemplatePicker({ core, tr, t }: Props) {
           value={lang}
           onChange={(v: unknown) => setLang(v as "zh" | "en")}
           options={[
-            { label: "中文", value: "zh" },
+            { label: tr("中文"), value: "zh" },
             { label: "EN", value: "en" },
           ]}
         />
