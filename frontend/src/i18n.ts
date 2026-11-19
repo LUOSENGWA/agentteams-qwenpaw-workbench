@@ -14,7 +14,12 @@ import { workerDict } from "./i18n/domains/worker";
 import { workflowDict } from "./i18n/domains/workflow";
 import { missingDict } from "./i18n/domains/missing";
 
-const host = window.QwenPaw.host;
+/** 宿主实例（延迟读，函数调用点求值）：i18n 的 import 时机可能早于宿主注入
+ * 与测试 window shim（chat-run-blocks SSR 测试 beforeAll 才建 window）——
+ * 顶层求值 window 会让 api 层 import 本模块的 node 测试直接 ReferenceError。 */
+function getHost() {
+  return typeof window !== "undefined" ? window.QwenPaw.host : undefined;
+}
 
 /** 双语字典。key 用中文原文（zh 为源语言），en 为英文对照。
  * 由 i18n/domains/* 域字典合并（基线 1616 键 + 千锻域）。
@@ -43,8 +48,9 @@ type Lang = "zh" | "en";
 export function useLang(): Lang {
   let locale = "";
   try {
-    if (typeof host.useLocale === "function") {
-      locale = String(host.useLocale() || "");
+    const h = getHost();
+    if (h && typeof h.useLocale === "function") {
+      locale = String(h.useLocale() || "");
     }
   } catch {
     locale = "";
@@ -60,8 +66,13 @@ export function useLang(): Lang {
  */
 export function useT(): (text: string, vars?: Record<string, string | number>) => string {
   const lang = useLang();
+  const h = getHost();
+  // 无宿主（node 环境 / SSR 兜底）：返回与 translate 同语义的一次求值函数。
+  if (!h)
+    return (text: string, vars?: Record<string, string | number>) =>
+      translate(text, vars);
   // 宿主 React 实例（blob-URL 执行环境禁裸 import——历史事故教训）。
-  return host.React.useMemo(
+  return h.React.useMemo(
     () =>
       (text: string, vars?: Record<string, string | number>) => {
         let out = text;
@@ -92,8 +103,9 @@ export function translate(
 ): string {
   let lang: Lang = "zh";
   try {
+    const h = getHost();
     const locale =
-      typeof host.useLocale === "function" ? String(host.useLocale() || "") : "";
+      h && typeof h.useLocale === "function" ? String(h.useLocale() || "") : "";
     lang = locale && !locale.toLowerCase().startsWith("zh") ? "en" : "zh";
   } catch {
     lang = "zh";

@@ -10,6 +10,7 @@
 //   React 句柄，不能直接 setState）。
 
 import type { PendingItem } from "./types";
+import { translate } from "../i18n";
 import {
   emitPendingNav,
   setPendingChatRoomId,
@@ -62,7 +63,7 @@ export function notifyPending(item: PendingItem): void {
     const body = (item.question || item.raw || "")
       .replace(/\*\*/g, "")
       .slice(0, 160);
-    const n = new window.Notification(TITLES[item.kind] ?? "📋 待处理", {
+    const n = new window.Notification(translate(TITLES[item.kind] ?? "📋 待处理"), {
       body,
       tag: item.id,
       data: { roomId: item.roomId ?? null, projectId: item.projectId ?? null },

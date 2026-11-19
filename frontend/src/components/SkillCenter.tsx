@@ -553,7 +553,7 @@ export default function SkillCenter({
         const d = detailByWorker[worker];
         antd.message.warning(
           d === "err"
-            ? `${tr("读取 Worker 配置失败")}——只读（收起行再展开或点「刷新」重试）`
+            ? `${tr("读取 Worker 配置失败")}${tr("——只读（收起行再展开或点「刷新」重试）")}`
             : tr("正在读取 Worker 配置…"),
         );
         return;
@@ -575,7 +575,7 @@ export default function SkillCenter({
         const d = detailByWorker[worker];
         antd.message.error(
           d === "err"
-            ? `${tr("读取 Worker 配置失败")}——不可保存（收起行再展开或点「刷新」重试）`
+            ? `${tr("读取 Worker 配置失败")}${tr("——不可保存（收起行再展开或点「刷新」重试）")}`
             : tr("正在读取 Worker 配置…"),
         );
         return;
@@ -639,7 +639,7 @@ export default function SkillCenter({
     if (!mcpEditWorker) return;
     // #1477 写前读门（双保险：抽屉仅在 ready 后开启，提交处再校验）。
     if (!detailGateReady(mcpEditWorker)) {
-      antd.message.error(`${tr("读取 Worker 配置失败")}——不可保存`);
+      antd.message.error(`${tr("读取 Worker 配置失败")}${tr("——不可保存")}`);
       return;
     }
     setMcpSaving(true);

@@ -506,7 +506,7 @@ export function SettingsTreeEditor({
         : [];
       if (entries.length === 0 && catChildren.length === 0) {
         return (
-          <span style={{ fontSize: 11, color: t.textSecondary }}>(空对象)</span>
+          <span style={{ fontSize: 11, color: t.textSecondary }}>{tr("(空对象)")}</span>
         );
       }
       // 叶子行标签：有 spec=双语文案+key 副行；无 spec=裸 key（原样）。

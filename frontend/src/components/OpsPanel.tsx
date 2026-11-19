@@ -322,7 +322,7 @@ export function OpsOverview({
             marginBottom: 10,
           }}
         >
-          <span style={{ fontWeight: 700, fontSize: 15 }}>集群状态</span>
+          <span style={{ fontWeight: 700, fontSize: 15 }}>{tr("集群状态")}</span>
           <WbTooltip title={tr("Controller /api/v1/status（L1 视图，dashboard cluster-status 同源）")}>
             <span style={{ color: t.textSecondary, cursor: "help", fontSize: 12 }}>ⓘ</span>
           </WbTooltip>
@@ -431,7 +431,7 @@ export function OpsOverview({
             }}
           >
             <span style={{ fontWeight: 700, fontSize: 15 }}>
-              集群负载
+              {tr("集群负载")}
             </span>
             {/* 副标=检查节奏 + 刷新脉冲（14.34）——每收到一帧快照亮一次
   （remount key=sglangLocalAt 重放动画）：空闲数值不变时也能看出
@@ -571,7 +571,7 @@ export function OpsOverview({
                         {r.pool_total_tokens > 0
                           ? `/${r.pool_total_tokens.toLocaleString()}`
                           : ""}{" "}
-                        tokens · 命中 {Math.round(r.cache_hit_rate * 100)}%
+                        {tr("tokens · 命中")} {Math.round(r.cache_hit_rate * 100)}%
                       </div>
                       {(r.mem_weight_gb > 0 || r.mem_kv_gb > 0) && (
                         <div style={{ fontSize: 11, color: t.textSecondary }}>
@@ -759,7 +759,7 @@ export function OpsLogPane({
             flexWrap: "wrap",
           }}
         >
-          <span style={{ fontWeight: 700, fontSize: 15 }}>组件日志</span>
+          <span style={{ fontWeight: 700, fontSize: 15 }}>{tr("组件日志")}</span>
           <WbTooltip title={tr("经 Controller Docker API 代理拉容器日志（dashboard debug-log 同源；需要管理员 token）")}>
             <span style={{ color: t.textSecondary, cursor: "help", fontSize: 12 }}>ⓘ</span>
           </WbTooltip>
@@ -796,7 +796,7 @@ export function OpsLogPane({
               setComponent(v);
               void refreshLogs(v);
             }}
-            options={COMPONENTS}
+            options={COMPONENTS.map((c) => ({ ...c, label: tr(c.label) }))}
           />
           <antd.Segmented
             size="small"

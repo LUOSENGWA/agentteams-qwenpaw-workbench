@@ -881,4 +881,15 @@ export const workerDict: Record<string, { en: string }> = {
   "CLI 安装在 Worker 容器内，容器重建后需重新安装": {
     en: "CLI is installed inside the Worker container; it must be reinstalled after a container rebuild",
   },
+  // ── i18n 审计（2026-11-19）：审批 / 渠道 / 技能 / 环境面板补 en ──
+  "智能": { en: "Smart" },
+  "严格": { en: "Strict" },
+  "{n} 项发现": { en: "{n} findings" },
+  "钉钉": { en: "DingTalk" },
+  "飞书": { en: "Lark" },
+  "（{e}）——请先重试": { en: "({e}) — please retry first" },
+  "(空对象)": { en: "(empty object)" },
+  "——只读（收起行再展开或点「刷新」重试）": { en: " — read-only (collapse the row and re-expand, or click “Refresh” to retry)" },
+  "——不可保存（收起行再展开或点「刷新」重试）": { en: " — cannot save (collapse the row and re-expand, or click “Refresh” to retry)" },
+  "——不可保存": { en: " — cannot save" },
 };

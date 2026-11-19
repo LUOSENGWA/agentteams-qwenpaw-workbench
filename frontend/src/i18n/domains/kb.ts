@@ -226,4 +226,20 @@ export const kbDict: Record<string, { en: string }> = {
   "Knowledge API 暂不可用": { en: "Knowledge API temporarily unavailable" },
   "Knowledge API 未接线（索引器待接入）": { en: "Knowledge API not wired (indexer pending)" },
   "Knowledge API 未部署": { en: "Knowledge API not deployed" },
+  // ── i18n 审计（2026-11-19）：产物/知识图补 en ──
+  "房间附件扫描失败": { en: "Failed to scan room attachments" },
+  "附件地址无效（非 mxc/http 链接）：{u}": {
+    en: "Invalid attachment URL (not mxc/http): {u}",
+  },
+  "项目产物来自 Controller 项目端点（上游端点）；房间附件为 Matrix 消息扫描兜底。同一 project_id 若在团队目录与全局目录各有一份注册（数据侧重复），此处按 project_id 合并为一条显示（优先带团队的记录）。": {
+    en: "Project artifacts come from the Controller project endpoint (upstream); room attachments fall back to Matrix message scans. If the same project_id is registered in both the team and the global directory (duplicate on the data side), the entries are merged by project_id (the team-scoped record wins).",
+  },
+  "簇": { en: "Cluster" },
+  "{p}（符号链接）": { en: "{p} (symlink)" },
+  "{p} · 非文本文件（不可在线预览）": {
+    en: "{p} · non-text file (can't be previewed online)",
+  },
+  "非文本": { en: "Non-text" },
+  " · 非文本文件（不可在线预览）": { en: " · non-text file (can't be previewed online)" },
+  "复位视野": { en: "Reset view" },
 };

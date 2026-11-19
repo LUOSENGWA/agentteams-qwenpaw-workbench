@@ -81,7 +81,7 @@ export default function MillforgeHistory({ core, tr, t }: Props) {
               r.created?.length ? countOk(r.created) : "—",
           },
           {
-            title: "core 技能",
+            title: tr("core 技能"),
             dataIndex: ["core_skill", "status"],
             width: 80,
             render: (v: string) =>

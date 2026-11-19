@@ -762,7 +762,7 @@ function WorkerChats({
                         color={CHANNEL_COLORS[c.channel] || "default"}
                         style={{ marginInlineEnd: 0, fontFamily: "inherit" }}
                       >
-                        {CHANNEL_LABELS[c.channel] || c.channel}
+                        {tr(CHANNEL_LABELS[c.channel] || c.channel)}
                       </antd.Tag>
                     ) : null}
                     {c.updated_at ? (

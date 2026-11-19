@@ -341,7 +341,7 @@ export default function MillforgeInjectPanel({ core, workers, teamName, embedded
           />
           {/* core skill 结果 */}
           <div style={{ fontSize: 11, color: t.textSecondary }}>
-            core 技能：
+            {tr("core 技能：")}
             {injectResult.core_skill.status === "ok" ? (
               <span style={{ color: "#52c41a" }}>{tr("成功")}{injectResult.core_skill.assigned?.length ? `（${tr("已挂接")}：${injectResult.core_skill.assigned.join("、")}）` : ""}</span>
             ) : injectResult.core_skill.status === "skipped" ? (

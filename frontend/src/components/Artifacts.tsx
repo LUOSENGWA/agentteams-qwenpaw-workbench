@@ -124,7 +124,7 @@ function Artifacts(props: ArtifactsProps) {
     try {
       setItems(await fetchArtifacts(force));
     } catch {
-      antd.message.error("房间附件扫描失败");
+      antd.message.error(tr("房间附件扫描失败"));
     } finally {
       setItemsLoading(false);
     }
@@ -373,7 +373,7 @@ function Artifacts(props: ArtifactsProps) {
         const t = resolveFileTarget(f.mxcUrl);
         if (!t.url) {
           antd.message.error(
-            `附件地址无效（非 mxc/http 链接）：${String(f.mxcUrl).slice(0, 60)}`,
+            tr("附件地址无效（非 mxc/http 链接）：{u}", { u: String(f.mxcUrl).slice(0, 60) }),
           );
           return;
         }

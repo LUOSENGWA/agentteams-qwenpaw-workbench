@@ -50,7 +50,7 @@ export function RuntimeNotice({
       message={
         <span style={{ fontSize: compact ? 11 : 12 }}>
           {tr("此功能仅支持 QwenPaw 运行时的 Worker")}
-          {runtime ? `（当前：${runtime}）` : ""}
+          {runtime ? tr("（当前：{r}）", { r: runtime }) : ""}
         </span>
       }
     />

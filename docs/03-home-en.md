@@ -26,11 +26,11 @@ Your whole cluster at a glance: teams, tasks, approvals, and cluster load, plus 
 
 - **Dispatch task**: a modal to pick a Leader and hand it a new task. While the room baseline is not yet established (e.g. right after first setup) the modal keeps only the Manager entry and a warning banner shows at the top of Team management; full entries return once the baseline exists
 - **Open team chat**: jumps to the Chat page (unread count shown when there are unread messages)
-- **Inbox**: jumps to the notification center (shows the "approvals & room ``s" unread count)
+- **Inbox**: jumps to the notification center (shows the "approvals & mentions in rooms" unread count)
 - **Knowledge graph / Skill & MCP matrix**: jump to the knowledge-graph view / Skill Center
 
 ## About the approval card
 
 - Approval requests come from Worker Tool Guard approval messages posted in the **room** (the real queue; a first-sync back-check covers the offline window)
-- The card's approve/deny buttons send commands **carrying a triple `@Worker` mention** — in group rooms, unmentioned commands never enter the Worker's consumer queue (see [Approvals](./09-approvals-en.md))
+- The card's approve/deny buttons send commands **carrying a triple mention marker** — in group rooms, unmentioned commands never enter the Worker's consumer queue (see [Approvals](./09-approvals-en.md))
 - On QwenPaw 2.1+ hosts, the same approval also surfaces in the **host inbox** (nav wobble + red dot + approval entry) — either path works; one resolution closes the whole chain (see [Approvals § host-inbox bridge](./09-approvals-en.md))

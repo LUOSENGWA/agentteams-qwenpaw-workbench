@@ -104,7 +104,7 @@ export function BoardCard(props: {
         // 完整 MXID/原文走 title 悬停（nodeLabel 原值），不丢信息。
         title={
           taskId && onOpenDetail
-            ? `${nodeLabel(node)}（点击巡检：明细/依赖/状态转换/tracing）`
+            ? tr("{l}（点击巡检：明细/依赖/状态转换/tracing）", { l: nodeLabel(node) })
             : nodeLabel(node)
         }
         onClick={

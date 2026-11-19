@@ -2243,13 +2243,14 @@ function SortHeader({
   onSetSort: (s: FileSort) => void;
   align?: "right";
 }) {
+  const tr = useT();
   const active = sort.key === k;
   const triangle = (dir: "asc" | "desc") => {
     const on = active && sort.dir === dir;
     return (
       <button
         type="button"
-        aria-label={`${label} ${dir === "asc" ? "升序" : "降序"}`}
+        aria-label={`${label} ${tr(dir === "asc" ? "升序" : "降序")}`}
         onClick={(e) => {
           e.stopPropagation();
           onSetSort({ key: k, dir });

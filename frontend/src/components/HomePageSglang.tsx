@@ -35,7 +35,7 @@ export function SglangCard({
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <span style={{ fontSize: 13, fontWeight: 700, color: t.text }}>
-                      集群负载
+                      {tr("集群负载")}
                     </span>
                     {/* 刷新脉冲（14.34）——每收到一帧快照亮一次
   （remount key=sgLocalAt 重放动画）：空闲数值不变时也能

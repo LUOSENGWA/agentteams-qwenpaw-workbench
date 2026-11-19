@@ -169,7 +169,7 @@ export function GroupCard({
                 setMembersOpen(!membersOpen);
               }}
             >
-              {room.member_count} 人 {membersOpen ? "▴" : "▾"}
+              {tr("{n} 人", { n: room.member_count })} {membersOpen ? "▴" : "▾"}
             </antd.Tag>
             {/* attention 待决策徽章（L2：纯信息提示，卡片点击行为不变）。 */}
             {attentionCount ? (
@@ -225,7 +225,7 @@ export function GroupCard({
                   }}
                 >
                   {memberShortName(mxid, member)}
-                  {mxid === user_id ? "（我）" : <MessageIcon size={10} style={{ marginLeft: 3, verticalAlign: "-1px" }} />}
+                  {mxid === user_id ? tr("（我）") : <MessageIcon size={10} style={{ marginLeft: 3, verticalAlign: "-1px" }} />}
                 </antd.Tag>
               ))}
             </div>

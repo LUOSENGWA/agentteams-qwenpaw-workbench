@@ -217,7 +217,7 @@ export function RoomChatHeader(props: { p: RoomChatProps; c: RoomChatCoreState }
                 ? target.split(":")[0].replace(/^@/, "")
                 : room.name;
               setDraft(
-                `@${targetName} 你好，我想发起一个新任务：\n\n【任务目标】\n（在这里描述你要做什么，例如：调研竞品 X 的定价策略并输出报告）\n\n【期望产出】\n（例如：一份 Markdown 报告，周五前）\n\n请先确认需求，有不清楚的直接问我。`,
+                tr("@{name} 你好，我想发起一个新任务：\n\n【任务目标】\n（在这里描述你要做什么，例如：调研竞品 X 的定价策略并输出报告）\n\n【期望产出】\n（例如：一份 Markdown 报告，周五前）\n\n请先确认需求，有不清楚的直接问我。", { name: targetName }),
               );
               onNewTask();
             }}

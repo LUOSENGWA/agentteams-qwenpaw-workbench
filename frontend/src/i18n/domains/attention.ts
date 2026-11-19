@@ -63,4 +63,10 @@ export const attentionDict: Record<string, { en: string }> = {
   "排除范围": { en: "Out of scope" },
   "决策等级": { en: "Decision class" },
   "其他 envelope 字段": { en: "Other envelope fields" },
+  // ── i18n 审计（2026-11-19）：系统通知标题补 en ──
+  "🙋 需要你介入": { en: "🙋 Your input is needed" },
+  "🛡️ 待你审批": { en: "🛡️ Waiting for your approval" },
+  "⏸️ 项目等待介入": { en: "⏸️ Project needs input" },
+  "💬 有人 @你": { en: "💬 Someone mentioned you" },
+  "📋 待处理": { en: "📋 Needs attention" },
 };

@@ -19,7 +19,7 @@ Execution views for team tasks/workflows. Data source: Controller projects/workf
 - **In-chat workflow cards go live**: workflow cards posted in rooms are overlaid with fresh controller data every 15 s + LIVE badge (the degraded track intentionally shows no badge)
 
 - The current view and the topology's selected runId **persist in page state** — refreshes / switching top tabs don't lose them
-- **15s auto-refresh** (since v0.5.0-beta.12, , aligned with the dashboard `refetchInterval:15000`): silent polling only while the Workflows tab is active (stops when switched away, no flicker)
+- **15s auto-refresh** (since v0.5.0-beta.12, aligned with the dashboard `refetchInterval:15000`): silent polling only while the Workflows tab is active (stops when switched away, no flicker)
 - If the selected runId becomes invalid (workflow ended/rebuilt), it auto-falls back to the first workflow with nodes — no blank page
 
 ## Topology details

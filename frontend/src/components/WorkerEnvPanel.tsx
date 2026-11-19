@@ -262,7 +262,7 @@ function WorkerEnvPanel({
         ok: false,
         text:
           detailState === "error"
-            ? `${tr("读取 Worker 配置失败")}（${detailErr}）——请先重试`
+            ? `${tr("读取 Worker 配置失败")}${tr("（{e}）——请先重试", { e: detailErr })}`
             : tr("正在读取 Worker 配置…"),
       });
       return;

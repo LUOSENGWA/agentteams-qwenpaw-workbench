@@ -871,4 +871,10 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "Runtime": { en: "Runtime", zh: "运行时" },
   "Image": { en: "Image", zh: "镜像" },
   "Version": { en: "Version", zh: "版本" },
+  // ── i18n 审计（2026-11-19）：meta 校验 / 排序 aria 补 en ──
+  "meta 不能为空（清空请用空对象 {}）": { en: "meta must not be empty (use an empty object {} to clear it)" },
+  "不是合法 JSON，无法保存": { en: "Not valid JSON — cannot save" },
+  "meta 必须是 JSON 对象（不接受数组/标量）": { en: "meta must be a JSON object (arrays/scalars not accepted)" },
+  "升序": { en: "Ascending" },
+  "降序": { en: "Descending" },
 };

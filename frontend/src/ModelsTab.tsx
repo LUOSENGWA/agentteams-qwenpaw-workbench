@@ -25,7 +25,7 @@ import {
 import { extractGatewayLists } from "./modelUnion";
 import type { AiRouteLite, LlmProviderLite } from "./modelCatalog";
 import { useThemeColors } from "./theme";
-import { useT } from "./i18n";
+import { useT, translate } from "./i18n";
 import {
   ProviderCreateModal,
   RouteCreateModal,
@@ -51,6 +51,10 @@ interface RouteRow {
   rec?: RouteEditSource;
 }
 
+// alias 列的「按路由匹配」标记：生成（routeRowOf）与过滤（可请求模型全集）
+// 必须同串——抽常量防止两端漂移。展示走 tr() 翻译（见列 render）。
+const ROUTE_MATCH_MARK = "（按路由匹配）";
+
 function routeRowOf(r: AiRouteLite): RouteRow {
   const ups = (r.upstreams || [])
     .map((u) => (u.weight != null ? `${u.provider}（${u.weight}%）` : u.provider))
@@ -59,7 +63,7 @@ function routeRowOf(r: AiRouteLite): RouteRow {
   // [...preds] spread 字符串 = 逐字符拆开（"d、e、p、s、k、-"）。
   // 拆成 predsArr（数组）+ 显示串两段，spread 用数组。
   const predsArr = (r.modelPredicates || []).map(
-    (p) => `${p.matchType === "PRE" ? "前缀:" : ""}${String(p.matchValue)}`,
+    (p) => `${p.matchType === "PRE" ? translate("前缀:") : ""}${String(p.matchValue)}`,
   );
   const preds = predsArr.join("、");
   const mappingKeys = (r.upstreams || [])
@@ -69,7 +73,7 @@ function routeRowOf(r: AiRouteLite): RouteRow {
   return {
     name: r.name,
     upstreams: ups || "—",
-    aliases: aliasSet.join("、") || (preds ? "（按路由匹配）" : "—"),
+    aliases: aliasSet.join("、") || (preds ? ROUTE_MATCH_MARK : "—"),
     consumers: (r.allowedConsumers || [])
       .map((c) => c.replace(/^@/, ""))
       .join("、") || "—",
@@ -81,7 +85,9 @@ function providerRowName(p: LlmProviderLite): string {
     | Record<string, string>
     | undefined;
   const keys = mapping ? Object.keys(mapping).filter((k) => !k.includes("*")) : [];
-  return keys.length ? `${p.name}（${keys.length} 映射）` : p.name;
+  return keys.length
+    ? translate("{n}（{m} 映射）", { n: p.name, m: keys.length })
+    : p.name;
 }
 
 function ModelsTab() {
@@ -240,10 +246,12 @@ function ModelsTab() {
       key: "upstreams",
     },
     {
- // P7a：alias 逐字拆开 bug 修后，本列正常显示请求模型别名。
+      // P7a：alias 逐字拆开 bug 修后，本列正常显示请求模型别名。
+      // 展示位 tr()：标记串/目录源兜底串命中词典，普通 alias 名原样回退。
       title: tr("请求模型（alias）"),
       dataIndex: "aliases",
       key: "aliases",
+      render: (v: string) => tr(v),
     },
     { title: tr("授权 Consumer"), dataIndex: "consumers", key: "consumers" },
     // 编辑/删除（仅 Console 源=有写面；controller 只读目录
@@ -375,7 +383,7 @@ function ModelsTab() {
                   r.aliases
                     .split("、")
                     .map((a) => a.trim())
-                    .filter((a) => a && a !== "（按路由匹配）"),
+                    .filter((a) => a && a !== ROUTE_MATCH_MARK),
                 ))].sort();
                 if (all.length === 0) return null;
                 return (

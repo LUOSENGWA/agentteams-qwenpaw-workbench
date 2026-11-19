@@ -375,4 +375,17 @@ export const workflowDict: Record<string, { en: string }> = {
   "下一步": { en: "Next" },
   "确认发起": { en: "Confirm & start" },
   "将创建专用房间并与新项目强关联（room_id），需求作为首条消息发进房间": { en: "Creates a dedicated room strongly linked to a new project (room_id); the requirement goes into the room as the first message" },
+  // ── i18n 审计（2026-11-19）：工作流看板 / 模型目录 / 时间格式化 ──
+  "未命名任务": { en: "Untitled task" },
+  "节点": { en: "Node" },
+  "{m}月{d}日 {hh}:{mm}": { en: "{m}-{d} {hh}:{mm}" },
+  "{l}（点击巡检：明细/依赖/状态转换/tracing）": {
+    en: "{l} (click to inspect: details / dependencies / state transitions / tracing)",
+  },
+  "目标：": { en: "Goal:" },
+  "停止条件：": { en: "Stop condition:" },
+  "前缀:": { en: "Prefix:" },
+  "（按路由匹配）": { en: "(matched by route)" },
+  "{n}（{m} 映射）": { en: "{n} ({m} mappings)" },
+  "{n}（{w}%）": { en: "{n} ({w}%)" },
 };

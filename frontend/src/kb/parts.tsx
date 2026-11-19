@@ -79,7 +79,7 @@ export function DirNode(props: {
           {isExp ? "▾" : "▸"}
         </span>
         <span style={{ display: "inline-flex" }}>{dir.symlink ? <LinkIcon size={12} /> : <FolderIcon size={12} />}</span>
-        <span style={{ color: t.text }} title={dir.symlink ? `${dir.path}（符号链接）` : dir.path}>
+        <span style={{ color: t.text }} title={dir.symlink ? tr("{p}（符号链接）", { p: dir.path }) : dir.path}>
           {dir.name}
           {child === "loading" ? " …" : ""}
         </span>
@@ -106,7 +106,7 @@ export function DirNode(props: {
               <div
                 key={f.path}
                 onClick={openable ? () => onOpenFile(f.path) : undefined}
-                title={openable ? f.path : `${f.path} · 非文本文件（不可在线预览）`}
+                title={openable ? f.path : tr("{p} · 非文本文件（不可在线预览）", { p: f.path })}
                 style={{
                   cursor: openable ? "pointer" : "default",
                   fontSize: 12,
@@ -168,6 +168,7 @@ export function FileGroup({
   limit?: number;
 }) {
   const t = useThemeColors();
+  const tr = useT();
   const keyOf = (f: AnyFile) => f.path || f.filename || "";
   const shown = limit ? files.slice(0, limit) : files;
   return (
@@ -221,7 +222,7 @@ export function FileGroup({
               <div
                 key={key}
                 onClick={openable ? () => onSelect(key) : undefined}
-                title={`${key}${!openable ? " · 非文本文件（不可在线预览）" : ""}${f.mtime ? ` · ${formatDateTime(f.mtime * 1000, "zh-CN")}` : ""}`}
+                title={`${key}${!openable ? tr(" · 非文本文件（不可在线预览）") : ""}${f.mtime ? ` · ${formatDateTime(f.mtime * 1000, "zh-CN")}` : ""}`}
                 style={{
                   display: "flex",
                   alignItems: "center",
@@ -241,7 +242,7 @@ export function FileGroup({
                   {name}
                   {!openable ? (
                     <span style={{ fontSize: 9.5, marginLeft: 6, opacity: 0.8 }}>
-                      非文本
+                      {tr("非文本")}
                     </span>
                   ) : null}
                 </span>

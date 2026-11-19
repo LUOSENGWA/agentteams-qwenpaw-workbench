@@ -35,4 +35,11 @@ export const generalDict: Record<string, { en: string }> = {
   "文本匹配结果": { en: "Matches" },
   // ── R2 移动端底部快捷条 ──
   "移动端快捷入口": { en: "Mobile quick links" },
+  // ── i18n 审计（2026-11-19）：网络/表单兜底文案 ──
+  "请求超时（{s}s）——网络或后端冷启动中，稍后点刷新重试": {
+    en: "Request timed out ({s}s) — network or backend cold start; refresh and retry in a moment",
+  },
+  "生效：": { en: "Effective:" },
+  "（当前：{r}）": { en: "(current: {r})" },
+  "：无": { en: ": none" },
 };

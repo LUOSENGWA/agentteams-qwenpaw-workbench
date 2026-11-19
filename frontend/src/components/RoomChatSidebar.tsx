@@ -193,7 +193,7 @@ export default function RoomChatSidebar(props: {
                   >
                     {name}
                     {isMe ? (
-                      <span style={{ color: t.textSecondary, fontSize: 12 }}>（我）</span>
+                      <span style={{ color: t.textSecondary, fontSize: 12 }}>{tr("（我）")}</span>
                     ) : null}
                   </div>
                   <div
