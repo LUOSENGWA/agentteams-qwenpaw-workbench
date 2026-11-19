@@ -8,7 +8,7 @@ export const workflowDict: Record<string, { en: string }> = {
   "任务房": { en: "Task room" },
   "尚未登记房间": { en: "No rooms registered yet" },
   "未加入——暂无法打开聊天": { en: "Not joined — chat cannot be opened yet" },
-  "返回项目列表": { en: "Back to project list" },
+  "取消选中项目": { en: "Deselect project" },
   "项目房间（{n}）": { en: "Project rooms ({n})" },
   "房间为快照派生（rooms 端点未部署）": {
     en: "Rooms derived from snapshot (rooms endpoint not deployed)",
@@ -67,13 +67,13 @@ export const workflowDict: Record<string, { en: string }> = {
     en: "Values match worker entry span attributes (tracing backend is deployment-specific; no URL is constructed)",
   },
   "下载失败": { en: "Download failed" },
-  "房间列表": { en: "Room list" },
-  "隐藏房间列表": { en: "Hide room list" },
-  "显示房间列表": { en: "Show room list" },
-  "拖动调整房间列表宽度": { en: "Drag to resize room list" },
+  "项目/群列表": { en: "Project/group list" },
+  "隐藏项目/群列表": { en: "Hide project/group list" },
+  "显示项目/群列表": { en: "Show project/group list" },
+  "拖动调整项目/群列表宽度": { en: "Drag to resize project/group list" },
   "选择左侧房间开始聊天": { en: "Pick a room on the left to start chatting" },
-  "房间列表已隐藏——点左上角 ☰ 显示": {
-    en: "Room list hidden — click ☰ at top-left to show",
+  "项目/群列表已隐藏——点左上角 ☰ 显示": {
+    en: "Project/group list hidden — click ☰ at top-left to show",
   },
   "路由": { en: "Route" },
   "模型网关配置": { en: "Model gateway configuration" },

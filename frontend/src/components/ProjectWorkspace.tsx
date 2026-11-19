@@ -257,8 +257,8 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
             <button
               type="button"
               onClick={onHideLeft}
-              title={tr("隐藏房间列表")}
-              aria-label={tr("隐藏房间列表")}
+              title={tr("隐藏项目/群列表")}
+              aria-label={tr("隐藏项目/群列表")}
               style={{
                 position: "absolute",
                 top: 8,
@@ -279,7 +279,7 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
           </div>
           <div
             onMouseDown={onStartLeftDrag}
-            title={tr("拖动调整房间列表宽度")}
+            title={tr("拖动调整项目/群列表宽度")}
             style={{ width: 5, flexShrink: 0, cursor: "col-resize", background: "transparent" }}
           />
         </>

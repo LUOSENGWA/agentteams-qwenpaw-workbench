@@ -142,7 +142,7 @@ export function ProjectRoomsColumn({
       <button
         type="button"
         onClick={onBackToAll}
-        title={tr("返回项目列表")}
+        title={tr("取消选中项目")}
         style={{
           border: "none",
           background: "transparent",

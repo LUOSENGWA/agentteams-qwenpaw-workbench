@@ -305,9 +305,9 @@ function TeamOverview(props: TeamOverviewProps) {
             setFilter(v as "all" | "group" | "dm")
           }
           options={[
-            { value: "all", label: `全部（${rooms.length}）` },
+            { value: "all", label: `${tr("全部")}（${rooms.length}）` },
             { value: "group", label: <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><UsersIcon size={12} /> {tr("团队群（{n}）", { n: groups.length })}</span> },
-            { value: "dm", label: <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><MessageIcon size={12} /> 私聊（{dms.length}）</span> },
+            { value: "dm", label: <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><MessageIcon size={12} /> {tr("私聊")}（{dms.length}）</span> },
           ]}
         />
         {/* 排序切换（时间↓默认 / 名称 A-Z），本地持久化 */}
@@ -322,7 +322,7 @@ function TeamOverview(props: TeamOverviewProps) {
             { value: "name", label: tr("名称 A-Z") },
           ]}
         />
-        <WbTooltip title="刷新" tap={false} >
+        <WbTooltip title={tr("刷新")} tap={false} >
           <antd.Button
             type="text"
             size="small"

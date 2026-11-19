@@ -299,7 +299,7 @@ export function useWorkbenchChatLayout(ctx: WorkbenchPageLayoutCtx) {
     <button
       type="button"
       onClick={() => setChatListHiddenPersist(false)}
-      title={tr("显示房间列表")}
+      title={tr("显示项目/群列表")}
       style={{
         border: `1px solid ${t.border}`,
         background: t.bg,
@@ -311,7 +311,7 @@ export function useWorkbenchChatLayout(ctx: WorkbenchPageLayoutCtx) {
         lineHeight: "20px",
       }}
     >
-      <MenuIcon size={14} style={{ verticalAlign: "-2px" }} /> {tr("房间列表")}
+      <MenuIcon size={14} style={{ verticalAlign: "-2px" }} /> {tr("项目/群列表")}
     </button>
   ) : null),
   // eslint-disable-next-line react-hooks/exhaustive-deps

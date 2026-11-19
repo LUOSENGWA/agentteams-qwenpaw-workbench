@@ -120,7 +120,7 @@ export function ProjectOverview({
           icon={<BackIcon />}
           onClick={onBack}
         >
-          {tr("返回项目列表")}
+          {tr("取消选中项目")}
         </antd.Button>
         <antd.Typography.Title
           level={4}

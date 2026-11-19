@@ -902,7 +902,7 @@ export default function WorkbenchPage() {
       <span style={{ display: "inline-flex" }}><MessageIcon size={34} /></span>
       <div style={{ fontSize: 13 }}>
         {chatListHidden
-          ? tr("房间列表已隐藏——点左上角 ☰ 显示")
+          ? tr("项目/群列表已隐藏——点左上角 ☰ 显示")
           : tr("选择左侧房间开始聊天")}
       </div>
     </div>
