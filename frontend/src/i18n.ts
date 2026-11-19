@@ -81,4 +81,32 @@ export function useT(): (text: string, vars?: Record<string, string | number>) =
   );
 }
 
+/** 非 hook 翻译入口（模块级注册场景：路由 label / 侧栏菜单 / 系统通知等
+ * 无 React hook 的模块顶层代码）。读宿主当前 locale（host.useLocale()）一次求值，
+ * 与 useT 同一 DICT/语义（en 缺省回退中文，zh 专名回 zh 字段）。
+ * 已知限制：宿主菜单/路由没有 locale 变更事件——切换语言后已注册的字符串
+ * 需页面重载才更新（与 audit §8 建议口径一致）。 */
+export function translate(
+  text: string,
+  vars?: Record<string, string | number>,
+): string {
+  let lang: Lang = "zh";
+  try {
+    const locale =
+      typeof host.useLocale === "function" ? String(host.useLocale() || "") : "";
+    lang = locale && !locale.toLowerCase().startsWith("zh") ? "en" : "zh";
+  } catch {
+    lang = "zh";
+  }
+  let out = text;
+  if (lang === "en" && DICT[text]) out = DICT[text].en;
+  else if (lang === "zh" && DICT[text]?.zh) out = DICT[text].zh;
+  if (vars) {
+    for (const [k, v] of Object.entries(vars)) {
+      out = out.split(`{${k}}`).join(String(v));
+    }
+  }
+  return out;
+}
+
 export type { ReactNS };

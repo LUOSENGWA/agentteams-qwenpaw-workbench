@@ -301,7 +301,7 @@ export function RoomChatComposer(props: { p: RoomChatProps; c: RoomChatCoreState
               // 15.14 命名约定：正文短名（display_name 优先），完整 MXID 走悬停。
               title={replyTo.sender}
             >
-              回复 <b>{senderShortName(replyTo.sender, room)}</b>
+              {tr("回复")} <b>{senderShortName(replyTo.sender, room)}</b>
               {replyTo.body ? <>：{replyTo.body.slice(0, 80)}</> : null}
             </span>
             <antd.Button

@@ -60,8 +60,13 @@ export function RoomChatHeader(props: { p: RoomChatProps; c: RoomChatCoreState }
       >
         {headerPrefix}
         {onBack ? (
-          <antd.Button size="small" onClick={onBack}>
-            ← 返回
+          <antd.Button
+            size="small"
+            onClick={onBack}
+            aria-label={tr("返回")}
+            title={tr("返回")}
+          >
+            <span aria-hidden>←</span> {tr("返回")}
           </antd.Button>
         ) : null}
         {/* 房间名窄宽省略（flex 行内 min-width:0 才允许收缩，
@@ -133,7 +138,7 @@ export function RoomChatHeader(props: { p: RoomChatProps; c: RoomChatCoreState }
           onClick={() => setMemberPanelOpen(true)}
           title={tr("查看成员")}
         >
-          {room.member_count} 人
+          {tr("{n} 人", { n: room.member_count })}
         </antd.Tag>
         {/* attention 待决策 pill（L3：点 → 全局待决策弹窗定位本房间第一条）。
  数据=父组件传入的 attentionPending（已过滤已答/已解决；deployed=false 不传
@@ -157,7 +162,7 @@ export function RoomChatHeader(props: { p: RoomChatProps; c: RoomChatCoreState }
           <antd.Button
             size="small"
             onClick={() => onOpenProjectFiles(room)}
-            title={tr("项目文件（任务结果/任务书/交付物，产物端点 产物端点）")}
+            title={tr("项目文件（任务结果/任务书/交付物，产物端点）")}
           >
             <FolderIcon size={13} style={{ verticalAlign: "-2px" }} /> {tr("项目文件")}
           </antd.Button>
@@ -217,7 +222,7 @@ export function RoomChatHeader(props: { p: RoomChatProps; c: RoomChatCoreState }
               onNewTask();
             }}
           >
-            <TodoIcon size={13} style={{ verticalAlign: "-2px" }} /> 发起任务
+            <TodoIcon size={13} style={{ verticalAlign: "-2px" }} /> {tr("发起任务")}
           </antd.Button>
         ) : null}
       </div>

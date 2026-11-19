@@ -19,6 +19,7 @@
  */
 import type * as ReactNS from "react";
 import { logoUrl as LOGO_URL } from "./lib/logo";
+import { translate } from "./i18n";
 import { logCacheStatsOnce } from "./cache/memoryLru";
 
 // ——
@@ -624,7 +625,8 @@ window.QwenPaw.registerRoutes?.("agentteams-qwenpaw-workbench", [
   {
     path: "/apps/agentteams-qwenpaw-workbench",
     component: WorkbenchEntry,
-    label: "团队工作台",
+    // P0-6 i18n：模块级注册（无 hook）→ 非 hook translate()；en 模式不再中文。
+    label: translate("团队工作台"),
     // /apps/ 路由的 icon 是死代码（宿主 shim 对 PawApp 路由只注册 route，
     // 不渲染 sidebar；类型也只收 string）——App Center 卡片 logo 走
     // plugin.json meta.pawapp.icon_url（data URI，desktop 模式生效）。
@@ -648,7 +650,7 @@ window.QwenPaw.menu?.remove("legacy:agentteams-qwenpaw-workbench:plugin/agenttea
 window.QwenPaw.menu?.add("agentteams-qwenpaw-workbench", {
   id: "agentteams-qwenpaw-workbench.sidebar",
   location: "primary.agentScoped",
-  label: "团队工作台",
+  label: translate("团队工作台"),
   icon: SIDEBAR_ICON,
   route: "agentteams-qwenpaw-workbench.main",
   order: 12, // right after core.inbox (10), before core.app-center (15)

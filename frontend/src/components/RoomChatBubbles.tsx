@@ -153,7 +153,7 @@ function ReplyBanner({
       <antd.Avatar size={16} style={{ backgroundColor: PRIMARY, fontSize: 10, flexShrink: 0 }}>
         {(senderName || "?").slice(0, 1).toUpperCase()}
       </antd.Avatar>
-      <span style={{ color: t.textSecondary, flexShrink: 0 }}>回复</span>
+      <span style={{ color: t.textSecondary, flexShrink: 0 }}>{tr("回复")}</span>
       <span style={{ color: PRIMARY, fontWeight: 600, flexShrink: 0 }}>
         {senderName}
       </span>

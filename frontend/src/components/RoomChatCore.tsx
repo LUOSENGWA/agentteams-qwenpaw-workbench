@@ -1257,8 +1257,14 @@ export function useRoomChatCore(props: RoomChatProps) {
       {headerPrefix}
       {onBack ? (
         // 返回钮放大适配触屏（size large≈40px 触区，替代 small 24px 难点）。
-        <antd.Button size="large" onClick={onBack} aria-label={tr("返回")} style={{ flexShrink: 0 }}>
-          ← 返回
+        <antd.Button
+          size="large"
+          onClick={onBack}
+          aria-label={tr("返回")}
+          title={tr("返回")}
+          style={{ flexShrink: 0 }}
+        >
+          <span aria-hidden>←</span> {tr("返回")}
         </antd.Button>
       ) : null}
       <div style={{ flex: 1, minWidth: 0, overflow: "hidden", display: "flex", alignItems: "center" }}>

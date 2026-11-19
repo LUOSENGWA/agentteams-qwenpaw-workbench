@@ -411,5 +411,5 @@ export const chatDict: Record<string, { en: string }> = {
   // en 复数数走 {x}=N-1 双占位）──
   "{n} 正在输入": { en: "{n} is typing" },
   "{a} 和 {b} 正在输入": { en: "{a} and {b} are typing" },
-  "{a} 等 {n} 人正在输入": { en: "{a} and {x} others are typing" },
+  "{a} 和其他 {x} 人正在输入": { en: "{a} and {x} others are typing" },
 };

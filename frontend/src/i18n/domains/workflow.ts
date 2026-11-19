@@ -171,8 +171,8 @@ export const workflowDict: Record<string, { en: string }> = {
   "结果产物": { en: "Result artifact" },
   "任务书": { en: "Spec" },
   "交付物": { en: "Deliverable" },
-  "项目文件（任务结果/任务书/交付物，产物端点 产物端点）": {
-    en: "Project files (task result/spec/deliverables via 产物端点 artifact API)",
+  "项目文件（任务结果/任务书/交付物，产物端点）": {
+    en: "Project files (task result/spec/deliverables via artifact endpoint)",
   },
   "项目暂无已声明的文件（任务完成并产出结果后会显示）": {
     en: "No files declared yet — shown after tasks produce results",
