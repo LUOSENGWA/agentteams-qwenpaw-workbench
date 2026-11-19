@@ -1,3 +1,13 @@
+## 0.5.2-beta4（1.2.8 适配 · beta 系列第 4 批：运行时诊断（monitoring）· 2026-11-19）
+
+1.2.8 适配 beta 系列第 4 批：P1-③ 运行时诊断可见性（#1651 P1 收尾批）。端点契约逐字对读 v1.2.8 controller internal/server/monitoring.go @ dc3c35452（snapshot + logs 两路由、monitoringTarget / backend.ContainerMetrics 结构体、参数上下限、错误语义）——**与 P1-② 不同，monitoring 无 worker 服务账号门**：RequireAuthz(ActionGet, "monitoring")，Manager/Admin 直接可读（403 陷阱不适用）；只读 GET，无写动作。
+
+- **feat(api)：diagnostics 域（新）**：`fetchMonitoringSnapshot`（GET /monitoring，search/page/limit 参数约束 1..1e6 / 1..50）+ `fetchMonitoringLogs`（GET /monitoring/{kind}/{name}/logs，tail 1..1000 默认 300、since RFC3339）+ 形状守卫 parseContainerMetrics / parseMonitoringTarget / parseMonitoringSnapshot / parseMonitoringLogs（逐字对齐 Go 结构体：*time.Time 指针 null 合法、omitempty 字段 null = 形状不符、单行不符 = 整快照不可信 → null 保旧值纪律）+ buildMonitoringQuery + DiagnosticsApiError + classifyDiagnosticsError（405/501=unsupported、404=not_found、401/403=forbidden、400=bad_request）。
+- **feat(manage)：集群域「运行时诊断」二级页（DiagnosticsPanel 新 + ClusterSection 接线）**：概览态新增入口卡（组件日志/审计 双卡行与批量升级卡之间）；目标表 = kind 标签（manager/worker/component）+ 名称 + 运行时（RUNTIME_LABELS）+ phase 标签 + availability 标签（available/missing/error/unsupported 四色）+ 指标（CPU% / 内存 MB/limit / 重启次数 / OOM 红标）+ reason 小字；行展开 → 容器日志（tail 300，pre 等宽框 + 截断提示 + 重取钮，服务端已脱敏注记）；15s 轮询（usePoller 同 OpsLogPane 门控：active + !document.hidden + 失败退避；静默失败保留上次快照并诚实标注）；搜索（Enter/钮）+ 分页（limit 50）+ 刷新；诚实规则——快照 405（老控制器）/ 403（无权限）→ 顶部提示 + 「组件日志」卡（Docker API 代理）指路、400/502 诚实显形 + 重读、全行 unsupported（无 embedded Docker 数据源）→ 表照显 + 指路注记、日志 404/501 行内诚实显形。
+- **i18n**：manage 域新增 33 键中英 + 3 键引导文案更新（日志/审计/诊断/批量升级），i18n-coverage 门全过。
+- **test**：tests/diagnostics.vitest.test.ts 13 例（metrics 完整 / null 指针 / 类型不符 / 行级守卫 / 快照空表与坏行 / logs 形状 / 查询串构造 / 错误分类 8 档）。
+- **版本载体**：plugin.json / frontend/package.json → 0.5.2-beta4；dist 按仓库约定重建（新文案转义形态在包内已验证）。
+- **验证**：vitest 54 文件 / 710 测试全过（2 个 jsdom 环境错误 = 仓库已注明的 node runner 边界，非回归）；tsc --noEmit 0；pytest tests/test_entry_auth.py 11/11；dist 重建 EXIT=0。
 ## 0.5.2-beta3（1.2.8 适配 · beta 系列第 3 批：中断任务续跑可见性 · 2026-11-19）
 
 1.2.8 适配 beta 系列第 3 批：P1-② 中断任务续跑可见性（#1651 task-scoped 恢复围栏）。**落地前对读 1.2.8 task_recovery.go，修正 gapscan 初案**：`GET /tasks/recoverable` 与 `POST /tasks/{id}/execution` 均要求 worker/team-leader 服务账号身份（Manager/Admin → 403 "team worker identity required"）——**工作台（Manager 面）不可列、不可写**；Manager 侧可见性面 = `GET /tasks/{id}/meta` 原文读（与 #1540 备注编辑器同端点）——任务 meta 的 `execution` 块即恢复围栏记录的正源。

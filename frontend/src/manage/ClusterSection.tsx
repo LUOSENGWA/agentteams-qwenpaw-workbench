@@ -27,6 +27,7 @@ import { OpsOverview, OpsLogPane } from "../components/OpsPanel";
 import AuditLog from "../components/AuditLog";
 import RuntimeUpgradePanel from "../components/RuntimeUpgradePanel";
 import ClusterMetaCard from "./ClusterMetaCard";
+import DiagnosticsPanel from "./DiagnosticsPanel";
 import { MonitorIcon, NotesIcon, RefreshIcon } from "../components/icons";
 import type { ManageSectionProps } from "./types";
 
@@ -55,12 +56,17 @@ export default function ClusterSection({ nav, cols, data, variant }: ManageSecti
   const t = useThemeColors();
   const tr = useT();
   const view = nav.clusterView;
-  const isDetail = view === "logs" || view === "audit" || view === "upgrade";
+  const isDetail =
+    view === "logs" ||
+    view === "audit" ||
+    view === "diagnostics" ||
+    view === "upgrade";
 
   // 详情内容（2/3 栏 right / 四栏 mid / narrow full 共用；
   // 无 workerName = 批量模式 BatchBody；轮询门走 active）。
   const renderDetail = () => {
     if (view === "upgrade") return <RuntimeUpgradePanel active />;
+    if (view === "diagnostics") return <DiagnosticsPanel active />;
     if (view === "audit") return <AuditLog hasToken={!!data.hasToken} active />;
     return <OpsLogPane active />;
   };
@@ -128,6 +134,32 @@ export default function ClusterSection({ nav, cols, data, variant }: ManageSecti
       </div>
       <button
         type="button"
+        aria-label={tr("查看运行时诊断")}
+        onClick={() => nav.setClusterView("diagnostics")}
+        style={cardStyle(t)}
+      >
+        <MonitorIcon size={16} style={{ flexShrink: 0, color: t.textSecondary }} />
+        <span style={{ minWidth: 0, flex: 1 }}>
+          <span style={{ display: "block", fontSize: 13, fontWeight: 600 }}>
+            {tr("运行时诊断")}
+          </span>
+          <span
+            style={{
+              display: "block",
+              fontSize: 11,
+              color: t.textSecondary,
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {tr("监控目标表（指标采样 + 容器日志）")}
+          </span>
+        </span>
+        <span style={{ fontSize: 14, color: t.textSecondary }}>›</span>
+      </button>
+      <button
+        type="button"
         aria-label={tr("查看运行时批量升级")}
         onClick={() => nav.setClusterView("upgrade")}
         style={cardStyle(t)}
@@ -171,7 +203,7 @@ export default function ClusterSection({ nav, cols, data, variant }: ManageSecti
     >
       <MonitorIcon size={20} style={{ color: t.textSecondary }} />
       <span style={{ fontSize: 13, fontWeight: 600, color: t.text }}>
-        {tr("选择 日志 / 审计 / 批量升级")}
+        {tr("选择 日志 / 审计 / 诊断 / 批量升级")}
       </span>
       <span style={{ fontSize: 12, color: t.textSecondary, lineHeight: 1.7 }}>
         {hint}
@@ -192,7 +224,7 @@ export default function ClusterSection({ nav, cols, data, variant }: ManageSecti
       // 四栏 mid：详情态渲染详情；概览态引导（入口卡在 L1 列）。
       return isDetail
         ? renderDetail()
-        : renderGuide(tr("点左栏 组件日志 / 审计 / 批量升级 卡片查看详情"));
+        : renderGuide(tr("点左栏 组件日志 / 审计 / 诊断 / 批量升级 卡片查看详情"));
     }
     return renderOverviewCards();
   }
@@ -201,5 +233,5 @@ export default function ClusterSection({ nav, cols, data, variant }: ManageSecti
   //（ManagePage 16.27 A）——cols=4 时本组件不会再收到 right variant。
   return isDetail
     ? renderDetail()
-    : renderGuide(tr("点中栏 组件日志 / 审计 / 批量升级 卡片查看详情（详情在右栏）"));
+    : renderGuide(tr("点中栏 组件日志 / 审计 / 诊断 / 批量升级 卡片查看详情（详情在右栏）"));
 }

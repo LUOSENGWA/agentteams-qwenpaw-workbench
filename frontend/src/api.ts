@@ -30,4 +30,5 @@ export * from "./api/domains/humanFiles";
 export * from "./api/domains/memberConfig";
 export * from "./api/domains/runtimeHandoff";
 export * from "./api/domains/meta";
+export * from "./api/domains/diagnostics";
 export * from "./api/domains/cluster";

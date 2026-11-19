@@ -222,12 +222,12 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "多选 Worker 批量就地升级 qwenpaw 运行时（L1 · 二次确认）": {
     en: "In-place QwenPaw runtime upgrade on multiple selected Workers (L1 · double confirm)",
   },
-  "选择 日志 / 审计 / 批量升级": { en: "Pick logs / audit / batch upgrade" },
-  "点左栏 组件日志 / 审计 / 批量升级 卡片查看详情": {
-    en: "Pick the component-logs / audit / batch-upgrade card in the left column to view details",
+  "选择 日志 / 审计 / 诊断 / 批量升级": { en: "Pick logs / audit / diagnostics / batch upgrade" },
+  "点左栏 组件日志 / 审计 / 诊断 / 批量升级 卡片查看详情": {
+    en: "Pick the component-logs / audit / diagnostics / batch-upgrade card in the left column to view details",
   },
-  "点中栏 组件日志 / 审计 / 批量升级 卡片查看详情（详情在右栏）": {
-    en: "Pick the component-logs / audit / batch-upgrade card in the middle column to view details (shown in the right column)",
+  "点中栏 组件日志 / 审计 / 诊断 / 批量升级 卡片查看详情（详情在右栏）": {
+    en: "Pick the component-logs / audit / diagnostics / batch-upgrade card in the middle column to view details (shown in the right column)",
   },
 
   // ── 15.36 xwide 四栏 + 可点面包屑（A 段）──
@@ -903,4 +903,43 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "正在创建目标实例": { en: "Creating target instance" },
   "等待新实例就绪": { en: "Waiting for new instance" },
   "运行时已切换": { en: "Runtime switched" },
+  // ── 0.5.2-beta4：#1651 P1-③ 运行时诊断（v1.2.8 monitoring 端点）──
+  "运行时诊断": { en: "Runtime diagnostics" },
+  "查看运行时诊断": { en: "View runtime diagnostics" },
+  "监控目标表（指标采样 + 容器日志）": { en: "Monitoring targets (metrics + container logs)" },
+  "此 Controller 未部署 monitoring 路由（需 v1.2.8+）；「组件日志」卡（Docker API 代理）仍可用": {
+    en: "This controller has no monitoring routes (requires v1.2.8+); the Component logs card (Docker API proxy) still works",
+  },
+  "无监控数据源（embedded 模式需 Docker socket）；「组件日志」卡（Docker API 代理）仍可用": {
+    en: "No monitoring data source (embedded mode needs a Docker socket); the Component logs card (Docker API proxy) still works",
+  },
+  "当前账号无监控读取权限（需 Manager/Admin）": { en: "Current account lacks monitoring read permission (Manager/Admin required)" },
+  "读取监控快照失败": { en: "Failed to load monitoring snapshot" },
+  "组件": { en: "Component" },
+  "查看日志": { en: "View logs" },
+  "收起日志": { en: "Hide logs" },
+  "加载中…": { en: "Loading…" },
+  "暂无目标": { en: "No targets" },
+  "CPU {c}%": { en: "CPU {c}%" },
+  "内存 {u}/{l}MB": { en: "Memory {u}/{l}MB" },
+  "内存 {u}MB": { en: "Memory {u}MB" },
+  "重启 {n}": { en: "Restarts: {n}" },
+  "OOM": { en: "OOM killed" },
+  "第 {p} / {tp} 页（共 {n}）": { en: "Page {p} / {tp} ({n} total)" },
+  "上一页": { en: "Previous page" },
+  "下一页": { en: "Next page" },
+  "采样于 {time}": { en: "Sampled at {time}" },
+  "监控模式：{m}": { en: "Monitoring mode: {m}" },
+  "容器不存在或已移除": { en: "Container does not exist (or was removed)" },
+  "该目标无容器数据源": { en: "This target has no container data source" },
+  "日志已截断（仅最近 {n} 行）": { en: "Logs truncated (latest {n} lines only)" },
+  "日志已脱敏（Bearer/Basic 与常见 secret 模式）": { en: "Logs are redacted server-side (Bearer/Basic + common secret patterns)" },
+  "后台轮询失败（显示上次快照）": { en: "Background polling failed (showing last snapshot)" },
+  "重取日志": { en: "Re-fetch logs" },
+  "指标采集错误": { en: "Metrics usage error" },
+  "可用": { en: "Available" },
+  "容器缺失": { en: "Container missing" },
+  "采样失败": { en: "Sampling failed" },
+  "不支持": { en: "Unsupported" },
+  "重读": { en: "Re-read" },
 };

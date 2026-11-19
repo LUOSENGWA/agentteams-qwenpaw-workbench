@@ -6,7 +6,7 @@
  * - team:    list → topology → worker | settings
  * - crd:     list → human | team | worker
  * - people:  list → (selectedHuman + access | perm)
- * - cluster: overview → logs | audit | upgrade（15.36 C 加批量升级）
+ * - cluster: overview → logs | audit | diagnostics | upgrade（15.36 C 加批量升级；0.5.2-beta4 加运行时诊断）
  * - files:   扁平（#1426 Human Files；仅 selectedFile 跨列选中，无详情层）
  * 各域选择互不影响 section 切换（切走再切回保留状态）；back 只降本域。
  *
@@ -36,7 +36,7 @@ export type ManageSection =
 export type TeamView = "list" | "topology" | "worker" | "settings";
 export type CrdView = "list" | "human" | "team" | "worker";
 export type PeopleView = "list" | "access" | "perm";
-export type ClusterView = "overview" | "logs" | "audit" | "upgrade";
+export type ClusterView = "overview" | "logs" | "audit" | "diagnostics" | "upgrade";
 
 /** 一次性深链：域 + 实体（全局命令面板跳人员/团队/Worker/文件）。
  * 只有 section 的旧形态仍是裸 ManageSection（首页「去集群」等入口零改动）。 */
@@ -65,7 +65,7 @@ export interface ManageNav {
   selectedHuman: string | null;
   clusterView: ClusterView;
   /** 当前 section 是否处于详情层（竖屏 L2 二级页判定；各域详情态
-   * 恒 true——cluster 的 logs/audit/upgrade 含内）。 */
+   * 恒 true——cluster 的 logs/audit/diagnostics/upgrade 含内）。 */
   inDetail: boolean;
   setSection: (s: ManageSection) => void;
   /** 中栏点团队行 → 拓扑（清 Worker 选中，右栏回到空态）。 */
