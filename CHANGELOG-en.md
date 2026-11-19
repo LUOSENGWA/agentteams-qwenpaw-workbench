@@ -1,3 +1,12 @@
+## 0.5.1-beta1.1 (Frontend P0 batch 1: 4-tab shell + i18n P0 ten fixes · 2026-11-18)
+
+Top bar converges from 10 tabs to **4 (Home / Projects / Manage / Inbox)**; the Projects page merges the former chat/workflow/artifacts tabs into a three-column workspace, the remaining entries move into a temporary entry row on the Manage page; mobile uses the same 4 tabs. Also fixes the ten P0 items from the I18N audit plus two dictionary defects (Chinese leaking into en / placeholder mismatch).
+
+- **4-tab convergence (P0-5)**: new pure-function lib/tabRoute.ts maps the old 10 tabs to 4 and migrates ui-state once (chat/workflow/artifacts → Projects with remembered right-rail sub-tab; knowledge/selfcheck/models/settings → Manage with remembered section; unknown → Home); tests/tab-route.test.mts (8 cases)
+- **Three-column Projects page**: new components/ProjectWorkspace.tsx — left: conversation list (collapsible/resizable, reuses the old chat list), center: chat, right: Workflows / Artifacts sub-tabs; persistent side rail at ≥1024, Drawer below; narrow screens keep list ↔ full-screen chat
+- **Manage temporary entry row**: Team management (ManagePage as-is) / Models (admins only) / Knowledge / Self-check / Settings; ManagePage internal navigation untouched (formal ManageRail merge in P1)
+- **i18n P0 ten items (P0-6)**: pending status-bar template, header title/subtitle, room-header back button (arrow aria-hidden + tr(Back) + aria-label), mobile back button, member badge, New Task button, Reply quote/composer labels, project-files title, App Center route and sidebar menu labels (new non-hook translate()); dictionary fixes: Chinese left in the en value of the project-files key and the n/x placeholder mismatch in the multi-user typing indicator
+- **Verification**: tsc --noEmit 0 errors / vite build green / i18n-gate DICT=2941 missing 0 dup 0 / node --test tab-route 8 + entryDraft 6 all pass / vitest-gate 8/8 / QwenPaw002 force hot-install 200
 ## 0.5.1-beta1 (D41 single-entry settings: one entry URL + one L1 admin account · 2026-11-17)
 
 AgentTeams now converges to a single entry (Higress exposes one address: `/api` → Controller, `/_matrix` → Matrix, `/v1` → model gateway; Console is not public). Settings collapse from multiple addresses/credentials to **one entry URL + one admin account**; all other addresses are derived.

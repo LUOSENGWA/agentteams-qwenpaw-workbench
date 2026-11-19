@@ -1,3 +1,12 @@
+## 0.5.1-beta1.1（前端 P0 第一批：4 tab 收敛壳 + i18n P0 十条修复 · 2026-11-18）
+
+顶栏由 10 个 tab 收敛为 **4 个（首页 / 项目 / 管理 / 通知）**，项目页合并原聊天/工作流/产物为三栏工作区，原独立入口收进管理页临时入口行；移动端同一套 4 tab。同步修复 I18N 审计 P0 十条与字典 2 处缺陷（en 残留中文 / 占位符不一致）。
+
+- **4 tab 收敛（P0-5）**：新增 lib/tabRoute.ts 纯函数做旧 10 tab → 4 tab 映射与 ui-state 一次性迁移（chat/workflow/artifacts→项目页并记忆右栏子 tab；knowledge/selfcheck/models/settings→管理页并记忆域；未知落首页），tests/tab-route.test.mts 8 用例
+- **项目页三栏**：新增 components/ProjectWorkspace.tsx——左=会话列表（可折叠/可拖宽，复用原聊天列表）、中=聊天、右=「工作流 / 产物」子 tab；≥1024 常驻侧栏，以下收为 Drawer；窄屏沿用列表↔全屏聊天
+- **管理页临时入口行**：团队管理（ManagePage 原样）/ 模型（仅管理员）/ 知识库 / 自检 / 配置；ManagePage 内部导航零改动（P1 再正式并入 ManageRail）
+- **i18n P0 十条（P0-6）**：待处理状态条模板串、顶栏标题/副标题、房间头返回按钮（箭头 aria-hidden + tr(返回) + aria-label）、移动端返回按钮、成员徽章「{n} 人」、发起任务按钮、引用条/输入条「回复」、项目文件按钮 title、App Center 路由与侧栏菜单 label（新增非 hook translate()）；字典修 workflow.ts en 残留中文「产物端点」与 chat.ts 多人正在输入占位符 {n}/{x} 不一致
+- **验证**：tsc --noEmit 0 错 / vite build 绿 / i18n-gate DICT=2941 缺 0 重 0 / node --test tab-route 8 + entryDraft 6 全绿 / vitest-gate 8/8 / QwenPaw002 force 热装 200
 ## 0.5.1-beta1（D41 单一入口设置：一个入口地址 + 一个 L1 管理员账号 · 2026-11-17）
 
 AgentTeams 已收敛为单一入口（Higress 统一暴露一个地址：`/api` → Controller、`/_matrix` → Matrix、`/v1` → 模型网关，Console 不对外）。设置页从「多套地址 + 多套凭据」收敛为**一个入口地址 + 一个管理员账号**，其余地址由入口派生。
