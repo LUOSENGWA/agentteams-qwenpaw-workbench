@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ui-harness-kb</title>
+<link rel="stylesheet" href="/node_modules/antd/dist/antd.min.css" />
+</head>
+<body>
+<div id="root"></div>
+<script src="/node_modules/react/umd/react.development.js"></script>
+<script src="/node_modules/react-dom/umd/react-dom.development.js"></script>
+<script src="/node_modules/dayjs/dayjs.min.js"></script>
+<script src="/node_modules/antd/dist/antd.min.js"></script>
+<script>
+const params = new URLSearchParams(location.search);
+window.QwenPaw = {
+  host: {
+    React: window.React,
+    antd: window.antd,
+    getApiUrl: (p) => p,
+    getApiToken: () => "",
+    useLocale: () => (params.get("lang") === "en" ? "en" : "zh"),
+    useTheme: () => (params.get("theme") === "dark" ? "dark" : "light"),
+  },
+};
+// fetch 桩：Knowledge API（W4 scopes）探测按 ?probe= 参数返回
+// 503 upstream_unavailable（indexer 未接线，硬约束场景）/ 404（未部署）/
+// 200（可用，不显示标签）；kb/agents 恒空列表 → 顶部配置指引（设计内）。
+window.fetch = async (url) => {
+  const u = String(url);
+  if (u.indexOf("knowledge/scopes") !== -1) {
+    const probe = params.get("probe") || "503";
+    if (probe === "200") {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ scopes: [{ id: "team-kb", kind: "team", label: "团队知识库", capabilities: ["tree"] }] }),
+        text: async () => "{}",
+      };
+    }
+    if (probe === "404") {
+      return { ok: false, status: 404, json: async () => ({}), text: async () => "404 page not found" };
+    }
+    const body = JSON.stringify({ detail: "upstream_unavailable: PC/ReMe knowledge indexer is not wired yet" });
+    return { ok: false, status: 503, json: async () => JSON.parse(body), text: async () => body };
+  }
+  if (u.indexOf("/kb/agents") !== -1) {
+    return { ok: true, status: 200, json: async () => ({ agents: [] }), text: async () => "{}" };
+  }
+  return {
+    ok: false,
+    status: 404,
+    json: async () => ({ detail: "not found" }),
+    text: async () => "404 page not found",
+  };
+};
+</script>
+<script src="/harness/bundle-kb.js"></script>
+</body>
+</html>
+

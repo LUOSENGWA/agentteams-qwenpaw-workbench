@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ui-harness-nmh</title>
+<link rel="stylesheet" href="/node_modules/antd/dist/antd.min.css" />
+</head>
+<body>
+<div id="root"></div>
+<script src="/node_modules/react/umd/react.development.js"></script>
+<script src="/node_modules/react-dom/umd/react-dom.development.js"></script>
+<script src="/node_modules/dayjs/dayjs.min.js"></script>
+<script src="/node_modules/antd/dist/antd.min.js"></script>
+<script>
+// 宿主 mock（同 page-roomchat 范式）：React/antd 实例 + 主题/语言 query 参数。
+const params = new URLSearchParams(location.search);
+window.QwenPaw = {
+  host: {
+    React: window.React,
+    antd: window.antd,
+    getApiUrl: (p) => p,
+    getApiToken: () => "",
+    useLocale: () => (params.get("lang") === "en" ? "en" : "zh"),
+    useTheme: () => (params.get("theme") === "dark" ? "dark" : "light"),
+  },
+};
+// fetch 桩：NMH 卡是纯展示面（fixture 直接吃 item prop），一律 404，
+// 意外请求会被 pageerror/404 暴露。
+window.fetch = async () => ({
+  ok: false,
+  status: 404,
+  json: async () => ({ detail: "not found" }),
+  text: async () => "404 page not found",
+});
+</script>
+<script src="/harness/bundle-nmh.js"></script>
+</body>
+</html>
+
