@@ -223,4 +223,7 @@ export const kbDict: Record<string, { en: string }> = {
   "状态": { en: "Status" },
   "文件": { en: "File" },
   "来源": { en: "Source" },
+  "Knowledge API 暂不可用": { en: "Knowledge API temporarily unavailable" },
+  "Knowledge API 未接线（索引器待接入）": { en: "Knowledge API not wired (indexer pending)" },
+  "Knowledge API 未部署": { en: "Knowledge API not deployed" },
 };

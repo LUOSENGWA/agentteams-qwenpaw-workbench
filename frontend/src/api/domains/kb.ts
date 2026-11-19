@@ -1,6 +1,6 @@
 // 知识库域（/kb/*）：远端 workspace 档案/文件/图谱/跨 Worker 搜索。
 
-import { requestJson } from "../shared";
+import { httpErrorDetail, httpErrorStatus, requestJson } from "../shared";
 import { cachedRequest } from "../../requestCache";
 
 // W3 知识库——宿主 ReMe 记忆类型。15.29 屎山清理：memory 取数簇函数已退役
@@ -201,3 +201,40 @@ export function fetchKbGraphMerged(
     };
   }, { tags: ["kb"] });
 }
+
+import { classifyKnowledgeProbe } from "../../lib/kbProbe";
+import type { KnowledgeProbeResult } from "../../lib/kbProbe";
+export { classifyKnowledgeProbe } from "../../lib/kbProbe";
+export type { KnowledgeProbeStatus, KnowledgeScope, KnowledgeProbeResult } from "../../lib/kbProbe";
+
+/** 探测（不缓存：探测轻量且状态要新鲜；组件每进入页面调一次）。
+ * 永不抛错：网络层失败 → {status:"error"}。 */
+export async function probeKnowledgeScopes(): Promise<KnowledgeProbeResult> {
+  try {
+    const raw = (await requestJson(
+      "/agentteams-proxy/controller/api/v1/knowledge/scopes",
+    )) as Record<string, unknown>;
+    const list = Array.isArray(raw.scopes) ? raw.scopes : [];
+    const scopes = list.map((s) => {
+      const o = (s || {}) as Record<string, unknown>;
+      return {
+        id: typeof o.id === "string" ? o.id : "",
+        kind: typeof o.kind === "string" ? o.kind : "",
+        label: typeof o.label === "string" ? o.label : "",
+        parent: typeof o.parent === "string" ? o.parent : undefined,
+        stale: o.stale === true,
+        indexedAt: typeof o.indexed_at === "string" ? o.indexed_at : undefined,
+        capabilities: Array.isArray(o.capabilities)
+          ? (o.capabilities as string[])
+          : [],
+      };
+    });
+    return { status: "available", scopes };
+  } catch (e) {
+    const status = httpErrorStatus(e) ?? null;
+    const detail =
+      httpErrorDetail(e) || (e instanceof Error ? e.message : String(e));
+    return { status: classifyKnowledgeProbe(status, detail), scopes: [], detail };
+  }
+}
+

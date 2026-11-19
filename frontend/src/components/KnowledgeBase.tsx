@@ -1,6 +1,6 @@
 import type * as ReactNS from "react";
 
-import { fetchKbAgents, fetchKbGraph, fetchKbTree, type KbAgent } from "../api";
+import { fetchKbAgents, fetchKbGraph, fetchKbTree, probeKnowledgeScopes, type KbAgent } from "../api";
 import { useT } from "../i18n";
 import { RemoteKbView } from "../kb/RemoteKbView";
 import { loadKbState } from "../kb/persist";
@@ -26,6 +26,20 @@ function KnowledgeBase(props: { refreshTick?: number }) {
   const [remoteAvailable, setRemoteAvailable] = React.useState(false);
   const [agents, setAgents] = React.useState<KbAgent[]>([]);
   const [probeError, setProbeError] = React.useState("");
+  // P0-B 硬约束：Knowledge API（W4 scopes）探测——503 upstream_unavailable
+  // （indexer 未接线）等一律 unavailable 态小标签，**禁错误弹窗**。
+  const [kbStatus, setKbStatus] = React.useState<"" | "not-wired" | "not-deployed" | "error">("");
+
+  React.useEffect(() => {
+    let dead = false;
+    void probeKnowledgeScopes().then((r) => {
+      if (dead) return;
+      setKbStatus(r.status === "available" ? "" : r.status);
+    });
+    return () => {
+      dead = true;
+    };
+  }, []);
 
   // 探测：有 Controller token 且远端有 Agent → 可用；否则置 probeError 供指引。
   // （去掉 setMode——纯远端无 mode 概念。）
@@ -70,8 +84,23 @@ function KnowledgeBase(props: { refreshTick?: number }) {
   // 远端不可用（probe 失败 / 空）→ 顶部指引；探测中 → loading；
   // 可用 → RemoteKbView（自包含）。不再渲染 LocalKbView。
   const showUnavailable = !remoteAvailable && !!probeError;
+  const kbTag =
+    kbStatus === "not-wired"
+      ? tr("Knowledge API 未接线（索引器待接入）")
+      : kbStatus === "not-deployed"
+        ? tr("Knowledge API 未部署")
+        : kbStatus === "error"
+          ? tr("Knowledge API 暂不可用")
+          : null;
   return (
     <antd.Space direction="vertical" size={10} style={{ width: "100%" }}>
+      {kbTag ? (
+        <antd.Space size={6}>
+          <antd.Tag color="default" style={{ margin: 0 }}>
+            {kbTag}
+          </antd.Tag>
+        </antd.Space>
+      ) : null}
       {showUnavailable ? (
         <antd.Alert
           type="warning"
