@@ -1,4 +1,4 @@
-## 0.5.2-alpha.1 (D41 single-entry settings: one entry URL + one L1 admin account · 2026-11-17)
+## 0.5.1-beta1 (D41 single-entry settings: one entry URL + one L1 admin account · 2026-11-17)
 
 AgentTeams now converges to a single entry (Higress exposes one address: `/api` → Controller, `/_matrix` → Matrix, `/v1` → model gateway; Console is not public). Settings collapse from multiple addresses/credentials to **one entry URL + one admin account**; all other addresses are derived.
 
