@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional
 import httpx
 
 from . import config as config_mod
+from . import entry_auth
 from . import matrix_client
 from . import selfcheck as selfcheck_mod
 from .dial_gate import sync_dial_slot
@@ -140,6 +141,25 @@ async def run_l1(cfg: Dict[str, Any]) -> Dict[str, Any]:
             )
         if effective is None:
             all_ok = False
+
+    # 统一入口（Core ≥1.2.8 / Dashboard v1.4.2）：Dashboard 挂在 <entry>/dashboard
+    # 子路径（可选路由）——信息行，不参与 ok 门控（路由未发布不代表不健康）。
+    entry_base_url = entry_auth.entry_base(cfg)
+    if entry_base_url:
+        dash = await entry_auth.probe_dashboard(entry_base_url, timeout=6.0)
+        avail = dash.get("available")
+        if avail is True:
+            _detail = "可用（%s）" % (dash.get("url") or entry_base_url + "/dashboard")
+            _hint: str | None = None
+        elif avail is False:
+            _detail = "该入口未启用（可选路由）"
+            _hint = "需要 Dashboard 时请在部署侧开启统一入口的 dashboard 路由；不影响管理面"
+        else:
+            _detail = "探测不可达（超时或非 HTTP 响应）"
+            _hint = "不影响入口管理面使用"
+        checks.append(
+            {"name": "Dashboard (/dashboard)", "ok": True, "detail": _detail, "hint": _hint}
+        )
 
     return {"level": "L1", "ok": all_ok, "checks": checks}
 
