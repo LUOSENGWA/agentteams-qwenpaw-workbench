@@ -231,7 +231,7 @@ try {
   ok("③ previewable：md/png/csv/xlsx → true；bin → false；FilePreview 复用 + 回收站不预览");
 
   // ── ④ 上传成功后强制刷新接线（时间戳 + no-store）─────────────
-  assert.ok(src.includes("inp.load(true, { force: true })"), "工具条/空态 CTA 上传成功 → load(true,{force:true})");
+  assert.ok(src.includes("inpRef.current.load(true, { force: true })"), "工具条/空态 CTA 上传成功 → load(true,{force:true})");
   assert.ok(src.includes("fs.load(true, { force: true })"), "详情覆盖上传成功 → load(true,{force:true})");
   assert.ok(src.includes('cache: "no-store"'), "forceList 带 cache:\"no-store\"");
   // forceListUrl 确定性：与 legacy 端点同形态（尾斜杠）+ 时间戳 + 逐段编码。

@@ -127,18 +127,18 @@ describe("R2 移动端快捷条断点", () => {
     expect(shouldShowQuickBar(Number.NaN)).toBe(false);
   });
 
-  it("四项且 tab key 固定为 文件/工作流/消息/设置", () => {
+  it("四项且 tab key 固定为 首页/项目/管理/通知（P0-5 四 tab 收敛，与 WorkbenchPage 顶层一致）", () => {
     expect(QUICK_BAR_ITEMS.map((i) => i.key)).toEqual([
-      "artifacts",
-      "workflow",
-      "chat",
-      "settings",
+      "home",
+      "projects",
+      "team",
+      "inbox",
     ]);
     expect(QUICK_BAR_ITEMS.map((i) => i.label)).toEqual([
-      "文件",
-      "工作流",
-      "消息",
-      "设置",
+      "首页",
+      "项目",
+      "管理",
+      "通知",
     ]);
   });
 });

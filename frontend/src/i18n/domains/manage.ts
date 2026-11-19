@@ -58,6 +58,8 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "收起左栏": { en: "Collapse rail" },
   "展开左栏": { en: "Expand rail" },
   "人员管理": { en: "People" },
+  "CRD 管理": { en: "CRD Management" },
+  "集群管理": { en: "Cluster Management" },
 
   // ── 团队域（P1/P3）──
   "搜索团队 / 成员…": { en: "Search teams / members…" },

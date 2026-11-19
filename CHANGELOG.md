@@ -1,3 +1,14 @@
+## 0.5.1-beta1.6（重构收尾：rebase 至上游 0.5.1 + i18n 双语补全 + 陈旧测试修复 + 版本载体对齐 · 2026-11-19）
+
+工作台插件重构收尾批：feat/project-nav-v2 线性重放至上游 0.5.1（agentteams/main）之上（24 个 patch-identical 重复 commit + 9 个纯 dist 重建 + 2 个 merge + 2 个与上游 42debef 等价的发版 commit 按证据跳过；19 个独有 commit 重放，非 dist 树与重放前零差异），清理旧残留、补齐中英双语缺口、修复陈旧断言、对齐全部版本载体，按仓库约定重建 dist。
+
+- **rebase 至上游 0.5.1（7a7cd9f）**：本地 56 commit 分类（重复 24 / 纯 dist 9 / merge 2 / 发版等价 2 / 独有 19）；逐 commit replay 保留作者；replay 完整性证据 = backup 分支非 dist 树 diff 0 行；dist 仅最终重建一次提交
+- **旧残留审计（0 死文件删除）**：上游 b482de3 已删的 CrdListTables / SpawnTreeCard / WorkerResourcePanel 死模块——本分支无引用残留（仅 CHANGELOG 文案与 legacy-migrate 测试注释属保留项）；阶段 1 项目导航组件（ProjectSidebar/ProjectOverview/projectRooms）全部在最终树存活（grep 证据见发布回执）；i18n 相对上游删除的 13 键全部为有意替换（旧 typing 键/旧房间列表 aria/L1 提示），381 孤儿键为字典超集惯例（上游同口径）
+- **i18n 中英双语补全**：动态 tr() 标签全量审计发现管理页 9 域标签 2 键缺字典条目（「CRD 管理」/「集群管理」——en 模式管理栏与域标题显示原文）→ 补 2 键（CRD Management / Cluster Management），DICT 3013 → 3015 缺 0 重 0；全 3015 条目逐条核验均含 en 字段，0 重复键
+- **陈旧测试修复（5 处断言，行为不变）**：① chat-parity-finish typing 3 档文案——dashboard 移植后 >2 人档为「{a} 和其他 {x} 人正在输入」（源码 + 字典 + 断言三处对齐）；② ui-batch 移动端快捷条 4 项 tab key——P0-5 四 tab 收敛后为 首页/项目/管理/通知（home/projects/team/inbox）；③ c1a2「修改」键——P0-B 管理域迁移至 manage.ts（tr 跨域合并解析不变）；④ files-actions-1669 上传成功刷新接收者 inp → inpRef.current（F-V3-3 统一刷新入口，调用形态注释已自证）；⑤ r3 readFileSync 3xx 单跳——1668 预签重构后走 fetchFile 包裹
+- **版本载体对齐**：package-lock 根版本 0.5.1 → 0.5.1-beta1.6（与 package.json 同步，npm ci 一致性）；three-forcegraph@1.43.4 integrity 更新为 registry 现行对象哈希（旧哈希与 registry 现行字节 1 字节差、三次独立拉取一致，包内容逐文件核验无损——registry 对象重发，建议上游知悉）；README/README-en 版本行 beta1.4 → beta1.6；agentteams_connector/_FALLBACK_VERSION 陈旧 beta1.2 → 对齐上游哨兵 0.0.0-unknown（版本真相源 = plugin.json）
+- **验证**：npm ci 177 包 / tsc --noEmit 0 错 / vite build 绿（757 modules）/ i18n-gate DICT=3015 缺 0 重 0 / vitest 671/671 断言通过（51/52 文件：model-provider-follow 为门 runner 通道测试、经 scripts/vitest-gate.mjs 16/16 通过；chat-room-isolation 与 process-bar-ux 需 jsdom，文件头自述环境局限、宿主 vitest 覆盖）/ vitest-gate 最小集 8/8 / node --test .mts 7 套 44/44 / node --test 源码断言 30/31（1 件 = Node .tsx 导入限制，干净树同现）
+
 ## 0.5.1-beta1.4（阶段 1「项目→房间」导航重构：项目页左栏一级=项目 + 权威房间关联 · 2026-11-18）
 
 验收口径：L1 项目展开即见全部门 rooms；无项目归属的会话仍可见（不回归）；深链 /projects/:uid 可直达。数据正确性优先：前端消费 controller 权威项目↔房间归属（workflowResponse.project_room_id + 只读 GET /api/v1/projects/{id}/rooms），名称启发式降级为 fallback 并标注。
