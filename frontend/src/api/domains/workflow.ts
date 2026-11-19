@@ -869,3 +869,24 @@ export async function replanProject(
   strongRefreshAfterWrite(projectId);
   return r;
 }
+
+/** 创建项目（P0-B item3 向导；controller CreateProject
+ * project_handler.go:4795 契约）：
+ *   POST /api/v1/projects  {title 必填, source, requester, team_id?,
+ *   project_id?, source_room_id?, reply_route?}
+ *   201 → {project_id, title, status:"active", team_id, plan_type:"dag"}
+ *   409 = 同 (team, project_id) 已存在；404 = 团队不可访问；400 = 校验。
+ * source_room_id = 新群↔项目强关联唯一 create 阶段字段（room_id 由
+ * taskflow 任务分配后写，前端不预填、不猜）。错误原样抛出——调用方
+ * （向导）按 httpErrorStatus 分类展示（classifyProjectCreateError）。 */
+export async function createProject(
+  body: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const r = (await requestJson("/agentteams-proxy/controller/api/v1/projects", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  })) as Record<string, unknown>;
+  invalidateTags(["workflow", "projects"]);
+  return r;
+}

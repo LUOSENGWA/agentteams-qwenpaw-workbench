@@ -47,7 +47,7 @@ import {
 import { QuickBtn } from "./HomePageQuick";
 import { ApprovalsCard } from "./HomePageApprovals";
 import { SglangCard } from "./HomePageSglang";
-import { NewTaskModal } from "./HomePageNewTask";
+import { NewTaskWizard } from "./HomePageNewTask";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -103,9 +103,9 @@ function HomePage(props: HomePageProps) {
   // 插件版本与页头同源：/health 实时版本（60s 轮询），取不到回退构建期版本。
   const liveVersion = useConnectorVersion();
 
-  // 发起任务弹窗（选 Leader 入口——入口 B 默认 / Manager 跨团队 A）。
+  // 新建任务向导（P0-B item3：三步 项目/房间选择→描述→确认；
+  // 新群↔项目 room_id 强关联，见 lib/newTaskWizard.ts）。
   const [newTaskOpen, setNewTaskOpen] = React.useState(false);
-  const [newTaskSel, setNewTaskSel] = React.useState<string>("");
   const newTaskTargets = React.useMemo<NewTaskTarget[]>(() => {
     const out: NewTaskTarget[] = [];
     // room-fallback（Controller 未接入）时房间聚合不是真团队——
@@ -138,7 +138,6 @@ function HomePage(props: HomePageProps) {
     return out;
   }, [workerTree, managers, tr, treeSource]);
   const openNewTask = React.useCallback(() => {
-    setNewTaskSel("");
     setNewTaskOpen(true);
   }, []);
 
@@ -771,20 +770,14 @@ function HomePage(props: HomePageProps) {
 
       
 
-      <NewTaskModal
+      <NewTaskWizard
         open={newTaskOpen}
         targets={newTaskTargets}
-        sel={newTaskSel}
         treeSource={treeSource}
-        onSel={setNewTaskSel}
+        config={config}
+        onDm={onDm}
+        onOpenRoom={onOpenRoom}
         onClose={() => setNewTaskOpen(false)}
-        onConfirm={async (tgt, dmName) => {
-          // 等 /dm 落地（建房+房间列表同步）才关窗——此前点确认立即
-          // 关窗、后台异步建房，用户视角「反应慢 + 无名空房间」。
-          // 失败由 handleDm toast 可见（不静默）。
-          await onDm?.(tgt.mxid, undefined, dmName);
-          setNewTaskOpen(false);
-        }}
       />
     </div>
   );
