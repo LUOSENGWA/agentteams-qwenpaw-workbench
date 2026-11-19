@@ -91,7 +91,7 @@ export function useSettingsTabCore({
   // 空=未配置（入口隐藏）。
   const [dashboardUrl, setDashboardUrl] = React.useState("");
   // D41 单一入口：一个入口地址（admin 账号/密码复用上方同一组字段——
-  // 单入口模式账号即 L1 管理员 = Matrix 账号）。
+  // 单入口模式账号即 Matrix 账号；权限级别由 Controller 判定）。
   const [entryAddress, setEntryAddress] = React.useState("");
   const [entryTesting, setEntryTesting] = React.useState(false);
   const [entryResult, setEntryResult] = React.useState<VerifyEntryResult | null>(
@@ -584,7 +584,7 @@ export function useSettingsTabCore({
             },
             // Higress 双地址（凭据随条目，四族同构）。
             gateway_admin_urls: buildAddrEntries("gateway"),
-            // D41 单一入口（一个入口地址 + 一个 L1 管理员账号）。
+            // D41 单一入口（一个入口地址 + 一个 Matrix 账号）。
             // 空串=保持/回退旧多地址形态；非空=单入口：后端派生
             // controller/matrix 地址并自动登录（响应 entry_auth）。
             entry_url: normalizeHttpUrl(entryAddress),

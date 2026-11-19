@@ -218,19 +218,18 @@ export const settingsDict: Record<string, { en: string }> = {
   "Tracing 是 Dashboard 的能力，插件只做跳转；未配置 Dashboard 地址时「打开 Tracing」按钮隐藏。": {
     en: "Tracing lives in the Dashboard — this plugin only links to it. The \"Open Tracing\" button is hidden until a Dashboard URL is configured.",
   },
-  // ── D41 单一入口（entry_url + 一个 L1 管理员账号）──
+  // ── D41 单一入口（entry_url + 一个 Matrix 账号）──
   "AgentTeams 单一入口": { en: "AgentTeams single entry" },
-  "一个地址 + 一个账号：内外网同一入口，Controller / Matrix / 模型地址由入口自动派生": {
-    en: "One URL + one account: the same entry inside and outside, Controller / Matrix / model addresses are derived from it",
+  "一个地址 + 一个 Matrix 账号：内外网同一入口，Controller / Matrix / 模型地址由入口自动派生": {
+    en: "One URL + one Matrix account: the same entry inside and outside, Controller / Matrix / model addresses are derived from it",
   },
   "AgentTeams 入口地址": { en: "AgentTeams entry URL" },
   "http://127.0.0.1:18080 或 https://agentteams.example.com（内外网同一入口）": {
     en: "http://127.0.0.1:18080 or https://agentteams.example.com (same entry for LAN/WAN)",
   },
-  "管理员账号（L1 管理员）": { en: "Admin account (L1 admin)" },
-  "L1 管理员账号（通常 admin）": { en: "L1 admin account (usually admin)" },
-  "管理员密码": { en: "Admin password" },
-  "L1 管理员密码": { en: "L1 admin password" },
+  "Matrix 账号": { en: "Matrix account" },
+  "Matrix 账号（通常 admin）": { en: "Matrix account (usually admin)" },
+  "Matrix 密码": { en: "Matrix password" },
   "已保存 · 留空保持不变": { en: "Saved · leave blank to keep" },
   "保存并验证入口": { en: "Save and verify entry" },
   "测试连接": { en: "Test connection" },
@@ -256,8 +255,8 @@ export const settingsDict: Record<string, { en: string }> = {
     en: "Config saved, but entry login failed: {err}",
   },
   "请填写 AgentTeams 入口地址": { en: "Enter the AgentTeams entry URL" },
-  "请填写管理员账号（L1 管理员）": { en: "Enter the admin account (L1 admin)" },
-  "请填写管理员密码（L1 管理员）": { en: "Enter the admin password (L1 admin)" },
+  "请填写 Matrix 账号": { en: "Enter the Matrix account" },
+  "请填写 Matrix 密码": { en: "Enter the Matrix password" },
   "入口地址不能包含空格（示例 http://agentteams.example.com）": {
     en: "The entry URL must not contain spaces (e.g. http://agentteams.example.com)",
   },

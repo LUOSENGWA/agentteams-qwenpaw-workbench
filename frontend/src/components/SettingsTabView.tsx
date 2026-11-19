@@ -283,8 +283,7 @@ export function SettingsTabView(props: {
       >
       {/* ── D41 单一入口（默认形态）──────────────────────────────
   AgentTeams 已收敛为一个入口地址：/api → Controller、/_matrix → Matrix、
-  /v1 → 模型网关；Console 不对外。插件只需「入口地址 + 一个 L1 管理员
-  账号」，controller/matrix/模型地址全部由入口自动派生。旧多地址配置
+  /v1 → 模型网关；Console 不对外。插件只需「入口地址 + 一个 Matrix 账号」，controller/matrix/模型地址全部由入口自动派生。旧多地址配置
   收进下方「高级 / 兼容配置」（默认收起，不丢字段、可回退）。 */}
       <div
         style={{
@@ -297,7 +296,7 @@ export function SettingsTabView(props: {
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <span style={{ fontWeight: 700 }}>{tr("AgentTeams 单一入口")}</span>
           <span style={{ fontSize: 12, color: t.textSecondary }}>
-            {tr("一个地址 + 一个账号：内外网同一入口，Controller / Matrix / 模型地址由入口自动派生")}
+            {tr("一个地址 + 一个 Matrix 账号：内外网同一入口，Controller / Matrix / 模型地址由入口自动派生")}
           </span>
         </div>
         <div style={{ display: "grid", gap: 10 }}>
@@ -323,11 +322,11 @@ export function SettingsTabView(props: {
           >
             <div>
               <div style={{ fontWeight: 600, marginBottom: 4 }}>
-                {tr("管理员账号（L1 管理员）")}
+                {tr("Matrix 账号")}
               </div>
               <antd.Input
-                placeholder={tr("L1 管理员账号（通常 admin）")}
-                aria-label={tr("管理员账号（L1 管理员）")}
+                placeholder={tr("Matrix 账号（通常 admin）")}
+                aria-label={tr("Matrix 账号")}
                 value={adminUsername}
                 onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
                   setAdminUsername(e.target.value)
@@ -336,15 +335,15 @@ export function SettingsTabView(props: {
             </div>
             <div>
               <div style={{ fontWeight: 600, marginBottom: 4 }}>
-                {tr("管理员密码")}
+                {tr("Matrix 密码")}
               </div>
               <antd.Input.Password
                 placeholder={
                   config?.admin_password
                     ? tr("已保存 · 留空保持不变")
-                    : tr("L1 管理员密码")
+                    : tr("Matrix 密码")
                 }
-                aria-label={tr("管理员密码")}
+                aria-label={tr("Matrix 密码")}
                 value={adminPassword}
                 onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
                   setAdminPassword(e.target.value)
