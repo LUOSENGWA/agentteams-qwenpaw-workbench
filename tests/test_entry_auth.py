@@ -199,3 +199,48 @@ def test_ensure_admin_session_skips_without_entry_or_creds():
     assert out["ok"] is False and out["skipped"] is True
     out = asyncio.run(entry_auth.ensure_admin_session({"entry_url": ENTRY}))
     assert out["ok"] is False and out["skipped"] is True
+
+
+# --- 统一入口 /dashboard 子路径探测（Core ≥1.2.8 AGENTTEAMS_UNIFIED_ENTRY=1） ---
+
+
+_VERIFY_FULL_SPEC = [
+    ("/_matrix/client/v3/login", _Resp(200, LOGIN_OK)),
+    ("/api/v1/me", _Resp(200, {"name": "admin", "permissionLevel": 1, "accessibleTeams": []})),
+]
+
+
+def test_verify_entry_dashboard_available(monkeypatch):
+    _install(monkeypatch, _VERIFY_FULL_SPEC + [("/dashboard", _Resp(200, {}))])
+    out = asyncio.run(entry_auth.verify_entry(ENTRY, "admin", "pw"))
+    assert out["ok"] is True
+    assert out["dashboard"]["available"] is True
+    assert out["dashboard"]["url"] == ENTRY + "/dashboard"
+    assert out["dashboard"]["status"] == 200
+
+
+def test_verify_entry_dashboard_redirect_counts_as_available(monkeypatch):
+    # 网关重定向到 sign-in（302）= 路由已发布。
+    _install(monkeypatch, _VERIFY_FULL_SPEC + [("/dashboard", _Resp(302, None))])
+    out = asyncio.run(entry_auth.verify_entry(ENTRY, "admin", "pw"))
+    assert out["dashboard"]["available"] is True
+    assert out["dashboard"]["status"] == 302
+
+
+def test_verify_entry_dashboard_route_not_published(monkeypatch):
+    _install(monkeypatch, _VERIFY_FULL_SPEC + [("/dashboard", _Resp(404, None))])
+    out = asyncio.run(entry_auth.verify_entry(ENTRY, "admin", "pw"))
+    assert out["ok"] is True
+    assert out["dashboard"]["available"] is False
+    assert out["dashboard"]["status"] == 404
+
+
+def test_probe_dashboard_unreachable_is_unknown(monkeypatch):
+    class _Boom(_FakeClient):
+        async def get(self, url, **k):  # noqa: D401
+            raise OSError("dial tcp refused")
+
+    monkeypatch.setattr(entry_auth, "GatedAsyncClient", lambda *a, **k: _Boom([]))
+    out = asyncio.run(entry_auth.probe_dashboard(ENTRY))
+    assert out["ok"] is False
+    assert out["available"] is None

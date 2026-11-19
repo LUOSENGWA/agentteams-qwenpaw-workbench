@@ -241,6 +241,12 @@ export const settingsDict: Record<string, { en: string }> = {
   },
   "入口连接失败": { en: "Entry connection failed" },
   "入口连接失败：{err}": { en: "Entry connection failed: {err}" },
+  "Dashboard 可用：{url}（已自动填入，保存前可修改）": {
+    en: "Dashboard available: {url} (auto-filled; adjust before saving)",
+  },
+  "该入口未启用 /dashboard（可手动填写 Dashboard 地址）": {
+    en: "This entry does not expose /dashboard (set the Dashboard URL manually)",
+  },
   "只读账号": { en: "Read-only account" },
   "Matrix L1": { en: "Matrix L1" },
   "检测到旧多地址配置（尚未迁移）。若你的部署已升级为单一入口，可填入建议地址并保存完成迁移：": {
