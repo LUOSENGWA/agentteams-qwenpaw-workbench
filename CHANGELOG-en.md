@@ -1,3 +1,16 @@
+## 0.5.2 (1.2.8-series adaptation complete · stable release · 2026-11-19)
+
+> **Framing**: 0.5.2 = the release-ready version adapted to the AgentTeams **v1.2.8 series** source (landed across five beta batches, beta1–beta5); **1.2.8 is the current milestone of the adaptation line, not its end** — upstream keeps evolving (1.2.9+ is on the way) and the workbench keeps tracking (planning folder `1.2.6-1.2.9+`, git aca33a67).
+
+- **Scope closed (all landed; see the beta1–beta5 sections)**:
+  - P0 = none (v1.2.7→v1.2.8 added optional fields only; the 0.5.2 baseline is compatible, GAPSCAN §0).
+  - P1 ×3: runtime handoff switch UI (beta2 `8f8db06`) / recoverable-task visibility (beta3 `ac15e01`) / runtime diagnostics (beta4 `7972aa1`).
+  - P2 ×4 + docs ×2: manager model connectivity / OpenClaw autonomy check / skill-failure badge / password reset + docs/15 endpoint table (zh+en) + runtimeLabels degradation note (beta5 `820c4d2`).
+  - Chat-surface 16 items (task-room archive family #1652 etc.) = user-deferred, out of 0.5.2 scope.
+- **Next**: future refactors build on the 0.5.2 mainline (feat/project-nav-v2); 1.2.9+ increments tracked in `../state/r1-2/WB-1.2.9-GAPSCAN-DRAFT.md` (upstream v1.2.8..main currently 1 commit, zero consumption-surface change).
+- **Gates**: tsc 0 / full vitest / pytest 11/11 / build + bundle probes (recorded per batch).
+- **Not pushed** (awaiting the user's "push").
+
 ## 0.5.2-beta5 (1.2.8-series adaptation · beta series, batch 5: P2 batch — manager model connectivity / autonomy-check switch / skill-failure badges / password reset · 2026-11-19)
 
 > **Framing**: the 1.2.8 series is the current milestone of the adaptation line, not its end — the line keeps tracking upstream (1.2.9+ is on the way); the planning folder has been renamed to `1.2.6-1.2.9+` (git aca33a67).
