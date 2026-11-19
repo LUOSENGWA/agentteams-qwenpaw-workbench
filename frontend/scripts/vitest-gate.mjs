@@ -18,7 +18,7 @@
  * - 打包产物落 os.tmpdir，不进仓库。
  */
 import { spawnSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,7 +26,19 @@ import esbuild from "esbuild";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND_DIR = path.resolve(__dirname, "..");
-const SHIM = path.join(FRONTEND_DIR, "node_modules", "vitest", "index.js");
+const SHIM_PKG_DIR = path.join(FRONTEND_DIR, "node_modules", "vitest");
+const SHIM_SRC = path.join(__dirname, "vitest-shim.js");
+// 自愈物化：node_modules/vitest 是 untracked 占位，npm ci（按 lock 重建）会抹掉；
+// 权威源 = scripts/vitest-shim.js（tracked），缺失时按 runner 契约物化回占位。
+if (!existsSync(path.join(SHIM_PKG_DIR, "index.js"))) {
+  mkdirSync(SHIM_PKG_DIR, { recursive: true });
+  copyFileSync(SHIM_SRC, path.join(SHIM_PKG_DIR, "index.js"));
+  writeFileSync(
+    path.join(SHIM_PKG_DIR, "package.json"),
+    JSON.stringify({ name: "vitest", version: "0.0.0-local-shim", private: true, main: "index.js" }, null, 2) + "\n"
+  );
+}
+const SHIM = path.join(SHIM_PKG_DIR, "index.js");
 const RUNNER = path.join(__dirname, "vitest-shim-runner.mjs");
 
 const DEFAULT_FILES = [
