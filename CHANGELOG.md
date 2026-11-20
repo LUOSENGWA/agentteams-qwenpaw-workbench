@@ -1,13 +1,15 @@
-## 0.5.3-beta1.1（1.2.8–1.2.9+ 线 · 第 1 批（收口）：task-scope attention resolve 迁移 + service B8/B10 · 2026-11-20）
+## 0.5.2-beta7.0（1.2.8–1.2.9+ 统一线 · 批次 7（收口）：task-scope attention resolve 迁移 + service B8/B10 · 2026-11-20）
 
-> **口径**：本批起进入 0.5.3 线（1.2.8–1.2.9+ 线，维护者裁定口径见 beta6 头部注）。上游 int 线（night/all-20261118 @ 07a83ac3a）已删除项目-scoped attention resolve 路由、落 task-scope（`POST /api/v1/tasks/{taskId}/attention/resolve`，service 侧，snake_case 契约）——工作台消费面同步迁移。
+> **版本线更正（2026-11-20，用户裁定复述）**：工作台插件版本线为 **0.5.2-beta-a.b**（1.2.8–1.2.9+ 统一线；a = 批次号，沿用 1.2.8 系列 beta1–beta6 之后 → 本批 a=7；b 批内无限 bump）；**0.5.2 正式版永不发布**（1.2.8 统一地址非默认）。原 0.5.3-beta1.1 戳（3bd8ac8）为线误判，本批内容不变，仅重戳为 0.5.2-beta7.0。
+
+> **口径**：本批起进入 0.5.2-beta-a.b 统一线（1.2.8–1.2.9+ 线；见上方版本线更正注）。上游 int 线（night/all-20261118 @ 07a83ac3a）已删除项目-scoped attention resolve 路由、落 task-scope（`POST /api/v1/tasks/{taskId}/attention/resolve`，service 侧，snake_case 契约）——工作台消费面同步迁移。
 
 - **API 迁移（api/domains/attention.ts）**：`resolveAttention(projectId, taskId, body)` → `resolveAttention(taskId, body)`，路径改 task-scope（项目-scoped 路由已随上游 U4-4 删除，旧 controller 上该路径 404 → 回退语义不变）；响应 snake_case（`task_id`/`resolved_via`/`resolved_by`/`resolved_at`/`idempotent`）映射回既有 camelCase 结果型（调用面零改动）；请求固定 `resolved_via="dashboard"`（与 TH-4 时代审计口径一致，service 默认 tool）；**403 语义扩展** = legacy 模式显式 admin token（新 service 只收 human/特权 human actor，system actor 被拒）或无该任务 ACL 的人类——与 404 同走 ② Matrix DECISION 回退（诚实回退，不伪造成功）；409 = 去重口径；400/5xx = 真错误透传。
 - **真实答题面接入（AttentionDecisionModal，WorkbenchPage 全局弹窗）**：`trySubmit` 改 ① resolve 优先（结构化留痕）→ 404/403 → ② Matrix DECISION 回退；409 = 置已答不重试；400/5xx = 报错不发房间帖。有 `task_id` 时提交不再依赖房间定位（`canSubmit` 放宽 + 房间未定位提示仅对无 task_id 项显示）；无 task_id 的 legacy 项行为不变。**此前该弹窗只走 Matrix DECISION**——resolve 端点仅存在于未被挂载的 NmhQuestionCard（AttentionPanel 无挂载点，被 tree-shake 出局，实测发布 bundle 零 resolve 路径）；本项使 task-scope resolve 在真实产品面首次生效。
 - **NmhQuestionCard（NMH 卡，harness 验收面）**：同步 task-scope 调用（去 projectId 参数）+ 403 与 404 同回退。
 - **i18n 门存量红修复**：i18n-gate 在 HEAD 基线即为红（6 重复键，历次批次域字典扩张引入）——按 i18n.ts 合并顺序（后者覆盖前者）删除被覆盖条目，运行时取值不变：已取消（删 chat 留 workflow）/ 加载中…（删 creds 留 manage）/ 运行时（删 creds 留 workflow）/ 代（删 manage 留 workflow）/ Matrix 密码（删 settings 留 worker）/ {n} 人（删 team 留 worker = 现运行时生效值 "member(s)"）。门转绿：DICT=3206 缺=0 重=0。本批新增 3 串（en 齐）。
 - **门**：tsc 0 / vitest 57 文件 733 断言全绿（含 jsdom 两文件——npx 缓存补 jsdom 后纳入）/ i18n-gate 绿 / vite build 绿（761 模块；新路径与新串以 `\uXXXX` 转义形态验证入包）。
-- **版本**：package.json/manifest 不 bump——**0.5.3-beta1.1 随批收口统一打**（批内可继续落 1.2.9+ 适配项）。**未推送**（等用户「推」）。**收口执行（2026-11-20）**：package.json/plugin.json/package-lock 0.5.2-beta6 → **0.5.3-beta1.1**。
+- **版本**：package.json/manifest 不 bump——**0.5.2-beta7.0 随批收口统一打**（批内可继续落 1.2.9+ 适配项，批内子戳 bump b：beta7.1、beta7.2…）。**未推送**（等用户「推」）。**收口执行（2026-11-20）**：package.json/plugin.json/package-lock 0.5.2-beta6 → 0.5.3-beta1.1（线误判）→ **0.5.2-beta7.0（本更正）**。
 - **Service 侧（int 线 night/all-20261118，同批窗口收口，本版本一并承载）**：B8 F1 五元组 DB 投影 + 事件时间线 API（7b13d31bc；固定样例集 12 例 diff=0 + 全量集成绿）+ B10 F3 模板管理面 + 发布流 + 实例 pin（caf8d888b；版本不可变/no-op 不 bump/upgrade 拒 draft 均 e2e 证明，全量集成 1858s 零例外）。验收全文见上游 TRACKING.md B8/B10 行与 tmp/alpha10-build 证据件；工作台消费面本版本无变化，`/api/v1/workflow-templates` 公共暴露与五元组透出 = controller W3 下一批。
 
 ## 0.5.2-beta6（1.2.8 系列适配完成 · 里程碑收口批 · beta 系列第 6 批 · 2026-11-19）
