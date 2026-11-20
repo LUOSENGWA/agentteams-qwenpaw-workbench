@@ -149,5 +149,4 @@ export const teamDict: Record<string, { en: string }> = {
   "房间信息加载失败": { en: "Failed to load room details" },
   // ── i18n 审计（2026-11-19）：团队概览补 en ──
   "（我）": { en: "(me)" },
-  "{n} 人": { en: "{n} people" },
 };

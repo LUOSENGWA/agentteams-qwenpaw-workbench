@@ -125,9 +125,9 @@ export function NmhQuestionCard({
     setError(null);
     try {
       let done = false;
-      // ① TH-4 resolve 端点（留痕）。
-      if (item.project_id) {
-        const r = await resolveAttention(item.project_id, item.task_id, {
+      // ① task-scope resolve 端点（1.2.9+ 留痕；legacy 404/403 → ②）。
+      if (item.task_id) {
+        const r = await resolveAttention(item.task_id, {
           resolution,
           ...(comment ? { comment } : {}),
           ...(evidence ? { evidence } : {}),
@@ -152,12 +152,13 @@ export function NmhQuestionCard({
             dedup: true,
           });
           done = true;
-        } else if (r.status !== 404) {
-          // 403/400/5xx = 真错误（不静默、不伪造成功）。
+        } else if (r.status !== 404 && r.status !== 403) {
+          // 400/5xx = 真错误（不静默、不伪造成功）。
           setError(r.message ? tr("回答失败：{e}", { e: r.message }) : tr("回答失败（端点拒绝）"));
           return;
         }
-        // status 404 → 旧 controller 未部署 / 项目不存在 → 走 ②。
+        // 404 = 旧 controller（1.2.8 系列）无 task-scope 端点；
+        // 403 = legacy 模式显式 admin token（service 拒 system actor）/ 无任务 ACL → 走 ②。
       }
       if (!done) {
         // ② legacy fallback：Matrix DECISION（connector 本地 409 去重保留现状）。

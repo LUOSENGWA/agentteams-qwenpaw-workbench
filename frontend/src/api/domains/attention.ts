@@ -294,29 +294,52 @@ export interface AttentionResolveResult {
   eventId?: string;
 }
 
-/** resolve 结果：成功=控制器已落 trace（resolvedVia=dashboard）；
- * 失败=状态透传——**404 由调用方判定回退 legacy answer**（旧 controller
- * 未部署该端点，或项目/任务不存在——回退链路对两者都诚实）；
- * 409 = 已答/无待答/任务已变更（本地去重口径，UI 置已答不重试）；
- * 403 = 非团队人类成员；400 = 校验失败（resolution/evidence 形态）。 */
+/** resolve 结果：成功=service 已落答案（1.2.9+ task-scope 端点，
+ * resolvedVia=dashboard）；失败=状态透传——**404/403 由调用方判定回退 legacy answer**：
+ * 404 = 旧 controller（1.2.8 系列）未部署 task-scope 端点；
+ * 403 = legacy 模式显式 admin token（新 service 只收 human/特权 human actor，
+ *      admin token 的 system actor 被拒）或无该任务 ACL 的人类——两种都走
+ *      ② Matrix DECISION 回退（诚实：DECISION 是 1.2.8 时代的真实答案通道，不伪造成功）；
+ * 409 = 已答/无待答（去重口径，UI 置已答不重试）；400/5xx = 真错误（透传）。 */
 export type AttentionResolveOutcome =
   | { ok: true; result: AttentionResolveResult }
   | { ok: false; status: number; message?: string };
 
+/** service（1.2.9+）resolve 200 体——snake_case 契约（handler.go resolveAttention）。 */
+interface RawResolveResponse {
+  task_id?: string;
+  resolved?: boolean;
+  idempotent?: boolean;
+  resolved_via?: string;
+  resolved_by?: string;
+  resolved_at?: string;
+}
+
 export async function resolveAttention(
-  projectId: string,
   taskId: string,
   body: AttentionResolveBody,
 ): Promise<AttentionResolveOutcome> {
-  const path = `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/attention/${encodeURIComponent(taskId)}/resolve`;
+  // task-scope（1.2.9+ 线）：项目-scoped resolve 路由已随 U4-4 删除。
+  const path = `/agentteams-proxy/controller/api/v1/tasks/${encodeURIComponent(taskId)}/attention/resolve`;
   try {
     const r = (await requestJson(path, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    })) as AttentionResolveResult;
+      // resolved_via=dashboard：审计留痕与 TH-4 时代口径一致（service 默认 tool）。
+      body: JSON.stringify({ ...body, resolved_via: "dashboard" }),
+    })) as RawResolveResponse;
     invalidateTags(["attention"]);
-    return { ok: true, result: r };
+    return {
+      ok: true,
+      result: {
+        taskId: r.task_id,
+        resolved: r.resolved,
+        idempotent: r.idempotent,
+        resolvedVia: r.resolved_via,
+        resolvedBy: r.resolved_by,
+        resolvedAt: r.resolved_at,
+      },
+    };
   } catch (e) {
     return {
       ok: false,

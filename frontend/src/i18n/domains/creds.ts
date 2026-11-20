@@ -181,7 +181,6 @@ export const credsDict: Record<string, { en: string; zh?: string }> = {
   "配置": { en: "Settings" },
   "登录": { en: "Sign in" },
   "刷新": { en: "Refresh" },
-  "加载中…": { en: "Loading…" },
   "模型网关路由": { en: "Model gateway routes" },
   "授权 consumer": { en: "Authorized consumers" },
   "频道接入 API 不可用（Controller 版本较低）": {
@@ -242,7 +241,6 @@ export const credsDict: Record<string, { en: string; zh?: string }> = {
   "模型（留空=不改；新建跟随集群默认；下拉=在服∪在用∪Higress alias）": { en: "Model (empty = unchanged; new = cluster default; dropdown = serving ∪ in-use ∪ Higress alias)" },
   "多运行时": { en: "Runtimes" },
   "Workers": { en: "Workers" },
-  "运行时": { en: "Runtime" },
   "说明": { en: "Description" },
   // ── ──
   // token 文件路径删除（保留命令形式）——

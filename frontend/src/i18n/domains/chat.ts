@@ -52,7 +52,6 @@ export const chatDict: Record<string, { en: string }> = {
     en: "No team rooms found — join a team room to see your team structure here",
   },
   // ── cancelled 独立态 + 房间排序 + 事件流空态 ──
-  "已取消": { en: "Cancelled" },
   "尚未配置 Matrix 地址——先去「配置」tab 填写并保存，再跑自检。": { en: "Matrix address not configured — fill in and save in the Settings tab first, then run the check." },
   "时间 ↓": { en: "Recent ↓" },
   "提及（{n}）": { en: "Mentions ({n})" },

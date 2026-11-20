@@ -52,6 +52,10 @@ export const attentionDict: Record<string, { en: string }> = {
   "回答失败：{e}": { en: "Answer failed: {e}" },
   "回答失败（端点拒绝）": { en: "Answer failed (endpoint rejected)" },
   "resolve 端点不可用且无任务房间（无法回答）": { en: "Resolve endpoint unavailable and no task room (cannot answer)" },
+  "未定位到任务房间（无 task_id，无法发送）": { en: "Task room not resolved (no task id; cannot send)" },
+  "答案以当前登录身份提交：优先结构化留痕，不可用时发回任务房间": {
+    en: "Submitted as the logged-in human: structured audit first, task-room post as fallback",
+  },
   "已回答（服务端已处理，去重）": { en: "Answered (processed server-side, deduplicated)" },
   "已回答（resolve 端点，留痕）": { en: "Answered (via resolve endpoint, traced)" },
   "已回答（本地回退，无 trace）": { en: "Answered (local fallback, no trace)" },

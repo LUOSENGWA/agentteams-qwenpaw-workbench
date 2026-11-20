@@ -470,7 +470,6 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   },
   "条目": { en: "Entries" },
   "墓碑": { en: "Tombstones" },
-  "代": { en: "Generation" },
   "更新于 {t}（{by}）": { en: "Updated {t} (by {by})" },
   "更新于 {t}": { en: "Updated {t}" },
   "导出清单原文": { en: "Export manifest" },
