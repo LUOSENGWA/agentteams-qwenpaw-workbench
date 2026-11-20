@@ -58,6 +58,10 @@ export interface PreviewFile {
   /** 原始 url 值（mxc/直链/畸形地址原样）——错误态展示
  * 证据，「预览不行」不再是无从查起。 */
   rawUrl?: string;
+  /** 0.5.2-beta7.1 缺陷3：内联文本内容（MFGraph 文件内容 API 直接回文——
+   * 无下载 URL 可 fetch）。有值时跳过 url fetch 管道，md/文本走现有
+   * text 渲染（含内容嗅探 md 判定）。 */
+  content?: string;
 }
 
 /** fetch 回退链内部错误标记：catch 里直接重抛、不再包一层
@@ -122,8 +126,14 @@ export function FilePreview({
     // 空 url 守卫——fetch("") 会取当前页面自身（QwenPaw Console 的
     // index.html SPA 壳），「md 预览出控制台 HTML」历史缺陷故即 url 解析器对非 mxc
     // 链接回 "" 所致（见 api.ts resolveFileUrl 注释）。
-    if (!file.url) {
+    if (!file.url && file.content === undefined) {
       setState({ loading: false, errorUrl: true });
+      return;
+    }
+    // 0.5.2-beta7.1 缺陷3：内联内容（MFGraph 文件）——免 fetch 直渲染；
+    // sniffed=true 让无扩展名的 md 也能被内容嗅探识别（三源判定第 3 源）。
+    if (typeof file.content === "string") {
+      setState({ text: file.content.slice(0, 200000), sniffed: true });
       return;
     }
     const ext = extOf(file.name);

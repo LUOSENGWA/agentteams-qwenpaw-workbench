@@ -1,3 +1,49 @@
+## 0.5.2-beta7.1 (1.2.8–1.2.9+ unified line · batch 7 sub-stamp 1: six defect root-cause fixes + MFGraph single-plane artifacts · 2026-11-20)
+
+> **Trigger**: after installing beta7.0 the user reported 6 defects (L2 login banner / mark-read 422 / artifacts page not on MFGraph / workflow failing to load / task board layout / project-nav verification). **Root of the roots (the whack-a-mole answer)**: the dist/index.js inside the beta7.0 zip is **byte-identical** to the dist committed at b4b0f23 (02:22; md5 2df81b4249dbd433b24a003387751784 for both; `__PLUGIN_VERSION__` still 0.5.2-beta6) — every fix landed after 02:22 (i.e. all six defects) was NOT in the shipped bundle; the user was effectively testing a beta6-era bundle. Packaging gate hardened from this batch: **a fresh `vite build` is mandatory before packaging** (pack-plugin-zip.sh zips the git-tracked set; dist/index.js is a tracked deliverable — build, commit, then pack).
+>
+> **Scope**: 14 fix files + 2 version carriers + 2 changelogs + fresh dist. Committed to feat/project-nav-v2 (explicit file list, no `add -A`). **Not pushed**.
+
+### Defect 1 — L2 login banner (user ruling: no such banner; capabilities the login cannot see are simply not shown)
+
+- **Root cause**: server-side `probe_controller_auth` never sets tokenRequired for matrix_scoped (L2); the banner was a purely frontend `scopedNote` Alert in ControllerTokenGate (a self-coined "restricted login" notice). L2 already cannot see the restricted capabilities through the existing capability gates — the banner was redundant noise.
+- **Fix (frontend)**: removed the `scopedNote` Alert branch + its 2 i18n keys (creds.ts); L2 sessions show zero banners, silent capability hiding unchanged.
+
+### Defect 2 — mark-read 422
+
+- **Fix (server, routers/matrix_api.py)**: the mark-read endpoint now parses JSON leniently — strict JSON keeps its original semantics (JSON content-type → 200 marked=0, verified); non-strict content types such as text/plain go through a lenient parse (try JSON first, then line-split room ids) instead of a hard 422.
+- **Note**: the user's observed 422 most likely came from a stale cached bundle (pre-611e8be); the fix guarantees the server no longer 422s at the parse layer for any content type.
+
+### Defect 3 — Artifacts page onto MFGraph (user ruling: project / subproject / room artifacts all via MFGraph)
+
+- **Architecture**: the dual-plane Artifacts.tsx (controller project-artifact list + Matrix room media-scan fallback) is **fully retired** → single MFGraph source-of-truth plane: project list = fetchWorkflowProjects() (workflow snapshot, the live source); project tree = GET /agentteams-proxy/controller/api/v1/mfgraph/projects/{id}/tree (project→subproject→workspace); file list = workspace head snapshot manifest (lazy on expand/select, in-flight dedupe); file content = GET /workspaces/{id}/files/{path} (inline text preview — FilePreview gains a `content` field pass-through; base64 → dataUrl for image preview/download); room artifacts = rooms ↔ project-room binding (source_room_id / project_room_id / task rooms) → the bound project's MFGraph tree, unbound rooms honestly labelled.
+- **New module api/domains/mfgraph.ts**: the MFGraph service exposes no per-field JSON schemas (exhaustively verified across repo / docs / containers) → whole-chain lenient mapping (id/workspace_id/ulid, tree/nodes/children, content/content_base64…) + failure classification gateway_missing / not_deployed / auth / error (with detail evidence).
+- **Honest degradation**: when MFGraph is not wired, a classified-reason banner (with detail evidence) is shown; **the room media-scan no longer substitutes the source of truth** (user ruling: no whack-a-mole); the project list stays visible (no children).
+- **Supporting changes**: FileEntry gains mfgraph?: {wsId, path}; FileListBlock gains an onDownload callback (MFGraph files use the content API for view/download); 23 new i18n keys (zh source + en complete).
+- **Leftovers (lead/user side)**: ① the Controller has no GET /api/v1/mfgraph/{path} gateway route yet (same shape as B26: → service /internal/v1/mfgraph/api/v1/{path} + claim injection + ActionGet) — until it lands the artifacts page shows the gateway_missing banner; ② /api/v1/projects is empty (batches=null) → needs a POST /api/v1/imports/legacy backfill.
+
+### Defect 4 — workflow failing to load (recurred after B26)
+
+- **Root cause**: `_do_sweep` only issued requests when `_token_or_none(cfg)` was non-None; that token is cached only while `cached_controller_auth_state` is (matrix_l1, matrix_scoped), and the 30s cache is **refreshed only by frontend calls** — when the user stops touching the frontend, the sweep no-ops past expiry and workflow events stop updating.
+- **Fix (server, projects_workflow.py)**: `_sweep_token(cfg)` self-probes — the sweep calls `probe_controller_auth` itself to obtain a token (60s self-probe backoff window; failures don't poison the state cache and don't block the next round), instead of relying on the frontend-triggered cache.
+
+### Defect 5 — Task board (10 columns / 2 groups / search / move-out)
+
+- 10-column layout: the original 9 columns + a **cancelled 10th column** (kept per user ruling; empty unknown-status columns hidden);
+- 2 groups: flow group (submitted #d48806 / revision #faad14 / blocked #fa8c16…) and closing group; narrow-viewport stacked mode = 165px card rows, non-stacked column width floor(W/232), card area maxHeight min(42vh, 380px);
+- Search box: client-side filter on task title / project / assignee / ID (filterBoardTasks pure function);
+- **Move out of board**: no server reassign API → semantics = replan omitting the target task (replanProject(projectId, tasks), 409 constraints surfaced verbatim); TaskMoveOutModal two-step confirm.
+
+### Defect 6 — is feat/project-nav-v2 in the beta7.0 dist
+
+- **Conclusion: yes.** Every project-nav i18n key is present in the beta7.0 dist (counted in \uXXXX escaped form): 项目群×10 / 来源房×3 / 任务房×17 / 尚未登记房间×5 / 未加入——暂无法打开聊天×4 / 取消选中项目×3 / 项目房间（{n}）×3 / 房间为快照派生×3 / 将向所选项目房间发送需求消息×2; English values Project room / Source room / Task room / No rooms registered yet / Deselect project all present.
+- **However**: that dist is the b4b0f23 (02:22) committed build (see "root of the roots") — the navigation itself is fine; it was a bundle-freshness problem. This batch's fresh build is the first bundle to contain all six defect fixes.
+
+### Gates
+
+- tsc --noEmit 0 (frontend/); fresh vite build green; new strings verified in the bundle: 移出看板 / 待验收 / 任务流程 / 需要关注 / 搜索任务标题 / api/v1/mfgraph / 项目群 (regression) all hit, scopedNote copy confirmed absent; `__PLUGIN_VERSION__` = 0.5.2-beta7.1.
+- Version carriers: plugin.json / frontend/package.json (+ package-lock alignment) 0.5.2-beta7.0 → **0.5.2-beta7.1**.
+
 ## 0.5.2-beta7.0 (1.2.8–1.2.9+ unified line · batch 7 (closed): task-scope attention resolve migration + service B8/B10 · 2026-11-20)
 
 > **Version-line correction (2026-11-20, user ruling restated)**: the workbench plugin line is **0.5.2-beta-a.b** (unified 1.2.8–1.2.9+ line; a = batch number, continuing after the 1.2.8 series beta1–beta6 → this batch a=7; b bumps infinitely within a batch). **Stable 0.5.2 will never be released** (the 1.2.8 unified address is not the default). The earlier 0.5.3-beta1.1 stamp (3bd8ac8) was a line mis-judgement; content unchanged, re-stamped as 0.5.2-beta7.0.

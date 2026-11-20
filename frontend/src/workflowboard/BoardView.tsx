@@ -1,13 +1,14 @@
 // WorkflowBoard 巨石拆分 · 看板视图（第四视图）：看板卡（BoardCard）+ 看板容器
-// （BoardColumnsView，三档布局 stacked/grid2/grid3——15.19 起 jira 横滚档
-// 退役；15.20 宽屏 ≥950 改三列两行 grid3，中间宽度两列三行 grid2，
-// 竖屏 <500 一列六行 stacked）。
-// 横竖屏断点与 pointer 逻辑逐字搬移，行为零变。
+// （BoardColumnsView，0.5.2-beta7.1 缺陷5 起对齐 dashboard v1.4.x 两行分组
+// 版式：「任务流程」行五列 + 「需要关注」行五列，列数按实测宽 floor(W/232)
+// 自适应；竖屏 <500 保留 15.11 堆叠卡行横滚）。含搜索栏 + 卡级「移出」
+// （replan 剔除目标任务）。
+// 横竖屏断点判定仍走 boardMode.ts（boardModeForWidth）。
 
 import type { WorkflowEvent } from "../api";
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
-import { UserIcon, CloseIcon } from "../components/icons";
+import { UserIcon, CloseIcon, SearchIcon } from "../components/icons";
 import { WbTooltip } from "../components/WbTooltip";
 import { boardModeForWidth, type BoardMode } from "../boardMode";
 import { useWbViewport } from "../WbViewportContext";
@@ -16,11 +17,14 @@ import {
   nodeLabel,
   nodeLabelUi,
   BOARD_COLUMNS,
+  BOARD_COLUMN_GROUPS,
   boardTasksFromEvents,
+  filterBoardTasks,
+  replanSeedTasks,
   type BoardTask,
   type BoardCol,
 } from "./helpers";
-import { TaskCancelModal } from "./panels";
+import { TaskCancelModal, TaskMoveOutModal } from "./panels";
 import { InterventionActions } from "./blocks";
 
 const host = window.QwenPaw.host;
@@ -47,6 +51,9 @@ export function BoardCard(props: {
   const tr = useT();
   const { node } = task;
   const [cancelOpen, setCancelOpen] = React.useState(false);
+  // 0.5.2-beta7.1 缺陷5：「移出」——从项目任务图删除（replan 提交剩余种子）。
+  // 与取消不同：终态任务也可移出（清理已完成/失败卡），无原因字段。
+  const [moveOutOpen, setMoveOutOpen] = React.useState(false);
   const assignee =
     (typeof node.subagent === "string" && node.subagent.trim()) ||
     (typeof node.assignee === "string" && (node.assignee as string).trim()) ||
@@ -56,6 +63,12 @@ export function BoardCard(props: {
   const canCancel =
     taskId !== "" &&
     !TERMINAL_NODE_STATUSES.includes(String(node.status || ""));
+  // 移出需要节点 ID（replan 按 taskId 剔除）；有 ev 才能构造剩余种子。
+  const canMoveOut = taskId !== "" && !!ev;
+  const moveOutSeed = React.useMemo(
+    () => (ev ? replanSeedTasks(ev, taskId) : []),
+    [ev, taskId],
+  );
 
   return (
     <div
@@ -176,7 +189,7 @@ export function BoardCard(props: {
             {tr("依赖 {n} 项", { n: deps.length })}
           </antd.Tag>
         ) : null}
-        {(taskId && onOpenNotes) || canCancel ? (
+        {(taskId && onOpenNotes) || canCancel || canMoveOut ? (
           <span style={{ marginLeft: "auto", display: "flex", gap: 2 }}>
             {taskId && onOpenNotes ? (
               <antd.Button
@@ -188,6 +201,20 @@ export function BoardCard(props: {
               >
                 {tr("备注")}
               </antd.Button>
+            ) : null}
+            {canMoveOut ? (
+              <WbTooltip title={tr("移出看板（从项目任务图删除，经 replan 提交，不可恢复）")}>
+                <antd.Button
+                  size="small"
+                  type="text"
+                  danger
+                  aria-label={tr("移出看板（从项目任务图删除，经 replan 提交，不可恢复）")}
+                  style={{ padding: "0 4px", height: 20, fontSize: 10.5 }}
+                  onClick={() => setMoveOutOpen(true)}
+                >
+                  {tr("移出")}
+                </antd.Button>
+              </WbTooltip>
             ) : null}
             {canCancel ? (
               <WbTooltip title={tr("取消此任务（须填原因，不可恢复）")}>
@@ -214,17 +241,25 @@ export function BoardCard(props: {
         onClose={() => setCancelOpen(false)}
         onDone={onTaskDone}
       />
+      <TaskMoveOutModal
+        open={moveOutOpen}
+        title={nodeLabel(node)}
+        runId={task.runId}
+        taskId={taskId}
+        seedTasks={moveOutSeed}
+        onClose={() => setMoveOutOpen(false)}
+        onDone={onTaskDone}
+      />
     </div>
   );
 }
 
 // 15.15 布局模式（横屏回归修复）：判定收敛进纯模块 boardMode.ts
 // （断点回归护栏——横屏被搞烂的根因是断点误判：横屏手机 667px 曾因 <800
-// 恒 narrow 落进竖屏堆叠）。15.20 起三档：stacked=竖屏堆叠一列六行
-// （<500）、grid2=两列三行（500–949，横屏手机/平板/中间宽度）、
-// grid3=三列两行（≥950 桌面宽屏——15.19 曾把宽屏并入 grid2，15.20 按
-// 定案宽屏要三列两行：列更宽、卡文字行数更少）。jira 250px 横滚档自
-// 15.19 退役，不再恢复。
+// 恒 narrow 落进竖屏堆叠）。0.5.2-beta7.1 缺陷5：消费方式变更——mode 仅
+// 区分 stacked（<500 竖屏：一列 + 165px 卡行横滚）与非 stacked（两行分组
+// 网格，列数=floor(实测宽/232) 自适应，上限=该组列数）；原 grid2/grid3
+// 定档网格退役（jira 横滚档自 15.19 已退役，不再恢复）。
 export function BoardColumnsView(props: {
   events: WorkflowEvent[];
   t: ReturnType<typeof useThemeColors>;
@@ -245,12 +280,16 @@ export function BoardColumnsView(props: {
     for (const e of events) m.set(e.runId, e);
     return m;
   }, [events]);
-  // 列内时间序：按 (项目 ts 新→旧, 原节点序) 稳定排序。
+  // 0.5.2-beta7.1 缺陷5：看板搜索（对齐 dashboard v1.4.x：任务标题/项目/
+  // 负责人/ID 任一命中）。
+  const [search, setSearch] = React.useState("");
+  // 列内时间序：先按搜索过滤，再按 (项目 ts 新→旧, 原节点序) 稳定排序。
   const tasksByCol = React.useMemo(() => {
     const tsOf = new Map(events.map((e) => [e.runId, e.ts || 0]));
     const m = new Map<BoardCol, BoardTask[]>();
     for (const col of BOARD_COLUMNS) m.set(col.key, []);
-    boardTasksFromEvents(events).forEach((tk, idx) => {
+    const filtered = filterBoardTasks(boardTasksFromEvents(events), search);
+    filtered.forEach((tk, idx) => {
       m.get(tk.col)?.push(tk);
       tk.__seq = idx; // 原节点序（同项目内保序）
     });
@@ -262,15 +301,26 @@ export function BoardColumnsView(props: {
       );
     }
     return m;
-  }, [events]);
+  }, [events, search]);
+  const shownCount = React.useMemo(
+    () => [...tasksByCol.values()].reduce((n, l) => n + l.length, 0),
+    [tasksByCol],
+  );
+  const totalTasks = React.useMemo(
+    () => boardTasksFromEvents(events).length,
+    [events],
+  );
 
   // 布局容器（RO 实测宽正源）。15.19 起列高等高测量退役（仅 jira 档消费，
-  // jira 已退）——grid2 列高=内容高（卡区限高 min(40vh,320px) 内滚）。
+  // jira 已退）——列高=内容高（卡区限高 min(42vh,380px) 内滚）。
   const wrapRef = React.useRef<HTMLDivElement | null>(null);
   // 布局模式：初值取 WbViewport 快照，RO 回调按实测宽纠偏（0 宽早退防误翻）。
   const [mode, setMode] = React.useState<BoardMode>(() =>
     boardModeForWidth(vw),
   );
+  // 0.5.2-beta7.1 缺陷5：实测宽另存——两行分组版式按 232px 列宽自适应
+  // 每行列数（dashboard 同款响应式语义）。
+  const [wrapW, setWrapW] = React.useState(0);
   React.useEffect(() => {
     const compute = () => {
       const wrap = wrapRef.current;
@@ -282,6 +332,7 @@ export function BoardColumnsView(props: {
       // 模式随实测宽切换（正源；旋转不触发 narrow 翻转，快照会过期）。
       const m = boardModeForWidth(rect.width);
       setMode((prev) => (prev === m ? prev : m));
+      setWrapW((prev) => (prev === Math.round(rect.width) ? prev : Math.round(rect.width)));
     };
     compute();
     window.addEventListener("resize", compute);
@@ -300,159 +351,227 @@ export function BoardColumnsView(props: {
     };
   }, []);
 
-  // ── 三布局（15.15 横屏回归修复；15.19 退 jira 档；15.20 宽屏 grid3）──
-  // 按实测容器宽 W 分流（初值=WbViewport 快照，RO 回调纠偏：手机旋转
-  // 376↔667 不触发 narrow 翻转，快照会过期，实测宽是唯一正源）：
-  // stacked（W<500，竖屏手机 376）：状态列纵向堆叠全宽 + 列内 165px 卡行
-  //   横滚 + snap（15.11 移动看板布局，竖屏验过，不动）；
-  // grid2（500≤W<950，横屏手机 667 / 平板 / 中间宽度）：两列定宽网格
-  //   minmax(0,1fr)（列=容器半宽，永不压缩、不横滑）+ 每列卡区限高
-  //   min(40vh,320px)≈3 卡、超出列内纵向滚（=3c93a10「看板 2 列 3 卡滚」）；
-  // grid3（W≥950，桌面宽屏）：三列定宽网格 repeat(3,minmax(0,1fr))
-  //   （列=容器 1/3 宽）+ 每列卡区限高 min(30vh,260px)≈2 卡、超出列内
-  //   纵向滚（15.20「宽屏三列两行」定案）。
-  const wrapperStyle: React.CSSProperties =
-    mode === "grid3"
-      ? {
-          display: "grid",
-          gridTemplateColumns:
-            "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)",
-          gap: 8,
-          minWidth: 0,
-        }
-      : mode === "grid2"
-        ? {
-            display: "grid",
-            gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
-            gap: 8,
-            minWidth: 0,
-          }
-        : { display: "grid", gap: 8, minWidth: 0 };
+  // ── 0.5.2-beta7.1 缺陷5：两行分组版式（对齐 dashboard v1.4.x 任务看板）──
+  // 「任务流程」行 = 待办/已派发/进行中/待验收/已完成（正向生命周期）；
+  // 「需要关注」行 = 阻塞/需修订/失败/已取消/未知（异常/等待态；unknown
+  // 仅非空时显示，与 dashboard 一致）。列数按实测容器宽自适应：
+  // stacked（W<500 竖屏）= 1 列（移动竖排，列内 165px 卡行横滚 + snap
+  // 保留 15.11 调校）；非 stacked = floor(W/232) 列（下限 1、上限=该组列
+  // 数）——宽屏一行铺满 5 列，中间宽度自动降列（dashboard md:3/xl:5 同款
+  // 响应式语义；初值 WbViewport 快照，RO 回调实测宽纠偏）。
+  const colsFor = (n: number) =>
+    mode === "stacked"
+      ? 1
+      : Math.max(1, Math.min(n, Math.floor((wrapW || 1200) / 232)));
 
-  return (
-    <div ref={wrapRef} style={wrapperStyle}>
-      {BOARD_COLUMNS.map((col) => {
-        const colTasks = tasksByCol.get(col.key) || [];
-        return (
-          <div
-            key={col.key}
+  // 单列渲染（两组共用同一列结构：色点+列名+计数头 + 卡区；stacked=横向
+  // 卡行、否则列内纵滚限高 min(42vh,380px)——列等高感对齐 dashboard 的
+  // 360px 固定列高，卡高=内容高不压卡）。
+  const renderCol = (key: BoardCol) => {
+    const col = BOARD_COLUMNS.find((c) => c.key === key)!;
+    const colTasks = tasksByCol.get(key) || [];
+    return (
+      <div
+        key={key}
+        style={{
+          border: `1px solid ${t.border}`,
+          borderRadius: 10,
+          background: t.cardBg,
+          padding: 8,
+          boxSizing: "border-box",
+          minWidth: 0,
+          display: "flex",
+          flexDirection: "column",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            fontWeight: 700,
+            fontSize: 12.5,
+            color: col.color,
+            flexShrink: 0,
+            marginBottom: colTasks.length > 0 ? 8 : 0,
+          }}
+        >
+          <span
             style={{
-              border: `1px solid ${t.border}`,
-              borderRadius: 10,
-              background: t.cardBg,
-              padding: 8,
-              boxSizing: "border-box",
-              minWidth: 0,
+              width: 8,
+              height: 8,
+              borderRadius: "50%",
+              background: col.color,
+              flexShrink: 0,
+            }}
+          />
+          {tr(col.zh)}（{colTasks.length}）
+        </div>
+        {colTasks.length === 0 ? null : mode === "stacked" ? (
+          // 堆叠卡行：固定卡宽 165px（~2 张半可见=滚动暗示），
+          // snap 对齐（proximity=轻扫不锁死，与原生列表手感一致）。
+          <div
+            style={{
               display: "flex",
-              flexDirection: "column",
+              gap: 8,
+              minWidth: 0,
+              overflowX: "auto",
+              overflowY: "hidden",
+              paddingBottom: 2,
+              scrollSnapType: "x proximity",
             }}
           >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-                fontWeight: 700,
-                fontSize: 12.5,
-                color: col.color,
-                flexShrink: 0,
-                marginBottom: colTasks.length > 0 ? 8 : 0,
-              }}
-            >
-              <span
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: "50%",
-                  background: col.color,
-                  flexShrink: 0,
-                }}
-              />
-              {tr(col.zh)}（{colTasks.length}）
-            </div>
-            {colTasks.length === 0 ? null : mode === "stacked" ? (
-              // 堆叠卡行：固定卡宽 165px（~2 张半可见=滚动暗示），
-              // snap 对齐（proximity=轻扫不锁死，与原生列表手感一致）。
+            {colTasks.map((task) => (
               <div
+                key={`${task.runId}-${String(task.node.id || nodeLabel(task.node))}`}
                 style={{
-                  display: "flex",
-                  gap: 8,
+                  flex: "0 0 165px",
+                  width: 165,
                   minWidth: 0,
-                  overflowX: "auto",
-                  overflowY: "hidden",
-                  paddingBottom: 2,
-                  scrollSnapType: "x proximity",
+                  scrollSnapAlign: "start",
                 }}
               >
-                {colTasks.map((task) => (
-                  <div
-                    key={`${task.runId}-${String(task.node.id || nodeLabel(task.node))}`}
-                    style={{
-                      flex: "0 0 165px",
-                      width: 165,
-                      minWidth: 0,
-                      scrollSnapAlign: "start",
-                    }}
-                  >
-                    <BoardCard
-                      task={task}
-                      t={t}
-                      onTaskDone={onTaskDone}
-                      onOpenDetail={
-                        onOpenDetail
-                          ? (tid) => onOpenDetail(tid, task.runId)
-                          : undefined
-                      }
-                      onOpenNotes={
-                        onOpenNotes
-                          ? (tid) => onOpenNotes(tid, task.runId)
-                          : undefined
-                      }
-                      ev={evByRunId.get(task.runId)}
-                    />
-                  </div>
-                ))}
+                <BoardCard
+                  task={task}
+                  t={t}
+                  onTaskDone={onTaskDone}
+                  onOpenDetail={
+                    onOpenDetail
+                      ? (tid) => onOpenDetail(tid, task.runId)
+                      : undefined
+                  }
+                  onOpenNotes={
+                    onOpenNotes
+                      ? (tid) => onOpenNotes(tid, task.runId)
+                      : undefined
+                  }
+                  ev={evByRunId.get(task.runId)}
+                />
               </div>
-            ) : (
-              // grid2/grid3 卡区：限高 ~3 卡（grid2 min(40vh,320px)）或
-              // ~2 卡（grid3 min(30vh,260px)），超出列内纵向滚。卡高=
-              // 内容高（flexShrink:0 + 项目名 15.20 起全文展示，卡随内容
-              // 动态长），列限高只控「一屏几卡」，不再压卡。
-              <div
-                style={{
-                  display: "grid",
-                  gap: 8,
-                  minWidth: 0,
-                  maxHeight:
-                    mode === "grid3" ? "min(30vh, 260px)" : "min(40vh, 320px)",
-                  overflowY: "auto",
-                  overflowX: "hidden",
-                }}
-              >
-                {colTasks.map((task) => (
-                  <BoardCard
-                    key={`${task.runId}-${String(task.node.id || nodeLabel(task.node))}`}
-                    task={task}
-                    t={t}
-                    onTaskDone={onTaskDone}
-                    onOpenDetail={
-                      onOpenDetail
-                        ? (tid) => onOpenDetail(tid, task.runId)
-                        : undefined
-                    }
-                    onOpenNotes={
-                      onOpenNotes
-                        ? (tid) => onOpenNotes(tid, task.runId)
-                        : undefined
-                    }
-                    ev={evByRunId.get(task.runId)}
-                  />
-                ))}
-              </div>
-            )}
+            ))}
           </div>
-        );
-      })}
+        ) : (
+          // 卡区：限高 min(42vh,380px)≈3-4 卡、超出列内纵向滚。卡高=
+          // 内容高（flexShrink:0 + 项目名全文展示），列限高只控「一屏几卡」。
+          <div
+            style={{
+              display: "grid",
+              gap: 8,
+              minWidth: 0,
+              maxHeight: "min(42vh, 380px)",
+              overflowY: "auto",
+              overflowX: "hidden",
+            }}
+          >
+            {colTasks.map((task) => (
+              <BoardCard
+                key={`${task.runId}-${String(task.node.id || nodeLabel(task.node))}`}
+                task={task}
+                t={t}
+                onTaskDone={onTaskDone}
+                onOpenDetail={
+                  onOpenDetail
+                    ? (tid) => onOpenDetail(tid, task.runId)
+                    : undefined
+                }
+                onOpenNotes={
+                  onOpenNotes
+                    ? (tid) => onOpenNotes(tid, task.runId)
+                    : undefined
+                }
+                ev={evByRunId.get(task.runId)}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div ref={wrapRef} style={{ minWidth: 0 }}>
+      {/* 缺陷5：搜索栏（对齐 dashboard 任务看板头部搜索）+ 计数。 */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          marginBottom: 8,
+          minWidth: 0,
+        }}
+      >
+        <antd.Input
+          allowClear
+          size="small"
+          prefix={<SearchIcon size={12} style={{ color: t.textSecondary }} />}
+          placeholder={tr("搜索任务标题 / 项目 / 负责人 / ID…")}
+          aria-label={tr("搜索任务标题 / 项目 / 负责人 / ID…")}
+          value={search}
+          onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+            setSearch(e.target.value)
+          }
+          style={{ maxWidth: 340, flex: "0 1 auto" }}
+        />
+        <span
+          style={{
+            fontSize: 11,
+            color: t.textSecondary,
+            whiteSpace: "nowrap",
+          }}
+        >
+          {tr("{shown}/{total}", { shown: shownCount, total: totalTasks })}
+        </span>
+      </div>
+      {shownCount === 0 ? (
+        // 单一安静空态（dashboard 同款：不渲染满屏空列）。
+        <div
+          style={{
+            border: `1px dashed ${t.border}`,
+            borderRadius: 10,
+            padding: "18px 12px",
+            textAlign: "center",
+            fontSize: 12,
+            color: t.textSecondary,
+          }}
+        >
+          {search.trim() ? tr("未找到匹配任务") : tr("暂无任务")}
+        </div>
+      ) : (
+        <div style={{ display: "grid", gap: 12, minWidth: 0 }}>
+          {BOARD_COLUMN_GROUPS.map((g) => {
+            const keys = g.keys.filter(
+              (k) =>
+                k !== "unknown" ||
+                (tasksByCol.get("unknown") || []).length > 0,
+            );
+            if (!keys.length) return null;
+            return (
+              <section key={g.zh} aria-label={tr(g.zh)} style={{ minWidth: 0 }}>
+                <div
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                    color: t.textSecondary,
+                    marginBottom: 6,
+                  }}
+                >
+                  {tr(g.zh)}
+                </div>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: `repeat(${colsFor(keys.length)}, minmax(0, 1fr))`,
+                    gap: 8,
+                    minWidth: 0,
+                  }}
+                >
+                  {keys.map(renderCol)}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

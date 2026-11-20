@@ -411,4 +411,72 @@ export const workflowDict: Record<string, { en: string }> = {
   "恢复由 worker 自动认领：实例重启或交接完成后，该实例的 worker 重新认领并续跑（worker 侧恢复协议；本面板只读，无手动续跑动作）": {
     en: "Recovery is claimed automatically by the worker: after an instance restart or handoff completes, that instance's worker re-claims and continues (worker-side recovery protocol; this panel is read-only and offers no manual resume action).",
   },
+  // ── 0.5.2-beta7.1 缺陷5：看板两行分组 / 搜索 / 移出 ──
+  "任务流程": { en: "Task Flow" },
+  "需要关注": { en: "Needs Attention" },
+  "待验收": { en: "Submitted" },
+  "需修订": { en: "Revision" },
+  "搜索任务标题 / 项目 / 负责人 / ID…": {
+    en: "Search task title / project / assignee / ID…",
+  },
+  "{shown}/{total}": { en: "{shown}/{total}" },
+  "未找到匹配任务": { en: "No matching tasks" },
+  "暂无任务": { en: "No tasks yet" },
+  "移出": { en: "Move out" },
+  "移出看板": { en: "Move out of board" },
+  "移出看板（从项目任务图删除，经 replan 提交，不可恢复）": {
+    en: "Remove from the project task DAG (submitted via replan); cannot be undone",
+  },
+  "确认移出": { en: "Confirm move out" },
+  "已移出看板": { en: "Moved out of board" },
+  "移出失败": { en: "Move out failed" },
+  "移出失败：项目当前有进行中/待验收任务，或计划非 DAG/项目非 active——请等任务完成（或先取消）后再移出": {
+    en: "Move out failed: the project has in-progress/submitted tasks, or the plan is not a DAG / the project is not active — wait for tasks to finish (or cancel them first), then move out",
+  },
+  "将把该任务从项目任务图中删除（经 replan 提交剩余任务清单）；依赖它的任务将失去该前置依赖。与「取消」不同，移出不保留任务节点，操作不可恢复。": {
+    en: "This removes the task from the project task DAG (the remaining task list is submitted via replan); dependent tasks lose this prerequisite. Unlike \"Cancel\", moving out does not keep a task node and cannot be undone.",
+  },
+
+  // ── 0.5.2-beta7.1 缺陷3：产物页单一 MFGraph 正源 ──
+  "产物": { en: "Artifacts" },
+  "MFGraph 产物": { en: "MFGraph Artifacts" },
+  "子项目": { en: "Subproject" },
+  "工作区": { en: "Workspace" },
+  "文件数": { en: "Files" },
+  "房间（{n}）": { en: "Rooms ({n})" },
+  "未绑定": { en: "unbound" },
+  "无工作区": { en: "no workspaces" },
+  "加载中…": { en: "Loading…" },
+  "项目树不可用": { en: "Project tree unavailable" },
+  "MFGraph 未接通": { en: "MFGraph offline" },
+  "最近活跃": { en: "Recent activity" },
+  "从左侧选择一个项目或房间": {
+    en: "Select a project or room on the left",
+  },
+  "该房间未绑定 MFGraph 项目——无法列出产物": {
+    en: "Room not bound to an MFGraph project — no artifacts to list",
+  },
+  "MFGraph 未接通——工作区列表不可用": {
+    en: "MFGraph offline — workspace list unavailable",
+  },
+  "该项目暂无工作区": { en: "No workspaces for this project yet" },
+  "文件列表加载失败": { en: "Failed to load file list" },
+  "二进制文件——MFGraph 文件接口未返回内容体，暂不可预览": {
+    en: "Binary file — MFGraph file API returned no content; preview unavailable",
+  },
+  "该文件无内容体（二进制且未返回 base64），暂不可下载": {
+    en: "No content body (binary without base64) — download unavailable",
+  },
+  "文件加载失败：{d}": { en: "Failed to load file: {d}" },
+  "下载失败：{d}": { en: "Download failed: {d}" },
+  "MFGraph 网关路由未接通（Controller 尚无 /api/v1/mfgraph 路由）——产物面板暂不可用": {
+    en: "MFGraph gateway route not wired (Controller lacks /api/v1/mfgraph route) — artifacts panel unavailable",
+  },
+  "MFGraph 服务未部署（网关路由在，后端 404）": {
+    en: "MFGraph service not deployed (gateway route present, backend 404)",
+  },
+  "MFGraph 鉴权失败（401/403）——请检查内核鉴权配置": {
+    en: "MFGraph auth failed (401/403) — check kernel auth config",
+  },
+  "MFGraph 暂不可用": { en: "MFGraph temporarily unavailable" },
 };

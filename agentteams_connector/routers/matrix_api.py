@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 
 from typing import Any, Dict, List
 
@@ -28,18 +29,6 @@ from ..router import (
     invalidate_data_caches,
     logger,
 )
-
-
-class MarkReadRequest(BaseModel):
-    """已读回执请求体。
-
-    必须定义在模块级：`from __future__ import annotations` 下，FastAPI 用
-    `get_type_hints`（模块 globals）解析注解；函数内局部类解析不到，会把
-    `req` 当成必填 query 参数 → 正常 JSON body 反被 422。"""
-
-    room_id: str = ""
-    event_id: str = ""
-    room_ids: List[str] = []
 
 
 def build_matrix_router() -> APIRouter:
@@ -651,7 +640,7 @@ def build_matrix_router() -> APIRouter:
         return {"ok": True, "event_id": str(event.get("id") or "")}
 
     @router.post("/matrix/mark-read")
-    async def matrix_mark_read(req: MarkReadRequest) -> Dict[str, Any]:
+    async def matrix_mark_read(request: Request) -> Dict[str, Any]:
         """已读回执双写（m.read + m.fully_read）。
 
  协议与 dashboard 对齐（交叉验证基准）：
@@ -663,7 +652,33 @@ def build_matrix_router() -> APIRouter:
  - 单房间：room_id（+ 可选 event_id，缺省取房间最新消息）。
  - 批量：room_ids（一键全部已读）——逐房间取最新消息后双写，
  空房间/无历史跳过。best-effort：单房间失败不拖垮其余。
+
+ 0.5.2-beta7.1 缺陷2：body 解析改为宽容模式——无论 Content-Type
+ 是什么（text/plain/缺失/非标准），只要 raw body 是 JSON 对象就按
+ JSON 解析；此前走 Pydantic 强校验，客户端少带一个
+ application/json 头即整端点 422（"Input should be a valid
+dictionary"），纯传输头问题。仅 body 完全非 JSON 才 400。
  """
+        data: Dict[str, Any] = {}
+        raw = await request.body()
+        if raw:
+            try:
+                parsed = json.loads(raw.decode("utf-8", "replace"))
+            except Exception:  # noqa: BLE001 - 非 JSON body
+                raise HTTPException(
+                    status_code=400, detail="body 必须是 JSON 对象（room_id/room_ids）"
+                )
+            if isinstance(parsed, dict):
+                data = parsed
+        room_id = str(data.get("room_id") or "").strip()
+        event_id = str(data.get("event_id") or "").strip()
+        raw_ids = data.get("room_ids")
+        room_ids = (
+            [str(x).strip() for x in raw_ids if str(x or "").strip()]
+            if isinstance(raw_ids, list)
+            else []
+        )
+
         from .. import matrix_client as _mc
 
         cfg = config_mod.load_config()
@@ -677,13 +692,12 @@ def build_matrix_router() -> APIRouter:
             raise HTTPException(status_code=401, detail="未登录，请先在配置页登录")
         hs = homeservers[0]
 
-        if req.room_ids:
+        if room_ids:
             targets = [
-                (rid, "")
-                for rid in dict.fromkeys(r for r in req.room_ids if r)
+                (rid, "") for rid in dict.fromkeys(rid for rid in room_ids if rid)
             ]
-        elif req.room_id:
-            targets = [(req.room_id, req.event_id)]
+        elif room_id:
+            targets = [(room_id, event_id)]
         else:
             raise HTTPException(status_code=400, detail="room_id 或 room_ids 必填")
 

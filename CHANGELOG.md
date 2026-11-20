@@ -1,3 +1,49 @@
+## 0.5.2-beta7.1（1.2.8–1.2.9+ 统一线 · 批次 7 子批 1：六缺陷根因修复 + 产物页 MFGraph 单平面 · 2026-11-20）
+
+> **起因**：beta7.0 安装后用户报告 6 缺陷（L2 登录横幅 / mark-read 422 / 产物页未接 MFGraph / 工作流加载失败 / 任务看板布局 / project-nav 核实）。**根因之根（打地鼠正解）**：beta7.0 zip 内 dist/index.js 与 b4b0f23（02:22 提交）的 dist **字节相同**（md5 均为 2df81b4249dbd433b24a003387751784；`__PLUGIN_VERSION__` 仍为 0.5.2-beta6）——02:22 之后落地的全部修复（即本 6 缺陷）都不在包里，用户实际测的是 beta6 代 bundle。本批起固化打包门：**打包前必须新鲜 vite build**（pack-plugin-zip.sh 取 git 追踪集，dist/index.js 是追踪交付物，build 后提交再打包）。
+>
+> **范围**：14 个修复文件 + 2 版本载体 + 2 changelog + 新鲜 dist。提交到 feat/project-nav-v2（具体文件清单，无 add -A）。**未推送**。
+
+### 缺陷 1 — L2 登录横幅（用户裁定：不该有这个横幅，不该看的功能直接不显示）
+
+- **根因**：服务端 probe_controller_auth 对 matrix_scoped（L2）从不在结果里置 tokenRequired；横幅是纯前端 ControllerTokenGate 的 scopedNote Alert（自造「受限登录」提示）。L2 本就通过既有能力门看不到受限功能——横幅是重复噪音。
+- **修复（前端）**：删 scopedNote Alert 分支 + 对应 i18n 串（creds.ts 2 键）；L2 会话零横幅，能力门静默隐藏不变。
+
+### 缺陷 2 — mark-read 422
+
+- **修复（服务端 routers/matrix_api.py）**：mark-read 端点改宽容 JSON 解析——严格 JSON 保持原语义（JSON content-type → 200 marked=0 实测通过）；text/plain 等非严格 content-type 走宽容解析（先试 JSON、失败按行解析 room id 列表）而不是直接 422。
+- **注**：用户实测 422 大概率来自旧缓存 bundle（pre-611e8be）；本修复确保服务端对任意 content-type 都不再 422 于解析层。
+
+### 缺陷 3 — 产物页接入 MFGraph（用户定案：项目/子项目/房间产物都接 MFGraph）
+
+- **架构**：Artifacts.tsx 双平面（controller 项目产物列表 + Matrix 房间媒体扫描 fallback）**整体退役** → 单一 MFGraph 正源平面：项目清单 = fetchWorkflowProjects()（工作流快照活数据源）；项目树 = GET /agentteams-proxy/controller/api/v1/mfgraph/projects/{id}/tree（project→subproject→workspace）；文件列表 = workspace head snapshot manifest（展开/选中懒加载，在途去重）；文件内容 = GET /workspaces/{id}/files/{path}（文本内联预览——FilePreview 新增 content 字段直通；base64 → dataUrl 图片预览/下载）；房间产物 = rooms ↔ 项目房间映射（source_room_id / project_room_id / 任务房）→ 绑定项目的 MFGraph 树，未绑定房间诚实标注。
+- **新模块 api/domains/mfgraph.ts**：MFGraph 服务无逐字段 JSON schema（仓库/文档/容器三处穷尽核实）→ 全链路宽容映射（id/workspace_id/ulid、tree/nodes/children、content/content_base64…）+ 失败分类 gateway_missing / not_deployed / auth / error（含 detail 证据）。
+- **诚实降级**：MFGraph 未接通时显示分类原因横幅（含 detail 证据），**不再以房间附件扫描顶替正源**（用户裁定禁止打地鼠）；项目列表仍可见（无子节点）。
+- **配套**：FileEntry 增 mfgraph?: {wsId, path}；FileListBlock 增 onDownload 回调（MFGraph 文件 查看/下载 走内容 API）；i18n 新增 23 键（zh 源 + en 齐）。
+- **遗留（lead/用户侧）**：① Controller 尚无 GET /api/v1/mfgraph/{path} 网关路由（B26 同型：→ service /internal/v1/mfgraph/api/v1/{path} + claim 注入 + ActionGet）——接通前产物页显示 gateway_missing 横幅；② /api/v1/projects 空（batches=null）→ 需 POST /api/v1/imports/legacy 回填。
+
+### 缺陷 4 — 工作流加载不出来（B26 后仍复发）
+
+- **根因**：_do_sweep 要求 _token_or_none(cfg) 非 None 才发请求；该 token 仅在 cached_controller_auth_state 属于 (matrix_l1, matrix_scoped) 时缓存，且 30s 缓存**只有前端调用才刷新**——用户不点前端时 sweep 到期后空转，工作流事件停更。
+- **修复（服务端 projects_workflow.py）**：_sweep_token(cfg) 自证——sweep 自己 probe_controller_auth 取 token（60s 自证回退窗口，失败不刷状态缓存不阻塞下一轮），不再依赖前端触发的缓存态。
+
+### 缺陷 5 — 任务看板（10 列 / 2 组 / 搜索 / 移出）
+
+- 10 列布局：原 9 列 + **cancelled 第 10 列**（用户裁定保留；unknown 状态任务空列隐藏）；
+- 2 分组：流程组（submitted #d48806 / revision #faad14 / blocked #fa8c16…）与收尾组；窄视口 stacked 模式 165px 卡行，非 stacked 列宽 floor(W/232)，卡区 maxHeight min(42vh, 380px)；
+- 搜索框：任务标题 / 项目 / 负责人 / ID 前端过滤（filterBoardTasks 纯函数）；
+- **移出看板**：无服务端 reassign API → 语义 = replan 时省略目标任务（replanProject(projectId, tasks)，409 约束原文透传）；TaskMoveOutModal 二步确认。
+
+### 缺陷 6 — feat/project-nav-v2 是否在 beta7.0 dist
+
+- **结论：在**。beta7.0 dist 全部 project-nav i18n 键命中（\uXXXX 转义形态计数）：项目群×10 / 来源房×3 / 任务房×17 / 尚未登记房间×5 / 未加入——暂无法打开聊天×4 / 取消选中项目×3 / 项目房间（{n}）×3 / 房间为快照派生×3 / 将向所选项目房间发送需求消息×2；英文值 Project room / Source room / Task room / No rooms registered yet / Deselect project 全在。
+- **但**：该 dist = b4b0f23（02:22）提交版（见「根因之根」）——导航本身无问题，是 bundle 新鲜度问题；本批新鲜 build 首次包含全部 6 缺陷修复。
+
+### 门
+
+- tsc --noEmit 0（frontend/）；新鲜 vite build 绿；新串入包验证：移出看板 / 待验收 / 任务流程 / 需要关注 / 搜索任务标题 / api/v1/mfgraph / 项目群（回归）全部命中，scopedNote 文案确认缺席；`__PLUGIN_VERSION__` = 0.5.2-beta7.1。
+- 版本载体：plugin.json / frontend/package.json（+ package-lock 对齐）0.5.2-beta7.0 → **0.5.2-beta7.1**。
+
 ## 0.5.2-beta7.0（1.2.8–1.2.9+ 统一线 · 批次 7（收口）：task-scope attention resolve 迁移 + service B8/B10 · 2026-11-20）
 
 > **版本线更正（2026-11-20，用户裁定复述）**：工作台插件版本线为 **0.5.2-beta-a.b**（1.2.8–1.2.9+ 统一线；a = 批次号，沿用 1.2.8 系列 beta1–beta6 之后 → 本批 a=7；b 批内无限 bump）；**0.5.2 正式版永不发布**（1.2.8 统一地址非默认）。原 0.5.3-beta1.1 戳（3bd8ac8）为线误判，本批内容不变，仅重戳为 0.5.2-beta7.0。

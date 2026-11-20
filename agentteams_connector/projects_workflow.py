@@ -31,6 +31,7 @@ from typing import Any, Dict, Optional
 from urllib.parse import quote as _quote
 
 from . import config as config_mod
+from . import controller_auth
 from . import router as router_mod
 from . import worker_status
 # tick 生命周期骨架抽 bg_aggregator.BgTicker
@@ -124,6 +125,37 @@ async def _sweep() -> None:
     await _ticker_ref()._sweep()
 
 
+# 0.5.2-beta7.1 缺陷4（插件侧加固）：sweep 自探测的退避钟。
+# 能力探测缓存 TTL 30s；此前探测只由前台调用（/controller-auth 端点、
+# gateway 透传）刷新——前端无流量时缓存恒空/过期 → _token_or_none 恒
+# None → sweep 每轮静默 no-op（scan_at 不推进、快照冻结，「工作流加载
+# 不出来」的插件侧根因）。现 sweep 无 token 时主动探测一次；探测
+# unreachable 后退避 60s，避免对死 controller 每轮拨号。
+_sweep_probe_backoff_until = 0.0
+
+
+async def _sweep_token(cfg: Dict[str, Any]) -> str:
+    """sweep 拨号凭据：显式管理员 token，或能力探测确认的 Matrix token。
+
+    _token_or_none 返回 None（探测缓存空/过期）时主动执行一次
+    probe_controller_auth（内部 30s 缓存 + 单飞，不会并发重复拨号），
+    然后复检；探测 unreachable → 退避 60s（窗口内直接返回空）。
+    """
+    global _sweep_probe_backoff_until
+    token = router_mod._token_or_none(cfg) or ""
+    if token or time.time() < _sweep_probe_backoff_until:
+        return token
+    try:
+        probe = await controller_auth.probe_controller_auth(cfg)
+        state = str(probe.get("state") or "")
+    except Exception:  # noqa: BLE001 - 探测异常按 unreachable 处理
+        state = "unreachable"
+    if state == "unreachable":
+        _sweep_probe_backoff_until = time.time() + 60.0
+        return ""
+    return router_mod._token_or_none(cfg) or ""
+
+
 async def _do_sweep() -> None:
     """一轮：/projects（去重）→ 逐项目 /workflow?includeTasks=true → 快照。
 
@@ -135,8 +167,11 @@ async def _do_sweep() -> None:
  """
     cfg = config_mod.load_config()
     # 管理面凭据：显式管理员 token，或能力探测已确认可用的 Matrix token。
-    # 旧 Controller/未探测 → None（不拨号，保旧表；错误由 /config 显形）。
-    token = router_mod._token_or_none(cfg) or ""
+    # 0.5.2-beta7.1 缺陷4：无 token（探测缓存空/过期）时主动探测一次刷新
+    # 缓存（此前探测只由前台调用刷新——无前端流量 = 恒无 token = 快照
+    # 冻结）；探测 unreachable 退避 60s。旧 Controller/未探测 → 不拨号
+    # （保旧表；错误由 /config 显形）。
+    token = await _sweep_token(cfg)
     if not token:
         return  # 无凭据 → 不拨号（保旧表）
 

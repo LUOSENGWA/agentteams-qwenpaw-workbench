@@ -113,6 +113,11 @@ export type BoardCol =
   | "pending"
   | "assigned"
   | "in_progress"
+  // 0.5.2-beta7.1 缺陷5：待验收/需修订独立列（对齐 dashboard v1.4.x
+  // TASK_STATUS_COLUMNS——此前 submitted 折入 in_progress、revision 折入
+  // blocked，生命周期状态被吞掉）。
+  | "submitted"
+  | "revision"
   | "completed"
   | "failed"
   | "blocked"
@@ -130,16 +135,20 @@ function workflowStatusToTaskStatus(status?: string): BoardCol {
       return "assigned";
     case "in-progress":
     case "in_progress":
-    case "submitted":
       return "in_progress";
+    // 缺陷5：submitted 独立列（待验收）——不再折入进行中。
+    case "submitted":
+      return "submitted";
     case "completed":
       return "completed";
     case "failed":
     case "error":
       return "failed";
     case "blocked":
-    case "revision":
       return "blocked";
+    // 缺陷5：revision 独立列（需修订）——不再折入阻塞。
+    case "revision":
+      return "revision";
     // cancelled 独立列（不再折入 blocked——状态映射
  // 不一致缺陷，报告）。
     case "cancelled":
@@ -150,17 +159,59 @@ function workflowStatusToTaskStatus(status?: string): BoardCol {
   }
 }
 
-/** 列配置（顺序/语义同 dashboard TASK_STATUS_COLUMNS + 已取消列）。 */
+/** 列配置（顺序/语义同 dashboard v1.4.x TASK_STATUS_COLUMNS + 已取消列；
+ * 缺陷5：submitted/revision 升为独立列——dashboard 九列语义全量对齐，
+ * 另保留 workbench 独立的 cancelled 列）。 */
 export const BOARD_COLUMNS: Array<{ key: BoardCol; zh: string; color: string }> = [
   { key: "pending", zh: "待办", color: "#64748b" },
   { key: "assigned", zh: "已派发", color: "#1677ff" },
   { key: "in_progress", zh: "进行中", color: "#722ed1" },
+  { key: "submitted", zh: "待验收", color: "#d48806" },
   { key: "completed", zh: "已完成", color: "#52c41a" },
-  { key: "failed", zh: "失败", color: "#ff4d4f" },
   { key: "blocked", zh: "阻塞", color: "#fa8c16" },
+  { key: "revision", zh: "需修订", color: "#faad14" },
+  { key: "failed", zh: "失败", color: "#ff4d4f" },
   { key: "cancelled", zh: "已取消", color: "#cf1322" },
   { key: "unknown", zh: "未知", color: "#8c8c8c" },
 ];
+
+/** 0.5.2-beta7.1 缺陷5：两行分组（对齐 dashboard v1.4.x 任务看板版式：
+ * 「任务流程」行=正向生命周期五列；「需要关注」行=异常/等待列——
+ * unknown 仅非空时显示，与 dashboard 一致）。 */
+export const BOARD_COLUMN_GROUPS: Array<{ zh: string; keys: BoardCol[] }> = [
+  {
+    zh: "任务流程",
+    keys: ["pending", "assigned", "in_progress", "submitted", "completed"],
+  },
+  {
+    zh: "需要关注",
+    keys: ["blocked", "revision", "failed", "cancelled", "unknown"],
+  },
+];
+
+/** 0.5.2-beta7.1 缺陷5：看板搜索（对齐 dashboard：任务标题 / 节点 ID /
+ * 负责人 / 项目名 / 项目 ID 任一命中）。空串=不过滤。 */
+export function filterBoardTasks(tasks: BoardTask[], q: string): BoardTask[] {
+  const s = q.trim().toLowerCase();
+  if (!s) return tasks;
+  return tasks.filter((tk) => {
+    const n = tk.node;
+    const assignee =
+      (typeof n.assignee === "string" && n.assignee) ||
+      (typeof n.subagent === "string" && n.subagent) ||
+      "";
+    const hay = [
+      nodeLabel(n),
+      typeof n.id === "string" ? n.id : "",
+      assignee,
+      tk.projectTitle,
+      tk.runId,
+    ]
+      .join("\u0000")
+      .toLowerCase();
+    return hay.includes(s);
+  });
+}
 
 export interface BoardTask {
   runId: string;
@@ -208,12 +259,19 @@ export const TERMINAL_NODE_STATUSES = ["completed", "revision", "blocked", "canc
 
 /** replan 种子：当前 DAG 节点 → 任务数组（taskId/title/assignedTo/dependsOn，
  * 省略 status——上游 normalizeReplanTasks 对已存在 taskId 继承旧状态）。
- * 仅带非空键，保持 JSON 紧凑。 */
-export function replanSeedJson(ev: WorkflowEvent): string {
-  const tasks = (ev.nodes || []).map((n) => {
+ * 仅带非空键，保持 JSON 紧凑。
+ * 0.5.2-beta7.1 缺陷5：拆出纯函数 replanSeedTasks（excludeTaskId 供看板
+ * 「移出」构造剔除目标后的种子）；replanSeedJson 保持既有签名。 */
+export function replanSeedTasks(
+  ev: WorkflowEvent,
+  excludeTaskId?: string,
+): Record<string, unknown>[] {
+  const tasks: Record<string, unknown>[] = [];
+  for (const n of ev.nodes || []) {
     const t: Record<string, unknown> = {};
     const id = typeof n.id === "string" ? n.id.trim() : "";
-    if (!id) return null;
+    if (!id) continue;
+    if (excludeTaskId && id === excludeTaskId) continue;
     t.taskId = id;
     if (typeof n.name === "string" && n.name.trim()) t.title = n.name;
     const who =
@@ -224,7 +282,11 @@ export function replanSeedJson(ev: WorkflowEvent): string {
     if (Array.isArray(n.dependsOn) && n.dependsOn.length > 0) {
       t.dependsOn = n.dependsOn;
     }
-    return t;
-  }).filter(Boolean) as Record<string, unknown>[];
-  return JSON.stringify(tasks, null, 2);
+    tasks.push(t);
+  }
+  return tasks;
+}
+
+export function replanSeedJson(ev: WorkflowEvent): string {
+  return JSON.stringify(replanSeedTasks(ev), null, 2);
 }

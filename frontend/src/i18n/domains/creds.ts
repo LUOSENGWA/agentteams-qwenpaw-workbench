@@ -401,14 +401,8 @@ export const credsDict: Record<string, { en: string; zh?: string }> = {
   "Matrix 身份未被 Controller 接受；可输入 Controller 管理员 token 继续。": {
     en: "The Matrix identity was not accepted by the Controller; enter a Controller admin token to continue.",
   },
-  "当前 Matrix 账号是 L2/L3；管理员功能需要 L1 或 Controller token": {
-    en: "This Matrix account is L2/L3; admin features need L1 or a Controller token",
-  },
-  "当前 Matrix 账号是 L2/L3；管理员功能需要 L1 或 Controller token。": {
-    en: "This Matrix account is L2/L3; admin features need L1 or a Controller token.",
-  },
-  "只读数据面可继续使用；CRD 管理/全量视图/日志等管理员功能需要 L1 Matrix 账号或 Controller 管理员 token。": {
-    en: "The read-only data plane keeps working; admin features such as CRD management, full view and logs need an L1 Matrix account or a Controller admin token.",
+  "当前 Matrix 账号没有 Controller 管理员权限；可输入 Controller 管理员 token 继续。": {
+    en: "This Matrix account has no Controller admin permission; enter a Controller admin token to continue.",
   },
   "管理功能需要 Controller 管理员 token": {
     en: "Admin features need a Controller admin token",

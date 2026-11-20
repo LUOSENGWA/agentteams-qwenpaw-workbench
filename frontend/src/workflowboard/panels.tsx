@@ -11,7 +11,9 @@ import {
   cancelTask,
   classifyMetaError,
   getTaskMeta,
+  httpErrorStatus,
   parseTaskMetaExecution,
+  replanProject,
 } from "../api";
 import ArtifactLines from "../components/ArtifactLines";
 import { RUNTIME_LABELS } from "../components/WorkerManageShared";
@@ -91,6 +93,69 @@ export function TaskCancelModal(props: {
         rows={3}
         maxLength={200}
       />
+    </antd.Modal>
+  );
+}
+
+/** 0.5.2-beta7.1 缺陷5：看板卡「移出」——把任务移出项目任务板（从项目
+ * 任务 DAG 删除，经 replan 提交剩余任务清单）。
+ *
+ * 语义边界（服务端 replan 契约，勿绕过）：
+ * - 仅 active 项目 + dag 计划 + 无 in_progress/submitted 任务可 replan，
+ *   否则 409——409 时给出可读错误（不静默）；
+ * - 与「取消」的区别：取消=任务级终态（留已取消列、留痕）；移出=从项目
+ *   任务图删除（项目 replan，不留任务节点）。
+ * seedTasks = 调用方按当前项目节点剔除目标后的 replan 种子（taskId/
+ * title/assignedTo/dependsOn；已存在 taskId 省略字段继承旧值）。
+ */
+export function TaskMoveOutModal(props: {
+  open: boolean;
+  title: string;
+  runId: string;
+  taskId: string;
+  seedTasks: unknown[];
+  onClose: () => void;
+  onDone?: () => void;
+}) {
+  const tr = useT();
+  const [busy, setBusy] = React.useState(false);
+  const ok = async () => {
+    setBusy(true);
+    try {
+      await replanProject(props.runId, props.seedTasks);
+      antd.message.success(tr("已移出看板"));
+      props.onClose();
+      props.onDone?.();
+    } catch (e) {
+      const st = httpErrorStatus(e);
+      if (st === 409) {
+        antd.message.error(
+          tr("移出失败：项目当前有进行中/待验收任务，或计划非 DAG/项目非 active——请等任务完成（或先取消）后再移出"),
+        );
+      } else {
+        antd.message.error(
+          `${tr("移出失败")}${e instanceof Error ? `：${e.message}` : ""}`,
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <antd.Modal
+      open={props.open}
+      title={`${tr("移出看板")} — ${props.title}`}
+      okText={tr("确认移出")}
+      cancelText={tr("返回")}
+      okButtonProps={{ danger: true }}
+      confirmLoading={busy}
+      onOk={() => void ok()}
+      onCancel={props.onClose}
+      width={440}
+    >
+      <div style={{ fontSize: 12, color: "#999", marginBottom: 8, lineHeight: 1.6 }}>
+        {tr("将把该任务从项目任务图中删除（经 replan 提交剩余任务清单）；依赖它的任务将失去该前置依赖。与「取消」不同，移出不保留任务节点，操作不可恢复。")}
+      </div>
     </antd.Modal>
   );
 }

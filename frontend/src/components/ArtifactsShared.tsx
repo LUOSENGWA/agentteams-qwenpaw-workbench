@@ -179,4 +179,7 @@ export interface FileEntry {
   artifactPath?: string;
   /** fallback：mxc 直链。 */
   mxcUrl?: string;
+  /** 0.5.2-beta7.1 缺陷3：MFGraph 文件定位（workspace + 路径）——
+   * 预览/下载走 MFGraph 文件内容 API，不走 mxc/正源下载链。 */
+  mfgraph?: { wsId: string; path: string };
 }
