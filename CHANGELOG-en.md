@@ -1,4 +1,4 @@
-## 0.5.3-beta1.1 (1.2.8–1.2.9+ line · batch 1 (in progress): task-scope attention resolve migration · 2026-11-20)
+## 0.5.3-beta1.1 (1.2.8–1.2.9+ line · batch 1 (closed): task-scope attention resolve migration + service B8/B10 · 2026-11-20)
 
 > **Framing**: from this batch on, the 0.5.3 line begins (1.2.8–1.2.9+ line, per the maintainer ruling quoted in the beta6 header). The upstream int line (night/all-20261118 @ 07a83ac3a) removed the project-scoped attention resolve route and landed the task-scope one (`POST /api/v1/tasks/{taskId}/attention/resolve`, service-side, snake_case contract) — the workbench consumption surface migrates in step.
 
@@ -7,7 +7,8 @@
 - **NmhQuestionCard (NMH card, harness acceptance surface)**: same task-scope call (projectId parameter dropped) + 403 falls back like 404.
 - **i18n gate pre-existing red fixed**: the i18n-gate was already red at the HEAD baseline (6 duplicate keys introduced by earlier dictionary growth) — removed the shadowed entries per the i18n.ts merge order (later wins), runtime values unchanged: 已取消 (drop chat, keep workflow) / 加载中… (drop creds, keep manage) / 运行时 (drop creds, keep workflow) / 代 (drop manage, keep workflow) / Matrix 密码 (drop settings, keep worker) / {n} 人 (drop team, keep worker = current runtime value "member(s)"). Gate green: DICT=3206, 0 missing, 0 dup. Three new strings added this batch (en complete).
 - **Gates**: tsc 0 / vitest 57 files, 733 assertions green (incl. the two jsdom files — jsdom added to the npx cache) / i18n-gate green / vite build green (761 modules; new path and strings verified in the bundle in `\uXXXX` escaped form).
-- **Versioning**: package.json/manifest not bumped yet — **0.5.3-beta1.1 is stamped at batch close** (the batch can keep landing 1.2.9+ items). **Not pushed** (waiting for the user's "推").
+- **Versioning**: package.json/manifest not bumped yet — **0.5.3-beta1.1 is stamped at batch close** (the batch can keep landing 1.2.9+ items). **Not pushed** (waiting for the user's "推"). **Closeout executed (2026-11-20)**: package.json/plugin.json/package-lock bumped 0.5.2-beta6 → **0.5.3-beta1.1**.
+- **Service side (int line night/all-20261118, closed in the same batch window, carried by this version)**: B8 F1 five-tuple DB projection + event timeline API (7b13d31bc; 12 fixed sample cases diff=0, full integration green) + B10 F3 template management plane + publish flow + instance pinning (caf8d888b; version immutability / no-op-without-bump / draft-upgrade-rejection all proven by e2e; full integration 1858s zero exceptions). Full acceptance in the upstream TRACKING.md B8/B10 rows + tmp/alpha10-build evidence; no workbench consumption-surface change in this version — public `/api/v1/workflow-templates` exposure and five-tuple surfacing = controller W3 next batch.
 
 ## 0.5.2-beta6 (1.2.8-series adaptation complete · milestone closure batch · beta series, batch 6 · 2026-11-19)
 
