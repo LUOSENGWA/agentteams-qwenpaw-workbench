@@ -178,12 +178,18 @@ export interface MfEventsPage {
   nextCursor: string | null;
 }
 
+/** 真实载荷的 event_kind 带模块前缀（mfgraph.branch_updated 等）；
+ * d41 无 prefix、prj fixture 有 prefix——归一化后两种都认。 */
+function normEventKind(k: string): string {
+  return k.startsWith("mfgraph.") ? k.slice(8) : k;
+}
+
 function mapEvent(e: unknown): MfEvent | null {
   const o = asObj(e);
   if (!o) return null;
   return {
     eventId: str(o.event_id || o.id),
-    kind: str(o.event_kind || o.kind),
+    kind: normEventKind(str(o.event_kind || o.kind)),
     projectId: str(o.project_id),
     occurredAt: str(o.occurred_at),
     actorType: str(o.actor_type),
@@ -487,6 +493,17 @@ const BINARY_EXT = new Set([
   "dylib", "dll", "class", "jar", "wasm", "pyc", "ob", "db",
 ]);
 
+// 0.5.2-beta7.3：真实数据修正——MFGraph 文件端点对 .md 返回
+// application/octet-stream（通用 MIME，无文本特征）→ 若按 content-type
+// 单判，文本文件全变「二进制不可预览」。文本扩展名覆盖 content-type。
+const TEXT_EXT = new Set([
+  "txt", "md", "markdown", "csv", "tsv", "json", "jsonl", "yaml", "yml",
+  "xml", "html", "htm", "css", "js", "jsx", "ts", "tsx", "mjs", "cjs",
+  "py", "java", "c", "h", "cpp", "hpp", "cc", "go", "rs", "rb", "php",
+  "sh", "bash", "zsh", "fish", "sql", "log", "ini", "toml", "cfg", "conf",
+  "env", "gitignore", "dockerignore", "editorconfig", "lock",
+]);
+
 function extOf(name: string): string {
   const dot = name.lastIndexOf(".");
   return dot >= 0 ? name.slice(dot + 1).toLowerCase() : "";
@@ -510,6 +527,7 @@ export async function fetchMfFile(
   }
   const bytes = await resp.arrayBuffer();
   const ct = (resp.headers.get("content-type") || "").toLowerCase();
+  const ext = extOf(path);
   const ctBinary =
     ct.includes("octet-stream") ||
     ct.includes("image/") ||
@@ -518,7 +536,10 @@ export async function fetchMfFile(
     ct.includes("video/") ||
     ct.includes("audio/") ||
     ct.includes("font/");
-  const binary = ctBinary || (ct === "" && BINARY_EXT.has(extOf(path)));
+  // 文本扩展名覆盖 content-type（octet-stream 无信息量）；
+  // 无 content-type 时按扩展名判。
+  const binary =
+    (ctBinary && !TEXT_EXT.has(ext)) || (ct === "" && BINARY_EXT.has(ext));
   const content = binary
     ? null
     : new TextDecoder("utf-8").decode(bytes);

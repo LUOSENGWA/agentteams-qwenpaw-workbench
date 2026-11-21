@@ -1,3 +1,20 @@
+## 0.5.2-beta7.3（1.2.8–1.2.9+ 统一线 · 批次 7 子批 3：产物页真实数据修正（event_kind 前缀 + octet-stream 文本文件）· 2026-11-21）
+
+> **起因**：beta7.2 装机后 lead 注入 prj fixture（2 演示项目 / 10 工作区 / 真实 commit+快照）跑第二轮取证。fixture 真实载荷暴露 patch 与真实数据的 2 处偏差：① event_kind 带模块前缀（mfgraph.branch_updated / mfgraph.commit_created …；d41 此前验的是无 prefix 变体）→ beta7.2 的 head 推导按裸名精确比较，全部 ws 的 head=null，整树落入空态；② 文件端点对 .md 返回 application/octet-stream（通用 MIME）→ 按 content-type 判成二进制，文本文件不能内联预览。
+>
+> **范围**：mfgraph.ts 两处（normEventKind 归一化 + TEXT_EXT 扩展名覆盖）+ 2 版本载体 + 2 changelog + 新鲜 dist。显式文件清单，无 add -A。**未推送**。
+
+### 真实数据修正
+
+- **event_kind 归一化**：normEventKind 剥离 mfgraph. 前缀后存入 MfEvent.kind——裸名（d41）与带前缀（prj fixture）两种载荷都认；deriveWorkspaceHeads 的 branch_updated / commit_created 匹配随之修复。
+- **二进制判定覆盖**：TEXT_EXT（45 个文本扩展名）覆盖 content-type——octet-stream + .md/.csv/.txt 等 → 文本内联预览；image/* 等特征 content-type 与 BINARY_EXT 仍判二进制（dataUrl 预览 / 下载不变）。
+
+### 验证
+
+- tsc --noEmit：0 错误；vite build 成功（dist/index.js 2917.1 kB / 2917087 B，sha256 3b8e4f9b0e…）；dist 标记：0.5.2-beta7.3 ×2、mfgraph. 归一化在位、beta7.2 零残留。
+- fixture 实机（002/003 双节点探针，经插件代理通道）：events 200（24 条，mfgraph.* kinds）；ws1 head=01M7XTDMH3JNN22MFKJBVAPS5C（branch_updated.head_snapshot_id，与 lead fixture 表一致）；tree 200（data.csv / diagram.txt / report.md 3 文件）；file 200 raw「v2 内容更新行」；项目 B events:[]（200 → 整项目空态）；display_name「Fixture 交付区」懒加载 200。
+- **002/003 安装**：待 lead 审（beta7.2 装机窗口已开，本包 --force 覆盖）。
+
 ## 0.5.2-beta7.2（1.2.8–1.2.9+ 统一线 · 批次 7 子批 2：MFGraph artifacts 插件按真实 API 全量重写 · 2026-11-21）
 
 > **起因**：beta7.1 产物插件调用的 MFGraph 端点**全部不存在**（/projects、/workspaces、/snapshots 列表、/projects/{id}/tree、/snapshots/{s}/manifest、/workspaces/{id}/files）——MFGraph 模块（M1.0a 模块模式）只有按 ULID 寻址的读取端点，没有任何列表端点。运行时实测 404 "no such endpoint"（此前误归 not_deployed）。lead 已实机落地 B28（模块事件端点）并给出全量端点表；本批按真实 API 重写插件。

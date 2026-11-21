@@ -1,3 +1,20 @@
+## 0.5.2-beta7.3 (1.2.8–1.2.9+ unified line · batch 7 sub-stamp 3: artifacts page real-data corrections (event_kind prefix + octet-stream text files) · 2026-11-21)
+
+> **Trigger**: after beta7.2 install, lead injected the prj fixture (2 demo projects / 10 workspaces / real commits+snapshots) for the round-2 artifacts evidence. The fixture's real payloads exposed 2 deviations between the patch and the real data: (1) event_kind carries the module prefix (mfgraph.branch_updated / mfgraph.commit_created …; d41 had been verified against the prefix-less variant) → beta7.2's head derivation compared against bare names, so every workspace's head was null and the whole tree fell into empty state; (2) the file endpoint returns application/octet-stream for .md (generic MIME) → classified binary by content-type, so text files could not be inline-previewed.
+>
+> **Scope**: mfgraph.ts (2 spots: normEventKind normalization + TEXT_EXT extension override) + 2 version carriers + 2 changelogs + fresh dist. Explicit file list, no add -A. **Not pushed**.
+
+### Real-data corrections
+
+- **event_kind normalization**: normEventKind strips the mfgraph. prefix before storing MfEvent.kind — both prefix-less (d41) and prefixed (prj fixture) payloads are recognized; the branch_updated / commit_created matching in deriveWorkspaceHeads is fixed accordingly.
+- **Binary-detection override**: TEXT_EXT (45 text extensions) overrides content-type — octet-stream + .md/.csv/.txt etc. → text inline preview; image/* and other characteristic content types plus BINARY_EXT still classify as binary (dataUrl preview / download unchanged).
+
+### Verification
+
+- tsc --noEmit: 0 errors; vite build: success (dist/index.js 2917.1 kB / 2917087 B, sha256 3b8e4f9b0e…); dist markers: 0.5.2-beta7.3 x2, mfgraph. normalization present, zero beta7.2 residual.
+- Fixture machine evidence (002/003 dual-node probes through the plugin proxy channel): events 200 (24 entries, mfgraph.* kinds); ws1 head=01M7XTDMH3JNN22MFKJBVAPS5C (branch_updated.head_snapshot_id, matching lead's fixture table); tree 200 (data.csv / diagram.txt / report.md, 3 files); file 200 raw "v2 内容更新行"; project B events:[] (200 → whole-project empty state); display_name "Fixture 交付区" lazy load 200.
+- **002/003 install**: pending lead review (beta7.2 install window already open; this pack force-overwrites).
+
 ## 0.5.2-beta7.2 (1.2.8–1.2.9+ unified line · batch 7 sub-stamp 2: MFGraph artifacts plugin fully rewritten against the real API · 2026-11-21)
 
 > **Trigger**: every MFGraph endpoint the beta7.1 artifacts plugin called **does not exist** (/projects, /workspaces, /snapshots lists, /projects/{id}/tree, /snapshots/{s}/manifest, /workspaces/{id}/files) — the MFGraph module (M1.0a module mode) only exposes ULID-addressed read endpoints, no list endpoints at all. Runtime probes hit 404 "no such endpoint" (previously misclassified as not_deployed). Lead shipped B28 (module events endpoint) with a fully machine-verified endpoint table; this batch rewrites the plugin against the real API.
