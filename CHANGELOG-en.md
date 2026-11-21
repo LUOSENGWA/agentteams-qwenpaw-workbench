@@ -1,3 +1,20 @@
+## 0.5.2-beta9.0 (1.2.8–1.2.9+ unified line · batch 9: X-1 full-migration closeout — task-scope cancel (no legacy two-route, no downgrade) · 2026-11-21)
+
+> **Trigger**: User ruling (DECISION-BATCH-20261121-NIGHT, X-1): the workbench plugin considers no dual-route — use the new interface only, no downgrade, otherwise it's a pile of crap. After the project-meta carrier trace (project-meta-carrier-trace-20261121.md) closed, the only remaining legacy call = task-level cancel still using the controller-native project-scope URL (/api/v1/projects/{pid}/tasks/{tid}/cancel) — that path is dual-track under the task/v1 protocol face and the R1 cutover face (project-scope = legacy control plane, task-scope = protocol/service face); X-1 collapses it to a single task-scope. Lead directed the change.
+>
+> **Scope**: frontend/src/api/domains/workflow.ts cancelTask (POST /api/v1/tasks/{taskId}/cancel, projectId param dropped) + TaskCancelModal dead-prop runId cleanup (panels.tsx props type + call site + two render sites BoardView.tsx/panels.tsx) + frontend/package.json version carrier 0.5.2-beta8.0 → 0.5.2-beta9.0 + plugin.json + CHANGELOG pair + fresh dist. **The only API change in the frontend**: a full API call-surface audit (30 domain files) proved the X-1 migration surface is exactly this one legacy task URL (all other project-scope URLs = legitimate project-semantics faces, e.g. pause/resume/complete/replan/workflow/events/spawns/meta = project lifecycle operations, not legacy residue). putProjectMeta = **zero change** (trace conclusion: the D7 contract gap is completed service-side; the workbench URL/If-Match/ETag semantics are fully preserved, and once the backend lands the same URL rides the new gateway route → service CAS endpoint). Explicit file list, no add -A. **Not pushed**.
+
+### Implementation
+
+- **cancelTask task-scope**: URL /api/v1/projects/{pid}/tasks/{tid}/cancel → /api/v1/tasks/{tid}/cancel; projectId parameter removed. Under ROUTES_CUTOVER the gateway (controller taskforge_gateway_routes.go) transparently forwards this URL to the service R1 cancel action; reason-required (400) and terminal-state-409 idempotent-convergence semantics unchanged.
+- **Dead-prop cleanup**: TaskCancelModal's runId prop lost its purpose with the API change → removed from the props type and both render sites (BoardView board card / panels task-inspection Drawer); no dead interface surface left behind.
+- **Version carriers**: frontend/package.json + plugin.json 0.5.2-beta8.0 → 0.5.2-beta9.0.
+
+### Verification
+
+- Full grep: /agentteams-proxy/controller/api/v1/projects/.*tasks/ = zero hits after migration (the only hit was this fix target); TaskCancelModal render sites 2/2 updated; cancelTask( call sites 1/1 updated.
+- tsc --noEmit clean; vite build + dist rebuild with module-import guards green.
+
 ## 0.5.2-beta8.0 (1.2.8–1.2.9+ unified line · batch 8: L2 team management fixes (leader-only team view / no L2 admin data / identity-aware token) · 2026-11-21)
 
 > **Trigger**: L2 team management read-only audit (wb-team-audit-report.md) confirmed 3 defects: ① the team tree used the identity-scoped /api/v1/workers as the sole member source (L2 authorization commonly returns leader-only → the view shows only the leader, and room-fallback never triggers because the tree is non-empty); ② an explicit controller_token (L1 credential) globally outranked the L2 session's own matrix token; ③ refreshAdmin short-circuited on !isAdmin → L2 admin data never fetched, team settings page permanently "admin data not ready", worker detail / standalone worker rows all empty. Lead directed the fix.

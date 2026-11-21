@@ -788,23 +788,26 @@ export async function resumeProject(
   return r;
 }
 
-/** 任务级取消（接按钮）：reason 必填（400），
- * 终态任务 409（completed/revision/blocked/cancelled；重复 cancel 幂等收敛）。
+/** 任务级取消（接按钮）：X-1 task-scope cancel（无 legacy project-scope 两路由、无降级）。
+ * POST /api/v1/tasks/{taskId}/cancel —— ROUTES_CUTOVER 下 gateway 透明转发到
+ * service R1 cancel action；reason 必填（400），终态任务 409
+ *（completed/revision/blocked/cancelled；重复 cancel 幂等收敛）。
  * 成功后 Controller 返回刷新后的 workflow JSON。 */
 export async function cancelTask(
-  projectId: string,
   taskId: string,
   reason: string,
 ): Promise<Record<string, unknown>> {
   const r = (await requestJson(
-    `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/cancel`,
+    `/agentteams-proxy/controller/api/v1/tasks/${encodeURIComponent(taskId)}/cancel`,
     {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ reason }),
     },
   )) as Record<string, unknown>;
-  invalidateTags(["workflow", "projects", `project:${projectId}`]);
+  // X-1：task-scope cancel 不携带 projectId → 失效到 workflow/projects 全局 tag
+  //（跨项目 over-invalidation 安全，下轮常规轮询/强刷新自愈）。
+  invalidateTags(["workflow", "projects"]);
   return r;
 }
 

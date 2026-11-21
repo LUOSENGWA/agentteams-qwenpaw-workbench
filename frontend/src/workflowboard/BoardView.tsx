@@ -236,7 +236,6 @@ export function BoardCard(props: {
       <TaskCancelModal
         open={cancelOpen}
         title={nodeLabel(node)}
-        runId={task.runId}
         taskId={taskId}
         onClose={() => setCancelOpen(false)}
         onDone={onTaskDone}

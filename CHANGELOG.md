@@ -1,3 +1,20 @@
+## 0.5.2-beta9.0（1.2.8–1.2.9+ 统一线 · 批次 9：X-1 全迁移收尾 —— task-scope cancel（无 legacy 两路由、无降级）· 2026-11-21）
+
+> **起因**：用户裁决（DECISION-BATCH-20261121-NIGHT，X-1）：工作台插件不考虑两路由，都用新接口，不降级，不然屎山了。project meta 承载面 trace（project-meta-carrier-trace-20261121.md）闭环后，唯一遗留 legacy 调用 = 任务级取消仍走 controller-native project-scope URL（/api/v1/projects/{pid}/tasks/{tid}/cancel）——该路径在 task/v1 协议面与 R1 切流面下语义双轨（project-scope = legacy 控制面，task-scope = 协议/服务面），按 X-1 收敛为单一 task-scope。lead 指令施工。
+>
+> **范围**：frontend/src/api/domains/workflow.ts cancelTask（POST /api/v1/tasks/{taskId}/cancel，去 projectId 参数）+ TaskCancelModal 死 prop runId 清理（panels.tsx props 型 + 调用点 + 两个渲染点 BoardView.tsx/panels.tsx）+ frontend/package.json 版本载体 0.5.2-beta8.0 → 0.5.2-beta9.0 + CHANGELOG。**前端仅此一处 API 变更**：全量 API 调用面审计（30 个 domains 文件）实锤 X-1 迁移面仅此一条 legacy task URL（其余 project-scope URL = 合法项目语义面，如 pause/resume/complete/replan/workflow/events/spawns/meta = 项目生命周期操作，非 legacy 残留）。putProjectMeta = **零改动**（trace 结论：D7 契约缺口在 service 侧补齐，workbench URL/If-Match/ETag 语义全保留，后端完成后同一 URL 即走新 gateway 路由 → service CAS 端点）。显式文件清单，无 add -A。**未推送**。
+
+### 实现
+
+- **cancelTask task-scope 化**：URL /api/v1/projects/{pid}/tasks/{tid}/cancel → /api/v1/tasks/{tid}/cancel；projectId 参数移除。ROUTES_CUTOVER 下 gateway（controller taskforge_gateway_routes.go）对该 URL 透明转发 service R1 cancel action；reason 必填（400）与终态 409 幂等收敛语义不变。
+- **死 prop 清理**：TaskCancelModal runId prop 随 API 变更失去用途 → props 型 + 2 个渲染点（BoardView 看板卡 / panels 任务巡检 Drawer）同步移除，不留接口死面。
+- **版本载体**：frontend/package.json 0.5.2-beta8.0 → 0.5.2-beta9.0。
+
+### 验证
+
+- 全量 grep：/agentteams-proxy/controller/api/v1/projects/.*tasks/ = 迁移后零命中（唯一命中即本次修复目标）；TaskCancelModal 渲染点 2/2 更新；cancelTask( 调用点 1/1 更新。
+- tsc --noEmit（node_modules 就绪时跑；签名变更 3 调用点全改 = 无悬空调用）。
+
 ## 0.5.2-beta8.0（1.2.8–1.2.9+ 统一线 · 批次 8：L2 团队管理缺陷修复（团队只显示 leader / L2 管理面无数据 / token 身份化）· 2026-11-21）
 
 > **起因**：L2 团队管理只读审计报告（wb-team-audit-report.md）实锤 3 缺陷：① 团队树只用身份受限的 /api/v1/workers 当成员正源（L2 授权常只回 leader → 展示只剩 leader，room-fallback 因 tree 非空不触发）；② 显式 controller_token（L1 凭证）全局优先级反超替 L2 会话发请求；③ refreshAdmin 被 !isAdmin 短路 → L2 管理面数据从未拉取，团队设置页恒显「管理数据未就绪」、Worker 详情/独立 Worker 行全空。lead 指令修复。
