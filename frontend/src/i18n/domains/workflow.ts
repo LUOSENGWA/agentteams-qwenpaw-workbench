@@ -461,22 +461,35 @@ export const workflowDict: Record<string, { en: string }> = {
   },
   "该项目暂无工作区": { en: "No workspaces for this project yet" },
   "文件列表加载失败": { en: "Failed to load file list" },
-  "二进制文件——MFGraph 文件接口未返回内容体，暂不可预览": {
-    en: "Binary file — MFGraph file API returned no content; preview unavailable",
-  },
-  "该文件无内容体（二进制且未返回 base64），暂不可下载": {
-    en: "No content body (binary without base64) — download unavailable",
+  // 0.5.2-beta7.2：raw 内容 API 后，旧「无内容体」两键退役（二进制判定
+  // 改为 content-type + 扩展名，raw 字节总能预览/下载）。
+  "二进制文件——暂不可内联预览，请下载查看": {
+    en: "Binary file — no inline preview; use download",
   },
   "文件加载失败：{d}": { en: "Failed to load file: {d}" },
   "下载失败：{d}": { en: "Download failed: {d}" },
   "MFGraph 网关路由未接通（Controller 尚无 /api/v1/mfgraph 路由）——产物面板暂不可用": {
     en: "MFGraph gateway route not wired (Controller lacks /api/v1/mfgraph route) — artifacts panel unavailable",
   },
-  "MFGraph 服务未部署（网关路由在，后端 404）": {
-    en: "MFGraph service not deployed (gateway route present, backend 404)",
-  },
+  // 0.5.2-beta7.2：not_deployed 退役（404 JSON 细分为 no_project /
+  // contract_gap / not_found，见 mfgraph.ts classifyFailure）。
   "MFGraph 鉴权失败（401/403）——请检查内核鉴权配置": {
     en: "MFGraph auth failed (401/403) — check kernel auth config",
+  },
+  "MFGraph ID 格式错误（26 位 ULID 校验失败）——客户端数据异常，请刷新": {
+    en: "MFGraph ID format error (26-char ULID validation failed) — client data anomaly, refresh",
+  },
+  "MFGraph 需要项目上下文（X-Atf-Project）——请从项目视图进入后重试": {
+    en: "MFGraph requires project context (X-Atf-Project) — enter via a project view and retry",
+  },
+  "MFGraph 不支持该端点（模块版本漂移或端点表变更）——请核对内核版本": {
+    en: "MFGraph endpoint unsupported (module version drift / endpoint-table change) — check kernel version",
+  },
+  "MFGraph 资源未找到（跨项目访问或快照已失效）": {
+    en: "MFGraph resource not found (cross-project access or expired snapshot)",
+  },
+  "暂无工作区（MFGraph 无产物事件）": {
+    en: "No workspaces (no MFGraph artifact events)",
   },
   "MFGraph 暂不可用": { en: "MFGraph temporarily unavailable" },
 };

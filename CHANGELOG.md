@@ -16,7 +16,7 @@
 
 ### 验证
 
-- tsc --noEmit：0 错误；vite build：成功（dist/index.js 2915.80 kB，含 events?project_uid= / snapshots/…/tree / snapshots/…/file）。
+- tsc --noEmit：0 错误；vite build：成功（dist/index.js 2916.7 kB / 2916690 B，sha256 73a6faef43…；含 events?project_uid= / snapshots/…/tree / snapshots/…/file，旧 projects/{id}/tree 与 manifest 端点 0 残留）。
 - 后端实机（d41，lead）：events 200（四种事件、真实 ULID 载荷）；tree/file 200（raw text/plain 原文）；跨项目 404；非 ULID 400。
 - **002/003 安装**：待 lead 审后执行（后端 B28 滚窗完成即装）。
 

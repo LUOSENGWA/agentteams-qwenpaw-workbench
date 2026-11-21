@@ -16,7 +16,7 @@
 
 ### Verification
 
-- tsc --noEmit: 0 errors; vite build: success (dist/index.js 2915.80 kB, contains events?project_uid= / snapshots/…/tree / snapshots/…/file).
+- tsc --noEmit: 0 errors; vite build: success (dist/index.js 2916.7 kB / 2916690 B, sha256 73a6faef43…; contains events?project_uid= / snapshots/…/tree / snapshots/…/file, zero residual old projects/{id}/tree or manifest endpoints).
 - Backend machine-verified (d41, lead): events 200 (four event kinds, real ULID payloads); tree/file 200 (raw text/plain); cross-project 404; non-ULID 400.
 - **002/003 install**: pending lead review (install as soon as the backend B28 roll completes).
 
