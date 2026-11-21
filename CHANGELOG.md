@@ -1,3 +1,25 @@
+## 0.5.2-beta7.2（1.2.8–1.2.9+ 统一线 · 批次 7 子批 2：MFGraph artifacts 插件按真实 API 全量重写 · 2026-11-21）
+
+> **起因**：beta7.1 产物插件调用的 MFGraph 端点**全部不存在**（/projects、/workspaces、/snapshots 列表、/projects/{id}/tree、/snapshots/{s}/manifest、/workspaces/{id}/files）——MFGraph 模块（M1.0a 模块模式）只有按 ULID 寻址的读取端点，没有任何列表端点。运行时实测 404 "no such endpoint"（此前误归 not_deployed）。lead 已实机落地 B28（模块事件端点）并给出全量端点表；本批按真实 API 重写插件。
+>
+> **范围**：mfgraph.ts（全量重写）+ Artifacts.tsx（调用点重接）+ ArtifactsShared.tsx（空态判真）+ 2 版本载体 + 2 changelog + 新鲜 dist。提交用显式文件清单（无 add -A）。**未推送**。
+
+### 重写 — 数据流（发现面重建）
+
+- **项目树 = GET /events?project_uid=<P>**（B28 发现面，limit/before 分页）→ 按 data.workspace_id 归组重建工作区列表；每 ws 的 head 快照 = 最新 branch_updated 的 data.head_snapshot_id，无 branch_updated 退到 commit_created 的 data.snapshot_id；都没有 = 该 ws 诚实空态（无错误横幅）。
+- **display_name 懒加载**：首次展开时 GET /workspaces/{ws}?project_uid=<P>（模块级缓存）。
+- **文件列表 = GET /snapshots/{head}/tree**（递归懒加载 + next_cursor；根树省略 path；path=. 会 422，子目录用 path=<父目录路径>）。
+- **文件内容 = GET /snapshots/{head}/file?path=&project_uid=<P>** — 返回**原始内容**（非 JSON 信封）；raw fetch（resp.text()），不再走 mfgraphGet 的 JSON 解析。
+- **探针重设计**：无租户级探针端点；探针 = GET /events?project_uid=<activeProject>&limit=1（200=可达+鉴权 OK；401=auth；400=项目上下文缺失）。
+- **分类更新**：404 非 JSON → gateway_missing；404 JSON "no such endpoint" → contract_gap（模块没这条路由，显示"不支持"，不归 not_deployed）；404 JSON 其余 → not_found（跨项目或 id 失效）；400 "must be a ULID" → bad_id；400 "project context required" → no_project。
+- **ID 规则**：ws/snapshot/branch id 必须 26 位 Crockford ULID 大写；非 projects/ 前缀调用必须带 ?project_uid=<P>；跨项目访问 → 404（不是 403）。
+
+### 验证
+
+- tsc --noEmit：0 错误；vite build：成功（dist/index.js 2915.80 kB，含 events?project_uid= / snapshots/…/tree / snapshots/…/file）。
+- 后端实机（d41，lead）：events 200（四种事件、真实 ULID 载荷）；tree/file 200（raw text/plain 原文）；跨项目 404；非 ULID 400。
+- **002/003 安装**：待 lead 审后执行（后端 B28 滚窗完成即装）。
+
 ## 0.5.2-beta7.1（1.2.8–1.2.9+ 统一线 · 批次 7 子批 1：六缺陷根因修复 + 产物页 MFGraph 单平面 · 2026-11-20）
 
 > **起因**：beta7.0 安装后用户报告 6 缺陷（L2 登录横幅 / mark-read 422 / 产物页未接 MFGraph / 工作流加载失败 / 任务看板布局 / project-nav 核实）。**根因之根（打地鼠正解）**：beta7.0 zip 内 dist/index.js 与 b4b0f23（02:22 提交）的 dist **字节相同**（md5 均为 2df81b4249dbd433b24a003387751784；`__PLUGIN_VERSION__` 仍为 0.5.2-beta6）——02:22 之后落地的全部修复（即本 6 缺陷）都不在包里，用户实际测的是 beta6 代 bundle。本批起固化打包门：**打包前必须新鲜 vite build**（pack-plugin-zip.sh 取 git 追踪集，dist/index.js 是追踪交付物，build 后提交再打包）。

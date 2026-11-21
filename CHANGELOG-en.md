@@ -1,3 +1,25 @@
+## 0.5.2-beta7.2 (1.2.8–1.2.9+ unified line · batch 7 sub-stamp 2: MFGraph artifacts plugin fully rewritten against the real API · 2026-11-21)
+
+> **Trigger**: every MFGraph endpoint the beta7.1 artifacts plugin called **does not exist** (/projects, /workspaces, /snapshots lists, /projects/{id}/tree, /snapshots/{s}/manifest, /workspaces/{id}/files) — the MFGraph module (M1.0a module mode) only exposes ULID-addressed read endpoints, no list endpoints at all. Runtime probes hit 404 "no such endpoint" (previously misclassified as not_deployed). Lead shipped B28 (module events endpoint) with a fully machine-verified endpoint table; this batch rewrites the plugin against the real API.
+>
+> **Scope**: mfgraph.ts (full rewrite) + Artifacts.tsx (call sites rewired) + ArtifactsShared.tsx (empty-state truthiness) + 2 version carriers + 2 changelogs + fresh dist. Committed with an explicit file list (no add -A). **Not pushed**.
+
+### Rewrite — data flow (discovery-surface reconstruction)
+
+- **Project tree = GET /events?project_uid=<P>** (B28 discovery surface, limit/before paging) → grouped by data.workspace_id to rebuild the workspace list; each workspace's head snapshot = the latest branch_updated's data.head_snapshot_id, falling back to commit_created's data.snapshot_id; neither = honest empty state (no error banner).
+- **display_name lazy load**: first expansion does GET /workspaces/{ws}?project_uid=<P> (module-level cache).
+- **File list = GET /snapshots/{head}/tree** (recursive lazy load + next_cursor; root tree omits path; path=. is 422, subdirectories use path=<parent>).
+- **File content = GET /snapshots/{head}/file?path=&project_uid=<P>** — returns **raw content** (not a JSON envelope); raw fetch (resp.text()), no longer through mfgraphGet's JSON parse.
+- **Probe redesign**: no tenant-level probe endpoint; probe = GET /events?project_uid=<activeProject>&limit=1 (200 = reachable + auth OK; 401 = auth; 400 = missing project context).
+- **Classification**: 404 non-JSON → gateway_missing; 404 JSON "no such endpoint" → contract_gap (module lacks the route; shown as "unsupported", not not_deployed); other 404 JSON → not_found (cross-project or stale id); 400 "must be a ULID" → bad_id; 400 "project context required" → no_project.
+- **ID rules**: ws/snapshot/branch ids must be 26-char Crockford ULID uppercase; every non-projects/-prefixed call must carry ?project_uid=<P>; cross-project access → 404 (not 403).
+
+### Verification
+
+- tsc --noEmit: 0 errors; vite build: success (dist/index.js 2915.80 kB, contains events?project_uid= / snapshots/…/tree / snapshots/…/file).
+- Backend machine-verified (d41, lead): events 200 (four event kinds, real ULID payloads); tree/file 200 (raw text/plain); cross-project 404; non-ULID 400.
+- **002/003 install**: pending lead review (install as soon as the backend B28 roll completes).
+
 ## 0.5.2-beta7.1 (1.2.8–1.2.9+ unified line · batch 7 sub-stamp 1: six defect root-cause fixes + MFGraph single-plane artifacts · 2026-11-20)
 
 > **Trigger**: after installing beta7.0 the user reported 6 defects (L2 login banner / mark-read 422 / artifacts page not on MFGraph / workflow failing to load / task board layout / project-nav verification). **Root of the roots (the whack-a-mole answer)**: the dist/index.js inside the beta7.0 zip is **byte-identical** to the dist committed at b4b0f23 (02:22; md5 2df81b4249dbd433b24a003387751784 for both; `__PLUGIN_VERSION__` still 0.5.2-beta6) — every fix landed after 02:22 (i.e. all six defects) was NOT in the shipped bundle; the user was effectively testing a beta6-era bundle. Packaging gate hardened from this batch: **a fresh `vite build` is mandatory before packaging** (pack-plugin-zip.sh zips the git-tracked set; dist/index.js is a tracked deliverable — build, commit, then pack).

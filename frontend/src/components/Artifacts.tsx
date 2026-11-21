@@ -1,17 +1,22 @@
-// 0.5.2-beta7.1 缺陷3：产物页单一 MFGraph 正源（用户定案「产物应该接入
-// MFGraph，项目/子项目/房间产物都是」）。旧双平面（controller 项目产物
-// 列表 + Matrix 房间媒体扫描 fallback）整体退役——MFGraph 面未接通时
-// 诚实降级（横幅分类原因 + detail 证据），不再以房间附件扫描顶替正源。
+// 0.5.2-beta7.2 缺陷3 第二轮：产物页 MFGraph 真实 API（lead 端点表
+// B27-3/B28，d41 实机全验证）。beta7.1 的猜测路径（projects/{id}/tree、
+// workspaces 列表、snapshots/{id}/manifest、workspaces/{id}/files/{path}）
+// 在模块 0.1.0 全部不存在（404 "no such endpoint"）→ 整体重写。双平面
+// （controller 项目产物列表 + Matrix 房间媒体扫描 fallback）维持退役——
+// MFGraph 面未接通/不可用时诚实降级（横幅分类原因 + detail 证据）。
 //
-// 数据链：
+// 数据链（端点表全文见 api/domains/mfgraph.ts 头注）：
 //   项目清单 = fetchWorkflowProjects()（工作流快照——活数据源，空名单
 //              守卫由上游承担，本组件零特判）
-//   项目树   = GET /agentteams-proxy/controller/api/v1/mfgraph/projects/{id}/tree
-//              （project→subproject→workspace；字段宽容映射见
-//               api/domains/mfgraph.ts——MFGraph 文档无逐字段 schema）
-//   文件列表 = workspace head snapshot manifest（展开/选中懒加载）
-//   文件内容 = GET /workspaces/{id}/files/{path}（文本内联预览 /
-//              base64 dataUrl 图片预览与下载）
+//   项目树   = GET /mfgraph/events?project_uid=<P>（分页发现面）→
+//              按 data.workspace_id 归组 → head 推导（branch_updated
+//              优先、commit_created 退路）→ 合成子项目（无子项目端点）
+//   display_name = 首次展开懒加载 GET /workspaces/{ws}?project_uid=<P>
+//              （模块级缓存，失败保占位名）
+//   文件列表 = GET /snapshots/{head}/tree（递归 + next_cursor，展开/
+//              选中懒加载，在途去重）
+//   文件内容 = GET /snapshots/{head}/file?path=&project_uid=<P>
+//              （RAW 内容：文本内联预览 / 二进制 dataUrl 预览+下载）
 //   房间产物 = rooms prop 房间 ↔ 项目房间映射（source_room_id /
 //              project_room_id / 任务房）→ 绑定项目的 MFGraph 树；
 //              未绑定房间诚实标注。
@@ -26,7 +31,10 @@ import {
   probeMfgraph,
   fetchMfProjectTree,
   fetchMfWorkspaceFiles,
+  fetchMfWorkspace,
   fetchMfFile,
+  rememberWsName,
+  cachedWsName,
   type WorkflowEvent,
   type MfgraphProbe,
   type MfProjectTree,
@@ -153,9 +161,9 @@ function Artifacts(props: ArtifactsProps) {
     return Array.from(s);
   }, [events]);
 
-  const loadTree = React.useCallback((pid: string) => {
+  const loadTree = React.useCallback((pid: string, title?: string) => {
     setTreeByProject((m) => ({ ...m, [pid]: { loading: true } }));
-    return fetchMfProjectTree(pid)
+    return fetchMfProjectTree(pid, title || pid)
       .then((tree) =>
         setTreeByProject((m) => ({ ...m, [pid]: { tree } })),
       )
@@ -177,17 +185,26 @@ function Artifacts(props: ArtifactsProps) {
     setTreeByProject({});
     setWsFiles({});
     inflight.current.clear();
-    const [proj, pr] = await Promise.all([
-      fetchWorkflowProjects(force),
-      probeMfgraph(force),
-    ]);
+    const proj = await fetchWorkflowProjects(force);
     setEvents(proj.events);
-    setProbe(pr);
-    if (!pr.available) return;
+    // 探针 = 项目上下文（无租户级探针端点）：以首个项目为探针载体；
+    // 无项目 = 无需探测（不显横幅，空列表即状态）。
     const pids = Array.from(
       new Set((proj.events || []).map((e) => e.runId)),
     ).slice(0, 50);
-    await Promise.all(pids.map((pid) => void loadTree(pid)));
+    if (pids.length === 0) {
+      setProbe({ available: true });
+      return;
+    }
+    const pr = await probeMfgraph(pids[0], force);
+    setProbe(pr);
+    if (!pr.available) return;
+    await Promise.all(
+      pids.map((pid) => {
+        const ev = (proj.events || []).find((e) => e.runId === pid);
+        return void loadTree(pid, ev?.title || pid);
+      }),
+    );
   }, [loadTree]);
 
   React.useEffect(() => {
@@ -202,18 +219,25 @@ function Artifacts(props: ArtifactsProps) {
       .map((e) => e.runId)
       .filter((pid) => !treeByProject[pid]);
     if (need.length === 0) return;
-    void Promise.all(need.map((pid) => void loadTree(pid)));
+    void Promise.all(
+      need.map((pid) => {
+        const ev = (events || []).find((e) => e.runId === pid);
+        return void loadTree(pid, ev?.title || pid);
+      }),
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [teamFilter, probeAvailable]);
 
-  // workspace 文件（manifest）懒加载：展开或选中即触发；在途去重
+  // workspace 文件（head 快照树）懒加载：展开或选中即触发；在途去重。
+  // 0.5.2-beta7.2：文件 = GET /snapshots/{head}/tree（递归扁平）；无
+  // head（无产物事件）= 诚实空列表；并行懒加载 display_name（缓存）回填树名。
   const ensureWsFiles = React.useCallback(
-    (ws: MfWorkspace, projectTitle: string, spTitle: string) => {
+    (ws: MfWorkspace, pid: string, projectTitle: string, spTitle: string) => {
       const st = wsFiles[ws.id];
       if (st?.files || st?.loading || inflight.current.has(ws.id)) return;
       inflight.current.add(ws.id);
       setWsFiles((m) => ({ ...m, [ws.id]: { loading: true } }));
-      fetchMfWorkspaceFiles(ws.id)
+      fetchMfWorkspaceFiles(pid, ws.headSnapshotId || "")
         .then((entries) => {
           const files: FileEntry[] = entries.map((fe) => ({
             key: "mf:file::" + ws.id + "::" + fe.path,
@@ -226,7 +250,12 @@ function Artifacts(props: ArtifactsProps) {
                 : projectTitle,
             time: 0,
             sender: "MFGraph",
-            mfgraph: { wsId: ws.id, path: fe.path },
+            mfgraph: {
+              wsId: ws.id,
+              projectId: pid,
+              snapshotId: ws.headSnapshotId || "",
+              path: fe.path,
+            },
           }));
           setWsFiles((m) => ({ ...m, [ws.id]: { files } }));
         })
@@ -243,6 +272,34 @@ function Artifacts(props: ArtifactsProps) {
         .finally(() => {
           inflight.current.delete(ws.id);
         });
+      // display_name 懒加载（模块级缓存；静默容错——名称保占位）
+      if (!cachedWsName(ws.id)) {
+        void fetchMfWorkspace(ws.id, pid)
+          .then((info) => {
+            if (!info.displayName) return;
+            rememberWsName(ws.id, info.displayName);
+            setTreeByProject((m) => {
+              const st2 = m[pid];
+              if (!st2?.tree) return m;
+              let changed = false;
+              const tree = {
+                ...st2.tree,
+                subprojects: st2.tree.subprojects.map((sp) => ({
+                  ...sp,
+                  workspaces: sp.workspaces.map((w) => {
+                    if (w.id !== ws.id) return w;
+                    changed = true;
+                    return { ...w, name: info.displayName };
+                  }),
+                })),
+              };
+              return changed ? { ...m, [pid]: { ...st2, tree } } : m;
+            });
+          })
+          .catch(() => {
+            /* 名称保占位 */
+          });
+      }
     },
     [wsFiles],
   );
@@ -257,7 +314,7 @@ function Artifacts(props: ArtifactsProps) {
     for (const sp of ts?.subprojects || []) {
       const ws = sp.workspaces.find((w) => w.id === wid);
       if (ws) {
-        void ensureWsFiles(ws, ts?.title || pid, sp.title);
+        void ensureWsFiles(ws, pid, ts?.title || pid, sp.title);
         break;
       }
     }
@@ -269,24 +326,26 @@ function Artifacts(props: ArtifactsProps) {
     async (f: FileEntry) => {
       if (!f.mfgraph) return;
       try {
-        const fc = await fetchMfFile(f.mfgraph.wsId, f.mfgraph.path);
-        if (typeof fc.content === "string") {
+        const fc = await fetchMfFile(
+          f.mfgraph.snapshotId,
+          f.mfgraph.projectId,
+          f.mfgraph.path,
+        );
+        if (fc.content !== null) {
           setPreview({
             name: f.name,
             url: "",
             content: fc.content,
-            ...(fc.size != null ? { size: fc.size } : {}),
+            size: fc.size,
           });
-        } else if (fc.dataUrl) {
+        } else if (isPreviewableImage(f.name, fc.contentType)) {
           setPreview({
             name: f.name,
-            url: fc.dataUrl,
-            ...(fc.size != null ? { size: fc.size } : {}),
+            url: bytesToDataUrl(fc.bytes, fc.contentType),
+            size: fc.size,
           });
         } else {
-          antd.message.info(
-            tr("二进制文件——MFGraph 文件接口未返回内容体，暂不可预览"),
-          );
+          antd.message.info(tr("二进制文件——暂不可内联预览，请下载查看"));
         }
       } catch (e: unknown) {
         const err = e as { detail?: string };
@@ -305,27 +364,15 @@ function Artifacts(props: ArtifactsProps) {
     async (f: FileEntry) => {
       if (!f.mfgraph) return;
       try {
-        const fc = await fetchMfFile(f.mfgraph.wsId, f.mfgraph.path);
-        let blob: Blob;
-        if (typeof fc.content === "string") {
-          blob = new Blob([fc.content], {
-            type: "text/plain;charset=utf-8",
-          });
-        } else if (fc.dataUrl) {
-          const comma = fc.dataUrl.indexOf(",");
-          const b64 = fc.dataUrl.slice(comma + 1);
-          const bin = atob(b64);
-          const bytes = new Uint8Array(bin.length);
-          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-          blob = new Blob([bytes], {
-            type: fc.dataUrl.slice(5, comma) || "application/octet-stream",
-          });
-        } else {
-          antd.message.warning(
-            tr("该文件无内容体（二进制且未返回 base64），暂不可下载"),
-          );
-          return;
-        }
+        // 0.5.2-beta7.2：raw 内容 → 直接 Blob（content-type 来自响应头）。
+        const fc = await fetchMfFile(
+          f.mfgraph.snapshotId,
+          f.mfgraph.projectId,
+          f.mfgraph.path,
+        );
+        const blob = new Blob([fc.bytes], {
+          type: fc.contentType || "application/octet-stream",
+        });
         const objUrl = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = objUrl;
@@ -361,7 +408,9 @@ function Artifacts(props: ArtifactsProps) {
       const st = treeByProject[ev.runId];
       const kids: MfTreeNode[] = [];
       if (st?.tree) {
+        let totalWs = 0;
         for (const sp of st.tree.subprojects) {
+          totalWs += sp.workspaces.length;
           const wsKids: MfTreeNode[] = sp.workspaces.map((ws) => ({
             key: kWs(ev.runId, ws.id),
             title: (
@@ -392,23 +441,30 @@ function Artifacts(props: ArtifactsProps) {
               </span>
             ),
           }));
-          kids.push(
-            sp.workspaces.length > 0
-              ? {
-                  key: kSp(ev.runId, sp.id),
-                  title: sp.title,
-                  children: wsKids,
-                }
-              : {
-                  key: kSp(ev.runId, sp.id),
-                  title: (
-                    <span style={{ opacity: 0.65 }}>
-                      {sp.title}（{tr("无工作区")}）
-                    </span>
-                  ),
-                  isLeaf: true,
-                },
-          );
+          if (sp.workspaces.length === 0) continue;
+          // 合成子项目（无子项目端点，id=项目自身）→ 工作区直接挂
+          // 项目节点下，避免「项目名 → 项目名」冗余层级。
+          if (sp.id === ev.runId) {
+            kids.push(...wsKids);
+          } else {
+            kids.push({
+              key: kSp(ev.runId, sp.id),
+              title: sp.title,
+              children: wsKids,
+            });
+          }
+        }
+        if (totalWs === 0) {
+          // 事件面空（无 workspace 事件）= 诚实空态
+          kids.push({
+            key: "empty::" + ev.runId,
+            title: (
+              <span style={{ opacity: 0.65 }}>
+                {tr("暂无工作区（MFGraph 无产物事件）")}
+              </span>
+            ),
+            isLeaf: true,
+          });
         }
       } else if (st?.loading) {
         kids.push({
@@ -547,7 +603,7 @@ function Artifacts(props: ArtifactsProps) {
         for (const sp of t2?.subprojects || []) {
           const ws = sp.workspaces.find((w) => w.id === wid);
           if (ws) {
-            void ensureWsFiles(ws, t2?.title || pid, sp.title);
+            void ensureWsFiles(ws, pid, t2?.title || pid, sp.title);
             break;
           }
         }
@@ -684,6 +740,7 @@ function Artifacts(props: ArtifactsProps) {
             const ev = (events || []).find((e) => e.runId === row.pid);
             void ensureWsFiles(
               row.ws,
+              row.pid,
               ev?.title || row.pid,
               row.sp,
             );
@@ -996,6 +1053,26 @@ function Artifacts(props: ArtifactsProps) {
   );
 }
 
+/** 字节流 → dataUrl（图片内联预览；raw 字节，无 base64 信封依赖）。 */
+function bytesToDataUrl(bytes: ArrayBuffer, contentType: string): string {
+  const mime = contentType || "application/octet-stream";
+  const bin = new Uint8Array(bytes);
+  let b64 = "";
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bin.length; i += CHUNK) {
+    b64 += String.fromCharCode(...Array.from(bin.subarray(i, i + CHUNK)));
+  }
+  return `data:${mime};base64,${btoa(b64)}`;
+}
+
+const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico"]);
+function isPreviewableImage(name: string, contentType: string): boolean {
+  const ct = (contentType || "").toLowerCase();
+  if (ct.startsWith("image/")) return true;
+  const dot = name.lastIndexOf(".");
+  return dot >= 0 ? IMAGE_EXT.has(name.slice(dot + 1).toLowerCase()) : false;
+}
+
 /** 降级横幅文案（原因分类——给用户可行动的结论，不是通用「不可用」）。 */
 function unavailText(
   reason: MfgraphProbe["reason"],
@@ -1006,10 +1083,16 @@ function unavailText(
       return tr(
         "MFGraph 网关路由未接通（Controller 尚无 /api/v1/mfgraph 路由）——产物面板暂不可用",
       );
-    case "not_deployed":
-      return tr("MFGraph 服务未部署（网关路由在，后端 404）");
     case "auth":
       return tr("MFGraph 鉴权失败（401/403）——请检查内核鉴权配置");
+    case "bad_id":
+      return tr("MFGraph ID 格式错误（26 位 ULID 校验失败）——客户端数据异常，请刷新");
+    case "no_project":
+      return tr("MFGraph 需要项目上下文（X-Atf-Project）——请从项目视图进入后重试");
+    case "contract_gap":
+      return tr("MFGraph 不支持该端点（模块版本漂移或端点表变更）——请核对内核版本");
+    case "not_found":
+      return tr("MFGraph 资源未找到（跨项目访问或快照已失效）");
     case "error":
     default:
       return tr("MFGraph 暂不可用");
