@@ -14,7 +14,8 @@ token（粘贴或 env ``AGENTTEAMS_CONTROLLER_TOKEN``）。
   探测端点必须管理员专属——``/api/v1/teams`` 对 L2 也返回 200（authorizer
   允许 ``ActionList`` 且 handler 只过滤可见团队），不能用来判定管理员；
 - ``preferred_controller_token(cfg)``：按能力状态选择拨号凭据
- （Matrix L1 → Matrix token；否则显式 token > Matrix token）；
+ （身份化：matrix_scoped=L2 会话恒用自己的 Matrix token，显式
+ controller_token 只供 L1/legacy 会话；Matrix L1 → Matrix token）；
 - ``explicit_controller_token(cfg)``：仅显式配置（config/env）的 token；
 - ``invalidate_controller_auth_cache()``：登录/配置变更时清缓存。
 
@@ -367,18 +368,29 @@ async def probe_controller_auth(cfg: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def preferred_controller_token(cfg: Dict[str, Any]) -> Tuple[str, str]:
-    """Controller 拨号凭据（唯一策略）。
+    """Controller 拨号凭据（唯一策略，身份化）。
 
- 1. 缓存状态 = ``matrix_l1`` → Matrix 访问 token（source ``matrix``）；
- 2. 显式配置的管理员 token（config/env）；
- 3. 兜底 Matrix 访问 token（旧 Controller 上只读路径可能被接受）。
+ 1. 缓存状态 = ``matrix_scoped``（L2/L3 只读会话）→ 恒用会话自己的
+    Matrix 访问 token（source ``matrix``）——显式 controller_token（L1
+    管理员凭证）不再全局反超、替 L2 会话发请求（L2 团队管理缺陷修复）；
+ 2. 缓存状态 = ``matrix_l1`` → Matrix 访问 token（Matrix 即管理员）；
+ 3. 显式配置的管理员 token（config/env，供 L1/legacy 会话）；
+ 4. 兜底 Matrix 访问 token（旧 Controller 上只读路径可能被接受）。
 
  返回 (token, source)；source ∈ {"", "config", "env", "matrix"}。
  显式 token 内容非法 → 抛 TokenValidationError（调用方报明确错误）。
  """
     ctl_token, ctl_source = explicit_controller_token(cfg)
     matrix_token = _matrix_token(cfg)
-    if cached_controller_auth_state(cfg) == "matrix_l1" and matrix_token:
+    state = cached_controller_auth_state(cfg)
+    if state == "matrix_scoped":
+        if matrix_token:
+            return matrix_token, "matrix"
+        # matrix_scoped 态必有 matrix token（探测据此判定）；防御性回落。
+        if ctl_token:
+            return ctl_token, ctl_source
+        return "", ""
+    if state == "matrix_l1" and matrix_token:
         return matrix_token, "matrix"
     if ctl_token:
         return ctl_token, ctl_source

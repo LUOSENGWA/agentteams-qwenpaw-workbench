@@ -50,7 +50,6 @@ import { SessionDot } from "../components/WorkerSessionDot";
 import type { WorkerSessionState } from "../workerSessionState";
 import MillforgeModal from "../millforge/MillforgeModal";
 import MillforgeEntryCard from "./MillforgeEntryCard";
-import { computeStandaloneWorkers } from "../crdmanage/standalone";
 import { useCallerLevel } from "../hooks/useCallerLevel";
 import { canControlResources } from "../lib/resourceControl";
 import ManagerDetailPane from "./ManagerDetailPane";
@@ -832,13 +831,17 @@ export default function TeamSection({ nav, cols, data, variant }: ManageSectionP
     [nav.selectedWorker, data.admin],
   );
 
-  // 独立 Worker（未被任何 Team CR 引用）——列表底部折叠行 + 中栏上下文卡。
+  // 独立 Worker（未分组）——从团队树本身派生（team_name=未分组 的
+  // team.workers），不再依赖 data.admin：L2（adminData 走 fetchL2AdminData
+  // 且可能为空）下不再静默丢 worker。
   const standaloneWorkers = React.useMemo(
-    () =>
-      data.admin
-        ? computeStandaloneWorkers(data.admin.teams, data.admin.workers)
-        : [],
-    [data.admin],
+    () => {
+      const ungrouped = data.teams.find(
+        (tm) => (tm.team_name || UNGROUPED) === UNGROUPED,
+      );
+      return ungrouped ? ungrouped.workers.map((w) => w.worker_name) : [];
+    },
+    [data.teams],
   );
 
   const gotoCrdCreate = React.useCallback(() => {

@@ -228,7 +228,9 @@ async def verify_entry(
         "error": me.get("error") if not me.get("ok") else None,
     }
     if out["ok"] and not out["admin"]:
-        out["note"] = "账号验证成功，但权限等级不是 L1（{level}）——单入口模式需要 L1 管理员账号".format(
+        # 非 L1 账号同样单入口登录成功（L2/L3 只读）——不再附「需要 L1
+        # 管理员账号」误导措辞；管理面按 Controller /me 授权范围开放。
+        out["note"] = "L2/L3 只读账号，单入口登录成功（权限等级 {level}）——管理面按 Controller /me 授权范围开放".format(
             level=out["permissionLevel"]
         )
     if out["ok"]:

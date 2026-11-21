@@ -1,3 +1,23 @@
+## 0.5.2-beta8.0（1.2.8–1.2.9+ 统一线 · 批次 8：L2 团队管理缺陷修复（团队只显示 leader / L2 管理面无数据 / token 身份化）· 2026-11-21）
+
+> **起因**：L2 团队管理只读审计报告（wb-team-audit-report.md）实锤 3 缺陷：① 团队树只用身份受限的 /api/v1/workers 当成员正源（L2 授权常只回 leader → 展示只剩 leader，room-fallback 因 tree 非空不触发）；② 显式 controller_token（L1 凭证）全局优先级反超替 L2 会话发请求；③ refreshAdmin 被 !isAdmin 短路 → L2 管理面数据从未拉取，团队设置页恒显「管理数据未就绪」、Worker 详情/独立 Worker 行全空。lead 指令修复。
+>
+> **范围**：teams_api.py /teams/structure（增拨 /api/v1/teams 合并 workerMembers，workers 结果成员数 < workerMembers 数时以 workerMembers 为准记 warning）+ controller_auth.py preferred_controller_token（身份化：matrix_scoped 恒用自身 matrix token，显式 token 只供 L1/legacy）+ WorkbenchPageData.ts refreshAdmin（!isAdmin && matrix_scoped → fetchL2AdminData，按 accessibleTeams 授权）+ entry_auth.py verify_entry（非 L1 措辞改「L2/L3 只读账号，单入口登录成功」）+ SettingsTabView.tsx（controller_token 输入归入「旧版 Controller 1.2.6 兼容」折叠区）+ TeamSection.tsx（独立 Worker 行从树 team_name=未分组 派生，不再依赖 data.admin）+ 2 版本载体 + 2 changelog + 新鲜 dist。显式文件清单，无 add -A。**未推送**。
+
+### 实现
+
+- **成员正源合并**：/teams/structure 同 token 并行拨 /api/v1/workers（增强字段：phase/runtime/matrixUserID/roomID）与 /api/v1/teams（workerMembers = leader+worker 全量名单）；按团队名补回 workers 未回的成员（team_leader→leader、critic 名推断、余→worker，无增强字段空串诚实降级）。teams 腿失败/非 200 → 仅用 workers 结果（旧行为，source 仍 controller-workers）。
+- **token 身份化**：preferred_controller_token 先看缓存 state——matrix_scoped（L2/L3 会话）恒返回会话自身 matrix token；显式 controller_token（config/env）只供 matrix_l1/legacy 会话。L1 凭证不再全局反超替 L2 发请求。
+- **L2 管理面接通**：refreshAdmin 在 !isAdmin && hasControllerAuth && state==="matrix_scoped" 时改调 fetchL2AdminData（controller 服务端按 accessibleTeams 过滤）；adminArmed 翻转 effect 同口径放开。TeamSettingsPane/Worker 详情/独立 Worker 行随之有数据。
+- **独立 Worker 从树派生**：TeamSection 未分组行 = 树中 team_name=未分组 的 team.workers 名列表——L2 下不再静默丢 worker。
+- **单入口措辞**：verify_entry 非 L1 账号 note 改「L2/L3 只读账号，单入口登录成功（权限等级 N）——管理面按 Controller /me 授权范围开放」，不再附「单入口模式需要 L1 管理员账号」误导。设置页 controller_token 输入归入「旧版 Controller 1.2.6 兼容」折叠区（默认收起）。
+
+### 验证
+
+- 3 个 .py 文件 py_compile 通过；tsc --noEmit 0 错；vite build 成功。
+- L2 视角 /teams/structure：source=controller-workers 且团队含 leader+worker 全量；团队设置页不再「管理数据未就绪」。
+- 装机：002+003 容器 /app/working/plugins/agentteams-qwenpaw-workbench/（docker cp 重建产物，插件目录内仅此一处）。
+
 ## 0.5.2-beta7.4（1.2.8–1.2.9+ 统一线 · 批次 7 子批 4：workbench beta 可见 CHANGELOG（版本行可点击 → Modal）· 2026-11-21）
 
 > **起因**：用户裁决「workbench beta 可见 CHANGELOG」未兑现——此前 UI 零引用 CHANGELOG（只有插件目录里的 CHANGELOG.md）。lead 2026-11-21 指令实施。

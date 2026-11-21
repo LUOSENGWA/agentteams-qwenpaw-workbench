@@ -469,8 +469,14 @@ def build_teams_router() -> APIRouter:
 
  Data source: Controller GET /api/v1/workers (needs controller_token)
  → group by team field → role from worker CRD (team_leader/worker,
- critic inferred from name). Without a token / on failure, falls back
- to the room-aggregated tree.
+ critic inferred from name). Membership roster cross-check:
+ GET /api/v1/teams[].workerMembers is the authoritative leader+worker
+ roster (identity-scoped for L2); workers entries add the
+ phase/runtime/matrixUserID/roomID enrichment fields. When a team's
+ workers-API member count < its workerMembers count the roster wins
+ (L2 authorization commonly returns leader-only) and a warning is
+ logged. Without a token / on failure, falls back to the
+ room-aggregated tree.
  """
         import asyncio
         import time as time_mod
@@ -565,17 +571,65 @@ def build_teams_router() -> APIRouter:
                     return first_4xx
                 return last_5xx
 
+            async def _dial_teams(token: str) -> Optional["httpx.Response"]:
+                """按 ordered 地址 failover 拨 /api/v1/teams（成员正源）。
+
+ 与 _dial_workers 同 failover 语义；/api/v1/teams 对 L2 返回 200
+ （authorizer 允许 ActionList + handler 按 accessibleTeams 过滤），
+ workerMembers 含 leader+worker 全量名。
+ """
+                last_5xx: Optional["httpx.Response"] = None
+                first_4xx: Optional["httpx.Response"] = None
+                for url in ctl_urls:
+                    try:
+                        async with GatedAsyncClient(
+                            timeout=dial_timeout, verify=False
+                        ) as client:
+                            r = await client.get(
+                                f"{url.rstrip('/')}/api/v1/teams",
+                                headers=_headers_for(
+                                    cfg, "controller", url,
+                                    {"Authorization": f"Bearer {token}"},
+                                ),
+                            )
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning(
+                            "teams/structure: teams API via %s failed: %s",
+                            url,
+                            selfcheck._classify_error(exc),
+                        )
+                        continue
+                    if 400 <= r.status_code < 500:
+                        if not should_failover_status(r.status_code):
+                            return r
+                        if first_4xx is None:
+                            first_4xx = r
+                        continue
+                    if r.status_code >= 500:
+                        last_5xx = r
+                        continue
+                    _mark_working("controller", url)
+                    return r
+                if first_4xx is not None:
+                    return first_4xx
+                return last_5xx
+
             for attempt_token in tokens:
                 try:
-                    resp = await _dial_workers(attempt_token)
-                    if resp is None or resp.status_code != 200:
-                        if resp is not None:
+                    # workers 腿（增强字段正源）与 teams 腿（成员名单正源）
+                    # 同 token 并行拨号——任一条传输失败不影响另一条。
+                    workers_resp, teams_resp = await asyncio.gather(
+                        _dial_workers(attempt_token),
+                        _dial_teams(attempt_token),
+                    )
+                    if workers_resp is None or workers_resp.status_code != 200:
+                        if workers_resp is not None:
                             logger.info(
                                 "teams/structure: workers API %d (auth chain next)",
-                                resp.status_code,
+                                workers_resp.status_code,
                             )
                         continue
-                    payload = resp.json()
+                    payload = workers_resp.json()
                     workers = (
                         payload
                         if isinstance(payload, list)
@@ -610,6 +664,102 @@ def build_teams_router() -> APIRouter:
                                 "spawns": [],
                             }
                         )
+                    # 成员正源合并（L2 团队只显示 leader 修复）：workers 端点
+                    # 按调用者身份过滤（L2 常见 = 只回 leader），/api/v1/teams
+                    # 的 workerMembers 才是 leader+worker 全量名单。workers 提供
+                    # phase/runtime/matrixUserID/roomID 增强字段；workers 结果
+                    # 成员数 < 对应团队 workerMembers 数时以 workerMembers 为准
+                    # 补齐并记 warning。teams 腿失败/非 200 → 仅用 workers 结果
+                    # （旧行为，source 不变）。
+                    teams_payload: Any = None
+                    if (
+                        teams_resp is not None
+                        and teams_resp.status_code == 200
+                    ):
+                        try:
+                            teams_payload = teams_resp.json()
+                        except Exception:  # noqa: BLE001
+                            logger.warning(
+                                "teams/structure: teams API JSON parse failed"
+                            )
+                    elif teams_resp is not None:
+                        logger.info(
+                            "teams/structure: teams API %d (member merge skipped)",
+                            teams_resp.status_code,
+                        )
+                    if teams_payload is not None:
+                        teams_list = (
+                            teams_payload
+                            if isinstance(teams_payload, list)
+                            else teams_payload.get("teams", [])
+                            if isinstance(teams_payload, dict)
+                            else []
+                        )
+                        for t in teams_list:
+                            if not isinstance(t, dict):
+                                continue
+                            tname = str(t.get("name") or t.get("teamName") or "")
+                            members = t.get("workerMembers")
+                            if not tname or not isinstance(members, list):
+                                continue
+                            existing = by_team.setdefault(tname, [])
+                            have = {w["worker_name"] for w in existing}
+                            member_names = [
+                                str(m.get("name") or "")
+                                for m in members
+                                if isinstance(m, dict)
+                                and str(m.get("name") or "")
+                            ]
+                            missing: List[tuple] = []
+                            for m in members:
+                                if not isinstance(m, dict):
+                                    continue
+                                mname = str(m.get("name") or "")
+                                if (
+                                    mname
+                                    and mname not in have
+                                    and mname not in [x[0] for x in missing]
+                                ):
+                                    missing.append(
+                                        (mname, str(m.get("role") or "worker"))
+                                    )
+                            if missing:
+                                if len(have) < len(member_names):
+                                    logger.warning(
+                                        "teams/structure: 团队 %s 的 workers API 成员数 %d < workerMembers %d —— 以 workerMembers 为准补齐 %d 名（身份授权口径）",
+                                        tname,
+                                        len(have),
+                                        len(member_names),
+                                        len(missing),
+                                    )
+                                else:
+                                    logger.info(
+                                        "teams/structure: 团队 %s workerMembers 含 %d 名 workers API 未回成员 —— 补齐",
+                                        tname,
+                                        len(missing),
+                                    )
+                                for mname, mrole_raw in missing:
+                                    if mrole_raw == "team_leader":
+                                        mrole = "leader"
+                                    elif "critic" in mname.lower():
+                                        mrole = "critic"
+                                    else:
+                                        mrole = "worker"
+                                    existing.append(
+                                        {
+                                            "worker_name": mname,
+                                            # workers 端点未回该成员 → 无
+                                            # matrixUserID/phase/roomID/runtime，
+                                            # 空串诚实降级（头像落首字母兜底）。
+                                            "mxid": "",
+                                            "role": mrole,
+                                            "is_self": False,
+                                            "phase": "",
+                                            "room_id": "",
+                                            "runtime": "",
+                                            "spawns": [],
+                                        }
+                                    )
                     role_order = {"leader": 0, "worker": 1, "critic": 2}
                     for team_name, ws in by_team.items():
                         ws.sort(key=lambda x: (role_order.get(x["role"], 3), x["worker_name"].lower()))

@@ -1017,6 +1017,17 @@ export function SettingsTabView(props: {
             {tr("「Matrix 登录」= AgentTeams 消息系统账号（与上方 Matrix 地址同一账号）；权限等级由 Controller 的 /api/v1/me 自动识别，与 QwenPaw 页面自身的登录是两回事，不冲突。")}
           </div>
           {ctlMode === "token" ? (
+            /* 旧版 1.2.6 兼容：管理员 token 输入归入折叠区（默认收起）——
+  单 matrix 形态默认零 token 输入，L2 会话恒用自己的 Matrix token
+  （preferred_controller_token 身份化），此 token 只供 L1/legacy 会话。 */
+            <antd.Collapse
+              size="small"
+              defaultActiveKey={[]}
+              items={[
+                {
+                  key: "legacy126",
+                  label: tr("旧版 Controller 1.2.6 兼容——管理员 token（粘贴 / env 注入）"),
+                  children: (
             <div style={{ display: "grid", gap: 14 }}>
               {/* （14.17 「Higress 的认证和 controller
  token 认证应该分开吧」）：两块凭据拆成视觉上独立的两块——
@@ -1099,6 +1110,10 @@ export function SettingsTabView(props: {
                 </div>
               ) : null}
             </div>
+                  ),
+                },
+              ]}
+            />
           ) : (
             <div
               style={{

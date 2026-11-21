@@ -4,6 +4,7 @@
 
 import {
   fetchAdminData,
+  fetchL2AdminData,
   enrichWorkflowRoomNames,
   fetchTeamsStructure,
   fetchTeamsSync,
@@ -617,12 +618,18 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
   // 不带、不更新标记）。
   const refreshAdmin = React.useCallback(
     async (silent = false, strong = false) => {
-      if (!isAdmin) return;
+      // L1 admin 与 L2 只读会话（matrix_scoped）都取管理数据——L2 走
+      // fetchL2AdminData（controller 按 accessibleTeams 授权，只回自己可见的
+      // teams/workers）。此前 L2 被 !isAdmin 短路 → adminData 恒 null → 团队
+      // 设置页恒显「管理数据未就绪」、Worker 详情/独立 Worker 行全空。
+      const isL2Scoped =
+        !isAdmin && hasControllerAuth && controllerAuth?.state === "matrix_scoped";
+      if (!isAdmin && !isL2Scoped) return;
       if (!silent) setAdminLoading(true);
       try {
-        const data = await fetchAdminData(
-          strong ? { strong: true } : { lru: true },
-        );
+        const data = await (isAdmin
+          ? fetchAdminData(strong ? { strong: true } : { lru: true })
+          : fetchL2AdminData());
         // 数据波 setState 转 transition。
         React.startTransition(() => {
           setAdminFailCount(0);
@@ -635,7 +642,7 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
         if (!silent) setAdminLoading(false);
       }
     },
-    [isAdmin],
+    [isAdmin, hasControllerAuth, controllerAuth],
   );
 
   // isAdmin false→true 翻转（config 异步就绪/能力探测晚于挂载）触发首次
@@ -644,14 +651,18 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
   // 手动点刷新（首屏只显拓扑的根因之一）。
   const adminArmedRef = React.useRef(false);
   React.useEffect(() => {
-    if (!isAdmin) {
+    // L1 或 L2 只读会话（matrix_scoped）都触发首次 admin 取数——此前仅
+    // isAdmin，L2 的能力探测晚于挂载后恒无重触发，管理面恒空。
+    const l2Scoped =
+      hasControllerAuth && controllerAuth?.state === "matrix_scoped";
+    if (!isAdmin && !l2Scoped) {
       adminArmedRef.current = false;
       return;
     }
     if (adminArmedRef.current) return;
     adminArmedRef.current = true;
     void refreshAdmin(true);
-  }, [isAdmin, refreshAdmin]);
+  }, [isAdmin, hasControllerAuth, controllerAuth, refreshAdmin]);
 
   // P0-5：原「记忆 tab=models 非管理员回首页」守卫已上移 WorkbenchPage
   // （models 收进管理页临时入口行后，按 manageSection 判定并回团队域）。

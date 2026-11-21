@@ -1,3 +1,23 @@
+## 0.5.2-beta8.0 (1.2.8–1.2.9+ unified line · batch 8: L2 team management fixes (leader-only team view / no L2 admin data / identity-aware token) · 2026-11-21)
+
+> **Trigger**: L2 team management read-only audit (wb-team-audit-report.md) confirmed 3 defects: ① the team tree used the identity-scoped /api/v1/workers as the sole member source (L2 authorization commonly returns leader-only → the view shows only the leader, and room-fallback never triggers because the tree is non-empty); ② an explicit controller_token (L1 credential) globally outranked the L2 session's own matrix token; ③ refreshAdmin short-circuited on !isAdmin → L2 admin data never fetched, team settings page permanently "admin data not ready", worker detail / standalone worker rows all empty. Lead directed the fix.
+>
+> **Scope**: teams_api.py /teams/structure (added a GET /api/v1/teams dial + workerMembers merge; when a team's workers-API member count < its workerMembers count the roster wins, warning logged) + controller_auth.py preferred_controller_token (identity-aware: matrix_scoped always uses its own matrix token; explicit token only for L1/legacy) + WorkbenchPageData.ts refreshAdmin (!isAdmin && matrix_scoped → fetchL2AdminData, controller-authorised by accessibleTeams) + entry_auth.py verify_entry (non-L1 note reworded to "L2/L3 read-only account, single-entry login succeeded") + SettingsTabView.tsx (controller_token input moved into a "legacy Controller 1.2.6 compat" collapse) + TeamSection.tsx (standalone worker rows derived from the tree's ungrouped team, no longer dependent on data.admin) + 2 version carriers + 2 changelogs + fresh dist. Explicit file list, no add -A. **Not pushed**.
+
+### Implementation
+
+- **Roster merge**: /teams/structure now dials /api/v1/workers (enrichment fields: phase/runtime/matrixUserID/roomID) and /api/v1/teams (workerMembers = full leader+worker roster) in parallel under the same token; members missing from the workers response are added back per team (team_leader→leader, critic by name, rest→worker, empty enrichment fields degrade honestly). A failed/non-200 teams leg falls back to workers-only (old behaviour, source stays controller-workers).
+- **Identity-aware token**: preferred_controller_token checks the cached state first — matrix_scoped (L2/L3 sessions) always returns the session's own matrix token; the explicit controller_token (config/env) serves matrix_l1/legacy sessions only. L1 credentials no longer globally outrank L2 sessions.
+- **L2 admin surface wired**: refreshAdmin calls fetchL2AdminData when !isAdmin && hasControllerAuth && state==="matrix_scoped" (the controller filters by accessibleTeams server-side); the adminArmed flip effect uses the same gate. TeamSettingsPane / worker detail / standalone rows now have data.
+- **Standalone workers from the tree**: the ungrouped row in TeamSection = the tree's team_name=未分组 team.workers names — L2 no longer silently loses workers.
+- **Entry wording**: verify_entry's non-L1 note now reads "L2/L3 read-only account, single-entry login succeeded (permission level N) — admin surface follows Controller /me authorization"; the misleading "single-entry mode requires an L1 admin account" is gone. The settings-page controller_token input is collapsed under a "legacy Controller 1.2.6 compat" panel (collapsed by default).
+
+### Verification
+
+- py_compile on the 3 changed .py files: pass; tsc --noEmit: 0 errors; vite build: success.
+- L2 view /teams/structure: source=controller-workers with leader+worker full membership; team settings page no longer "admin data not ready".
+- Install: 002+003 containers /app/working/plugins/agentteams-qwenpaw-workbench/ (docker cp of the rebuilt artifacts, plugin directory only).
+
 ## 0.5.2-beta7.4 (1.2.8–1.2.9+ unified line · batch 7 sub-stamp 4: workbench beta CHANGELOG visibility (clickable version line → modal) · 2026-11-21)
 
 > **Trigger**: user ruling "workbench beta shows CHANGELOG" was unfulfilled — the UI had zero references to CHANGELOG (only the plugin-directory CHANGELOG.md). Lead directive 2026-11-21.
