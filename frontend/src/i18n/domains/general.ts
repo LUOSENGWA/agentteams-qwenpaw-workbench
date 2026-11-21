@@ -13,6 +13,8 @@ export const generalDict: Record<string, { en: string }> = {
   "多团队工作台（首页/项目/管理/通知）": {
     en: "Multi-team workbench (home / projects / manage / inbox)",
   },
+  // 0.5.2-beta7.4：更新日志 Modal（版本行可点击打开）
+  "更新日志": { en: "Changelog" },
   "（{i} 待干预 · {a} 待审批 · {c} 待介入 · {r} 个房间 @你）": {
     en: "({i} interventions · {a} approvals · {c} interrupts · {r} rooms @you)",
   },

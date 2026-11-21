@@ -1,3 +1,21 @@
+## 0.5.2-beta7.4（1.2.8–1.2.9+ 统一线 · 批次 7 子批 4：workbench beta 可见 CHANGELOG（版本行可点击 → Modal）· 2026-11-21）
+
+> **起因**：用户裁决「workbench beta 可见 CHANGELOG」未兑现——此前 UI 零引用 CHANGELOG（只有插件目录里的 CHANGELOG.md）。lead 2026-11-21 指令实施。
+>
+> **范围**：WorkbenchPage.tsx 版本行可点击 → antd Modal + MdText 渲染 + CHANGELOG.md 构建期嵌入（?raw）+ vite-env.d.ts 补 *?raw 声明 + i18n「更新日志/Changelog」键 + 3 版本载体 + 2 changelog + 新鲜 dist。显式文件清单，无 add -A。**未推送**。
+
+### 实现
+
+- **构建期嵌入**：`import changelogRaw from "../../CHANGELOG.md?raw"`（vite ?raw = 构建期内联原始内容；每次构建嵌入当时的 CHANGELOG——本条目自身即首个被嵌入者）。out-of-root 相对导入构建直通（lead 预案 prebuild 拷贝无需启用）。
+- **版本行可点击**：顶栏 v{pluginVersion} —— 行 Typography.Text 加 onClick + cursor:pointer → antd Modal（标题「更新日志」、footer=null、宽 760、内容 62vh 滚动）。
+- **渲染**：现成 components/MdText.tsx（零依赖 md 渲染）渲染嵌入的 CHANGELOG；maxLength=100000 禁折叠。
+
+### 验证
+
+- tsc --noEmit：0 错（vite-env.d.ts 补 `*?raw` 模块声明；原文件只含 __PLUGIN_VERSION__ 声明，已恢复原样后追加）。
+- vite build：成功。dist/index.js 字面量：0.5.2-beta7.4 ×2；CHANGELOG 内容标记（「0.5.2-beta7.3（1.2.8」heading）在 dist 内 = 嵌入实据。
+- 装机：002+003 官方离线流（docker exec → supervisorctl stop app → qwenpaw plugin install --force → start app）；装后 grep 容器 dist/index.js 核 CHANGELOG heading 在位 + 版本 ×2。
+
 ## 0.5.2-beta7.3（1.2.8–1.2.9+ 统一线 · 批次 7 子批 3：产物页真实数据修正（event_kind 前缀 + octet-stream 文本文件）· 2026-11-21）
 
 > **起因**：beta7.2 装机后 lead 注入 prj fixture（2 演示项目 / 10 工作区 / 真实 commit+快照）跑第二轮取证。fixture 真实载荷暴露 patch 与真实数据的 2 处偏差：① event_kind 带模块前缀（mfgraph.branch_updated / mfgraph.commit_created …；d41 此前验的是无 prefix 变体）→ beta7.2 的 head 推导按裸名精确比较，全部 ws 的 head=null，整树落入空态；② 文件端点对 .md 返回 application/octet-stream（通用 MIME）→ 按 content-type 判成二进制，文本文件不能内联预览。

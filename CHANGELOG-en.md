@@ -1,3 +1,21 @@
+## 0.5.2-beta7.4 (1.2.8–1.2.9+ unified line · batch 7 sub-stamp 4: workbench beta CHANGELOG visibility (clickable version line → modal) · 2026-11-21)
+
+> **Trigger**: user ruling "workbench beta shows CHANGELOG" was unfulfilled — the UI had zero references to CHANGELOG (only the plugin-directory CHANGELOG.md). Lead directive 2026-11-21.
+>
+> **Scope**: WorkbenchPage.tsx version line made clickable → antd Modal + MdText rendering + CHANGELOG.md build-time embedding (?raw) + vite-env.d.ts *?raw declaration + i18n "更新日志/Changelog" key + 2 version carriers + 2 changelogs + fresh dist. Explicit file list, no add -A. **Not pushed**.
+
+### Implementation
+
+- **Build-time embedding**: `import changelogRaw from "../../CHANGELOG.md?raw"` (vite ?raw = inline raw content at build; every build embeds the CHANGELOG as of that moment — this entry itself is the first embedded one). Out-of-root relative import builds directly (lead's prebuild-copy fallback not needed).
+- **Clickable version line**: the top-bar v{pluginVersion} line Typography.Text gained onClick + cursor:pointer → antd Modal (title "更新日志", footer=null, 760px wide, 62vh scrolling content).
+- **Rendering**: existing components/MdText.tsx (zero-dependency md renderer) renders the embedded CHANGELOG; maxLength=100000 disables folding.
+
+### Verification
+
+- tsc --noEmit: 0 errors (vite-env.d.ts gained the `*?raw` module declaration; the original file only declared __PLUGIN_VERSION__ — restored before appending).
+- vite build: success. dist/index.js literals: 0.5.2-beta7.4 x2; CHANGELOG content marker (the "0.5.2-beta7.3 (1.2.8" heading) present in dist = embedding evidence.
+- Install: 002+003 official offline flow (docker exec → supervisorctl stop app → qwenpaw plugin install --force → start app); post-install grep of the container dist/index.js for the CHANGELOG heading + version x2.
+
 ## 0.5.2-beta7.3 (1.2.8–1.2.9+ unified line · batch 7 sub-stamp 3: artifacts page real-data corrections (event_kind prefix + octet-stream text files) · 2026-11-21)
 
 > **Trigger**: after beta7.2 install, lead injected the prj fixture (2 demo projects / 10 workspaces / real commits+snapshots) for the round-2 artifacts evidence. The fixture's real payloads exposed 2 deviations between the patch and the real data: (1) event_kind carries the module prefix (mfgraph.branch_updated / mfgraph.commit_created …; d41 had been verified against the prefix-less variant) → beta7.2's head derivation compared against bare names, so every workspace's head was null and the whole tree fell into empty state; (2) the file endpoint returns application/octet-stream for .md (generic MIME) → classified binary by content-type, so text files could not be inline-previewed.

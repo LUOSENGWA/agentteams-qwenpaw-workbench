@@ -37,6 +37,10 @@ import { TeamIcon, HomeIcon, MessageIcon, BellIcon, SearchIcon, FolderIcon, Targ
 import KnowledgeBase from "./components/KnowledgeBase";
 import ModelsTab from "./ModelsTab";
 import { WbTooltip } from "./components/WbTooltip";
+import MdText from "./components/MdText";
+// 0.5.2-beta7.4：构建期嵌入仓库根 CHANGELOG 原始内容（?raw = vite 构建期
+// 内联；每次构建嵌入当时的 CHANGELOG——本版本条目自身即首个被嵌入者）。
+import changelogRaw from "../../CHANGELOG.md?raw";
 import { PRIMARY, SelfCheckTab, WB_MAIN_CSS } from "./WorkbenchPageShared";
 import { useWorkbenchTheme } from "./WorkbenchPageTheme";
 import { useWorkbenchUi } from "./WorkbenchPageUi";
@@ -92,6 +96,8 @@ export default function WorkbenchPage() {
   const [configLoadState, setConfigLoadState] = React.useState<
     "loading" | "ready" | "failed"
   >("loading");
+ // 0.5.2-beta7.4：更新日志 Modal 开关（顶栏版本行可点击打开）
+  const [changelogOpen, setChangelogOpen] = React.useState(false);
  // 登录态/凭据健康（30s 低频轮询；端点零外发请求，
   // 成本=一次进程内读——token 失效后 @通知静默全断，此前前端零感知）。
   const [authStatus, setAuthStatus] = React.useState<AuthStatus | null>(null);
@@ -1150,12 +1156,31 @@ export default function WorkbenchPage() {
                   : tr("插件版本 {v}", { v: pluginVersion })
               }
             >
-              <antd.Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {/* 0.5.2-beta7.4：版本行可点击 → 更新日志 Modal（用户裁决
+        「workbench beta 可见 CHANGELOG」；此前 UI 零引用 CHANGELOG） */}
+              <antd.Typography.Text
+                type="secondary"
+                style={{ fontSize: 12, cursor: "pointer" }}
+                onClick={() => setChangelogOpen(true)}
+              >
                 v{pluginVersion} —— {tr("多团队工作台（首页/项目/管理/通知）")}
               </antd.Typography.Text>
             </WbTooltip>
           )}
         </div>
+        {/* 0.5.2-beta7.4：更新日志 Modal——内容 = 构建期嵌入的仓库根
+    CHANGELOG.md 原文（MdText 零依赖渲染，maxLength 放开禁折叠）。 */}
+        <antd.Modal
+          open={changelogOpen}
+          title={tr("更新日志")}
+          footer={null}
+          width={760}
+          onCancel={() => setChangelogOpen(false)}
+        >
+          <div style={{ maxHeight: "62vh", overflowY: "auto", paddingRight: 8 }}>
+            <MdText text={changelogRaw} maxLength={100000} />
+          </div>
+        </antd.Modal>
         <div style={{ flex: 1 }} />
         {/* 全局命令面板入口（反向对齐 dashboard R1：顶栏搜索框 + ⌘K）。
     CommandPalette 挂在页面尾部（顶层一次），此处只做打开触发器。 */}
