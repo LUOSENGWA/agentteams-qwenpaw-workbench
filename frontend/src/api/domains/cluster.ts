@@ -7,8 +7,8 @@
 // /status 是 live metrics（上游 StatusHandler 注释：不受保护）；/version
 // 带 ETag。两者都可能被老控制器路由缺失或网关拦 → 401/403 由调用方判定
 // 隐藏卡片（本域照常抛错，不吞失败；静默降级是 UI 层职责）。
-import { requestJson } from "../shared";
-import { cachedRequest } from "../../requestCache";
+import { requestJson, requestJsonConditional } from "../shared";
+import { cachedRequest, conditionalValue, NOT_MODIFIED } from "../../requestCache";
 
 const STATUS_PATH = "/agentteams-proxy/controller/api/v1/status";
 const VERSION_PATH = "/agentteams-proxy/controller/api/v1/version";
@@ -67,14 +67,28 @@ export function fetchClusterStatus(force = false): Promise<ClusterStatus> {
   ).then(mapClusterStatus);
 }
 
-/** GET /version → controller 版本 + kubeMode（60s 缓存；失败原样抛）。 */
+/** GET /version → controller 版本 + kubeMode（60s 缓存；失败原样抛）。
+ * 批次 4（P1 etagMiddleware 白名单「version」）：/version 上游带 ETag
+ * （本域头注释已载）→ 再验证走条件请求（If-None-Match → 304 保旧值 /
+ * 200 带新 ETag 回写）。/status 不在 P1 白名单，保持无条件请求。 */
 export function fetchControllerVersion(
   force = false,
 ): Promise<ControllerVersion> {
   return cachedRequest<unknown>(
     "cluster:version",
     CLUSTER_META_TTL_MS,
-    () => requestJson(VERSION_PATH, undefined, 30000),
+    async (etag?: string) => {
+      const { payload, response } = await requestJsonConditional(
+        VERSION_PATH,
+        etag,
+        30000,
+      );
+      if (payload === NOT_MODIFIED) return NOT_MODIFIED;
+      return conditionalValue(
+        payload,
+        response?.headers.get("etag") ?? null,
+      );
+    },
     { force, tags: ["cluster"] },
   ).then(mapControllerVersion);
 }

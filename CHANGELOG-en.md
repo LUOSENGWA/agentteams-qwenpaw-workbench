@@ -1,3 +1,20 @@
+## 0.5.2-beta9.2 (1.2.8–1.2.9+ unified line · batch 9.2: P1 etagMiddleware whitelist closeout — conditional revalidation coverage for kb-tree + version endpoints · 2026-11-22)
+
+> **Trigger**: Client sync & cache design line (doc-10 README) P1 = D1/D3/D8 etagMiddleware + whitelist (four lists / structure / auth-status / version / kb tree). Lead audit of current state: the server-side conditional layer (agentteams_connector/conditional.py — ETag/304 ASGI wrap + TTL tiers + strong-consistency bypass) and the front-end requestCache conditional-revalidation machinery (batch 4: NOT_MODIFIED sentinel + ConditionalEnvelope) both already exist, and the four lists / structure / auth-status were already conditional (teams.ts / settings.ts) → P1 residual gap = 5 cached fetchers in kb.ts + /version in cluster.ts still doing unconditional full-body round-trips on expiry.
+>
+> **Scope**: frontend/src/api/domains/kb.ts (fetchKbAgents / fetchKbTree / fetchKbDir / fetchKbGraph / fetchKbGraphMerged) + frontend/src/api/domains/cluster.ts (fetchControllerVersion) + version carriers.
+
+### Implementation
+
+- **Conditional revalidation wired in**: the 6 fetchers now use requestJsonConditional (sends If-None-Match when the stale entry carries an etag) + NOT_MODIFIED sentinel + conditionalValue (200 writes the new ETag back) — verbatim isomorphic with the established settings.ts auth-status / teams.ts structure pattern; on 304 the local value is kept and the entry TTL is extended (revalidation-fresh, zero body transfer).
+- **No scope creep beyond the whitelist**: fetchKbFile (deliberately uncached large payloads, existing documented rationale in kb.ts) / fetchKbSearch (unbounded free-text query space) / probeKnowledgeScopes (probe must stay fresh, by design uncached) are unchanged; cluster.ts /status is not in the P1 whitelist = stays unconditional (revisit under P2 "App snapshot v2 etag").
+- **Version carriers**: plugin.json + frontend/package.json 0.5.2-beta9.1 → 0.5.2-beta9.2.
+
+### Verification
+
+- frontend tsc --noEmit = 0 errors (full typecheck); vite build rebuilt dist/index.js + .map (carries the beta9.2 version string + embedded CHANGELOG).
+- Runtime behavior unchanged: all modified fetchers keep their public signatures / return types (conditionalization only saves body on the expiry path); first request (no etag) is byte-identical in behavior to the old implementation.
+
 ## 0.5.2-beta9.1 (1.2.8–1.2.9+ unified line · batch 9.1: D1 fix — /teams/structure endpoint-level credential-state signal (auth four-state) · 2026-11-22)
 
 > **Trigger**: S8 front-end/back-end joint regression report (regression-l1l2-report.md) D1: with a dead session token, /teams/structure returned `{"ok":true,"tree":[],"source":"room-fallback"}` — endpoint-level ok:true masked an auth failure as "no teams"; direct consumers of the endpoint (incl. the L2 data leg) could not tell them apart. Lead ruling (report §6.1): fix in the next workbench beta increment (beta9.1+).

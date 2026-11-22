@@ -1,7 +1,7 @@
 // 知识库域（/kb/*）：远端 workspace 档案/文件/图谱/跨 Worker 搜索。
 
-import { httpErrorDetail, httpErrorStatus, requestJson } from "../shared";
-import { cachedRequest } from "../../requestCache";
+import { httpErrorDetail, httpErrorStatus, requestJson, requestJsonConditional } from "../shared";
+import { cachedRequest, conditionalValue, NOT_MODIFIED } from "../../requestCache";
 
 // W3 知识库——宿主 ReMe 记忆类型。15.29 屎山清理：memory 取数簇函数已退役
 // （无 UI 承载），仅保留 MemorySection 段语义（kb/types.ts 在用）。
@@ -87,49 +87,64 @@ interface KbGraphData {
 }
 
 /** 远端 Agent 清单（需 Controller token；401 = 未配置 → 调用方降级）。
- * cachedRequest 包裹（kb/agents，30s）。 */
+ * cachedRequest 包裹（kb/agents，30s）。批次 4（P1 etagMiddleware 白名单）：
+ * 再验证走条件请求（If-None-Match → 304 保旧值 / 200 带新 ETag 回写）。 */
 export async function fetchKbAgents(): Promise<KbAgent[]> {
-  return cachedRequest("kb/agents", 30000, async () => {
-    const raw = (await requestJson(
+  return cachedRequest("kb/agents", 30000, async (etag?: string) => {
+    const { payload, response } = await requestJsonConditional(
       "/agentteams-proxy/kb/agents",
-    )) as Record<string, unknown>;
+      etag,
+    );
+    if (payload === NOT_MODIFIED) return NOT_MODIFIED;
+    const raw = payload as Record<string, unknown>;
     const agents = Array.isArray(raw.agents) ? raw.agents : [];
-    return agents as KbAgent[];
+    return conditionalValue(
+      agents as KbAgent[],
+      response?.headers.get("etag") ?? null,
+    );
   }, { tags: ["kb"] });
 }
 
-/** 30s 缓存（列表类；key=agent——多 worker 独立条目）。 */
+/** 30s 缓存（列表类；key=agent——多 worker 独立条目）。
+ * 批次 4（P1 etagMiddleware 白名单「kb 树」）：再验证走条件请求。 */
 export function fetchKbTree(agent: string): Promise<KbTree> {
-  return cachedRequest(`kb:tree:${agent}`, 30_000, async () => {
-    const raw = (await requestJson(
+  return cachedRequest(`kb:tree:${agent}`, 30_000, async (etag?: string) => {
+    const { payload, response } = await requestJsonConditional(
       `/agentteams-proxy/kb/${encodeURIComponent(agent)}/tree`,
-    )) as Record<string, unknown>;
-    return {
+      etag,
+    );
+    if (payload === NOT_MODIFIED) return NOT_MODIFIED;
+    const raw = payload as Record<string, unknown>;
+    return conditionalValue({
       agent: String(raw.agent ?? agent),
       workspace: String(raw.workspace ?? ""),
       files: (Array.isArray(raw.files) ? raw.files : []) as KbFileItem[],
       dirs: (Array.isArray(raw.dirs) ? raw.dirs : []) as KbDirItem[],
       count: typeof raw.count === "number" ? raw.count : 0,
-    };
+    }, response?.headers.get("etag") ?? null);
   }, { tags: ["kb"] });
 }
 
 /** 目录懒加载（知识库目录树展开，工作区子目录文件可见可开）。
- * 30s 缓存（key=agent+dir 全参数）。 */
+ * 30s 缓存（key=agent+dir 全参数）。批次 4（P1 etagMiddleware 白名单
+ * 「kb 树」）：再验证走条件请求。 */
 export function fetchKbDir(
   agent: string,
   dir: string,
 ): Promise<KbDirList> {
-  return cachedRequest(`kb:dir:${agent}:${dir}`, 30_000, async () => {
-    const raw = (await requestJson(
+  return cachedRequest(`kb:dir:${agent}:${dir}`, 30_000, async (etag?: string) => {
+    const { payload, response } = await requestJsonConditional(
       `/agentteams-proxy/kb/${encodeURIComponent(agent)}/ls?dir=${encodeURIComponent(dir)}`,
-    )) as Record<string, unknown>;
-    return {
+      etag,
+    );
+    if (payload === NOT_MODIFIED) return NOT_MODIFIED;
+    const raw = payload as Record<string, unknown>;
+    return conditionalValue({
       agent: String(raw.agent ?? agent),
       dir: String(raw.dir ?? dir),
       files: (Array.isArray(raw.files) ? raw.files : []) as KbFileItem[],
       dirs: (Array.isArray(raw.dirs) ? raw.dirs : []) as KbDirItem[],
-    };
+    }, response?.headers.get("etag") ?? null);
   }, { tags: ["kb"] });
 }
 
@@ -149,18 +164,22 @@ export async function fetchKbFile(
   };
 }
 
-/** 30s 缓存（key=agent）。 */
+/** 30s 缓存（key=agent）。批次 4（P1 etagMiddleware 白名单「kb 树」）：
+ * 再验证走条件请求。 */
 export function fetchKbGraph(agent: string): Promise<KbGraphData> {
-  return cachedRequest(`kb:graph:${agent}`, 30_000, async () => {
-    const raw = (await requestJson(
+  return cachedRequest(`kb:graph:${agent}`, 30_000, async (etag?: string) => {
+    const { payload, response } = await requestJsonConditional(
       `/agentteams-proxy/kb/${encodeURIComponent(agent)}/graph`,
-    )) as Record<string, unknown>;
-    return {
+      etag,
+    );
+    if (payload === NOT_MODIFIED) return NOT_MODIFIED;
+    const raw = payload as Record<string, unknown>;
+    return conditionalValue({
       agent: String(raw.agent ?? agent),
       nodes: (Array.isArray(raw.nodes) ? raw.nodes : []) as KbGraphData["nodes"],
       edges: (Array.isArray(raw.edges) ? raw.edges : []) as KbGraphData["edges"],
       file_count: typeof raw.file_count === "number" ? raw.file_count : 0,
-    };
+    }, response?.headers.get("etag") ?? null);
   }, { tags: ["kb"] });
 }
 
@@ -185,20 +204,24 @@ export async function fetchKbSearch(
   )) as { query: string; matches: KbSearchMatch[]; count: number; agents: string[] };
 }
 
-/** 30s 缓存（key 含 agents 全参数；agents 缺省="all" 单键）。 */
+/** 30s 缓存（key 含 agents 全参数；agents 缺省="all" 单键）。
+ * 批次 4（P1 etagMiddleware 白名单「kb 树」）：再验证走条件请求。 */
 export function fetchKbGraphMerged(
   agents?: string,
 ): Promise<{ nodes: KbGraphData["nodes"]; edges: KbGraphData["edges"]; agents: string[] }> {
-  return cachedRequest(`kb:graph-merged:${agents || "all"}`, 30_000, async () => {
+  return cachedRequest(`kb:graph-merged:${agents || "all"}`, 30_000, async (etag?: string) => {
     const params = agents ? `?agents=${encodeURIComponent(agents)}` : "";
-    const raw = (await requestJson(
+    const { payload, response } = await requestJsonConditional(
       `/agentteams-proxy/kb/graph/merged${params}`,
-    )) as Record<string, unknown>;
-    return {
+      etag,
+    );
+    if (payload === NOT_MODIFIED) return NOT_MODIFIED;
+    const raw = payload as Record<string, unknown>;
+    return conditionalValue({
       nodes: (Array.isArray(raw.nodes) ? raw.nodes : []) as KbGraphData["nodes"],
       edges: (Array.isArray(raw.edges) ? raw.edges : []) as KbGraphData["edges"],
       agents: (Array.isArray(raw.agents) ? raw.agents : []) as string[],
-    };
+    }, response?.headers.get("etag") ?? null);
   }, { tags: ["kb"] });
 }
 

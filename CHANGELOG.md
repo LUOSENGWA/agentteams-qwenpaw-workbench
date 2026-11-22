@@ -1,3 +1,20 @@
+## 0.5.2-beta9.2（1.2.8–1.2.9+ 统一线 · 批次 9 子批 2：P1 etagMiddleware 白名单收口——kb 树 + version 端点条件再验证覆盖 · 2026-11-22）
+
+> **起因**：客户端同步与缓存设计线（10 号线 README）P1 = D1/D3/D8 etagMiddleware + 白名单（四列表 / structure / auth-status / version / kb 树）。lead 核查现状：服务端条件层（agentteams_connector/conditional.py，ETag/304 ASGI 统一包装 + TTL 分级 + 强一致读旁路）与前端 requestCache 条件再验证机制（批次 4：NOT_MODIFIED 哨兵 + ConditionalEnvelope）均早已存在，且四列表 / structure / auth-status 已完成条件化（teams.ts / settings.ts）→ P1 残余缺口 = kb.ts 5 个缓存 fetchers + cluster.ts /version 仍在过期回源时做无条件全 body 往返。
+>
+> **范围**：frontend/src/api/domains/kb.ts（fetchKbAgents / fetchKbTree / fetchKbDir / fetchKbGraph / fetchKbGraphMerged）+ frontend/src/api/domains/cluster.ts（fetchControllerVersion）+ 版本载体。
+
+### 实现
+
+- **条件再验证接入**：5+1 个 fetcher 改走 requestJsonConditional（stale 条目带 etag 时发 If-None-Match）+ NOT_MODIFIED 哨兵 + conditionalValue（200 带新 ETag 回写）——与 settings.ts auth-status / teams.ts structure 既有模式逐字同构；304 时保留本地旧值并续条目 TTL（再验证新鲜，零 body 传输）。
+- **白名单外不扩**（按设计口径不越界）：fetchKbFile（大载荷有意不缓存，kb.ts 既有文档理由）/ fetchKbSearch（自由文本 query 空间无界）/ probeKnowledgeScopes（探测要新鲜，设计上不缓存）保持原样；cluster.ts /status 不在 P1 白名单 = 保持无条件请求（P2「App 快照 v2 填 etag」后续线可再评估）。
+- **版本载体**：plugin.json + frontend/package.json 0.5.2-beta9.1 → 0.5.2-beta9.2。
+
+### 验证
+
+- frontend tsc --noEmit = 0 错误（全量类型检查）；vite build 重建 dist/index.js + .map（含 beta9.2 版本串与内嵌 CHANGELOG）。
+- 运行时行为不变：所有改动 fetcher 的对外签名/返回类型零变更（条件化只在过期回源路径省 body）；首请求（无 etag）行为与旧实现逐字一致。
+
 ## 0.5.2-beta9.1（1.2.8–1.2.9+ 统一线 · 批次 9 子批 1：D1 修复——/teams/structure 端点级凭据状态信号（auth 四态）· 2026-11-22）
 
 > **起因**：S8 前后端联合回归报告（regression-l1l2-report.md）D1：会话 token 死亡时 /teams/structure 返回 `{"ok":true,"tree":[],"source":"room-fallback"}`——端点级 ok:true 把「认证失败」掩盖成「无团队」；直接消费该端点的客户端（含 L2 数据腿）无法区分二者。lead 判定（报告 §6.1）：下一 workbench beta 增量（beta9.1+）修。
