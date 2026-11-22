@@ -19,6 +19,7 @@ from fastapi import APIRouter, HTTPException
 
 from .. import config as config_mod
 from .. import kb_cache
+from ..conditional import conditional_endpoint
 from .. import router as router_mod
 from ..router import (
     _ctl_json,
@@ -133,6 +134,7 @@ def build_kb_routes(router: APIRouter, ctx: Dict[str, Any]) -> tuple:
 
 
     @router.get("/kb/agents")
+    @conditional_endpoint
     async def kb_agents() -> Dict[str, Any]:
         """远端 Agent 清单：Docker 容器列表（agentteams-worker-* +
  agentteams-manager）+ Controller workers API 补 role/team。"""
@@ -234,6 +236,7 @@ def build_kb_routes(router: APIRouter, ctx: Dict[str, Any]) -> tuple:
         return {"agents": agents, "count": len(agents)}
 
     @router.get("/kb/{agent}/tree")
+    @conditional_endpoint
     async def kb_tree(agent: str) -> Dict[str, Any]:
         """知识库文件清单：工作区顶层知识文件 + memory/ 全子树（文本过滤）。"""
         if not _KB_AGENT_RE.match(agent):
@@ -651,6 +654,7 @@ def build_kb_routes(router: APIRouter, ctx: Dict[str, Any]) -> tuple:
         }
 
     @router.get("/kb/{agent}/ls")
+    @conditional_endpoint
     async def kb_ls(agent: str, dir: str = "") -> Dict[str, Any]:
         """ （用户真机：知识库「只能看见工作区目录，不能点开看；
  子目录文件也看不见」）：一级目录懒加载——前端目录树展开时按层
@@ -778,6 +782,7 @@ def build_kb_routes(router: APIRouter, ctx: Dict[str, Any]) -> tuple:
         }
 
     @router.get("/kb/{agent}/graph")
+    @conditional_endpoint
     async def kb_graph(agent: str) -> Dict[str, Any]:
         """知识图谱（对齐 QwenPaw 最新版 ReMe 图谱模型）：
  digest 三虚拟分类根 + digest/** + memory/** + 顶层 md 全量节点；
@@ -1138,6 +1143,7 @@ def build_kb_routes(router: APIRouter, ctx: Dict[str, Any]) -> tuple:
             [a for a in csv.split(",") if a])
 
     @router.get("/kb/graph/merged")
+    @conditional_endpoint
     async def kb_graph_merged(agents: str = "") -> Dict[str, Any]:
         """团队聚合图谱——多 Agent 图谱合并（节点 id=
  agent::path，前端按 agent 着色；边保留在原 Agent 内）。

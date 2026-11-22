@@ -1,3 +1,23 @@
+## 0.5.2-beta9.3（1.2.8–1.2.9+ 统一线 · 批次 9 子批 3：P1 条件层 FastAPI-0.163.2 兼容修复——kb 域 5 端点改 endpoint 级 ETag 包装 · 2026-11-22）
+
+> **起因**：beta9.2 P1 前端 etagMiddleware（kb 树 + version 条件再验证）上线后，全量交叉检查验证线在 QwenPaw002/003 实测：插件全部 GET 端点**均无 ETag 头**（auth-status/config/health/teams-structure 实测 header 仅 date/server/content-length/content-type）→ 排障定根因：宿主 fastapi 0.163.2 把 include_router 改为惰性 `_IncludedRouter` 代理（不再把子路由 Route 对象扁平进 router.routes），且 dispatch 经 `from_api_route(original_route.endpoint, ...)` 从 endpoint 重建 ASGI app（`context.app = request_response(original_route.get_route_handler())`）——**route.app 永不被参考** → conditional.apply_to_router() 的路由级包装在宿主上整体静默失效（容器内最小复现：wrap route.app 后发请求 wrapped_app_calls=0；endpoint 级替换则 ETag 注入生效）。即 beta9.2 P1 前端面已完成，但**服务端半死 = ETag 无源 = 条件再验证功能整体空转**。
+>
+> **范围**：agentteams_connector/conditional.py（新增 conditional_endpoint() endpoint 级包装器 + _endpoint_body_bytes() + apply_to_router 兼容注记）+ agentteams_connector/routers/kb_handlers.py（P1 白名单 kb 域 5 端点：/kb/agents、/kb/{agent}/tree、/kb/{agent}/ls、/kb/{agent}/graph、/kb/graph/merged）+ 版本载体。controller /version（catch-all 代理域）= handler 级 `_passthrough_headers` ETag 透传与版本无关 = 零改动。
+
+### 实现
+
+- **endpoint 级包装器（FastAPI-0.163.2 兼容）**：`conditional_endpoint()` 在 build_router() 期内替换路由 endpoint 属性（fastapi 0.163.2 的 effective context 在首请求时惰性构建、从 endpoint 读取 = 幸存的包装点）；经 `__signature__` 保留原 handler 签名并注入 request/response 参数（FastAPI 按名传参；wrapper 内 pop 后仅当原 handler 自声明 response 时回传）。返回纯数据（dict/list/str/数值/bool/None）→ 规范化 JSON 字节合成 `W/"<sha256>"` ETag 头；返回 Response 实例 → 取其 body 合成、头设在 result 自身（FastAPI 直接采用返回值 Response，注入的 response 参数被忽略——此坑实测踩中后修正）。
+- **条件再验证语义**：If-None-Match 命中（RFC 7232：`*` / 逗号列表 / 剥离 W/ 弱标记归一，复用既有 etag_matches()）→ 304 无 body（前端 requestCache 保旧值 + 延 TTL）；?force=true / ?refresh=1 / ?consistency=strong → 直通（ASGI 字段 = scope["query_string"]，初版误写 "query" 致 bypass 静默失效，实测 T4 失败后修正）；StreamingResponse / body > 1MB / 不可序列化 → 直通。
+- **P1 白名单范围纪律**：仅包装前端 etagMiddleware 实际消费的 5 个 kb 端点（非白名单 kb_file / files-batch / kb_search 保持原样，与 beta9.2 前端口径一致）；apply_to_router() 路由级层保留（老 fastapi / 独立运行环境仍生效）+ 兼容注记写明版本行为分界。
+- **版本载体**：plugin.json + frontend/package.json 0.5.2-beta9.2 → 0.5.2-beta9.3。前端零改动 = dist/index.js 不重建（纯后端修复）。
+
+### 验证
+
+- 语法面：ast.parse 两改动文件均通过。
+- 容器内最小复现（QwenPaw002 fastapi 0.163.2 + TestClient，fastapi-0163-test.py / test2.py）：route.app 包装失效（wrapped_app_calls=0）+ endpoint 替换生效（X-Proof-Wrap 头注入成功）= 根因双向实证。
+- 单元面（beta9.3-conditional-test.py，12/12 PASS）：200+ETag 值独立复算一致 / If-None-Match→304（空 body + ETag 回显）/ etag 失配→200 / ?force=true bypass→200 / 路径参数端点 ETag+304 / Response 实例返回值 ETag+304。
+- 集成面（beta9.3-integration-check2.py）：真实 build_router() 深穿 _IncludedRouter 代理核验 = 5 个目标端点 endpoint 均带 `__signature__`（已包装），非白名单 3 端点未包装（范围纪律）。
+- **live 面遗留**：002/003 controller_token = none（S8 期会话 token 已失效；两台均指 prj-controller 红线栈；零 secret 约定 = token 不落文档）→ kb 端点 live ETag 验证 = user-gated（用户配置 L1/L2 会话 token 后复验 If-None-Match→304 端到端）。部署回归（config/health/auth-status 200 + kb/agents 仍 401 无 token 语义不变）见 STATUS 条目。
 ## 0.5.2-beta9.2（1.2.8–1.2.9+ 统一线 · 批次 9 子批 2：P1 etagMiddleware 白名单收口——kb 树 + version 端点条件再验证覆盖 · 2026-11-22）
 
 > **起因**：客户端同步与缓存设计线（10 号线 README）P1 = D1/D3/D8 etagMiddleware + 白名单（四列表 / structure / auth-status / version / kb 树）。lead 核查现状：服务端条件层（agentteams_connector/conditional.py，ETag/304 ASGI 统一包装 + TTL 分级 + 强一致读旁路）与前端 requestCache 条件再验证机制（批次 4：NOT_MODIFIED 哨兵 + ConditionalEnvelope）均早已存在，且四列表 / structure / auth-status 已完成条件化（teams.ts / settings.ts）→ P1 残余缺口 = kb.ts 5 个缓存 fetchers + cluster.ts /version 仍在过期回源时做无条件全 body 往返。
