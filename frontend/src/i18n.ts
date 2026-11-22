@@ -12,6 +12,7 @@ import { teamDict } from "./i18n/domains/team";
 import { upgradeDict } from "./i18n/domains/upgrade";
 import { workerDict } from "./i18n/domains/worker";
 import { workflowDict } from "./i18n/domains/workflow";
+import { kanbanDict } from "./i18n/domains/kanban";
 import { missingDict } from "./i18n/domains/missing";
 
 /** 宿主实例（延迟读，函数调用点求值）：i18n 的 import 时机可能早于宿主注入
@@ -38,13 +39,13 @@ const DICT: Record<string, { en: string; zh?: string }> = {
   ...upgradeDict,
   ...workerDict,
   ...workflowDict,
+  ...kanbanDict,
   ...missingDict,
 };
 
 
 type Lang = "zh" | "en";
 
-/** 当前语言（host.useLocale；非 zh 一律 en）。 */
 export function useLang(): Lang {
   let locale = "";
   try {

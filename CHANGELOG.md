@@ -1,3 +1,33 @@
+## 0.5.2-beta9.5（1.2.8–1.2.9+ 统一线 · 批次 9 子批 5：注释清理 wave1-D workbench 面 + beta9.4 内容并入 · 2026-11-22）
+
+> **起因**：int 线注释清理 Wave-1（D 报告 tmp/comment-audit-D-20261122.md，workbench 20 文件审计）判定 Tautology/Stale 注释 186 行删除 + 19 行剥短（行为零改动，纯注释面）。按「0.5.2 beta a.b 继续无限 bump b」约定，注释清理落盘后 bump b → beta9.5。
+>
+> **范围**：16 文件纯注释行删除（// 与块注释，无代码行改动）；本版打包同时包含 beta9.4 的 task/v1 双轨工作流适配内容（beta9.4 live 装机验证仍 = user-gated：QwenPaw002/003 安装后看工作流面板）。
+
+### 验证
+
+- 注释删除为纯 // 行（引擎逐行核验）；行为零改动 = 无测试变更需求（既有测试面不变）。
+- 前端门禁：tsc --noEmit 0 错误 + vite build 成功（含 no-module-imports-guard + 全量 minify 守卫）。
+- 连接器 pytest：projects_workflow 套件保持绿（注释删除不触行为路径）。
+## 0.5.2-beta9.4（1.2.8–1.2.9+ 统一线 · 批次 9 子批 4：工作流接口切流——task/v1 代际 Controller 双轨适配 · 2026-11-22）
+
+> **起因**：R1 切流后的 Controller（task/v1 代际）/api/v1/projects 条目带 project_uid（无 project_id），逐项目 /api/v1/projects/{id}/workflow?includeTasks=true 子端点不存在（实测 404「project ot foud」）；任务状态只经 /api/v1/tasks（+ /api/v1/tasks?project={uid} / {id}/meta）暴露。插件连接器与前端仍打旧面 → workflows 聚合全空 = 工作流面板加载不出来（用户实测）。
+>
+> **范围**：agentteams_connector/projects_workflow.py（代际判定 + 名单归一化 + task/v1 单飞枚举分组 + 旧面回落）+ frontend/src/api/domains/workflow.ts（normalizeProjectSummary 同构归一化 + loadWorkflowProjectsRaw/Legacy uid 兜底 + fetchProjectWorkflow 双轨 + WorkflowTaskDetail 补真面字段）。旧代际 Controller 行为零改动。
+
+### 实现
+
+- **代际判定**：/projects 任一条目带 project_uid = task/v1 代际（同一响应同代）。新代际名单一次 /api/v1/tasks 往返按 project_uid 分组（零扇出——新面没有逐项目 workflow 子端点）；本地装配旧 /workflow 响应形状（tasks_detail 全量任务状态；DAG 拓扑 nodes/edges 与人工中断 interrupts 不在新面 → 恒空，诚实降级，看板面接管渲染）。
+- **归一化同源**：连接器 _normalize_project 与前端 normalizeProjectSummary 逐条同构（project_id←project_uid / team_id←owner_team_id / title←name，只补不改原键）——聚合 payload 与直连 /projects 两路同键，下游 workflows 查表与 ?team= 寻址不漂移。
+- **回落边界**：task/v1 枚举失败（非 200）→ 回落逐项目旧面（404 → 该 pid 保旧值语义不变）；fetchProjectWorkflow 单项目明细旧端点 404 → /api/v1/tasks?project= 面装配 tasks_detail（非 404 照常抛）。
+- **WorkflowTaskDetail 补真面字段**：cancel_reason / title / project_id（旧 /workflow tasks_detail 本就携带、task/v1 面全量携带，此前接口未声明）。
+
+### 验证
+
+- 连接器 pytest：既有 projects_workflow 套件 15/15 绿（旧代际语义零回归）+ 新代际切流单测 3/3 绿（tests/test_projects_workflow_taskv1_14_20.py：归一化 + 分组 + tasks_detail 契约映射 / 无任务项目空 tasks_detail 照常落地 / 任务枚举 500 回落逐项目旧面 + 保旧值）。
+- 前端：tsc --noEmit 0 错误 + vite build 762 模块成功（dist 重建）。
+- live 面实锤（stg-controller envoy :8080，bearer 凭据不出容器）：/api/v1/projects 200（uid 面 9 项目域）+ /api/v1/tasks 200（9 任务，project_uid 过滤生效）+ /api/v1/tasks/{id}/meta 200（27 键状态协议）+ /api/v1/projects/{uid}/workflow 404。
+- live 装机验证 = user-gated（002/003 装 beta9.4 后看工作流面板加载）。
 ## 0.5.2-beta9.3（1.2.8–1.2.9+ 统一线 · 批次 9 子批 3：P1 条件层 FastAPI-0.163.2 兼容修复——kb 域 5 端点改 endpoint 级 ETag 包装 · 2026-11-22）
 
 > **起因**：beta9.2 P1 前端 etagMiddleware（kb 树 + version 条件再验证）上线后，全量交叉检查验证线在 QwenPaw002/003 实测：插件全部 GET 端点**均无 ETag 头**（auth-status/config/health/teams-structure 实测 header 仅 date/server/content-length/content-type）→ 排障定根因：宿主 fastapi 0.163.2 把 include_router 改为惰性 `_IncludedRouter` 代理（不再把子路由 Route 对象扁平进 router.routes），且 dispatch 经 `from_api_route(original_route.endpoint, ...)` 从 endpoint 重建 ASGI app（`context.app = request_response(original_route.get_route_handler())`）——**route.app 永不被参考** → conditional.apply_to_router() 的路由级包装在宿主上整体静默失效（容器内最小复现：wrap route.app 后发请求 wrapped_app_calls=0；endpoint 级替换则 ETag 注入生效）。即 beta9.2 P1 前端面已完成，但**服务端半死 = ETag 无源 = 条件再验证功能整体空转**。

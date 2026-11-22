@@ -82,6 +82,37 @@ export function deriveProjectRooms(src: ProjectRoomSource): ProjectRoomRef[] {
   return out;
 }
 
+/** 项目房间 kind 展示分级（归类分级）：项目主群 → 任务房 → 来源房。
+ *  project = 项目主群（project_room_id，项目治理房，每项目至多 1 个）；
+ *  task = 任务执行房（tasks_detail[].room_id，每任务一房）；
+ *  source = 来源房（source_room_id，项目发起的房间，可为讨论群/助手 DM）。
+ * 注意：这是**展示分级**，与写端去重优先级（deriveProjectRooms 的
+ * project > source > task）不同——任务房是项目日常运转主体，展示上排在
+ * 来源房（多为发起即停的讨论房）之前。 */
+export const PROJECT_ROOM_KIND_ORDER: ProjectRoomRef["kind"][] = [
+  "project",
+  "task",
+  "source",
+];
+
+/** 按 kind 归类分区：按分级序返回非空段（空 kind 跳过；输入无房间 → []）。
+ * 段内保持输入顺序（排序归调用方，如 ProjectRoomsColumn 的 roomSort）。
+ * 泛型约束仅依赖 kind 字段——对任何统一行源（RoomRow 等）可直接套用。 */
+export function partitionProjectRoomsByKind<T extends { kind: ProjectRoomRef["kind"] }>(
+  rows: T[],
+): Array<{ kind: ProjectRoomRef["kind"]; rooms: T[] }> {
+  const buckets = new Map<ProjectRoomRef["kind"], T[]>(
+    PROJECT_ROOM_KIND_ORDER.map((kind) => [kind, [] as T[]]),
+  );
+  for (const row of rows) {
+    const bucket = buckets.get(row.kind);
+    if (bucket) bucket.push(row);
+  }
+  return PROJECT_ROOM_KIND_ORDER.filter((kind) => (buckets.get(kind)?.length ?? 0) > 0).map(
+    (kind) => ({ kind, rooms: buckets.get(kind)! }),
+  );
+}
+
 /** 权威房间 id 集合（归一后；供 roomMatchesProject 严格匹配）。
  *  源完全无权威房间数据（旧 Controller / 数据缺失）→ 返回 null（调用方退回
  *  名称启发式，UI 应标「推测」）；有数据（可能为空）→ 返回数组，空 = 写端
@@ -122,7 +153,6 @@ export function roomMatchesProject(
     const n = norm(roomId);
     return authoritativeIds.some((id) => id !== "" && id === n);
   }
-  // —— fallback 轨：3 源名称启发式（仅在无权威数据时运行）——
   const stripQ = (s: string) =>
     s.trim().replace(/^['"“”‘’\s]+|['"“”‘’\s]+$/g, "");
   const src = typeof ev.room_id === "string" ? ev.room_id.trim() : "";

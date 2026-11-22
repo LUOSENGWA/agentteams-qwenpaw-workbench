@@ -2,20 +2,21 @@
 // 选中项目后的群/会话列表——权威数据源 GET /api/v1/projects/{id}/rooms
 // （ProjectRoomsResponse：kind=project/source/task）> 端点未部署时快照派生
 // （deriveProjectRooms，来源仍是写入端字段，非名称推断）。
-// 行展示 = 房间名 + kind 标签 + 最后消息时间 + 未读徽标；
+// 显示 = 归类分级段（项目主群/任务房/来源房，段头带数量——分级序与展示
+// 语义见 lib/projectRooms 的 PROJECT_ROOM_KIND_ORDER）+ 房间名 + 最后消息
+// 时间 + 未读徽标（kind 由行内标签升级为段分区，行内不再重复标注）；
 // 全/群/私过滤与排序同 TeamOverview 判据（群 = member_count>2）；
 // 项目无房间 → 空态（不回退旧全量会话列表——beta1.4 单栏结构的回归面）。
 import { type ProjectRoomsResponse, type TeamRoom, type WorkflowEvent } from "../api";
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
-import { deriveProjectRooms, normalizeRoomId } from "../lib/projectRooms";
+import { deriveProjectRooms, normalizeRoomId, partitionProjectRoomsByKind } from "../lib/projectRooms";
 import { MessageIcon } from "./icons";
 
 const host = window.QwenPaw.host;
 const React = host.React;
 const antd = host.antd;
 
-/** 房间行时间：今日 = HH:mm；跨日 = M/D HH:mm。 */
 function fmtRoomTime(ts?: number): string {
   if (!ts || !Number.isFinite(ts)) return "";
   const d = new Date(ts);
@@ -52,7 +53,6 @@ interface RoomRow {
 export interface ProjectRoomsColumnProps {
   /** 选中项目（提供标题 + 快照派生 fallback 源）。 */
   project: WorkflowEvent;
-  /** 房间缓存（名称/时间/未读/已加入判定）。 */
   rooms: TeamRoom[];
   /** 权威 /rooms 数据：undefined = 尚未取；null = 端点未部署（404）；对象 = 权威。 */
   data: ProjectRoomsResponse | null | undefined;
@@ -124,10 +124,17 @@ export function ProjectRoomsColumn({
     return arr;
   }, [allRows, cat, sort]);
 
+  // 归类分级：按 kind 把可见行分成段（项目主群 → 任务房 → 来源房，分级序
+  // 与展示语义见 lib/projectRooms 的 PROJECT_ROOM_KIND_ORDER 注释）。kind
+  // 从行内小标签升级为段分区（归类分级的载体），段头展示 kind + 数量；
+  // 段内保持 roomSort 排序（recent/name 由 visible 负责，此处不重排）。
+  const sections = React.useMemo(
+    () => partitionProjectRoomsByKind(visible),
+    [visible],
+  );
+
   const kindLabel = (kind: string): string =>
     kind === "project" ? tr("项目群") : kind === "source" ? tr("来源房") : tr("任务房");
-  const kindColor = (kind: string): string =>
-    kind === "project" ? "blue" : kind === "source" ? "geekblue" : "cyan";
 
   const header = (
     <div
@@ -216,49 +223,52 @@ export function ProjectRoomsColumn({
       </div>
     ) : (
       <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "0 6px 8px" }}>
-        {visible.map((r) => (
-          <div
-            key={r.roomId}
-            onClick={r.joined ? () => onOpenRoom(r.roomId) : undefined}
-            title={r.joined ? r.name : tr("未加入——暂无法打开聊天")}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              padding: "6px 6px",
-              borderRadius: 6,
-              cursor: r.joined ? "pointer" : "default",
-              opacity: r.joined ? 1 : 0.65,
-            }}
-          >
-            <antd.Tag
-              color={kindColor(r.kind)}
-              style={{ fontSize: 10, lineHeight: "16px", marginRight: 0, flexShrink: 0 }}
-            >
-              {kindLabel(r.kind)}
-            </antd.Tag>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <antd.Typography.Text
-                style={{ display: "block", fontSize: 13, color: t.text }}
-                ellipsis={{ tooltip: r.name }}
-              >
-                {r.name}
-              </antd.Typography.Text>
-            </div>
-            {r.unread > 0 ? (
-              <antd.Badge
-                count={r.unread}
-                size="small"
-                style={{ flexShrink: 0 }}
-              />
-            ) : (
-              <span style={{ fontSize: 11, color: t.textSecondary, flexShrink: 0 }}>
-                {fmtRoomTime(r.lastTs)}
+        {sections.map((sec, i) => (
+          <div key={sec.kind} style={{ marginTop: i > 0 ? 8 : 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 4, padding: "2px 6px 4px" }}>
+              <span style={{ fontSize: 11, fontWeight: 700, color: t.textSecondary }}>
+                {kindLabel(sec.kind)}（{sec.rooms.length}）
               </span>
-            )}
-            {r.joined ? (
-              <MessageIcon size={11} style={{ color: t.textSecondary, flexShrink: 0 }} />
-            ) : null}
+            </div>
+            {sec.rooms.map((r) => (
+              <div
+                key={r.roomId}
+                onClick={r.joined ? () => onOpenRoom(r.roomId) : undefined}
+                title={r.joined ? r.name : tr("未加入——暂无法打开聊天")}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                  padding: "6px 6px",
+                  borderRadius: 6,
+                  cursor: r.joined ? "pointer" : "default",
+                  opacity: r.joined ? 1 : 0.65,
+                }}
+              >
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <antd.Typography.Text
+                    style={{ display: "block", fontSize: 13, color: t.text }}
+                    ellipsis={{ tooltip: r.name }}
+                  >
+                    {r.name}
+                  </antd.Typography.Text>
+                </div>
+                {r.unread > 0 ? (
+                  <antd.Badge
+                    count={r.unread}
+                    size="small"
+                    style={{ flexShrink: 0 }}
+                  />
+                ) : (
+                  <span style={{ fontSize: 11, color: t.textSecondary, flexShrink: 0 }}>
+                    {fmtRoomTime(r.lastTs)}
+                  </span>
+                )}
+                {r.joined ? (
+                  <MessageIcon size={11} style={{ color: t.textSecondary, flexShrink: 0 }} />
+                ) : null}
+              </div>
+            ))}
           </div>
         ))}
       </div>

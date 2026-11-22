@@ -45,11 +45,82 @@ logger = logging.getLogger(
     "qwenpaw.plugins.agentteams_qwenpaw_workbench.projects_workflow"
 )
 
-_TICK = 30.0  # 后台 tick 周期（秒）
+_TICK = 30.0
 _TTL = 30.0  # 快照新鲜度阈值（ensure_fresh 判据）
 _CONCURRENCY = 4  # 扫描并发（与旧前端扇出同档）
 _STARTUP_DELAY = 6.0  # 启动让行（比 worker_status 稍后，避开启动风暴）
 _MAX_PROJECTS = 100  # 逐项目扇出安全上限（与旧前端 slice(0, 100) 一致）
+
+
+def _project_pid(p: Dict[str, Any]) -> str:
+    """项目寻址键：task/v1 代际（新 Controller）= project_uid；
+    旧代际 = project_id。两代键域不重叠（ULID vs 任意 id），前端
+    snap.workflows 按键查表，键名归一后契约不变。"""
+    return str(p.get("project_uid") or p.get("project_id") or "")
+
+
+def _is_newgen(p: Dict[str, Any]) -> bool:
+    """代际判定：项目条目带 project_uid = task/v1 代际 Controller。
+    名单任一条目命中即整名单该代际（同一次 /projects 响应同代）。"""
+    return bool(p.get("project_uid"))
+
+
+def _normalize_project(p: Dict[str, Any]) -> Dict[str, Any]:
+    """新代际条目补旧契约键（原条目只读透传 + 补键，不改原键）。
+    project_id ← project_uid；team_id ← owner_team_id；title ← name。
+    旧代际条目原样返回（键已在）。"""
+    if not _is_newgen(p):
+        return p
+    out = dict(p)
+    if not out.get("project_id"):
+        out["project_id"] = p.get("project_uid")
+    if not out.get("team_id") and p.get("owner_team_id"):
+        out["team_id"] = p.get("owner_team_id")
+    if not out.get("title") and p.get("name"):
+        out["title"] = p.get("name")
+    return out
+
+
+def _task_v1_to_detail(t: Dict[str, Any]) -> Dict[str, Any]:
+    """task/v1 任务对象 → 旧 tasks_detail 条目（前端 TaskDetail 契约 +
+    title 扩展键）。新面只有任务状态协议：status/指派/取消原因/描述；
+    spec/产物/历史/房间号不在该面 → 缺省（前端按缺省渲染）。"""
+    d: Dict[str, Any] = {
+        "task_id": str(t.get("id") or ""),
+        "project_id": str(t.get("project_uid") or ""),
+    }
+    for src, dst in (
+        ("status", "status"),
+        ("assignee_id", "assigned_to"),
+        ("description", "summary"),
+        ("cancel_reason", "cancel_reason"),
+    ):
+        v = t.get(src)
+        if isinstance(v, str) and v:
+            d[dst] = v
+    title = t.get("title")
+    if isinstance(title, str) and title:
+        d["title"] = title
+    return d
+
+
+def _build_task_v1_workflow(
+    project: Dict[str, Any], tasks: list
+) -> Dict[str, Any]:
+    """task/v1 扁平任务列表 → 旧 /workflow 响应形状（前端
+    mapProjectWorkflow 契约：nodes/edges/interrupts/tasks_detail/
+    title/status/summary）。DAG 拓扑与人工中断不在新面 →
+    nodes/edges/interrupts 恒空（诚实降级，看板面接管渲染），
+    tasks_detail 全量任务状态。"""
+    return {
+        "nodes": [],
+        "edges": [],
+        "interrupts": [],
+        "tasks_detail": [_task_v1_to_detail(t) for t in tasks if isinstance(t, dict)],
+        "title": str(project.get("name") or ""),
+        "status": str(project.get("status") or ""),
+        "summary": "",
+    }
 
 # ── 前台让权参数（sweep 逐项目拨号前退避） ─────────────
 # bg_slot 只在 sweep **开始时**让权一次（inflight>12 跳过整轮）；但一轮扫描
@@ -59,8 +130,8 @@ _MAX_PROJECTS = 100  # 逐项目扇出安全上限（与旧前端 slice(0, 100) 
 # 这里补「执行中持续让权」：每个项目**即将拨号前**看全局 async inflight，
 # 前台忙（>阈值）则退避让行，直到前台闲下来或本项让权预算耗尽。
 # 阈值 8 < bg_slot 的 12：后台扫描本就更应礼让前台交互。
-_SWEEP_YIELD_INFLIGHT = 8     # 前台负载线：async inflight 超过则让权
-_SWEEP_YIELD_POLL = 0.5       # 让权复检间隔（秒）
+_SWEEP_YIELD_INFLIGHT = 8
+_SWEEP_YIELD_POLL = 0.5
 _SWEEP_YIELD_MAX_WAIT = 10.0  # 单项最大让权（秒）——预算耗尽即走（本轮新鲜度 > 单项目）
 
 
@@ -81,7 +152,7 @@ async def _yield_to_foreground() -> None:
 
 _snap: Dict[str, Any] = {
     "projects": [],  # 去重后项目摘要列表（与前端 fetchProjectSummaries 语义一致）
-    "workflows": {},  # {pid: wf raw json}
+    "workflows": {},
     "projects_status": 0,  # 最近一次 /projects 的 HTTP 状态（0=未跑）
     "projects_error": "",  # 失败 detail（供前端横幅分类）
     "scan_at": 0.0,
@@ -166,22 +237,19 @@ async def _do_sweep() -> None:
  - teamQ 规则与前端真源一致：proj.team_id 非空 → "&team=<urlencode>"。
  """
     cfg = config_mod.load_config()
-    # 管理面凭据：显式管理员 token，或能力探测已确认可用的 Matrix token。
     # 0.5.2-beta7.1 缺陷4：无 token（探测缓存空/过期）时主动探测一次刷新
     # 缓存（此前探测只由前台调用刷新——无前端流量 = 恒无 token = 快照
     # 冻结）；探测 unreachable 退避 60s。旧 Controller/未探测 → 不拨号
     # （保旧表；错误由 /config 显形）。
     token = await _sweep_token(cfg)
     if not token:
-        return  # 无凭据 → 不拨号（保旧表）
+        return
 
     base_urls = router_mod._ordered_addresses(cfg, "controller")
     if not base_urls:
-        return  # 未配置 controller → 保旧表
+        return
     base = base_urls[0].rstrip("/")
 
-    # 1) 项目名单（信封 {projects:[...], total} 兼容裸数组；失败记
-    # 状态 + 保旧 + scan_at 照常推进）。
     st, data, text = await worker_status._ctl_get(
         f"{base}/api/v1/projects", token
     )
@@ -199,20 +267,22 @@ async def _do_sweep() -> None:
         if isinstance(data, list)
         else (data.get("projects", []) if isinstance(data, dict) else [])
     )
-    # 去重与前端 fetchProjectSummaries 逐行对齐：同一 project_id
-    # 留一条，优先带 team_id 的记录（它是 ?team= 寻址的有效键）。
+    # 去重与前端 fetchProjectSummaries 逐行对齐：同一寻址键（新代际
+    # project_uid / 旧代际 project_id，见 _project_pid）留一条，优先带
+    # team_id 的记录（它是 ?team= 寻址的有效键）。新代际条目归一化补
+    # 旧契约键（project_id/team_id/title）后入表——快照对前端恒旧型。
     by_id: Dict[str, Any] = {}
     for p in raw_list:
         if not isinstance(p, dict):
             continue
-        pid = str(p.get("project_id") or "")
+        pid = _project_pid(p)
         if not pid:
             continue
         cur = by_id.get(pid)
         if cur is None:
-            by_id[pid] = p
+            by_id[pid] = _normalize_project(p)
         elif not str(cur.get("team_id") or "") and str(p.get("team_id") or ""):
-            by_id[pid] = p
+            by_id[pid] = _normalize_project(p)
     projects = list(by_id.values())[:_MAX_PROJECTS]
     if not projects:
         # 空名单不轻信（端点异常可能返回空 → 会清掉全部工作流）；
@@ -238,14 +308,52 @@ async def _do_sweep() -> None:
     _snap["projects_error"] = ""
     _snap["scan_at"] = time.time()  # 本轮开始即记新鲜（单飞防 ensure_fresh 重入）
 
-    # 2) 逐项目 /workflow（并发 4 + 渐进 + 让权）。
+    # 2) 工作流取数，两代际（代际判定见 _is_newgen）：
+    #    - task/v1 代际：整名单任务一次 /api/v1/tasks 往返按 project_uid
+    #      分组（新面没有逐项目 workflow 子端点，实测 404）→ 本地装配
+    #      快照，零扇出；
+    #    - 旧代际：逐项目 /workflow?includeTasks=true（并发 4 + 渐进 + 让权）。
+    newgen = any(_is_newgen(p) for p in projects)
+    tasks_by_project: Optional[Dict[str, list]] = None
+    if newgen:
+        # 单飞一次（前台让权与逐项目同规格；失败 → None → _one 回落旧面，
+        # 旧面 404 → 该 pid 保旧值，与旧行为一致）。
+        await _yield_to_foreground()
+        try:
+            tst, tdata, _ttext = await worker_status._ctl_get(
+                f"{base}/api/v1/tasks", token
+            )
+        except Exception:  # noqa: BLE001 - 枚举失败按回落处理
+            tst, tdata = 0, {}
+        if tst == 200:
+            raw_tasks = (
+                tdata
+                if isinstance(tdata, list)
+                else (tdata.get("tasks", []) if isinstance(tdata, dict) else [])
+            )
+            tasks_by_project = {}
+            for t in raw_tasks:
+                if isinstance(t, dict):
+                    uid = str(t.get("project_uid") or "")
+                    if uid:
+                        tasks_by_project.setdefault(uid, []).append(t)
+        else:
+            logger.info(
+                "projects_workflow sweep: task/v1 枚举失败（%s），回落逐项目旧面",
+                tst,
+            )
     sem = asyncio.Semaphore(_CONCURRENCY)
 
     async def _one(proj: Dict[str, Any]) -> tuple:
-        pid = str(proj.get("project_id") or "")
+        pid = _project_pid(proj)
+        if newgen and tasks_by_project is not None:
+            # task/v1 代际：本地装配（零拨号）。无任务的项目 → 空
+            # tasks_detail（项目本身照常进快照，前端按无任务渲染）。
+            _snap["workflows"][pid] = _build_task_v1_workflow(
+                proj, tasks_by_project.get(pid, [])
+            )
+            return pid, (200, {}, "")
         team = proj.get("team_id")
-        # teamQ 规则与前端真源一致：仅非空字符串 team_id 带 &team=
-        # （独立项目 team_id 为空 → 不带参数）。
         team_q = (
             f"&team={_quote(team, safe='')}"
             if isinstance(team, str) and team
@@ -255,26 +363,21 @@ async def _do_sweep() -> None:
             f"{base}/api/v1/projects/{_quote(pid, safe='')}/workflow"
             f"?includeTasks=true{team_q}"
         )
-        # 让权不占并发槽：前台忙则先退避，再进扇出。
         await _yield_to_foreground()
         async with sem:
             try:
                 wst, wdata, wtext = await worker_status._ctl_get(url, token)
             except Exception:  # noqa: BLE001 - 单项目失败不影响同轮其他
                 wst, wdata, wtext = 0, {}, ""
-        # 渐进：本项完成即落地（谁先完成谁先写，不等最慢项）。
         if wst == 200 and isinstance(wdata, dict):
-            _snap["workflows"][pid] = wdata  # 覆盖旧值
-        # 失败/非 dict → 不动 _snap["workflows"][pid]（保旧值）；
-        # 无旧值 → 不落（前端 mapProjectWorkflow 跳过该 pid）。
+            _snap["workflows"][pid] = wdata
         return pid, (wst, wdata, wtext)
 
     # gather 保既有调度顺序（测试断言 _ctl_get 调用序 p1→p2）；渐进写已在
     # 任务内完成，这里只等全部收口。
     await asyncio.gather(*[_one(p) for p in projects])
 
-    # 3) 收尾：清消失项目（新名单里没有的旧 pid）。
-    keep = {str(p.get("project_id") or "") for p in projects}
+    keep = {_project_pid(p) for p in projects}
     for pid in list(_snap["workflows"].keys()):
         if pid not in keep:
             del _snap["workflows"][pid]

@@ -20,17 +20,15 @@ const ReloadIcon = pick("ReloadOutlined");
 
 interface TeamOverviewProps {
   rooms: TeamRoom[]; // 数据由父组件通过 api.ts fetchTeamsSync 获取（14.x 起 sync 为唯一房间源）
-  /** 待接受邀请（独立区块，不受群/私聊过滤影响）。 */
   invites?: InviteRoom[];
   /** 接受/拒绝成功后回调（父组件 force 重同步）。 */
   onInviteSettled?: () => void;
   loading?: boolean;
   user_id?: string;
-  onOpenRoom?: (roomId: string) => void; // 点击房间 → 父组件切到 RoomChat
+  onOpenRoom?: (roomId: string) => void;
   onRefresh?: () => void;
   /** 点击成员 → 打开/创建 DM（Phase 2 任务向导入口，〇）。 */
   onDm?: (mxid: string, roomId?: string) => void;
-  /** 跨房间消息搜索入口：打开全局搜索面板。 */
   onGlobalSearch?: () => void;
   /** 一键全部已读：所有未读房间逐房间双写回执。 */
   onMarkAllRead?: () => void;
@@ -49,6 +47,8 @@ interface TeamOverviewProps {
   workerRoleByMxid?: Record<string, string>;
   /** 嵌入态（阶段 1 项目页左栏 ProjectSidebar 内嵌）——隐藏「群聊」标题行
    * （标题/人数徽标/当前身份）；工具行（筛选/排序/刷新/搜索/全部已读）保留。
+   * 嵌入态根自持滚动（固定工具行 + 列表区 overflowY:auto）：col2 宿主链
+   * height:100% + overflow:hidden，槽位无外层滚动兜底（详见返回处注释）。
    * 默认 false：现有调用方逐像素不变。 */
   embedded?: boolean;
 }
@@ -115,7 +115,6 @@ function TeamOverview(props: TeamOverviewProps) {
     try {
       localStorage.setItem(SORT_KEY, v);
     } catch {
-      /* localStorage 不可用时仅内存态 */
     }
   }, []);
   // 未读房间数（一键全部已读按钮显隐）。
@@ -256,17 +255,24 @@ function TeamOverview(props: TeamOverviewProps) {
     </div>
   );
 
-  return (
-    <div style={{ display: "grid", gap: 16 }}>
-      {/* 标题行：团队房间 + 成员数 Badge + 刷新按钮 */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          flexWrap: "wrap",
-        }}
-      >
+  // 列槽契约（项目页 col2，宿主 ProjectSidebar）：子组件填满槽位并自管纵向
+  // 滚动（col1 项目列表 / ProjectRoomsColumn 同形：flex 列 + flex:1 minHeight:0
+  // overflowY:auto 内滚）。embedded 仅挂载于该槽（宿主链 height:100% +
+  // overflow:hidden 裁剪，外层无兜底滚动容器）→ embedded 根自身即滚动容器：
+  // 标题/筛选行固定不滚走，列表区独立滚动（「群列表滚动失效」根因修复——
+  // 裸 grid 根无高度约束、无 overflow，卡片溢出后被宿主 overflow:hidden 裁掉，
+  // 全链无滚动条）。非 embedded 保持原 grid 根（高度不受约束、滚动归外层内容区，
+  // 既有调用方像素级不变）。
+  const headerRow = (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        flexWrap: "wrap",
+        flexShrink: 0,
+      }}
+    >
         {!embedded ? (
           <>
             <antd.Typography.Title level={4} style={{ margin: 0 }}>
@@ -310,7 +316,6 @@ function TeamOverview(props: TeamOverviewProps) {
             { value: "dm", label: <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><MessageIcon size={12} /> {tr("私聊")}（{dms.length}）</span> },
           ]}
         />
-        {/* 排序切换（时间↓默认 / 名称 A-Z），本地持久化 */}
         <antd.Segmented
           size="small"
           value={roomSort}
@@ -343,8 +348,9 @@ function TeamOverview(props: TeamOverviewProps) {
           </antd.Button>
         ) : null}
       </div>
-
-      {rooms.length === 0 && (!invites || invites.length === 0) ? (
+  );
+  const listArea =
+    rooms.length === 0 && (!invites || invites.length === 0) ? (
         <antd.Card style={{ borderRadius: CARD_RADIUS }} loading={loading}>
           <antd.Empty description={tr("还没有加入任何团队房间")} />
         </antd.Card>
@@ -358,8 +364,6 @@ function TeamOverview(props: TeamOverviewProps) {
               onSettled={onInviteSettled}
             />
           ) : null}
-          {/* ：@我/高亮未读置顶分区，
- 主列表剔除（isMention 已在 mainRooms 过滤）。无高亮整体隐藏。 */}
           {mentionRoomsForFilter.length > 0 ? (
             <div style={{ display: "grid", gap: 8 }}>
               <div
@@ -376,7 +380,6 @@ function TeamOverview(props: TeamOverviewProps) {
               )}
             </div>
           ) : null}
-          {/* B3：⭐ 收藏区（置顶，主列表不再重复） */}
           {favRoomsForFilter.length > 0 ? (
             <div style={{ display: "grid", gap: 8 }}>
               <div
@@ -391,20 +394,13 @@ function TeamOverview(props: TeamOverviewProps) {
               {favRoomsForFilter.map((room) => renderRoomCard(room, "fav-"))}
             </div>
           ) : null}
-          {/* 「全部」= Element 式单一排序混合列表（群/DM 交错，按 roomSort）。
- 群/DM 过滤 = 分区展示（各自内部同序）。 */}
           {filter === "all" ? (
             allByRecent.length > 0 ? renderRoomList(allByRecent) : null
           ) : (
             <>
-              {/* 团队群 */}
               {showGroups && groups.length > 0 ? renderRoomList(groups) : null}
-              {/* DM 私聊
- 角色改为下方 chips 筛选（不再直接
- 分割列表）；默认「全部」=扁平列表（roomSort 同序）。 */}
               {showDms ? (
                 <div style={{ display: "grid", gap: 8 }}>
-                  {/* 角色筛选 chips（有角色映射才出；「全部」恒在） */}
                   {dmRoleGroups ? (
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                       {[
@@ -460,7 +456,30 @@ function TeamOverview(props: TeamOverviewProps) {
             </>
           )}
         </div>
-      )}
+    );
+  if (embedded) {
+    return (
+      <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
+        {headerRow}
+        <div
+          style={{
+            flex: 1,
+            minHeight: 0,
+            overflowY: "auto",
+            overscrollBehavior: "contain",
+            display: "grid",
+            gap: 16,
+          }}
+        >
+          {listArea}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div style={{ display: "grid", gap: 16 }}>
+      {headerRow}
+      {listArea}
     </div>
   );
 }

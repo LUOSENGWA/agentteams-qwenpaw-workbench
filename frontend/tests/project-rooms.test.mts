@@ -8,6 +8,8 @@ import {
   deriveProjectRooms,
   authoritativeRoomIds,
   roomMatchesProject,
+  partitionProjectRoomsByKind,
+  PROJECT_ROOM_KIND_ORDER,
 } from "../src/lib/projectRooms.ts";
 
 test("normalizeRoomId: matrix: 前缀归一（大小写不敏感）+ trim + 空值", () => {
@@ -116,8 +118,47 @@ test("roomMatchesProject fallback（无权威数据）：旧三源启发式保�
   assert.equal(roomMatchesProject("!r:x", "TASK: p1", undefined, ev), true);
   assert.equal(roomMatchesProject("!r:x", "TASK：p1", undefined, ev), true);
   assert.equal(roomMatchesProject("!r:x", "TASK: p2", undefined, ev), false);
-  // 无命中
   assert.equal(roomMatchesProject("!r:x", "随便", undefined, ev), false);
   // 空房间 id 恒 false
   assert.equal(roomMatchesProject("", "Project: 项目X", undefined, ev), false);
+});
+
+test("PROJECT_ROOM_KIND_ORDER: 展示分级 project → task → source", () => {
+  assert.deepEqual(PROJECT_ROOM_KIND_ORDER, ["project", "task", "source"]);
+});
+
+test("partitionProjectRoomsByKind: 段按分级序输出，空 kind 段跳过", () => {
+  const rows = [
+    { kind: "task" as const, roomId: "!t1:x" },
+    { kind: "project" as const, roomId: "!p:x" },
+    { kind: "task" as const, roomId: "!t2:x" },
+    { kind: "source" as const, roomId: "!s:x" },
+  ];
+  assert.deepEqual(
+    partitionProjectRoomsByKind(rows).map((s) => s.kind),
+    ["project", "task", "source"],
+  );
+  const parts = partitionProjectRoomsByKind(rows);
+  assert.deepEqual(parts[0].rooms, [rows[1]]);
+  assert.deepEqual(parts[1].rooms, [rows[0], rows[2]]); // 段内保持输入序
+  assert.deepEqual(parts[2].rooms, [rows[3]]);
+});
+
+test("partitionProjectRoomsByKind: 单一 kind / 空输入", () => {
+  assert.deepEqual(
+    partitionProjectRoomsByKind([{ kind: "task", roomId: "!t:x" }]),
+    [{ kind: "task", rooms: [{ kind: "task", roomId: "!t:x" }] }],
+  );
+  assert.deepEqual(partitionProjectRoomsByKind([]), []);
+});
+
+test("partitionProjectRoomsByKind: 泛型透传——RoomRow 形状字段不丢失", () => {
+  const rows = [
+    { kind: "source" as const, name: "来源群", unread: 3, memberCount: 5 },
+    { kind: "project" as const, name: "项目群", unread: 0, memberCount: 2 },
+  ];
+  const parts = partitionProjectRoomsByKind(rows);
+  assert.equal((parts[0].rooms[0] as { name: string; unread: number }).name, "项目群");
+  assert.equal((parts[0].rooms[0] as { memberCount: number }).memberCount, 2);
+  assert.equal((parts[1].rooms[0] as { unread: number }).unread, 3);
 });

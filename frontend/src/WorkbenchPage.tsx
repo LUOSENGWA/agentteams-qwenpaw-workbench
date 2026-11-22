@@ -96,7 +96,6 @@ export default function WorkbenchPage() {
   const [configLoadState, setConfigLoadState] = React.useState<
     "loading" | "ready" | "failed"
   >("loading");
- // 0.5.2-beta7.4：更新日志 Modal 开关（顶栏版本行可点击打开）
   const [changelogOpen, setChangelogOpen] = React.useState(false);
  // 登录态/凭据健康（30s 低频轮询；端点零外发请求，
   // 成本=一次进程内读——token 失效后 @通知静默全断，此前前端零感知）。
@@ -118,7 +117,6 @@ export default function WorkbenchPage() {
 
   const { activeRoom, setActiveRoom, tab, setTab, setTabState, rightTab, setRightTab, manageSection, setManageSection, readUiState, mergeUiState, writeUiState, initialUi, UI_STATE_KEY, wfMem, setWfMem, tabBarRef, tabFade, updateTabFade, scrollTabIntoView, paneRef, lastTeamForceAtRef } = useWorkbenchUi();
 
-  // Team tab state
   const [rooms, setRooms] = React.useState<TeamRoom[]>([]);
   const [roomsLoading, setRoomsLoading] = React.useState(false);
   /** 待接受邀请（sync rooms.invite 段；接受/拒绝后 force 重同步）。 */
@@ -136,8 +134,6 @@ export default function WorkbenchPage() {
   // R2 显式跳转：渲染窗口下界——「加载原消息」命中深层目标时抬升
   // （旁路释放后仍罩住目标行）；单向棘轮在 RoomChatCore，切房归零。
   const [minWindowTops, setMinWindowTops] = React.useState(0);
-  // messages/minWindowTops 的所属房间标——remount 首渲染时父侧 state 尚是
-  // 旧房值（reset 在 C1 父 layout 才落地），prop 按房打标后跨房值不会被新房实例
   // 消费（17.6 补刀：minWindowTops 旧值会把新房渲染窗棘轮永久抬高）。
   const [messagesRoomId, setMessagesRoomId] = React.useState<string>("");
   // // 换房间时消息状态必须整体重置。此前 messagesRef/messagesEnd 残留**上
@@ -161,17 +157,16 @@ export default function WorkbenchPage() {
     setMessagesEnd(cached ? (cached.end || "") : "");
     setHasMore(Boolean(cached?.end));
     setRoomError("");
-    setMinWindowTops(0); // R2：渲染窗口下界不跨房保留
-    setMessagesRoomId(roomId || ""); // 17.6 补刀：所属房标随同 effect 落地
+    setMinWindowTops(0);
+    setMessagesRoomId(roomId || "");
     messagesRef.current = cached ? cached.messages : [];
   }, [activeRoom?.room_id]);
 
   const [messagesLoading, setMessagesLoading] = React.useState(false);
-  const [messagesEnd, setMessagesEnd] = React.useState(""); // 分页 token（I1：hist.cursor 的 React 镜像）
+  const [messagesEnd, setMessagesEnd] = React.useState("");
   const [hasMore, setHasMore] = React.useState(false);
   const [roomError, setRoomError] = React.useState("");
   const [sending, setSending] = React.useState(false);
-  // Workflow tab state
   const [workflowEvents, setWorkflowEvents] = React.useState<WorkflowEvent[]>([]);
   const [workflowLoading, setWorkflowLoading] = React.useState(false);
   // 正源状态——降级时工作流 tab 顶部横幅提示（不静默）。
@@ -183,28 +178,22 @@ export default function WorkbenchPage() {
   >("error");
   // error 分支的真实上游错误（横幅展示，不再只显示「正源不可用」）。
   const [workflowFailDetail, setWorkflowFailDetail] = React.useState("");
-  // workflow 卡片点击 → 工作流 tab 选中该项目。
   const [selectedRunId, setSelectedRunId] = React.useState("");
 
-  // 项目文件面板（）：聊天室 📁 → 抽屉。
   const [projectFilesRoom, setProjectFilesRoom] = React.useState<TeamRoom | null>(null);
   const openProjectFiles = React.useCallback(
     (room: TeamRoom) => setProjectFilesRoom(room),
     [],
   );
 
-  // Spawn tab state — Worker-dimension groups from teams/rooms (design).
-  // spawn lists stay empty until the spawn endpoint merges; adapter swaps the data source.
   const [workerTree, setWorkerTree] = React.useState<WorkerTreeTeam[]>([]);
   // 团队结构来源（"controller-workers" 正源 / "room-fallback" 房间聚合）
   // ——room-fallback 时管理页团队域出警示横幅、首页发起任务弹窗只留 Manager 入口。
   const [treeSource, setTreeSource] = React.useState<string>("");
   const [spawnLoading, setSpawnLoading] = React.useState(false);
-  // L1 admin view state.
   const [adminData, setAdminData] = React.useState<AdminData | null>(null);
   const [adminLoading, setAdminLoading] = React.useState(false);
 
-  // 一键全部已读（聊天页工具条按钮）。
   const [markingAllRead, setMarkingAllRead] = React.useState(false);
 
   // ── 分页：加载更早的消息（dir=b，from=窗口游标），前插 ──────────────
@@ -232,11 +221,9 @@ export default function WorkbenchPage() {
   const [pendingOriginalId, setPendingOriginalId] =
     React.useState<string | null>(null);
 
-  // 跨房间搜索：全局面板 + 跳转定位事件（传给 RoomChat）。
   const [globalSearchOpen, setGlobalSearchOpen] = React.useState(false);
   const [jumpToEventId, setJumpToEventId] = React.useState<string | null>(null);
 
-  // 通知未读计数（通知 tab badge）。
   const [inboxUnread, setInboxUnread] = React.useState(0);
 
   // // admin 取数连续失败计数——静默失败不再无感空面板，累计后在面板显 Alert+重试。
@@ -354,8 +341,6 @@ export default function WorkbenchPage() {
     setExpandedProjects((prev) => ({ ...prev, [runId]: !prev[runId] }));
   }, []);
 
-  // P0-5：项目详情落「项目」页——先选右栏工作流子 tab（「查看派发」语义），
-  // 再复用 Data 层既有 handleOpenProject（设置选中 run + 切 projects tab）。
   const openProject = React.useCallback(
     (runId: string) => {
       setRightTab("workflow");
@@ -406,7 +391,6 @@ export default function WorkbenchPage() {
     },
     [attentionPending, openAttention],
   );
-  // 房间页 pill（L3）点击：定位该房间第一条待决策 → 复用全局待决策弹窗。
   const handleOpenRoomAttention = React.useCallback(
     (room: TeamRoom) => {
       const first = attentionPending.find(
@@ -459,8 +443,6 @@ export default function WorkbenchPage() {
     }
     if (ids.length > 0) pending.expire(ids);
   }, [rooms, pending]);
-  // 系统通知点击深链（notifyPending 写 nav key 后 emitPendingNav）：
-  // 原子取出并消费——room 项跳房间，project 项开项目详情。
   React.useEffect(
     () =>
       onPendingNav(() => {
@@ -472,6 +454,28 @@ export default function WorkbenchPage() {
     [handleGotoRoom, openProject],
   );
 
+  // 看板页房间深链回跳（cards.gotoRoom 写 sessionStorage 一次性键 + 内存
+  // 指针双通道）：内存指针覆盖宿主 SPA 导航，sessionStorage 覆盖整页重载
+  // 的跳转路径。房间列表就绪（roomsLoading=false 且非空）后消费——空列表
+  // 时不消费，等列表装载完再跳，防 handleGotoRoom 落空。
+  React.useEffect(() => {
+    if (roomsLoading) return;
+    if (rooms.length === 0) return;
+    let rid: string | null = null;
+    try {
+      rid = sessionStorage.getItem("agentteams-wb-room-handoff");
+    } catch {
+      return; // 隐私模式 sessionStorage 不可读——内存指针路径已处理。
+    }
+    if (!rid) return;
+    try {
+      sessionStorage.removeItem("agentteams-wb-room-handoff");
+    } catch {
+      // 忽略删除失败（下次挂载再清）。
+    }
+    handleGotoRoom(rid);
+  }, [roomsLoading, rooms, handleGotoRoom]);
+
   // 管理页 section 深链（一次性通道）：首页 SGLang 卡「去集群」等入口
   // 落管理页指定域。setTab("team") 后 ManagePage 消费 sectionRequest 并回执
   // onSectionRequestConsumed 清空（避免同域重复点击被吞）。
@@ -481,8 +485,6 @@ export default function WorkbenchPage() {
   const requestManageSection = React.useCallback(
     (s: ManageSectionRequest) => {
       setManageSectionReq(s);
-      // P0-B item4：深链直接落目标域（ManageRail 九域均可达；ManagePage
-      // 消费 sectionRequest 落域并回执，此处先置 state 供持久化/刷新副作用）。
       setManageSection(typeof s === "string" ? s : s.section);
       setTab("team");
       scrollTabIntoView("team");
@@ -496,7 +498,6 @@ export default function WorkbenchPage() {
   );
   const clearManageSectionReq = React.useCallback(() => setManageSectionReq(null), []);
 
-  // 全局命令面板（⌘K）：顶栏搜索框点击或快捷键打开（顶层挂载一次）。
   const [paletteOpen, setPaletteOpen] = React.useState(false);
   const openPalette = React.useCallback(() => setPaletteOpen(true), []);
   const closePalette = React.useCallback(() => setPaletteOpen(false), []);
@@ -693,7 +694,6 @@ export default function WorkbenchPage() {
     };
   }, [expandedProjects, workflowEvents, roomsByProject, selectedProjectId]);
 
-  // R2：移动端快捷条（≤600px 才显示；桌面不渲染）。
   const quickBarVisible = useQuickBarVisible();
   const handleQuickBarSelect = React.useCallback(
     (key: string) => {
@@ -878,7 +878,6 @@ export default function WorkbenchPage() {
         attention?.deployed ? attentionPendingByRoom : undefined
       }
       workerRoleByMxid={workerRoleByMxid}
- // 回调 prop 稳定化（同 RoomChat）。
       onOpenRoom={openRoom}
       onRefresh={handleRoomsRefresh}
       onInviteSettled={handleInviteSettled}
@@ -1221,9 +1220,6 @@ export default function WorkbenchPage() {
             )}
           </button>
         </WbTooltip>
-        {/* attention 待决策 badge——deployed 且有未答项才显示（点击跳
-    通知页「待决策」子页；答题走面板内「回答」开全局弹窗）；
-    旧 controller（404 降级）不显示，诚实降级。 */}
         {attention?.deployed && attentionPending.length > 0 ? (
           <WbTooltip title={`${tr("待决策")} · ${tr("点击直达")}`}>
             <button
@@ -1300,10 +1296,6 @@ export default function WorkbenchPage() {
         )}
       </header>
 
- {/* P0 人工介入闭环——统一「待处理」顶栏 banner。三处（本 banner /
- 顶栏待决策 badge / 通知中心角标）共用 pendingTally 单一口径，数字
- 必相等。total=0 不渲染；点击「去处理」→ 通知页待处理子页（复用
- attentionSubTab 通道）。 */}
       {pendingTally.total > 0 ? (
         <div
           style={{
@@ -1491,7 +1483,6 @@ export default function WorkbenchPage() {
           );
         })}
       </div>
-      {/* tab 栏底边线（独立于渐隐容器，全宽不断边） */}
       <div style={{ flex: "0 0 auto", height: 1, background: t.border }} />
 
       {/* 内容区：flex 1 + 内部滚动——头部与 tab 栏固定，只有这里滚 */}
@@ -1538,7 +1529,6 @@ export default function WorkbenchPage() {
                 // 回调 prop 稳定化引用。
                 onOpenRoom={handleHomeOpenRoom}
                 onGotoTab={handleGotoTab}
-                // 首页 SGLang 卡「去集群」→ 管理页集群管理域（一次性 section 深链）。
                 onGotoCluster={() => requestManageSection("cluster")}
                 managers={adminData?.managers}
                 onDm={handleDmStable}
@@ -1568,7 +1558,6 @@ export default function WorkbenchPage() {
             children: (
               <NotificationCenter
                 onUnreadCount={setInboxUnread}
-                // 回调 prop 稳定化引用。
                 onGotoApprovals={gotoApprovals}
                 onGotoRoom={handleGotoRoom}
                 refreshTick={notifyTick}
@@ -1576,17 +1565,13 @@ export default function WorkbenchPage() {
                 // UI 在那里；chat tab 需无激活房间才显示 TeamOverview）。
                 invites={invites}
                 onGotoInvites={gotoInvites}
-                // 待处理子页签（10/26 原顶层「待决策」tab 并入；P0 人工介入
-                // 闭环后三源统一池）——数据/弹窗/刷新链路仍在本层（全局弹窗），
                 // 子页签状态持久化刷新后保持。
                 attention={attention}
                 attentionSubTab={attentionSubTab}
                 onAttentionSubTabChange={setAttentionSubTab}
                 onOpenAttentionItem={openAttentionByItem}
                 onRefreshAttention={() => void refreshAttention(true)}
-                // 三源统一口径（与顶栏 banner 同一 selector——数字必相等）。
                 tally={pendingTally}
-                // interrupt 项「去项目」→ 工作流 tab 打开对应项目。
                 onOpenProject={openProject}
               />
             ),
@@ -1598,14 +1583,11 @@ export default function WorkbenchPage() {
  ：群名搜索（微信式）→ 点击直达房间 */}
       <MessageSearch
         open={globalSearchOpen}
-        // props 全稳定引用（memo bail out）。
         onClose={handleGlobalSearchClose}
         onOpenRoom={handleGlobalSearchOpenRoom}
         rooms={rooms}
         onOpenRoomOnly={handleGlobalSearchOpenRoomOnly}
       />
-      {/* 全局命令面板（⌘K / 顶栏搜索框）：人员 / 团队 / Worker / 项目 /
-          文件跨资源跳转；数据首次打开才取（60s 缓存、失败静默）。 */}
       <CommandPalette
         open={paletteOpen}
         onClose={closePalette}
@@ -1614,9 +1596,6 @@ export default function WorkbenchPage() {
         onOpenManage={requestManageSection}
         onOpenProject={openProject}
       />
-      {/* 项目文件面板（产物端点 版：任务结果/任务书/交付物） */}
- {/* 项目文件 Drawer 标题带文件夹 SVG；
- 面板内不再重复「项目文件」标题行。 */}
       <antd.Drawer
         title={
           <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
@@ -1654,8 +1633,6 @@ export default function WorkbenchPage() {
           />
         </antd.Drawer>
       ) : null}
-      {/* attention 决策弹窗（全局：通知页「待决策」子页面板「回答」打开；
-          一次一条、可上/下条；成功提交 → 静默刷新聚合 + 关闭） */}
       <AttentionDecisionModal
         open={attentionOpen}
         items={attentionPending}
@@ -1664,7 +1641,6 @@ export default function WorkbenchPage() {
         onClose={() => setAttentionOpen(false)}
         onAnswered={() => void refreshAttention(false)}
       />
-      {/* R2：≤600px 底部固定快捷条（首页/项目/管理/通知），桌面不渲染。 */}
       <MobileQuickBar
         visible={quickBarVisible}
         tab={tab}

@@ -9,7 +9,6 @@ import {
   conditionalValue,
 } from "../../requestCache";
 
-/** 工作流 DAG 节点（树状拓扑数据源，workerflow nodes 字段）。 */
 export interface WorkflowNode {
   id?: string;
   subagent?: string;
@@ -74,14 +73,12 @@ export interface WorkflowEvent {
   coordinator?: string;
   subagents?: unknown[];
   steps?: unknown[];
-  /** 树状拓扑：DAG nodes（id/subagent/task/dependsOn）。 */
   nodes?: WorkflowNode[];
   /** 计划类型（workflowResponse.plan_type：dag/loop/""；replan 仅 dag）。
  * 声明（此前运行时已透传、类型未写——replan 门控需要）。 */
   plan_type?: string;
   /** 人工干预中断（paused 项目在此暴露 resume 动作）。 */
   interrupts?: WorkflowInterrupt[];
-  /** 干预审计字段。 */
   pause_reason?: string;
   /** loop 计划（plan_type=loop 项目的迭代进度/停止条件/任务图）。 */
   loop?: {
@@ -128,12 +125,6 @@ export interface ProjectTransitionEvent {
   seq?: number;
 }
 
-/** 信号事件（#1405 S2 契约，11 字段）。事件对象由 Controller/TeamHarness
- * 写到 OSS `teams/{team}/shared/events/{teamID}/{event_id}.json`；**#1405 只写
- * 不读**（明确未改 GetProjectEvents），因此本前端消费的
- * `GET /api/v1/projects/{id}/signal-events` 是待补的 Controller 只读端点。
- * 契约与 transition events 一致：游标分页、404 = 未部署（返回 null，UI 诚实
- * 降级，不当错误）。 */
 export interface ProjectSignalEvent {
   event_id: string;
   task_id: string;
@@ -148,7 +139,6 @@ export interface ProjectSignalEvent {
   occurred_at: string;
 }
 
-/** 信号事件列表（端点未部署 → null）。 */
 export async function fetchProjectSignalEvents(
   projectId: string,
   teamId?: string,
@@ -239,13 +229,23 @@ export async function fetchWorkflowEvents(
   );
 }
 
-/** 正源项目列表（Controller /api/v1/projects，上游已合并）。
- * 响应是**信封** `{projects: [...], total}`（Controller project_handler.go
- * ListProjects L593 源码实锤），兼容裸数组。
- * 统一入口：此前 Artifacts.tsx 内联请求且**只认裸数组**→信封对象
- * 被误判空列表（项目产物树恒空、且 o19Fail=null 连降级横幅都没有）；本文件
- * fetchWorkflowProjects/fetchWorkerSpawns 两份内联解包虽对，但三处副本
- * 迟早漂移——从此所有消费者走此函数，信封解包单一真相源。 */
+/** task/v1 代际项目摘要归一化：新代际条目补旧契约键
+ * （project_id ← project_uid / team_id ← owner_team_id / title ← name），
+ * 旧代际条目原样透传。规则与连接器 projects_workflow._normalize_project
+ * 逐条同构——连接器聚合 payload 与直连 /projects 两路必须同键，否则
+ * 下游 workflows 查表键与 ?team= 寻址键漂移（两路各归各的 = 双真源）。 */
+export function normalizeProjectSummary(
+  p: Record<string, unknown>,
+): Record<string, unknown> {
+  if (!p || typeof p !== "object" || typeof p.project_uid !== "string" || !p.project_uid)
+    return p;
+  const out: Record<string, unknown> = { ...p };
+  if (!out.project_id) out.project_id = p.project_uid;
+  if (!out.team_id && p.owner_team_id) out.team_id = p.owner_team_id;
+  if (!out.title && p.name) out.title = p.name;
+  return out;
+}
+
 /** cachedRequest 包裹（projects/list，30s）——已有
  * force 参数透传；fetchWorkflowProjects/fetchWorkerSpawns 内部无参调用命中
  * 同一 key，多消费者合并为一次回源。 */
@@ -270,40 +270,26 @@ export async function fetchProjectSummaries(
     // 两行指向同一可寻址对象。前端每 id 留一条：优先带 team_id 的记录
     // （它是 ?team= 寻址的有效键）。根因在数据侧重复注册（环境清理 + 上游
     // 候选 PR，见 memory 2026-08-22 笔记）。
+    // 新代际（project_uid 面）条目先归一化——去重键与下游寻址键同源
+    // （normalizeProjectSummary；旧代际条目不受影响）。
     const byId = new Map<string, Record<string, unknown>>();
     for (const p of list) {
-      const pid = String(p.project_id || "");
+      const np = normalizeProjectSummary(p);
+      const pid = String(np.project_id || "");
       if (!pid) continue;
       const cur = byId.get(pid);
       if (!cur) {
-        byId.set(pid, p);
+        byId.set(pid, np);
         continue;
       }
-      if (!String(cur.team_id || "") && String(p.team_id || "")) {
-        byId.set(pid, p);
+      if (!String(cur.team_id || "") && String(np.team_id || "")) {
+        byId.set(pid, np);
       }
     }
     return Array.from(byId.values());
   }, { tags: ["projects"] });
 }
 
-/** 项目 workflow 正源（Controller API，双轨 adapter 的正源侧）。
- *
- * GET /api/v1/projects → 每项目 GET /{id}/workflow?includeTasks=true →
- * 映射为 WorkflowEvent[]（UI 接口不变）。Controller 未升级（404/网络失败）
- * 时返回 apiOk=false，调用方降级到 Matrix 事件聚合。
- * 附带 failReason（auth=token 未配置/无效，not_deployed=404，
- * error=其他）——降级横幅按原因给出可操作提示（此前静默降级，用户
- * 「只有 Manager 的」= 正源 401 静默回退、只剩自己已加入房间的扫描）。
- * 附带 failDetail（error 分支的真实上游错误，如 Controller 500 的
- * mc 报错）——此前真实原因被通用横幅「Controller 不可用」掩盖。
- * 外层 cachedRequest 包裹（workflow/projects，30s）
- * ——整包聚合（projects/list + 逐项目 workflow）是重接口，多调用点（workflow
- * tab 15s 轮询、聊天 📁 面板）合并为一次回源；内部 fetchProjectSummaries()
- * 无参调用命中 projects/list 缓存。
- * force=true → 绕过 30s 读缓存（cachedRequest
- * opts.force）+ 端点带 ?refresh=1（连接器无视 TTL 触发后台补扫，）——
- * 手动刷新必穿透；无参调用行为不变（既有调用者兼容）。 */
 interface WorkflowProjectsResult {
   events: WorkflowEvent[];
   apiOk: boolean;
@@ -320,7 +306,6 @@ async function loadWorkflowProjectsRaw(
   // 后台补扫，）；仅手动刷新路径使用。
   try {
     const snap = await fetchProjectsWorkflow(force);
-    // 上游 /projects 的非 200（401/403/404/5xx）→ 与前版本一致的横幅分类。
     if (snap.projectsStatus && snap.projectsStatus !== 200) {
       if (snap.projectsStatus === 401 || snap.projectsStatus === 403)
         return { events: [], apiOk: false, failReason: "auth" };
@@ -337,7 +322,9 @@ async function loadWorkflowProjectsRaw(
     if (!Array.isArray(list) || list.length === 0)
       return { events: [], apiOk: true };
     const mapped = list.slice(0, 100).map((proj) => {
-      const pid = String(proj.project_id || "");
+      // 防御：连接器 payload 已归一化（project_id 恒在）；uid 兜底覆盖
+      // 未来直连回退路径未归一化的情形（键域不重叠，两参恒一非空）。
+      const pid = String(proj.project_id || proj.project_uid || "");
       if (!pid) return null;
       const wf = snap.workflows[pid];
       if (!wf || typeof wf !== "object") return null; // 单项目失败不拖垮
@@ -364,7 +351,7 @@ async function loadWorkflowProjectsLegacy(): Promise<WorkflowProjectsResult> {
     // 控制器端点本地可达、单项目 JSON 小 → 全量拉（100 为安全上限）。
     const mapped = await Promise.all(
       list.slice(0, 100).map(async (proj) => {
-        const pid = String(proj.project_id || "");
+        const pid = String(proj.project_id || proj.project_uid || "");
         if (!pid) return null;
         try {
           // 带上 ?team= 限定——同一 project_id 可能跨团队重名，
@@ -380,7 +367,7 @@ async function loadWorkflowProjectsLegacy(): Promise<WorkflowProjectsResult> {
           )) as Record<string, unknown>;
           return mapProjectWorkflow(proj, wf);
         } catch {
-          return null; // 单项目失败不拖垮全列表
+          return null;
         }
       }),
     );
@@ -402,7 +389,7 @@ async function loadWorkflowProjectsLegacy(): Promise<WorkflowProjectsResult> {
       events: [],
       apiOk: false,
       failReason: "error",
-      failDetail: detail || undefined, // 端点未部署/网络失败/5xx → 调用方降级 + 横幅暴露原因
+      failDetail: detail || undefined,
     };
   }
 }
@@ -420,6 +407,11 @@ export interface WorkflowTaskDetail {
   deliverables?: string[];
   result_path?: string;
   spec_path?: string;
+  /** 以下为真面字段（旧 /workflow tasks_detail 本就携带、task/v1 面
+   * 全量携带，此前接口未声明）：取消原因 / 任务标题 / 所属项目。 */
+  cancel_reason?: string;
+  title?: string;
+  project_id?: string;
 }
 
 /** 单项目 workflow 明细响应（tasks_detail + 时间多源元数据；
@@ -452,11 +444,36 @@ export async function fetchProjectWorkflow(
     `project/wf:${projectId}`,
     30000,
     async () => {
-      const { payload, response } = await requestJsonFull(
-        `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/workflow?includeTasks=true${strongQ}${teamQ}`,
-      );
-      recordConsistencyRead(!!opts?.strong, response);
-      return payload as WorkflowDetailResponse;
+      try {
+        const { payload, response } = await requestJsonFull(
+          `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/workflow?includeTasks=true${strongQ}${teamQ}`,
+        );
+        recordConsistencyRead(!!opts?.strong, response);
+        return payload as WorkflowDetailResponse;
+      } catch (e) {
+        // task/v1 代际切流：逐项目 /workflow 子端点不存在（实测 404，
+        // 新 Controller 只暴露 /api/v1/tasks 任务面）→ 切任务列表面
+        // 本地装配 tasks_detail（与连接器 _build_task_v1_workflow 同构：
+        // 新面无 DAG/中断/历史 → 缺省；非 404 错误照常抛出）。
+        if (httpErrorStatus(e) !== 404) throw e;
+        const raw = (await requestJson(
+          `/agentteams-proxy/controller/api/v1/tasks?project=${encodeURIComponent(projectId)}`,
+        )) as { tasks?: unknown[] };
+        const tasks = Array.isArray(raw.tasks) ? raw.tasks : [];
+        const detail: WorkflowTaskDetail[] = tasks.map((t) => {
+          const o = (t && typeof t === "object" ? t : {}) as Record<string, unknown>;
+          const d: WorkflowTaskDetail = { task_id: String(o.id || "") };
+          if (typeof o.status === "string") d.status = o.status;
+          if (typeof o.assignee_id === "string") d.assigned_to = o.assignee_id;
+          if (typeof o.description === "string") d.summary = o.description;
+          if (typeof o.cancel_reason === "string") d.cancel_reason = o.cancel_reason;
+          if (typeof o.title === "string") d.title = o.title;
+          if (typeof o.project_uid === "string" && o.project_uid)
+            d.project_id = o.project_uid;
+          return d;
+        });
+        return { tasks_detail: detail };
+      }
     },
     {
       tags: ["workflow", `project:${projectId}`],
@@ -546,7 +563,7 @@ export {
   type ProjectRoomSource,
 } from "../../lib/projectRooms";
 
-/** project + workflow → WorkflowEvent（UI 契约映射）。edges 反推 dependsOn。 */function mapProjectWorkflow(
+function mapProjectWorkflow(
   proj: Record<string, unknown>,
   wf: Record<string, unknown>,
 ): WorkflowEvent {
@@ -750,7 +767,6 @@ export function enrichWorkflowRoomNames(events: WorkflowEvent[]): WorkflowEvent[
 function strongRefreshAfterWrite(projectId: string): void {
   void fetchProjectWorkflow(projectId, undefined, { strong: true }).catch(
     () => {
-      /* 强读失败自吞：轮询自愈 */
     },
   );
 }

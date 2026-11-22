@@ -29,7 +29,6 @@ export const STATUS_COLOR: Record<string, string> = {
   created: "#999",
 };
 
-// 状态中文标签（cancelled→已取消；其余原样）。
 const STATUS_LABEL: Record<string, string> = {
   cancelled: "已取消",
   canceled: "已取消",
@@ -61,7 +60,6 @@ export function dagNodeColors(t: ThemeColors): Record<string, DagNodeColor> {
     completed: { fill: "rgba(82,196,26,0.12)", stroke: "#52c41a", text: t.text },
     failed: { fill: "rgba(255,77,79,0.12)", stroke: "#ff4d4f", text: t.text },
     blocked: { fill: "rgba(250,140,22,0.10)", stroke: "#fa8c16", text: t.text },
-    // cancelled 独立节点色（深红，与 failed 区分）。
     cancelled: { fill: "rgba(207,19,34,0.10)", stroke: "#cf1322", text: t.text },
     unknown: { fill: "rgba(140,140,140,0.08)", stroke: "#8c8c8c", text: t.text },
   };
@@ -77,7 +75,6 @@ export function secTitleStyle(t: ThemeColors): ReactNS.CSSProperties {
   };
 }
 
-/** 节点显示名：task 优先，否则 subagent/name/id。 */
 /** MXID → 显示短名（命名约定：UI 正文用名字，完整 MXID 走 title 悬停）。
  `@tech-writer:example.org` → `tech-writer`。
  只认 @开头且含 : 的串（真 MXID 形态）——普通任务名不误伤。 */
@@ -100,7 +97,6 @@ export function nodeLabel(n: WorkflowNode): string {
   return typeof n.id === "string" && n.id.trim() ? n.id : translate("节点");
 }
 
-/** 显示用短名：nodeLabel 的值若为 MXID → 短名（title 悬停仍走原名）。 */
 export function nodeLabelUi(n: WorkflowNode): string {
   return mxidShort(nodeLabel(n));
 }
@@ -124,7 +120,7 @@ export type BoardCol =
   | "cancelled"
   | "unknown";
 
-function workflowStatusToTaskStatus(status?: string): BoardCol {
+export function workflowStatusToTaskStatus(status?: string): BoardCol {
   switch (status) {
     case "pending":
     case "planned":
@@ -136,7 +132,6 @@ function workflowStatusToTaskStatus(status?: string): BoardCol {
     case "in-progress":
     case "in_progress":
       return "in_progress";
-    // 缺陷5：submitted 独立列（待验收）——不再折入进行中。
     case "submitted":
       return "submitted";
     case "completed":
@@ -146,7 +141,6 @@ function workflowStatusToTaskStatus(status?: string): BoardCol {
       return "failed";
     case "blocked":
       return "blocked";
-    // 缺陷5：revision 独立列（需修订）——不再折入阻塞。
     case "revision":
       return "revision";
     // cancelled 独立列（不再折入 blocked——状态映射
@@ -189,8 +183,6 @@ export const BOARD_COLUMN_GROUPS: Array<{ zh: string; keys: BoardCol[] }> = [
   },
 ];
 
-/** 0.5.2-beta7.1 缺陷5：看板搜索（对齐 dashboard：任务标题 / 节点 ID /
- * 负责人 / 项目名 / 项目 ID 任一命中）。空串=不过滤。 */
 export function filterBoardTasks(tasks: BoardTask[], q: string): BoardTask[] {
   const s = q.trim().toLowerCase();
   if (!s) return tasks;
@@ -223,7 +215,6 @@ export interface BoardTask {
   __seq?: number;
 }
 
-/** 事件流 nodes → 看板任务（按状态分列）。 */
 export function boardTasksFromEvents(events: WorkflowEvent[]): BoardTask[] {
   const out: BoardTask[] = [];
   for (const ev of events) {
@@ -247,15 +238,6 @@ export function boardTasksFromEvents(events: WorkflowEvent[]): BoardTask[] {
  * cancelled 升为独立终态（不再藏进 blocked）。 */
 export const TERMINAL_NODE_STATUSES = ["completed", "revision", "blocked", "cancelled"];
 
-/** 看板容器（B7，13.14 「项目看板改成两行四列，
- * 每个看板显示三个卡片，再多滚动 col，时间排序要做好」）：
- * - W≥500（横屏/平板/桌面宽屏，15.19 起含宽屏——jira 250px 横滚档退役）：
- *   两列定宽网格 minmax(0,1fr)（列=容器半宽永不压缩、整板不横滑）+
- *   每列卡区限高 min(40vh,320px)≈3 卡、超出列内纵向滚动；
- * - W<500（竖屏手机）：单列全宽纵向堆叠 + 卡行横向滑动（移动端看板交互）；
- * - 列内显式时间排序：项目活动 ts 新→旧（看板恒时间序——项目级 sortBy
- *   是列表/轨道视图语义，不应扰动看板列内顺序；旧版列内顺序=events
- *   传入序，受 sortBy 影响，「时间排序」不成立）。 */
 
 /** replan 种子：当前 DAG 节点 → 任务数组（taskId/title/assignedTo/dependsOn，
  * 省略 status——上游 normalizeReplanTasks 对已存在 taskId 继承旧状态）。
