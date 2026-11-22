@@ -1,3 +1,21 @@
+## 0.5.2-beta9.1（1.2.8–1.2.9+ 统一线 · 批次 9 子批 1：D1 修复——/teams/structure 端点级凭据状态信号（auth 四态）· 2026-11-22）
+
+> **起因**：S8 前后端联合回归报告（regression-l1l2-report.md）D1：会话 token 死亡时 /teams/structure 返回 `{"ok":true,"tree":[],"source":"room-fallback"}`——端点级 ok:true 把「认证失败」掩盖成「无团队」；直接消费该端点的客户端（含 L2 数据腿）无法区分二者。lead 判定（报告 §6.1）：下一 workbench beta 增量（beta9.1+）修。
+>
+> **范围**：agentteams_connector/routers/teams_api.py /teams/structure 响应 payload（纯增量 auth + auth_error 字段，ok 语义不变）+ 版本载体。D2（config admin_password 字段与实际 Matrix 密码漂移）= ops 约定即时生效（密码 reset 后同步更新 config 字段，落 AGENTS.md/MEMORY 工具设置面）；插件面 stale 标记 = 低优先候选未入本批（需 entry_auth 新增失败状态追踪）。
+
+### 实现
+
+- **凭据状态四态标记**：响应带 `auth` ∈ ok / invalid / unreachable / missing——ok = 正源成功或任一凭据链验证通过；invalid = controller 以 4xx 拒绝全部凭据（config admin_password 或 matrix token 陈旧）；unreachable = 5xx/传输失败（瞬时）；missing = 未配置端点或 token。非 ok 附 `auth_error` 说明字符串（点名可能的陈旧字段 + 处置建议）。
+- **失败类别追踪**：token 链拨号循环记录每次 /api/v1/workers 失败的类别（确定性 4xx = 凭据被拒 / 5xx 或传输失败 = 瞬时）+ 最近状态码；任一 token 腿拿到 200 即标记 ctl_ok（200 但空 workers 列表回落房间聚合仍判 ok——凭据本身有效）。
+- **零破坏**：前端既有缓解面（TeamSection room-fallback Alert / HomePageNewTask 诚实降级 / MyScopeCard 无 token 提示）全部分支在 source=room-fallback、不读 ok → 纯增量字段；ok:true 语义不变，L2 数据腿无感。
+- **版本载体**：plugin.json + frontend/package.json 0.5.2-beta9.0 → 0.5.2-beta9.1。
+
+### 验证
+
+- teams_api.py py_compile 通过；修改区域复核（拨号循环 L633-648 / payload 构造 L833-866）四态分支覆盖全路径（含 200 空 workers 回落房间聚合边路 → auth=ok）。
+- 装机 002/003 后 /teams/structure 正常凭据态返回 auth:"ok"（live 实测）。
+
 ## 0.5.2-beta9.0（1.2.8–1.2.9+ 统一线 · 批次 9：X-1 全迁移收尾 —— task-scope cancel（无 legacy 两路由、无降级）· 2026-11-21）
 
 > **起因**：用户裁决（DECISION-BATCH-20261121-NIGHT，X-1）：工作台插件不考虑两路由，都用新接口，不降级，不然屎山了。project meta 承载面 trace（project-meta-carrier-trace-20261121.md）闭环后，唯一遗留 legacy 调用 = 任务级取消仍走 controller-native project-scope URL（/api/v1/projects/{pid}/tasks/{tid}/cancel）——该路径在 task/v1 协议面与 R1 切流面下语义双轨（project-scope = legacy 控制面，task-scope = 协议/服务面），按 X-1 收敛为单一 task-scope。lead 指令施工。

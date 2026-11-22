@@ -1,3 +1,21 @@
+## 0.5.2-beta9.1 (1.2.8–1.2.9+ unified line · batch 9.1: D1 fix — /teams/structure endpoint-level credential-state signal (auth four-state) · 2026-11-22)
+
+> **Trigger**: S8 front-end/back-end joint regression report (regression-l1l2-report.md) D1: with a dead session token, /teams/structure returned `{"ok":true,"tree":[],"source":"room-fallback"}` — endpoint-level ok:true masked an auth failure as "no teams"; direct consumers of the endpoint (incl. the L2 data leg) could not tell them apart. Lead ruling (report §6.1): fix in the next workbench beta increment (beta9.1+).
+>
+> **Scope**: agentteams_connector/routers/teams_api.py /teams/structure response payload (purely additive auth + auth_error fields; ok semantics unchanged) + version carriers. D2 (config admin_password field drifting from the real Matrix password) = ops convention in effect immediately (sync the config field after a password reset, per AGENTS.md/MEMORY tool settings); the plugin-side stale marker = low-priority candidate, not in this batch (needs new failure-state tracking in entry_auth).
+
+### Implementation
+
+- **Four-state credential marker**: the response carries `auth` ∈ ok / invalid / unreachable / missing — ok = controller source succeeded or a credential leg validated; invalid = the controller rejected all credentials with 4xx (config admin_password or matrix token stale); unreachable = 5xx/transport failures (transient); missing = no endpoint or token configured. Non-ok states add an explanatory `auth_error` string (names the possibly-stale field + remediation).
+- **Failure-class tracking**: the token-chain dial loop records each /api/v1/workers failure class (deterministic 4xx = credential rejected / 5xx or transport = transient) + the last status code; any token leg returning 200 sets ctl_ok (a 200 with an empty workers list falling back to room aggregation still counts ok — the credentials themselves are valid).
+- **Non-breaking**: the existing front-end mitigations (TeamSection room-fallback Alert / HomePageNewTask honest downgrade / MyScopeCard no-token hint) all branch on source=room-fallback and never read ok → purely additive field; ok:true semantics unchanged, the L2 data leg is unaffected.
+- **Version carriers**: plugin.json + frontend/package.json 0.5.2-beta9.0 → 0.5.2-beta9.1.
+
+### Verification
+
+- teams_api.py py_compile clean; edited regions reviewed (dial loop L633-648 / payload construction L833-866) — four-state branches cover all paths (incl. the 200-with-empty-workers fallback edge → auth=ok).
+- After install on 002/003: /teams/structure with live credentials returns auth:"ok" (live check).
+
 ## 0.5.2-beta9.0 (1.2.8–1.2.9+ unified line · batch 9: X-1 full-migration closeout — task-scope cancel (no legacy two-route, no downgrade) · 2026-11-21)
 
 > **Trigger**: User ruling (DECISION-BATCH-20261121-NIGHT, X-1): the workbench plugin considers no dual-route — use the new interface only, no downgrade, otherwise it's a pile of crap. After the project-meta carrier trace (project-meta-carrier-trace-20261121.md) closed, the only remaining legacy call = task-level cancel still using the controller-native project-scope URL (/api/v1/projects/{pid}/tasks/{tid}/cancel) — that path is dual-track under the task/v1 protocol face and the R1 cutover face (project-scope = legacy control plane, task-scope = protocol/service face); X-1 collapses it to a single task-scope. Lead directed the change.

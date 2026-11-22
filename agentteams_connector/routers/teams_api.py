@@ -501,12 +501,20 @@ def build_teams_router() -> APIRouter:
 
         tree: List[Dict[str, Any]] = []
         source = "room-fallback"
+        tokens: List[str] = []
+        # D1（regression-l1l2 报告 D1）：端点级凭据状态信号。
+        # 此前 ok:true + 空树把「认证失败」掩盖成「无团队」——直接消费该
+        # 端点的客户端（含 L2 数据腿）无法区分二者。前端缓解面分支在
+        # source，故此字段为纯增量、非破坏。
+        ctl_auth_rejected = False   # /api/v1/workers 确定性 4xx（凭据被拒）
+        ctl_transient = False       # 5xx / 传输失败（瞬时）
+        ctl_ok = False              # 任一 token 腿拿到 200
+        ctl_last_status: Optional[int] = None
 
         if controller_urls:
             # 认证链：admin token 优先 → Matrix token（L2，按 accessibleTeams
             # 过滤，上游已实现）→ 都失败则房间聚合兜底。
             matrix_token = (matrix_cfg.get("access_token") or "").strip()
-            tokens: List[str] = []
             if ctl_token:
                 tokens.append(ctl_token)
             if matrix_token and matrix_token not in tokens:
@@ -628,7 +636,16 @@ def build_teams_router() -> APIRouter:
                                 "teams/structure: workers API %d (auth chain next)",
                                 workers_resp.status_code,
                             )
+                            # D1：记录失败类别供 auth 标记（凭据被拒 vs 瞬时不可达）。
+                            if 400 <= workers_resp.status_code < 500:
+                                ctl_auth_rejected = True
+                            else:
+                                ctl_transient = True
+                            ctl_last_status = workers_resp.status_code
+                        else:
+                            ctl_transient = True
                         continue
+                    ctl_ok = True
                     payload = workers_resp.json()
                     workers = (
                         payload
@@ -813,7 +830,40 @@ def build_teams_router() -> APIRouter:
             else:
                 tree = []
 
-        payload = {"ok": True, "tree": tree, "source": source}
+        # D1：凭据状态四态——ok（正源成功或凭据有效）/ invalid（凭据被
+        # controller 拒绝，config admin_password 或 matrix token 陈旧）/
+        # unreachable（controller 5xx/传输失败，瞬时）/ missing（未配置
+        # 端点或 token）。此前恒 ok:true，认证失败被掩盖成「无团队」。
+        if (source == "controller-workers" and tree) or ctl_ok:
+            auth_status = "ok"
+        elif not controller_urls or not tokens:
+            auth_status = "missing"
+        elif ctl_auth_rejected:
+            auth_status = "invalid"
+        else:
+            auth_status = "unreachable"
+        payload: Dict[str, Any] = {
+            "ok": True,
+            "tree": tree,
+            "source": source,
+            "auth": auth_status,
+        }
+        if auth_status == "invalid":
+            payload["auth_error"] = (
+                "controller rejected credential(s) with HTTP "
+                f"{ctl_last_status}; config admin_password or matrix token "
+                "may be stale — re-login or update the config field"
+            )
+        elif auth_status == "missing":
+            payload["auth_error"] = (
+                "no controller endpoint/token configured; team tree came "
+                "from room aggregation only"
+            )
+        elif auth_status == "unreachable":
+            payload["auth_error"] = (
+                "controller endpoints unreachable (5xx/transport); team "
+                "tree came from room aggregation"
+            )
         # 成功（controller-workers 源且非空树）享 60s
         # 正缓存；降级（room-fallback）或空树只负缓存 5s——token 未就绪 /
         # Controller 瞬时不可用时，5s 后手动刷新即重试（不锁死 60s）。
