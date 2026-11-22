@@ -39,6 +39,7 @@ export type MetaErrorKind =
   | "unsupported" // 405（老控制器路由未部署）
   | "conflict" // 409（If-Match 不匹配）
   | "ambiguous" // 409 ambiguous_task（同 id 跨多团队，需 ?team=）
+  | "writes_stopped" // 409 meta_writes_stopped（W5 停止窗：meta 写全局停用）
   | "not_found" // 404
   | "forbidden" // 401/403
   | "other"; // 428/5xx/网络等其余
@@ -59,7 +60,11 @@ export function classifyMetaError(e: unknown): MetaErrorKind {
       : undefined;
   if (st === 405) return "unsupported";
   if (st === 404) return "not_found";
-  if (st === 409) return code === "ambiguous_task" ? "ambiguous" : "conflict";
+  if (st === 409) {
+    if (code === "ambiguous_task") return "ambiguous";
+    if (code === "meta_writes_stopped") return "writes_stopped";
+    return "conflict";
+  }
   if (st === 401 || st === 403) return "forbidden";
   return "other";
 }

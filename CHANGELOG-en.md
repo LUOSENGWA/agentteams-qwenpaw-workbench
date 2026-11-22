@@ -1,3 +1,20 @@
+## 0.5.2-beta9.6 (1.2.8–1.2.9+ unified line · batch 9.6: meta editor named failure states on cutover stacks — W5 stop window + service-managed read-only · 2026-11-22 night)
+
+> **Trigger**: a18 cutover-stack deep regression (STATUS (130)(132)(135)) found two workbench frontend write-failure UX defects on cutover stacks: ① with AGENTTEAMS_TASKFORGE_STOP_META_WRITES=1, PUT /tasks/{id}/meta returns 409 + body code=`meta_writes_stopped` (controller task_meta_commit.go L395-401) and classifyMetaError classified it as generic conflict → the UI falsely reported "changed elsewhere — reloaded" and auto-re-read = **misleading infinite loop** (writes are globally stopped, not concurrent modification); ② service-first tasks (the cutover-era norm): GET /tasks/{id}/meta = 200 (cutover reader, service row) but PUT = 404 "task not found" (legacy OSS write path has no object; BUG-② write cutover not landed) → MetaEditorModal treated PUT not_found as "route not deployed" = **silent close + user edits lost** with no explanation.
+>
+> **Scope**: frontend/src/api/domains/meta.ts (MetaErrorKind += writes_stopped + classifyMetaError 409 code=meta_writes_stopped branch) + frontend/src/components/MetaEditorModal.tsx (two named states in the save path) + 2 i18n dict keys (zh/en) + new vitest case.
+
+### Implementation
+
+- **writes_stopped named state**: 409 + body code=`meta_writes_stopped` → its own kind (no longer conflated with conflict) → inline red text "Meta writes are stopped (W5 stop window)…", **no automatic ETag re-read** (meaningless), user edits preserved.
+- **PUT not_found named state**: PUT 404 after a successful GET = no writable meta object on the controller side for this entry (service-managed task / object absent) → inline red text "Write rejected: … this surface is read-only", **modal and user edits kept open** (the silent onUnsupported-close path is reserved for GET-time 404/405 = "route not deployed / object vanished" semantics).
+- **i18n**: 2 new keys in missing.ts (zh key + en translation), passes i18n-gate (DICT missing=0 dup=0).
+
+### Verification
+
+- Frontend gates: tsc --noEmit 0 errors + vite build OK + vitest meta-editor suite (incl. new case "409 meta_writes_stopped is its own kind") green + i18n-gate DICT missing=0 dup=0.
+- Backend root-cause fixes (BUG-① ETag trailing newline / BUG-② two-line write cutover + service dual-mode CAS) remain user-ruling items (STATUS (131)(135)); this version = honest named frontend states for existing backend behavior, without waiting for the backend fix.
+
 ## 0.5.2-beta9.3 (1.2.8–1.2.9+ unified line · batch 9.3: P1 conditional layer FastAPI-0.163.2 compatibility fix — kb-domain 5 endpoints move to endpoint-level ETag wrapping · 2026-11-22)
 
 > **Trigger**: After beta9.2's P1 frontend etagMiddleware (kb-tree + version conditional revalidation) shipped, the cross-check verification line measured QwenPaw002/003 live: **no ETag header on any plugin GET endpoint** (auth-status/config/health/teams-structure responses carry only date/server/content-length/content-type) → root-caused: host fastapi 0.163.2 turned include_router into a lazy `_IncludedRouter` proxy (no longer flattens child Route objects into router.routes) and dispatch rebuilds the ASGI app from the endpoint (`from_api_route(original_route.endpoint, ...)` → `context.app = request_response(original_route.get_route_handler())`) — **route.app is never consulted** → conditional.apply_to_router()'s route-level wrapping is a silent no-op on this host (in-container minimal repro: wrapping route.app then requesting yields wrapped_app_calls=0; endpoint-level replacement does inject ETags). i.e. beta9.2 P1's frontend half is done but the **server half is dead = no ETag source = the whole conditional-revalidation feature spins idle**.

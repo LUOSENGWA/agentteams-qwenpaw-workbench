@@ -1,3 +1,21 @@
+## 0.5.2-beta9.6（1.2.8–1.2.9+ 统一线 · 批次 9 子批 6：meta 编辑器 cutover 栈写失败命名态——W5 停止窗 + 服务面任务只读态 · 2026-11-22 夜）
+
+> **起因**：a18 cutover 栈深度回归（STATUS (130)(132)(135)）发现两个 workbench 前端在切流栈上的写失败 UX 缺陷：① `AGENTTEAMS_TASKFORGE_STOP_META_WRITES=1` 时 PUT /tasks/{id}/meta 返回 409 + body code=`meta_writes_stopped`（控制器 task_meta_commit.go L395-401），classifyMetaError 把它归为通用 conflict → UI 误报「已被他人修改，已重新载入最新版本」并自动重读 = **误导性无限循环**（写是全局停用，不是并发修改）；② service-first 任务（cutover 后常态）GET /tasks/{id}/meta 200（cutover reader 服务行）但 PUT = 404「task not found」（legacy OSS 写路径无对象，BUG-② 写切未落）→ MetaEditorModal 把 PUT not_found 当「路由未部署」处理 = **静默关弹窗 + 用户编辑全丢**、无任何解释。
+>
+> **范围**：frontend/src/api/domains/meta.ts（MetaErrorKind 增 writes_stopped + classifyMetaError 409 code=meta_writes_stopped 分支）+ frontend/src/components/MetaEditorModal.tsx（save 路径两个命名态：writes_stopped 明确告知不重读、PUT not_found 明确告知「控制器侧无可写 meta（服务面管理）本界面只读」且保留用户编辑不静默关闭）+ i18n 字典 2 键（zh/en）+ vitest 新用例。
+
+### 实现
+
+- **writes_stopped 命名态**：409 + body code=`meta_writes_stopped` → 独立 kind（不再混入 conflict）→ 弹窗内红字「meta 写入已停用（W5 停止窗）：该 meta 由任务模块管理，本界面不可写」，**不触发自动重读 ETag**（重读无意义）、保留用户编辑文本。
+- **PUT not_found 命名态**：PUT 404（此前 GET 成功）= 控制器侧对该条目无可写 meta 对象（服务面任务 / 对象不存在）→ 红字「写入被拒：控制器侧没有该条目可写的 meta（服务面管理），本界面只读」，**保留弹窗与用户编辑**（不再走 onUnsupported 静默关闭路径——该路径只留给 GET 即 404/405 的「路由未部署/对象消失」语义）。
+- **i18n**：missing.ts 2 新键（zh key + en 译文），过 i18n-gate（DICT 缺=0 重=0）。
+
+### 验证
+
+- 前端门禁：tsc --noEmit 0 错误 + vite build 成功 + vitest meta-editor 套件（含新用例「409 meta_writes_stopped is its own kind」）全绿 + i18n-gate DICT 缺=0 重=0。
+- 行为语义对照：controller legacy 路径健康栈（meta.json 对象在位）PUT 404 极罕见 = 新命名态不影响旧语义；405 老控制器路径不变（静默隐藏入口）。
+- 注：后端根因修复（BUG-① ETag 尾换行 / BUG-② 写切两行路由 + service 双模 CAS）= 用户拍板项（STATUS (131)(135)），本版本 = 前端面对既有后端行为的诚实命名，不等后端修。
+
 ## 0.5.2-beta9.5（1.2.8–1.2.9+ 统一线 · 批次 9 子批 5：注释清理 wave1-D workbench 面 + beta9.4 内容并入 · 2026-11-22）
 
 > **起因**：int 线注释清理 Wave-1（D 报告 tmp/comment-audit-D-20261122.md，workbench 20 文件审计）判定 Tautology/Stale 注释 186 行删除 + 19 行剥短（行为零改动，纯注释面）。按「0.5.2 beta a.b 继续无限 bump b」约定，注释清理落盘后 bump b → beta9.5。

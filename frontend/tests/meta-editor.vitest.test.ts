@@ -38,6 +38,14 @@ describe("classifyMetaError", () => {
     ).toBe("ambiguous");
   });
 
+  it("409 meta_writes_stopped (W5 stop window) is its own kind", () => {
+    expect(
+      classifyMetaError(
+        new MetaApiError("HTTP 409", 409, "meta_writes_stopped"),
+      ),
+    ).toBe("writes_stopped");
+  });
+
   it("falls back to the HTTP prefix in plain Error messages", () => {
     expect(classifyMetaError(new Error("HTTP 405: nope"))).toBe("unsupported");
     expect(classifyMetaError(new Error("boom"))).toBe("other");

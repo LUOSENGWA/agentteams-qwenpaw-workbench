@@ -179,7 +179,25 @@ export default function MetaEditorModal(props: MetaEditorModalProps) {
       onClose();
     } catch (e) {
       const why = classifyMetaError(e);
-      if (why === "unsupported" || why === "not_found") {
+      if (why === "writes_stopped") {
+        // W5 停止窗（AGENTTEAMS_TASKFORGE_STOP_META_WRITES=1）：meta 写全局
+        // 停用、任务模块是写权威 = 重读 ETag 无意义，明确告知且保留用户编辑。
+        setMsg({
+          ok: false,
+          text: tr("meta 写入已停用（W5 停止窗）：该 meta 由任务模块管理，本界面不可写"),
+        });
+        return;
+      }
+      if (why === "not_found") {
+        // PUT 404 而此前 GET 成功 = 控制器侧对该条目无可写 meta 对象（服务面
+        // 任务 / 对象不存在）= 只读面，明确告知并保留用户编辑，不静默关闭。
+        setMsg({
+          ok: false,
+          text: tr("写入被拒：控制器侧没有该条目可写的 meta（服务面管理），本界面只读"),
+        });
+        return;
+      }
+      if (why === "unsupported") {
         onUnsupported?.();
         onClose();
         return;
