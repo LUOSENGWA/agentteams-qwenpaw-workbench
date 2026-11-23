@@ -6,7 +6,6 @@ import {
   StarIcon,
   StarOutlineIcon,
   MessageIcon,
-  UsersIcon,
   FolderIcon,
 } from "./icons";
 import type * as ReactNS from "react";
@@ -17,11 +16,9 @@ import { useT } from "../i18n";
 import { MxcAvatar } from "../MxcAvatar";
 import { formatChatTime } from "../util";
 import WorkerSessionDot from "./WorkerSessionDot";
-import { WbTooltip } from "./WbTooltip";
 import {
   CARD_RADIUS,
   GREEN,
-  PRIMARY,
   lastBodyPreview,
   memberShortName,
   unreadBadgeOf,
@@ -32,7 +29,10 @@ const host = window.QwenPaw.host;
 const React = host.React;
 const antd = host.antd;
 
-/** 团队群卡片：名称+未读+成员 chips（点成员发 DM）+头像堆叠。 */
+/** 团队群卡片（beta9.7 精简·去头像）：名称行（名称+时间+收藏+未读徽章，未读徽章由
+ * 头像角标移至名称行尾）+项目名+N 人 tag+最后消息预览+成员 chips
+ * （点成员发 DM）。去掉左侧占位头像与右侧成员头像堆叠（人数语义
+ * 由「N 人」tag 承担）——卡片信息密度降一档。 */
 export function GroupCard({
   room,
   user_id,
@@ -60,7 +60,8 @@ export function GroupCard({
 }) {
   const t = useThemeColors();
   const tr = useT();
-  const memberEntries = Object.entries(room.members || {}).slice(0, 3);
+ // beta9.7：未读徽章改挂名称行尾（原挂占位头像角标；头像已移除）。
+  const ub = unreadBadgeOf(room);
  // （P8b）：成员列表默认隐藏（成员多的房间 chips 占卡高度，
   // 房间列又长又密），点「N 人」tag 展开/收起。
   const [membersOpen, setMembersOpen] = React.useState(false);
@@ -78,43 +79,31 @@ export function GroupCard({
       onClick={() => onOpenRoom?.(room.room_id)}
       style={{ borderRadius: CARD_RADIUS, cursor: "pointer" }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
- {/* 群卡片加头像（原无头像，未读气泡无处挂）——
- 头像右上角=未读徽章（红=highlight/灰=普通未读）。 */}
-        {(() => {
-          const avatar = (
-            <antd.Avatar size={32} style={{ backgroundColor: PRIMARY, flexShrink: 0 }}>
-              <UsersIcon size={16} />
-            </antd.Avatar>
-          );
-          // 自绘 UnreadBubble（居中+含住+白描边环）。
-          const ub = unreadBadgeOf(room);
-          return (
-            <div style={{ position: "relative", flexShrink: 0, lineHeight: 0 }}>
-              {avatar}
-              {ub ? <UnreadBubble count={ub.count} color={ub.color} /> : null}
-            </div>
-          );
-        })()}
+      <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div
-            style={{
-              fontWeight: 600,
-              fontSize: 15,
-              // 房间名自动换行防省略号丢信息（行尾时间/收藏/⋯随 inline
-              // 流续排）；卡片高度动态随行数。
-              whiteSpace: "normal",
-              wordBreak: "break-word",
-            }}
-          >
-            {room.name}
-            {groupRunning ? <WorkerSessionDot state="running" /> : null}
+          {/* 名称行：名称（flex:1 可换行）+时间+收藏+未读徽章（beta9.7：占位头像
+              与成员头像堆叠已移除，未读徽章挂名称行尾）。 */}
+          <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+            <div
+              style={{
+                flex: 1,
+                minWidth: 0,
+                fontWeight: 600,
+                fontSize: 15,
+                // 房间名自动换行防省略号丢信息；卡片高度动态随行数。
+                whiteSpace: "normal",
+                wordBreak: "break-word",
+              }}
+            >
+              {room.name}
+              {groupRunning ? <WorkerSessionDot state="running" /> : null}
+            </div>
             <span
               style={{
                 fontSize: 11,
                 color: t.textSecondary,
                 fontWeight: 400,
-                marginLeft: 8,
+                flexShrink: 0,
               }}
             >
               {formatChatTime(room.last_ts)}
@@ -138,6 +127,28 @@ export function GroupCard({
             >
               {isFavorite ? <StarIcon size={15} /> : <StarOutlineIcon size={15} />}
             </span>
+            {/* 未读徽章（红=highlight/灰=普通未读；beta9.7 自头像角标移至名称行尾）。 */}
+            {ub ? (
+              <span
+                style={{
+                  minWidth: 18,
+                  height: 18,
+                  padding: "0 5px",
+                  boxSizing: "border-box",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderRadius: 9,
+                  fontSize: 11,
+                  fontWeight: 600,
+                  color: "#fff",
+                  background: ub.color,
+                  flexShrink: 0,
+                }}
+              >
+                {ub.count > 99 ? "99+" : ub.count}
+              </span>
+            ) : null}
             {/* 房间操作（退出/退出并删除）已收口到「房间详情」Drawer。 */}
           </div>
           {/* 房间名下面显示项目名
@@ -229,35 +240,6 @@ export function GroupCard({
                 </antd.Tag>
               ))}
             </div>
-          ) : null}
-        </div>
-        {/* 成员头像堆叠（取前 3） */}
-        <div style={{ display: "flex", alignItems: "center" }}>
-          {memberEntries.length === 0 ? (
-            <antd.Avatar size="small" style={{ backgroundColor: PRIMARY }}>
-              {room.name.slice(0, 1)}
-            </antd.Avatar>
-          ) : (
-            memberEntries.map(([mxid, member], i) => (
-              <WbTooltip key={mxid} title={memberShortName(mxid, member)}>
-                <MxcAvatar
-                  url={member.avatar_url}
-                  size="small"
-                  style={{
-                    backgroundColor: PRIMARY,
-                    marginLeft: i === 0 ? 0 : -8,
-                    border: `2px solid ${t.popoverBg}`,
-                  }}
-                >
-                  {memberShortName(mxid, member).slice(0, 1)}
-                </MxcAvatar>
-              </WbTooltip>
-            ))
-          )}
-          {room.member_count > 3 ? (
-            <span style={{ fontSize: 12, color: t.textSecondary, marginLeft: 6 }}>
-              +{room.member_count - 3}
-            </span>
           ) : null}
         </div>
       </div>

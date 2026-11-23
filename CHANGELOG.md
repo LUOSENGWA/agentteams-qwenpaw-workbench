@@ -1,3 +1,23 @@
+## 0.5.2-beta9.7（1.2.8–1.2.9+ 统一线 · 批次 9 子批 7：群列表卡片精简（去头像）· 2026-11-23 夜）
+
+> **起因**：用户实测反馈「群列表的卡片要精简，头像去掉」——团队群卡信息密度过高：左侧 32px 占位头像（UsersIcon 通用图标，零信息量）+ 右侧成员头像堆叠（前 3 +「+N」）+「N 人」tag，人数语义重复表达。
+>
+> **范围**：frontend/src/components/TeamOverviewCards.tsx（GroupCard 重排；DmCard 首字母头像 = 身份载体，不在本次范围）。
+
+### 实现
+
+- **去头像**：移除左侧 32px UsersIcon 占位头像块 + 右侧成员头像堆叠（前 3 +「+N」）——人数语义由「N 人」tag 完整承担（点它仍展开成员 chips = DM 入口不变）。
+- **未读徽章迁移**：自头像角标（absolute）移至名称行尾（inline 圆角徽章，红=highlight/灰=普通未读，视觉规格与原 UnreadBubble 一致；99+ 截断同规格）。
+- **名称行重排**：名称（flex:1 可换行）+ 时间 + 收藏星 + 未读徽章 = 单行顶对齐，卡高随行数。
+- **保留**：项目名行、「N 人」tag（成员 chips 开关）、待决策琥珀徽章、最后消息预览（72 字 + 媒体标记）、成员 chips（点成员发 DM）。
+- 死 import 清理（UsersIcon / WbTooltip / PRIMARY——去头像后本文件无其他使用点）。
+
+### 验证
+
+- 前端门禁：tsc --noEmit 0 错误 + vite build 成功（dist 重建）+ i18n-gate 过（本版无新增 i18n 键）。
+- 变更面 = 单文件（TeamOverviewCards.tsx：GroupCard JSX 结构 + import 列表）；DmCard / TeamOverview / ProjectRoomsColumn 零改动。
+- live 装机验证：QwenPaw002/003 装 0.5.2-beta9.7 后看群列表卡片观感（用户已拍板「002/003 不需要我批准」= 免批安装）。
+
 ## 0.5.2-beta9.6（1.2.8–1.2.9+ 统一线 · 批次 9 子批 6：meta 编辑器 cutover 栈写失败命名态——W5 停止窗 + 服务面任务只读态 · 2026-11-22 夜）
 
 > **起因**：a18 cutover 栈深度回归（STATUS (130)(132)(135)）发现两个 workbench 前端在切流栈上的写失败 UX 缺陷：① `AGENTTEAMS_TASKFORGE_STOP_META_WRITES=1` 时 PUT /tasks/{id}/meta 返回 409 + body code=`meta_writes_stopped`（控制器 task_meta_commit.go L395-401），classifyMetaError 把它归为通用 conflict → UI 误报「已被他人修改，已重新载入最新版本」并自动重读 = **误导性无限循环**（写是全局停用，不是并发修改）；② service-first 任务（cutover 后常态）GET /tasks/{id}/meta 200（cutover reader 服务行）但 PUT = 404「task not found」（legacy OSS 写路径无对象，BUG-② 写切未落）→ MetaEditorModal 把 PUT not_found 当「路由未部署」处理 = **静默关弹窗 + 用户编辑全丢**、无任何解释。
