@@ -67,6 +67,7 @@ Single-entry deployments normally need **none** of these; they are for legacy de
 
 - After install, open the **Self-check tab**: L0 (backend alive) → L1 (connectivity) → L2 (auth & API) → L3 (per-room live test); with a single entry, L1/L2 probe the derived addresses.
 - Console is not public on single-entry deployments → the **Model gateway** page (providers/alias browsing and writes) auto-degrades; legacy deployments can restore it by configuring the Higress Console URL/credentials under Advanced.
+- **Model-access probe (honest degradation)**: per-Worker model-access info is probed via `GET /api/v1/model-access?worker=`; **neither controller line implements this endpoint yet** → on 404 the frontend by-design degrades to "no access info" (no throw, UI stays up). The shared model-access table list `GET /api/v1/model-access-tables` is a real endpoint (present on both controller lines). See [Controller version compatibility](./15-controller-compatibility-en.md) "Contract-gap probes".
 
 ## Credential security
 

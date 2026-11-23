@@ -28,14 +28,14 @@ The workbench gets its data from the AgentTeams Controller. Some features depend
 
 ## v1.2.5–v1.2.8 endpoint family (0.5.2 adaptation line, verified against upstream v1.2.8 source 2026-11-19)
 
-The table above covers the v1.2.3→v1.2.4 period. The 0.5.2 workbench series adapts the **v1.2.5–v1.2.8 family** of controller endpoints (verified line-by-line against the upstream v1.2.8 source `dc3c3545`; see `state/r1-2/WB-1.2.8-GAPSCAN.md`). **v1.2.8 is the current milestone of the adaptation line, not its end**: upstream keeps evolving (v1.2.9+ is on the way) and the workbench keeps tracking it. The workbench sets no version gate — on an older controller these features are simply invisible.
+The table above covers the v1.2.3→v1.2.4 period. The 0.5.2 workbench series adapts the **v1.2.5–v1.2.8 family** of controller endpoints (verified line-by-line against the upstream v1.2.8 source `dc3c3545`; see `state/r1-2/WB-1.2.8-GAPSCAN.md`). **v1.2.8 is the current milestone of the adaptation line, not its end**: upstream keeps evolving (v1.2.9+ is on the way) and the workbench keeps tracking it. The workbench sets no version gate — on an older controller these features are simply invisible. Note also: the adaptation line now extends to the **task/v1 generation** (table below — orthogonal to version numbers: the generation depends on whether the stack has the TaskForge gateway cutover enabled, not on any specific v1.2.x tag).
 
 ### v1.2.5+ already consumed (shipped in 0.5.2)
 
 | Feature (workbench UI location) | Data endpoint | Behavior when missing |
 |------|------|------|
 | Worker env (edit / effective-env readback) | `PUT /workers/{name}` (`env`/`envEditable`) | older controllers silently ignore the field (save succeeds, value inert) |
-| Worker gateway identity probe + consumer auth repair | `POST /workers/{name}/gateway-probe` · `POST /gateway/consumers/{name}/bind` | raw error surfaced (404/501 = older controller) |
+| Worker gateway identity probe + consumer auth repair | `POST /workers/{name}/gateway-probe` · `POST /gateway/consumers/{id}/bind` (the path parameter is `{id}`; the frontend sends `worker-<name>`) | raw error surfaced (404/501 = older controller) |
 | Coding CLI install / upgrade / config | worker coding-cli endpoints | entry hidden |
 | Worker checkpoints / project intervention timeline | `/workers/{name}/checkpoints/{graph,status}` · `/projects/{p}/history` | 404/405 → timeline not rendered (honest degradation) |
 | Skill center (catalog / assignment matrix) | skills endpoints | entry hidden |
@@ -48,7 +48,6 @@ The table above covers the v1.2.3→v1.2.4 period. The 0.5.2 workbench series ad
 |------|------|------|
 | Runtime diagnostics (Cluster → Diagnostics) | `GET /monitoring` · `GET /monitoring/{kind}/{name}/logs` | 404/405 → note + fallback to "component logs" card (Docker API proxy) |
 | Runtime handoff (worker detail → runtime switch) | `GET/POST /workers/{name}/runtime-handoff` (ETag) | 404/405 → entry hidden |
-| Recoverable interrupted tasks visibility (checkpoint card) | `GET /tasks/recoverable` | 404/405 → block not rendered |
 | Manager model connectivity (Manager detail → model connectivity card) | `GET /managers/{name}/model-status` · `POST /managers/{name}/gateway-probe` | status line hidden; probe button shows the raw error |
 | OpenClaw autonomy check (worker env panel) | `PUT /workers/{name}` `llmHeartbeatEnabled` | older controllers ignore the field (value not read back → switch snaps back) |
 | Skill load-failure badge (worker status card / skill panel) | `skillWarnings` in `GET /workers` status | field absent → badge / alert not shown |
@@ -56,7 +55,39 @@ The table above covers the v1.2.3→v1.2.4 period. The 0.5.2 workbench series ad
 | task-rooms archive family | task-rooms archive endpoint | pending (chat-surface batch, deferred) |
 
 - `POST /gateway/assets/...` (model/MCP catalog probing) is a **dashboard-side** endpoint; the workbench does not consume it, so it is not listed above.
+- `GET /api/v1/tasks/recoverable` (recoverable interrupted tasks): **registered on both controller lines (the endpoint exists)** but **not consumed by the workbench** (no frontend call site; the endpoint requires a worker/team-leader service-account identity, which the workbench account cannot list) — noted here only for endpoint existence; it does not enter the consumption matrix above.
 - "Older controller" = any of v1.2.7 or earlier; missing features uniformly degrade to "hidden or raw error" — no crashes, no fabricated data.
+
+## task/v1 generation (TaskForge cutover stacks)
+
+> The table above (v1.2.3→v1.2.8) is the **legacy-generation** endpoint line. task/v1-generation endpoints depend on whether the stack has the TaskForge gateway + cutover switch enabled, orthogonal to any specific v1.2.x tag. The 0.5.2-beta9.x workbench series **actually consumes** the following task/v1-generation endpoints (three forms = main line / night-legacy line / night+cutover gateway-cutover line; details follow the three-layer audit `state/r1-2/WB-API-AUDIT-20261123.md` §1/§2 master tables):
+>
+> - **legacy generation**: projects addressed by name, spawn/OSS `meta.json` as the source of truth;
+> - **task/v1 generation**: the TaskForge service is the source of truth, projects/tasks addressed by uid (`project_uid` / task id).
+
+| Endpoint family | Path | main line | night-legacy line | night+cutover (gateway cutover) | Notes |
+|-----------------|------|:---------:|:-----------------:|:------------------------------:|-------|
+| uid project surface | `GET/POST /api/v1/projects` | ✅ | conditionally registered (depends on the cutover switch) | ✅ (gateway forwards to the service) | project list/create; returns uid-surface projects on task/v1-generation stacks |
+| Task list (project dimension) | `GET /api/v1/tasks?project_uid=` | ✅ | ✅ (when not cut over) | ✅ (gateway) | detail-level fallback data source + the connector aggregation endpoint's new-generation path |
+| task-scope family | `GET /tasks/{id}` · files `GET/POST` · `complete`/`cancel`/`accept`/`plan`/`reject`/`submit`/`begin` · meta `GET/PUT` | ✅ | ✅ (individual endpoints gated by the cutover switch) | ✅ (gateway) | task cancel (post X-1 migration) works on all three forms |
+| task-scope attention | `POST/GET /tasks/{id}/attention` · `POST /tasks/{id}/attention/resolve` | — | — | ✅ only | 404/403 → the frontend falls back to the legacy room surface (dual-track; not a dangling call) |
+| task-scope artifacts/progress | `GET /tasks/{id}/artifacts` · `POST /tasks/{id}/progress/artifacts` | — | — | ✅ exists | the endpoint exists but the workbench **does not currently consume it** (no frontend call site) |
+| project meta write | `PUT /api/v1/projects/{id}/meta` (If-Match CAS) | ✅ | **removed (U4-4)** | ✅ (restored by the gateway) | on night-legacy stacks project meta writes are dangling (the frontend has no capability gating) |
+| project lifecycle writes | `POST /projects/{id}/pause` / `resume` / `complete` / `replan` / `cancel` (+ `POST /projects` create) | ✅ | **removed (U4-4)** | ✅ (restored by the gateway, forwarded to the service) | buttons are gated by project state only, not by capability — see [Artifacts & projects](./06-artifacts-en.md) |
+| project rooms authority endpoint | `GET /api/v1/projects/{id}/rooms` | — | ⚠️ night-only | ⚠️ night-only | when the endpoint is absent the frontend derives project rooms from the workflow snapshot (no error) |
+| project meta reconcile | `GET /api/v1/projects/{id}/meta:reconcile` | — | ⚠️ night-only | ⚠️ night-only | night-line-only endpoint |
+| project artifacts rail | `GET /api/v1/mfgraph/…` (events / workspaces / snapshots family) | — | — | ✅ only (gateway) | the project-page Artifacts rail data plane; on main / night-legacy stacks the rail = honest empty state (see [Artifacts & projects](./06-artifacts-en.md)) |
+
+### Contract-gap probes (honest degradation)
+
+Endpoints the frontend actively probes but that **neither controller line implements** (verified tree-wide: the path does not exist; the frontend by-design degrades gracefully on 404 without throwing):
+
+| Probe endpoint | UI purpose | Probe-result handling |
+|----------------|------------|-----------------------|
+| `GET /api/v1/knowledge/scopes` | knowledge-scope probing (knowledge base page) | 404 / other errors → classified degraded display, no throw |
+| `GET /api/v1/model-access?worker=` | single-Worker model access info | 404 → degraded to "no access info" (`unsupported=true`), UI stays up |
+
+These probes are an "honest degradation" design by nature: **an absent endpoint is not an error**; once upstream implements it, the corresponding UI lights up automatically.
 
 ## Rule (no version gate on the workbench side)
 

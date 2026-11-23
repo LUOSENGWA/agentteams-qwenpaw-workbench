@@ -1,6 +1,20 @@
 # Workflows
 
-Execution views for team tasks/workflows. Data source: Controller projects/workflows (L2 limited to accessible projects).
+Execution views for team tasks/workflows (L2 limited to accessible projects). The data source depends on the controller **generation** — see "Data source (dual-track · generations)" below.
+
+## Data source (dual-track · generations)
+
+The data plane has **two generations**, read through **two tracks**:
+
+- **legacy generation**: the Controller projects/workflows surface is the source of truth (spawn / OSS `meta.json`), projects addressed by name;
+- **task/v1 generation**: the TaskForge service is the source of truth, projects/tasks addressed by uid (`project_uid` / task id).
+
+| Surface | Data path | Notes |
+|---------|-----------|-------|
+| List level (project list / right column / home "Task progress" card / board) | connector aggregation endpoint `GET /agentteams-proxy/projects-workflow` | dual-generation scan assembly: `projects` list + `workflows[project_uid]` (= `nodes` / `edges` / `interrupts` / `tasks_detail` / `title` / `status` / `summary`); on the new generation a single `GET /api/v1/tasks` call is grouped by `project_uid` |
+| Detail level (single-project card / task inspection drawer) | primary track = Controller `GET /api/v1/projects/{id}/workflow`; that endpoint 404s under the task/v1 generation → fallback `GET /api/v1/tasks?project_uid={id}`, assembling `tasks_detail` locally | beta9.8 fixed the fallback parameter name (`?project=` → `?project_uid=`); non-404 errors still propagate |
+
+- **beta9.10**: when `nodes` is empty, the board / workflow-board view falls back to consuming `tasks_detail` and synthesizes task rows — planning-state projects are no longer an empty board (verified live on d41: the board's "Completed" column shows task rows).
 
 ## Four views (Segmented switcher; the chosen view persists across refreshes)
 
@@ -28,8 +42,12 @@ Execution views for team tasks/workflows. Data source: Controller projects/workf
 - Only workflows with nodes appear in the topology view (the Segment count is the number of workflows with a topology)
 - Click a node for details
 
+## Standalone task board page
+
+The sidebar "Task board" entry is a **standalone page** split out of the main workbench (route `/plugin/agentteams-qwenpaw-workbench/board`, menu item id `agentteams-qwenpaw-workbench.board-entry` — beta9.9 fixed a dead entry caused by the menu id colliding with the route id). Its data plane reuses existing endpoints (project summaries + the connector's aggregated workflow snapshot + task-level `GET /tasks/{id}/meta?team=`, polled every 5 s) with **zero new HTTP surfaces**; the board likewise applies the beta9.10 `tasks_detail` fallback when `nodes` is empty.
+
 ## Relationship to other pages
 
-- Home's "Task progress" card is the workflow count summary — clicking through lands here
+- Home's "Task progress" card is the count summary of the same data plane (connector aggregation + dual-track) — clicking through lands here
 - The Artifacts page aggregates deliverables per project; workflows are the process, artifacts are the results
 - L2 users see only projects their account can access; L1 sees everything

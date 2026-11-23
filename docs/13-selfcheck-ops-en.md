@@ -24,6 +24,8 @@ When something breaks, run the self-check first — each layer isolates one faul
 - SGLang / GPU load overview
 - When the backend feature is off the endpoint 404s → the card simply **doesn't render** (silent, no error) — not seeing this module in L2 mode is expected
 
+**Attention aggregation endpoint first-call 502 (fixed in 0.5.2-beta9.9)**: the attention aggregation endpoint (`GET /agentteams-proxy/attention`) previously relied on the probe cache refreshed by foreground traffic for credential selection; with no foreground traffic the cache stayed empty → every first call 502'd "Controller token not configured". Since beta9.9 a proactive probe (`ensure_probe_before_dial`, one-off, 30 s cache + single-flight) runs before the first dial to guarantee the credential path — the same credential selection as the other proxy endpoints (file-sync / worker-status); legacy / unprobed scenarios keep the old semantics (502).
+
 ## Suggested triage order
 
 1. L0 red → reinstall the plugin / check the host version ([Install & upgrade](./01-install-en.md))

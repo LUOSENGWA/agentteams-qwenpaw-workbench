@@ -24,9 +24,12 @@
 
 | 数据 | 正源 | 说明 |
 |------|------|------|
-| 团队/Worker CRD、项目、技能、集群状态 | Controller API | 结构化数据的唯一事实源 |
-| 房间消息、审批、附件、`` | Matrix | 房间侧事实（Controller 没有的视图） |
-| 工作流执行树 | Controller（spawn 正源填充） | 拓扑视图据此渲染 |
+| 团队/Worker CRD、技能、集群状态 | Controller API | 结构化数据的唯一事实源 |
+| 项目 | 按代际：legacy 代际 = Controller projects 面；task/v1 代际 = uid 面（TaskForge 服务正源） | 见 [Controller 版本兼容](./15-controller-compatibility.md) |
+| 房间消息、审批 | Matrix | 房间侧事实（Controller 没有的视图） |
+| 房间附件（首页「产物」卡） | Matrix `m.file`/`m.image` | 连接器 `/artifacts` 端点跨房间聚合，不经 Controller |
+| 项目交付物（项目页 Artifacts rail） | **MFGraph（service 侧）** | 非 Controller 主面；仅 TaskForge 切流（cutover）栈存在，见 [产物与项目](./06-artifacts.md) |
+| 工作流执行树 | legacy 代际 = Controller（spawn 正源填充）；task/v1 代际 = TaskForge 任务面（`tasks_detail`） | 前端双轨读取 + 连接器聚合装配，见 [工作流](./05-workflows.md) |
 
 ## 权限模型
 

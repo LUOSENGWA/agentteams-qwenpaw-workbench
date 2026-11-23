@@ -67,6 +67,7 @@
 
 - 装完先看 **自检 tab**：L0（后端存活）→ L1（连通性）→ L2（认证与 API）→ L3（房间实测）；单入口下 L1/L2 探测的就是派生后的地址。
 - 单入口部署 Console 不对外 → **模型网关页**（providers/alias 浏览与写操作）自动降级；旧部署仍可在高级区配置 Higress Console 地址/账密恢复该能力。
+- **模型授权探测（诚实降级）**：单 Worker 模型授权信息经 `GET /api/v1/model-access?worker=` 探测；**该端点在当前两线控制器均未实现** → 404 时前端 by-design 降级为「无授权信息」（不抛错、UI 不炸）；共享模型授权表清单 `GET /api/v1/model-access-tables` 为真实端点（两线控制器均有）。详见 [Controller 版本兼容](./15-controller-compatibility.md)「契约缺口探测」。
 
 ## 凭据安全
 

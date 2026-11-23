@@ -28,14 +28,14 @@
 
 ## v1.2.5–v1.2.8 系列端点（0.5.2 适配线，2026-11-19 对上游 v1.2.8 源码核实）
 
-上表覆盖 v1.2.3→v1.2.4 期。工作台 0.5.2 系列适配的是**v1.2.5–v1.2.8 系列**端点（逐条对上游核心 v1.2.8 源码 `dc3c3545` 核实，见 `state/r1-2/WB-1.2.8-GAPSCAN.md`）。**v1.2.8 是适配线的当前里程碑，不是终点**：上游持续演进（1.2.9+ 在路上），工作台随上游继续适配。工作台不设版本门——旧 Controller 上这些新功能只是不可见。
+上表覆盖 v1.2.3→v1.2.4 期。工作台 0.5.2 系列适配的是**v1.2.5–v1.2.8 系列**端点（逐条对上游核心 v1.2.8 源码 `dc3c3545` 核实，见 `state/r1-2/WB-1.2.8-GAPSCAN.md`）。**v1.2.8 是适配线的当前里程碑，不是终点**：上游持续演进（1.2.9+ 在路上），工作台随上游继续适配。工作台不设版本门——旧 Controller 上这些新功能只是不可见。另注意：适配线已延伸到 **task/v1 代际**（下表，与版本号正交——代际取决于栈是否开 TaskForge 网关切流，而非某个 v1.2.x tag）。
 
 ### v1.2.5+ 已消费（0.5.2 既有）
 
 | 功能（工作台 UI 位置） | 数据端点 | 缺失时的表现 |
 |------|------|------|
 | Worker 环境变量（env 编辑 / 生效环境回读） | `PUT /workers/{name}`（`env`/`envEditable`） | 旧控制器静默忽略字段（保存不报错、值不生效） |
-| Worker 网关身份探测 + Consumer 鉴权修复 | `POST /workers/{name}/gateway-probe` · `POST /gateway/consumers/{name}/bind` | 错误码原样显示（404/501 = 旧控制器） |
+| Worker 网关身份探测 + Consumer 鉴权修复 | `POST /workers/{name}/gateway-probe` · `POST /gateway/consumers/{id}/bind`（路径参数为 `{id}`，前端传 `worker-<name>`） | 错误码原样显示（404/501 = 旧控制器） |
 | Coding CLI 安装 / 升级 / 配置 | worker coding-cli 系列端点 | 入口隐藏 |
 | Worker 检查点 / 项目干预时间线 | `/workers/{name}/checkpoints/{graph,status}` · `/projects/{p}/history` | 404/405 → 时间线不渲染（诚实降级） |
 | 技能中心（目录 / 分配矩阵） | skills 系列端点 | 入口隐藏 |
@@ -48,7 +48,6 @@
 |------|------|------|
 | 运行时诊断（集群 → 运行时诊断） | `GET /monitoring` · `GET /monitoring/{kind}/{name}/logs` | 404/405 → 提示 + 回落「组件日志」卡（Docker API 代理） |
 | 运行时交接（Worker 详情 → 运行时切换） | `GET/POST /workers/{name}/runtime-handoff`（ETag） | 404/405 → 入口隐藏 |
-| 中断任务可恢复性（检查点卡） | `GET /tasks/recoverable` | 404/405 → 块不渲染 |
 | Manager 模型连通性（Manager 详情 → 模型连通性卡） | `GET /managers/{name}/model-status` · `POST /managers/{name}/gateway-probe` | 状态行不显示；探测按钮显错误码 |
 | OpenClaw 自主检查开关（Worker 环境面板） | `PUT /workers/{name}` `llmHeartbeatEnabled` | 旧控制器忽略该字段（读不回 → 开关回弹） |
 | 技能加载异常徽标（Worker 状态卡 / 技能面板） | `GET /workers` status 的 `skillWarnings` | 无字段 → 徽标 / 提示不显示 |
@@ -56,7 +55,39 @@
 | task-rooms 归档族 | task-rooms 归档端点 | 缓做（chat 面批次，未排期） |
 
 - `POST /gateway/assets/...（模型/MCP 目录探测）` 是 **dashboard 侧**端点，工作台不直接消费，未列入上表。
+- `GET /api/v1/tasks/recoverable`（中断任务可恢复性）：**两线控制器均注册（端点存在）**，但**工作台未消费**（前端无调用点；该端点要求 worker/team-leader 服务账号身份，工作台账号无法列出）——此处仅说明端点存在性，不进入上表消费矩阵。
 - 「旧 Controller」= v1.2.7 及更早任一版本；缺失时一律「隐藏或原样显示错误码」——不崩、不编造数据。
+
+## task/v1 代际（TaskForge cutover 栈）
+
+> 上表（v1.2.3→v1.2.8）= **legacy 代际**的端点线。task/v1 代际的端点取决于栈是否启用 TaskForge 网关与切流开关，与具体 v1.2.x tag 正交。工作台 0.5.2-beta9.x 系列**实际消费**以下 task/v1 代际端点（三形态 = main 线 / night-legacy 线 / night+cutover 网关切流线；明细以三层审计 `state/r1-2/WB-API-AUDIT-20261123.md` §1/§2 总表为准）：
+>
+> - **legacy 代际**：项目按名称寻址，spawn/OSS `meta.json` 正源；
+> - **task/v1 代际**：TaskForge 服务正源，项目/任务按 uid 寻址（`project_uid` / 任务 id）。
+
+| 端点族 | 路径 | main 线 | night-legacy 线 | night+cutover（网关切流） | 说明 |
+|------|------|:---:|:---:|:---:|------|
+| uid 项目面 | `GET/POST /api/v1/projects` | ✅ | 条件注册（取决于切流开关） | ✅（网关转发 service） | 项目列表/创建；task/v1 代际栈上返回 uid 面项目 |
+| 任务列表（项目维度） | `GET /api/v1/tasks?project_uid=` | ✅ | ✅（未切流时） | ✅（网关） | 前端明细级 fallback 数据源 + 连接器聚合端点的新代际路径 |
+| task-scope 族 | `GET /tasks/{id}` · files `GET/POST` · `complete`/`cancel`/`accept`/`plan`/`reject`/`submit`/`begin` · meta `GET/PUT` | ✅ | ✅（个别端点受切流开关门控） | ✅（网关） | 任务取消（X-1 迁移后）三形态均通 |
+| task-scope attention | `POST/GET /tasks/{id}/attention` · `POST /tasks/{id}/attention/resolve` | — | — | ✅ 仅 | 404/403 → 前端回落 legacy 房间面（双轨，不构成悬空） |
+| task-scope 产物/进展 | `GET /tasks/{id}/artifacts` · `POST /tasks/{id}/progress/artifacts` | — | — | ✅ 存在 | 端点存在但**工作台当前未消费**（前端无调用点） |
+| 项目 meta 写 | `PUT /api/v1/projects/{id}/meta`（If-Match CAS） | ✅ | **移除（U4-4）** | ✅（网关恢复） | night-legacy 栈上项目 meta 写为悬空（前端无能力门控） |
+| 项目生命周期写 | `POST /projects/{id}/pause` / `resume` / `complete` / `replan` / `cancel`（+ `POST /projects` 创建） | ✅ | **移除（U4-4）** | ✅（网关恢复，转发 service） | 按钮只按项目状态门控、不按能力门控，见 [产物与项目](./06-artifacts.md) |
+| 项目房间权威端点 | `GET /api/v1/projects/{id}/rooms` | — | ⚠️ night-only | ⚠️ night-only | 端点未部署时前端从工作流快照推导项目房间（不报错） |
+| 项目 meta 调和 | `GET /api/v1/projects/{id}/meta:reconcile` | — | ⚠️ night-only | ⚠️ night-only | night 线专属端点 |
+| 项目产物 rail | `GET /api/v1/mfgraph/…`（events / workspaces / snapshots 族） | — | — | ✅ 仅（网关） | 项目页 Artifacts rail 数据面；main / night-legacy 栈 = 诚实空态（见 [产物与项目](./06-artifacts.md)） |
+
+### 契约缺口探测（诚实降级）
+
+前端会主动探测、但**两线控制器均未实现**的端点（整树核实无此路径；前端 by-design 对 404 优雅降级，不抛错）：
+
+| 探测端点 | UI 用途 | 探测结果处理 |
+|------|------|------|
+| `GET /api/v1/knowledge/scopes` | 知识库知识范围探测 | 404 / 其他错误 → 分类降级展示，不抛错 |
+| `GET /api/v1/model-access?worker=` | 单 Worker 模型授权信息 | 404 → 降级为「无授权信息」（`unsupported=true`），UI 不炸 |
+
+这类探测属「诚实降级」设计：**端点缺失不算错误**；上游实现后对应 UI 自动点亮。
 
 ## 规则（工作台侧无版本门）
 

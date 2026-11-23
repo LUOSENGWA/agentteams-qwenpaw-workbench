@@ -24,6 +24,8 @@
 - SGLang / GPU 负载概览
 - 后端未启用时 404 → 卡片**不渲染**（静默，不报错）——L2 模式下看不到这一模块是预期行为
 
+**attention 聚合端点首调 502（0.5.2-beta9.9 修）**：attention 聚合端点（`GET /agentteams-proxy/attention`）的凭据选择此前依赖前台流量刷新的探测缓存，无前台流量时缓存恒空 → 首次调用恒 502「未配置 Controller token」。beta9.9 起首次拨号前先执行 `ensure_probe_before_dial`（一次主动探测，30s 缓存 + 单飞）保证凭据路径，与 file-sync / worker-status 等代理端点同一凭据选择逻辑；旧 Controller / 未探测场景保持旧语义（502）。
+
 ## 排障顺序建议
 
 1. L0 红 → 重装插件 / 查宿主版本（[安装与升级](./01-install.md)）

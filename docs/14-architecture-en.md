@@ -24,9 +24,12 @@ browser page JS ──(local host API only)──> /agentteams-proxy/* routes (i
 
 | Data | Source of truth | Notes |
 |------|-----------------|-------|
-| Team/Worker CRDs, projects, skills, cluster status | Controller API | the single source of truth for structured data |
-| Room messages, approvals, attachments, ``s | Matrix | room-side facts (views the Controller doesn't have) |
-| Workflow execution trees | Controller (spawn source of truth) | the topology view renders from this |
+| Team/Worker CRDs, skills, cluster status | Controller API | the single source of truth for structured data |
+| Projects | generation-dependent: legacy generation = the Controller projects surface; task/v1 generation = the uid surface (TaskForge service as source of truth) | see [Controller version compatibility](./15-controller-compatibility-en.md) |
+| Room messages, approvals | Matrix | room-side facts (views the Controller doesn't have) |
+| Room attachments (home "Artifacts" card) | Matrix `m.file`/`m.image` | aggregated across rooms by the connector's `/artifacts` endpoint, bypassing the Controller |
+| Project deliverables (project-page Artifacts rail) | **MFGraph (service side)** | not the Controller main surface; exists only on TaskForge cutover stacks — see [Artifacts & projects](./06-artifacts-en.md) |
+| Workflow execution trees | legacy generation = Controller (spawn source of truth); task/v1 generation = TaskForge task surface (`tasks_detail`) | read via frontend dual-track + connector aggregation — see [Workflows](./05-workflows-en.md) |
 
 ## Permission model
 

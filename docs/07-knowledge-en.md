@@ -35,3 +35,7 @@ Aligned with the latest QwenPaw file management, four categories:
 
 - L2: files/graphs for teams your account can access
 - L1: all teams
+
+## Capability probe (honest degradation)
+
+- On every entry to the Knowledge Base page the frontend probes `GET /api/v1/knowledge/scopes` (uncached, called once per page entry). **Neither controller line implements this endpoint yet** → the probe 404s and the frontend by-design degrades gracefully (no throw, no error placeholder); it lights up automatically once upstream implements it. See [Controller version compatibility](./15-controller-compatibility-en.md) "Contract-gap probes".
