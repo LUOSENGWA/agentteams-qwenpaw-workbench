@@ -85,13 +85,20 @@ export function GroupCard({
               与成员头像堆叠已移除，未读徽章挂名称行尾）。 */}
           <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
             <div
+              title={room.name}
               style={{
                 flex: 1,
                 minWidth: 0,
                 fontWeight: 600,
                 fontSize: 15,
-                // 房间名自动换行防省略号丢信息；卡片高度动态随行数。
-                whiteSpace: "normal",
+                // beta9.10（D4 群卡片排版）：项目页 col2 房间列仅 ≈259px，
+                // 长房名（TASK: d41-direct-harness-…）此前 whiteSpace:normal
+                // 无限换行 = 3-4 行高卡 = 列表参差 + 卡片高度不一致。
+                // 改 2 行截断：溢出隐藏，悬停 title 显全名（信息不丢）。
+                display: "-webkit-box",
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: "vertical",
+                overflow: "hidden",
                 wordBreak: "break-word",
               }}
             >

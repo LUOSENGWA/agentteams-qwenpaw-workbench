@@ -126,12 +126,19 @@ async def _fetch_all(include_resolved: bool) -> Dict[str, Any]:
  - 逐项目失败（5xx/异常）→ 记 ``errors``，其余照常（不致命）。
  """
     from . import config as config_mod
+    from . import controller_auth
     from . import router as router_mod
     from . import worker_status
 
     cfg = config_mod.load_config()
     # 管理面凭据：显式管理员 token，或能力探测已确认可用的 Matrix token
-    # （matrix_l1/matrix_scoped）——旧 Controller/未探测保持旧语义（502）。
+    # （matrix_l1/matrix_scoped）——0.5.2-beta9.9 D7：attention 是最后未接
+    # ensure_probe_before_dial 的端点（beta9.8 已接 file-sync/worker-status，
+    # attention 漏接）→ 前端无流量时探测缓存恒空 → _token_or_none 恒 None
+    # → 首调 502「未配置 Controller token」。现拨号前先主动探测一次（30s
+    # 缓存 + 单飞 + unreachable 退避 60s，与其他端点同一退避钟）；旧
+    # Controller/未探测保持旧语义（502）。
+    await controller_auth.ensure_probe_before_dial(cfg)
     token = router_mod._token_or_none(cfg) or ""
     if not token:
         raise HTTPException(

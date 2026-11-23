@@ -228,6 +228,19 @@ function Artifacts(props: ArtifactsProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [teamFilter, probeAvailable]);
 
+  // 0.5.2-beta9.9 D5：首次加载默认选中第一个项目（此前主区恒为「从左侧选择
+  // 一个项目或房间」提示 = 首屏空白）。仅在未选中过（selectedKey === K_ROOT）
+  // 时触发 = 不覆盖用户后续手动选择。
+  React.useEffect(() => {
+    if (selectedKey !== K_ROOT) return;
+    const first = visibleProjects[0];
+    if (first?.runId) {
+      setSelectedKey(kProj(first.runId));
+      setListOpen(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visibleProjects]);
+
   // workspace 文件（head 快照树）懒加载：展开或选中即触发；在途去重。
   // 0.5.2-beta7.2：文件 = GET /snapshots/{head}/tree（递归扁平）；无
   // head（无产物事件）= 诚实空列表；并行懒加载 display_name（缓存）回填树名。

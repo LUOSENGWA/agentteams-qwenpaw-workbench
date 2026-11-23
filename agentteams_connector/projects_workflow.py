@@ -202,28 +202,17 @@ async def _sweep() -> None:
 # None → sweep 每轮静默 no-op（scan_at 不推进、快照冻结，「工作流加载
 # 不出来」的插件侧根因）。现 sweep 无 token 时主动探测一次；探测
 # unreachable 后退避 60s，避免对死 controller 每轮拨号。
-_sweep_probe_backoff_until = 0.0
-
-
 async def _sweep_token(cfg: Dict[str, Any]) -> str:
     """sweep 拨号凭据：显式管理员 token，或能力探测确认的 Matrix token。
 
-    _token_or_none 返回 None（探测缓存空/过期）时主动执行一次
-    probe_controller_auth（内部 30s 缓存 + 单飞，不会并发重复拨号），
-    然后复检；探测 unreachable → 退避 60s（窗口内直接返回空）。
+    _token_or_none 返回 None（探测缓存空/过期）时由共享
+    ``controller_auth.ensure_probe_before_dial`` 主动探测一次（内部 30s
+    缓存 + 单飞，不会并发重复拨号；unreachable 退避 60s）。0.5.2-beta9.9：
+    此前本函数私有退避钟（_sweep_probe_backoff_until）→ 四端点（file-sync/
+    worker-status/sweep/attention）各自退避 = 对死 controller 多重拨号；
+    现统一共享同一退避钟。
     """
-    global _sweep_probe_backoff_until
-    token = router_mod._token_or_none(cfg) or ""
-    if token or time.time() < _sweep_probe_backoff_until:
-        return token
-    try:
-        probe = await controller_auth.probe_controller_auth(cfg)
-        state = str(probe.get("state") or "")
-    except Exception:  # noqa: BLE001 - 探测异常按 unreachable 处理
-        state = "unreachable"
-    if state == "unreachable":
-        _sweep_probe_backoff_until = time.time() + 60.0
-        return ""
+    await controller_auth.ensure_probe_before_dial(cfg)
     return router_mod._token_or_none(cfg) or ""
 
 

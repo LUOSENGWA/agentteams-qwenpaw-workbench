@@ -660,7 +660,10 @@ window.QwenPaw.menu?.add("agentteams-qwenpaw-workbench", {
 });
 
 window.QwenPaw.menu?.add("agentteams-qwenpaw-workbench", {
-  id: "agentteams-qwenpaw-workbench.board",
+  // 0.5.2-beta9.9 D1：菜单项 id 原与 route id（L639）完全相同 =
+  // 宿主 id 映射被 menu.add 覆盖 → 点「任务看板」解析不到 path →
+  // 回落 /chat（死条目）。菜单项 id 改名，route 字段不变。
+  id: "agentteams-qwenpaw-workbench.board-entry",
   location: "primary.agentScoped",
   label: translate("任务看板"),
   icon: SIDEBAR_ICON,

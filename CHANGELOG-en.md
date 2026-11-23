@@ -1,3 +1,56 @@
+## 0.5.2-beta9.10 (1.2.8–1.2.9+ unified line · batch 9.10: kanban/workflow empty-board root cause + room card layout · 2026-11-23 night)
+
+> **Trigger**: user ruling 「工作流接口没修，看板没有移出没有重构，群卡片排版有问题」= lead browser forensics (QwenPaw002 headless chromium full-view + API call logs + DOM geometry measurement) pinned two real root causes.
+>
+> **Scope**: frontend/src/kanban/model.ts + frontend/src/workflowboard/helpers.ts + frontend/src/api/domains/workflow.ts + frontend/src/components/TeamOverviewCards.tsx + frontend/src/components/TeamOverview.tsx.
+
+### F1 · 「workflow interface not fixed / kanban not refactored」 root cause = frontend only consumed nodes, ignored tasks_detail
+
+- **Root cause**: the projects-workflow aggregate response's `workflows` dict (9 entries) = every project has empty `nodes/`edges` (d41 E2E projects sit in planning state; tasks never registered into the Controller DAG), yet **S8A3 / U4-3 each carry 1 completed task in `tasks_detail`** (Controller task-surface data, task/v1 source of truth). Two frontend consumers read only `ev.nodes` and skip events with no nodes: `kanban/model.ts` `eventsToBoard()` (standalone board page) + `workflowboard/helpers.ts` `boardTasksFromEvents()` (Workflows rail board view) = **planning-state projects render an entirely empty board/workflow view = the empty board the user saw**.
+- **Fix**: when nodes is empty, fall back to synthesizing task rows from `ev.taskDetails` (typed `TaskDetail[]`, task-surface source of truth) — runId=task_id / title=title‖summary‖task_id / status=workflowStatusToTaskStatus(detail.status) / assignedTo=assigned_to / executionRoomId=room_id / spec=summary / outcome=result_status; details already backed by a DAG node are excluded from the fallback loop (no double synthesis; node-row enrichment semantics unchanged). Both consumers implement the identical fallback (single source of truth).
+- **Companion**: `TaskDetail` interface now declares `title?: string` (task/v1 surface already carries it; type declaration was missing).
+- **Effect**: under d41 data the standalone board page's 「Completed」 column should show S8A3 lifecycle task (s8-worker-001) + U4-3 task; the Workflows rail no longer shows the 「task graph empty」 empty state.
+
+### F2 · room card layout (Projects tab room column ≈259px narrow column)
+
+- **Root cause**: Projects tab left pane ProjectSidebar = col1 project list (48%) + col2 room cards (flex:1) = room column measured at only **259px**. Long room names (TASK: d41-direct-harness-379-via-w2) previously used `whiteSpace:"normal"` unlimited wrapping = 3-4 line tall cards = inconsistent card heights / ragged list; the 「Mark all read (7)」 text button + two Segmented controls + refresh + search = headerRow wrapped to 4 lines (measured **153px ≈ 20% of column height**).
+- **Fix**: ① GroupCard room name now clamps to 2 lines (`-webkit-box` line-clamp + overflow hidden); hover title shows the full name (no information loss); ② embedded mode 「Mark all read」 becomes an icon+count button (tooltip preserved, semantics unchanged) = header loses one line.
+- **Out of scope this batch**: 「Mark all read」 button edge-fit look / DM card preview showing raw protocol sentinel text (「* 已处理」) = cosmetic items, later batch.
+
+### Verification
+
+- TS changes guaranteed by vite build; live install verification (QwenPaw002/003): board page 「Completed」 column shows tasks_detail task rows + Workflows rail board view non-empty + room card name ≤2 lines + embedded header height reduced.
+- **Known boundary**: tasks_detail fallback rows carry no DAG deps (dependsOn=[]) nor creation time (createdAt=0) = honest absence for planning-state data without node info, not data loss.
+
+## 0.5.2-beta9.9 (1.2.8–1.2.9+ unified line · batch 9.9: kanban sidebar dead entry + attention first-call 502 + artifacts first-view blank · 2026-11-23 night)
+
+> **Trigger**: user verdict "the workbench plugin is crap" (kanban not moved out / artifacts are crap / workflow API unfixed / unknown which endpoints were migrated) = lead browser evidence pass (QwenPaw002 headless chromium, full-view screenshots + API call log) + QwenPaw003 (L2 stg-h@STG) cross-check = defect map WB-DEFECT-MAP-20261123 (D1–D9). This release = 3 plugin-side defect fixes; controller-side issues (workflow task graph empty = d41 registry/OSS dual-source mismatch; L2 cannot list projects = controller authorization policy) are filed separately, not mixed in here.
+>
+> **Scope**: frontend/src/index.tsx + frontend/src/components/Artifacts.tsx + agentteams_connector/attention_api.py + agentteams_connector/projects_workflow.py.
+
+### D1 · Sidebar "Task Board" dead entry (click falls back to /chat)
+
+- **Root cause**: the menu-item id and the route id in index.tsx are identical = `agentteams-qwenpaw-workbench.board` (menu L663 / route L639) = the host id map is overwritten by the later-executed menu.add → clicking the menu item resolves no path → falls back to /chat (measured via framenavigated trace: NAV `/` → `/chat`). The direct URL `/plugin/agentteams-qwenpaw-workbench/board` renders perfectly (10-column task-flow board + Board/Projects dual view) = KanbanPage itself is fine; "kanban not moved out" = a false impression — the split-out was done long ago (index.tsx L635 comment "standalone task-board page"), only the entry was dead.
+- **Fix**: rename the menu-item id to `agentteams-qwenpaw-workbench.board-entry` (the route field is unchanged = the URL path is unchanged).
+- **Cross-check**: the "Team Workbench" menu id=`...sidebar` ≠ route id=`...main` = no collision = works = the collision is the only difference.
+
+### D7 · attention first-call 502 "Controller token not configured" (the last endpoint not wired to the probe-refresh path)
+
+- **Root cause**: the capability-probe cache (TTL 30s) is refreshed only by foreground traffic; with no frontend traffic the cache stays empty/expired → `router_models._token_or_none` returns None forever → the attention aggregation endpoint 502s on the first call. beta9.8 already extracted the shared `controller_auth.ensure_probe_before_dial` and wired it into file-sync/worker-status (same defect family), but **attention_api.py was missed** = the only endpoint still on the old path.
+- **Fix**: `_fetch_all` now `await controller_auth.ensure_probe_before_dial(cfg)` before dialing (30s cache + single-flight + 60s backoff on unreachable = the same backoff clock as the other endpoints); old Controller / un-probed keeps the old semantics (502).
+- **Convergence**: `projects_workflow._sweep_token`'s private backoff clock (`_sweep_probe_backoff_until`) is removed → it now delegates to the same shared helper = four endpoints (file-sync / worker-status / sweep / attention) share one backoff clock = probing a dead controller collapses from multi-concurrent to single.
+
+### D5 · Artifacts page first-view blank ("Select a project or room on the left" hint stuck)
+
+- **Root cause**: the MFGraph artifacts page `selectedKey` always starts at K_ROOT = the right pane always shows the hint on entry = the user must click the tree manually.
+- **Fix**: one-shot auto-select effect = when the project list is ready and nothing has ever been selected, auto-select the first visible project (does not override later manual selections).
+
+### Verification
+
+- Syntax gate: all 3 changed Python files pass py_compile; the TS changes are covered by vite build.
+- Pending live install verification (QwenPaw002/003, pre-approved installs): D1 = sidebar "Task Board" click enters the board page (no more /chat fallback); D7 = fresh-page attention first call returns 200 (no more 502); D5 = the artifacts right pane directly shows the first project's workspace list.
+- **Controller-side issues (not in this release)**: workflow task graph empty = d41 controller project list (registry/CRD) vs spawns resolution (OSS meta.json scan) dual-source mismatch → `/spawns` 404 × 9; L2 session (QwenPaw003 stg-h) `GET /projects` = 403 "task: forbidden" = L2 cannot list projects = controller authorization policy ("no project list" verdict: the L1 admin view lists 9 projects; the L2 view is 403).
+
 ## 0.5.2-beta9.8 (1.2.8–1.2.9+ unified line · batch 9.8: joint-regression root-cause fixes D2/D3/D4 · 2026-11-23)
 
 > **Trigger**: frontend/backend joint deep regression (WB-JOINT-REGRESSION-20261123; 4 root-cause-level defects + 2 observations, each adjudicated against code by the lead) fixed the scope of this release = three plugin-side defects (D2 frontend task-fallback param name / D3 file-sync + worker-status background dialers stuck in a permanent-401 loop + silent zero-scan / D4 agent-stop registration TypeError). D1 (backend rooms endpoint 404 on the task/v1 generation) is in the d41 service scope, not the plugin — filed separately.

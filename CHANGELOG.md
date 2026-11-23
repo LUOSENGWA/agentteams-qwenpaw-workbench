@@ -1,3 +1,56 @@
+## 0.5.2-beta9.10（1.2.8–1.2.9+ 统一线 · 批次 9 子批 10：看板/工作流任务图空板根因 + 群卡片排版 · 2026-11-23 夜）
+
+> **起因**：用户点名「工作流接口没修，看板没有移出没有重构，群卡片排版有问题」= lead 浏览器取证（QwenPaw002 headless chromium 全视图 + API 调用日志 + DOM 几何测量）定案两条真根因。
+>
+> **范围**：frontend/src/kanban/model.ts + frontend/src/workflowboard/helpers.ts + frontend/src/api/domains/workflow.ts + frontend/src/components/TeamOverviewCards.tsx + frontend/src/components/TeamOverview.tsx。
+
+### F1 · 「工作流接口没修 / 看板没有重构」真根因 = 前端只消费 nodes、忽略 tasks_detail
+
+- **根因**：projects-workflow 聚合端点响应 `workflows` dict（9 条）= 所有项目 `nodes/`edges` 全空（d41 E2E 项目 = planning 状态，任务未登记进 Controller DAG），但 **S8A3 / U4-3 的 `tasks_detail` 各带 1 条 completed 任务**（Controller 任务面数据，task/v1 正源）。前端两处只读 `ev.nodes`、nodes 空即跳过：`kanban/model.ts` `eventsToBoard()`（独立看板页数据面）+ `workflowboard/helpers.ts` `boardTasksFromEvents()`（Workflows rail 看板视图）= **planning 态项目在看板/workflow 视图全空 = 用户看到的空板**。
+- **修复**：nodes 空时回退用 `ev.taskDetails`（强类型 `TaskDetail[]`，任务面正源）合成任务行——runId=task_id / title=title‖summary‖task_id / status=workflowStatusToTaskStatus(detail.status) / assignedTo=assigned_to / executionRoomId=room_id / spec=summary / outcome=result_status；有节点背书的 detail 不进回退循环（防重复合成，节点行富化语义不变）。两消费面同构实现（单一事实口径）。
+- **配套**：`TaskDetail` 接口补声明 `title?: string`（task/v1 面本就携带，此前类型未写）。
+- **效果**：d41 数据面下独立看板页「已完成」列应出现 S8A3 lifecycle task（s8-worker-001）+ U4-3 任务；Workflows rail 不再显示「任务图全空」空态。
+
+### F2 · 群卡片排版（Projects tab 房间列 ≈259px 窄列挤排版）
+
+- **根因**：Projects tab 左栏 ProjectSidebar = col1 项目列表（48%）+ col2 房间卡片（flex:1）= 房间列实测仅 **259px**。长房名（TASK: d41-direct-harness-379-via-w2）此前 `whiteSpace:"normal"` 无限换行 = 3-4 行高卡 = 卡片高度不一致 / 列表参差；「全部已读（7）」文本按钮 + 两组 Segmented + 刷新 + 搜索 = headerRow wrap 成 4 行（实测高 **153px ≈ 列高 20%**）。
+- **修复**：① GroupCard 房名改 2 行截断（`-webkit-box` line-clamp + overflow hidden），悬停 title 显全名（信息不丢）；② embedded 模式「全部已读」改图标+计数按钮（title 提示保留，语义不变）= header 降一行。
+- **不在本版**：「Mark all read」按钮边缘贴合观感 / DM 卡片预览显协议哨兵原文（「* 已处理」）= 观感项，另批处理。
+
+### 验证
+
+- TS 改动由 vite build 保证；live 装机验证（QwenPaw002/003）：看板页「已完成」列出现 tasks_detail 任务行 + Workflows rail 看板视图非空 + 群卡片名称 ≤2 行 + embedded header 高度下降。
+- **已知边界**：tasks_detail 回退合成的任务行无 DAG 依赖（dependsOn=[]）与创建时间（createdAt=0）= planning 态无节点数据的诚实缺省，非数据丢失。
+
+## 0.5.2-beta9.9（1.2.8–1.2.9+ 统一线 · 批次 9 子批 9：任务看板侧边栏死条目 + attention 首调 502 + 产物页首屏空白 · 2026-11-23 夜）
+
+> **起因**：用户点名「工作台插件就是屎」（看板没有移出没有重构 / 产物也是屎 / 工作流接口没修 / 该换的接口不知道换没换）= lead 浏览器取证 pass（QwenPaw002 headless chromium 全视图截图 + API 调用日志）+ QwenPaw003（L2 stg-h@STG）交叉验证 = 缺陷地图 WB-DEFECT-MAP-20261123（D1–D9）。本版 = 插件侧 3 项缺陷修复；controller 侧问题（workflow 任务图空 = d41 注册表/OSS 双源不一致、L2 无法列项目 = controller 授权策略）另立工单，不混入本版。
+>
+> **范围**：frontend/src/index.tsx + frontend/src/components/Artifacts.tsx + agentteams_connector/attention_api.py + agentteams_connector/projects_workflow.py。
+
+### D1 · 侧边栏「任务看板」死条目（点击回落 /chat）
+
+- **根因**：index.tsx 菜单项 id 与 route id 完全相同 = `agentteams-qwenpaw-workbench.board`（菜单 L663 / 路由 L639）= 宿主 id 映射被后执行的 menu.add 覆盖 → 点菜单项解析不到 path → 回落 /chat（framenavigated 轨迹实测：NAV `/` → `/chat`）。直接 URL `/plugin/agentteams-qwenpaw-workbench/board` = 渲染完美（10 列任务流看板 + Board/Projects 双视图）= KanbanPage 本身无问题；「看板没有移出」= 观感假象——拆出早已完成（index.tsx L635「任务看板独立页」注释），只是入口死了。
+- **修复**：菜单项 id 改名 `agentteams-qwenpaw-workbench.board-entry`（route 字段不变 = 路由路径不变）。
+- **对照**：「团队工作台」菜单 id=`...sidebar` ≠ route id=`...main` = 无冲突 = 正常 = 撞名是唯一差异。
+
+### D7 · attention 首调 502「未配置 Controller token」（最后未接探测刷新路径的端点）
+
+- **根因**：能力探测缓存（TTL 30s）只由前台流量刷新；前端无流量时缓存恒空/过期 → `router_models._token_or_none` 恒 None → attention 聚合端点首调 502。beta9.8 已提取共享 `controller_auth.ensure_probe_before_dial` 并接入 file-sync/worker-status（同一缺陷族），但 **attention_api.py 漏接** = 唯一仍在旧路径的端点。
+- **修复**：`_fetch_all` 拨号前先 `await controller_auth.ensure_probe_before_dial(cfg)`（30s 缓存 + 单飞 + unreachable 退避 60s = 与其他端点同一退避钟）；旧 Controller/未探测保持旧语义（502）。
+- **收口**：顺带移除 `projects_workflow._sweep_token` 私有退避钟（`_sweep_probe_backoff_until`）→ 委托同一共享 helper = 四端点（file-sync / worker-status / sweep / attention）共享同一退避钟 = 对死 controller 探测从多重并发收敛为单重。
+
+### D5 · 产物页首屏空白（「从左侧选择一个项目或房间」提示常驻）
+
+- **根因**：MFGraph 产物页 `selectedKey` 恒初始 K_ROOT = 进入页面右栏恒为提示 = 必须手动点树。
+- **修复**：一次性自动选中 effect = 项目列表就绪且从未选中过时自动选中第一个可见项目（不覆盖用户后续手动选择）。
+
+### 验证
+
+- 语法门禁：3 个改动 Python 文件 py_compile 全过；TS 改动由 vite build 保证。
+- 待 live 装机验证（QwenPaw002/003，免批安装）：D1 = 侧边栏点「任务看板」进入看板页（不再回落 /chat）；D7 = 新页面 attention 首调 200（不再 502）；D5 = 产物页右栏直接显示首个项目工作区列表。
+- **controller 侧问题（不在本版）**：workflow 任务图空 = d41 controller 项目列表（注册表/CRD）与 spawns 解析（OSS meta.json 扫描）双源不一致 → `/spawns` 404 × 9；L2 会话（QwenPaw003 stg-h）`GET /projects` = 403 "task: forbidden" = L2 不能列项目 = controller 授权策略问题（「项目列表没有」的定论：L1 admin 视图 9 项目在，L2 视图被 403）。
+
 ## 0.5.2-beta9.8（1.2.8–1.2.9+ 统一线 · 批次 9 子批 8：联合回归 D2/D3/D4 三缺陷根因修复 · 2026-11-23）
 
 > **起因**：前后端联合深度回归（WB-JOINT-REGRESSION-20261123，4 根因级缺陷 + 2 观察项，lead 逐条代码仲裁确认）定下本版范围 = 插件侧三缺陷（D2 前端 task fallback 参数名 / D3 file-sync + worker-status 后台 dialer 永久 401 + 静默零扫描 / D4 agent-stop 注册 TypeError）。D1（后端 rooms 端点 task/v1 代际 404）= d41 service 域，非插件范围，另立后端工单。

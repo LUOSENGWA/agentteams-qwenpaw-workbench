@@ -56,6 +56,9 @@ export interface TaskDetail {
   status?: string;
   spec_path?: string;
   assigned_to?: string;
+  /** 任务标题（WorkflowTaskDetail.title 同字段——task/v1 面携带；
+   * beta9.10 起声明：planning 态 tasks_detail 回退合成看板行取标题用）。 */
+  title?: string;
   summary?: string;
   result_status?: string;
   deliverables?: unknown[];

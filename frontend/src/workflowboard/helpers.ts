@@ -3,7 +3,7 @@
 // 函数体逐字自 components/WorkflowBoard.tsx 搬移。
 
 import type * as ReactNS from "react";
-import type { WorkflowEvent, WorkflowNode } from "../api";
+import type { TaskDetail, WorkflowEvent, WorkflowNode } from "../api";
 import type { ThemeColors } from "../theme";
 import type { DagNodeColor } from "../components/WorkflowDag";
 import { translate } from "../i18n";
@@ -218,7 +218,15 @@ export interface BoardTask {
 export function boardTasksFromEvents(events: WorkflowEvent[]): BoardTask[] {
   const out: BoardTask[] = [];
   for (const ev of events) {
-    for (const node of ev.nodes || []) {
+    const nodes = ev.nodes || [];
+    const details = ev.taskDetails || [];
+    const detailById = new Map<string, TaskDetail>();
+    for (const d of details) {
+      if (typeof d.task_id === "string" && d.task_id) {
+        detailById.set(d.task_id, d);
+      }
+    }
+    for (const node of nodes) {
       out.push({
         runId: ev.runId,
         projectTitle: ev.title || ev.runId,
@@ -227,6 +235,31 @@ export function boardTasksFromEvents(events: WorkflowEvent[]): BoardTask[] {
         col: workflowStatusToTaskStatus(
           typeof node.status === "string" ? node.status : undefined,
         ),
+      });
+      // 有节点背书的 detail 不进回退循环（防重复合成）。
+      detailById.delete(String(node.id));
+    }
+    // beta9.10（「工作流接口没修 / 看板没有重构」根因）：planning 态项目
+    // nodes 全空但 tasks_detail 有已登记任务（S8A3/U4-3 实测各 1 条
+    // completed）——合成 BoardTask 使 Workflows rail 看板视图不再全空。
+    // 与 kanban/model eventsToBoard 回退同构（单一事实口径）。
+    for (const d of details) {
+      if (detailById.get(d.task_id) !== d) continue;
+      if (typeof d.task_id !== "string" || !d.task_id) continue;
+      out.push({
+        runId: ev.runId,
+        projectTitle: ev.title || ev.runId,
+        projectStatus: ev.status || "",
+        node: {
+          id: d.task_id,
+          name:
+            (typeof d.title === "string" && d.title.trim()) ||
+            d.summary ||
+            d.task_id,
+          status: d.status,
+          assignee: d.assigned_to,
+        },
+        col: workflowStatusToTaskStatus(d.status),
       });
     }
   }

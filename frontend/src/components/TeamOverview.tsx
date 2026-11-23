@@ -300,8 +300,21 @@ function TeamOverview(props: TeamOverviewProps) {
             onClick={() => onMarkAllRead()}
             title={tr("一键全部已读（m.read + m.fully_read 双写，清 Element 侧未读）")}
           >
-            <CheckIcon size={12} style={{ verticalAlign: "-1px", marginRight: 3 }} /> {tr("全部已读")}
-            {unreadRoomCount > 0 ? `（${unreadRoomCount}）` : ""}
+            {embedded ? (
+              // beta9.10（D4 群卡片排版）：项目页 col2 房间列仅 ≈259px，
+              // 全宽文本按钮 + 两组 Segmented + 刷新 + 搜索 = headerRow wrap
+              // 成 4 行（实测高 153px ≈ 列高 20%）。embedded 改图标+计数，
+              // 语义不变（title 提示保留），header 降一行。
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+                <CheckIcon size={12} />
+                {unreadRoomCount > 0 ? unreadRoomCount : null}
+              </span>
+            ) : (
+              <>
+                <CheckIcon size={12} style={{ verticalAlign: "-1px", marginRight: 3 }} /> {tr("全部已读")}
+                {unreadRoomCount > 0 ? `（${unreadRoomCount}）` : ""}
+              </>
+            )}
           </antd.Button>
         ) : null}
         <antd.Segmented
