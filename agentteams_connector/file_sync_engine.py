@@ -2474,6 +2474,21 @@ class SyncTriggers:
                 dirty, source, _prio = self.consume()
                 if not dirty:
                     continue
+                # WB-REGRESSION D3：能力缓存（TTL=30s）原只由前台请求路径
+                # 刷新，后台轮到达时恒过期 → dialer token 恒空 → 无凭据裸
+                # 请求 → 后端正确 401 = 永久 401 自持循环。每轮拨号前若
+                # token 为空则主动探测一次（30s 缓存 + 单飞，不重复拨号；
+                # unreachable 退避 60s）。
+                try:
+                    from . import config as _cfg_mod
+                    from . import controller_auth as _ca_mod
+                    from . import router_models as _rm_mod
+
+                    _cfg = _cfg_mod.load_config()
+                    if not (_rm_mod._token_or_none(_cfg) or ""):
+                        await _ca_mod.ensure_probe_before_dial(_cfg)
+                except Exception:  # noqa: BLE001 - 探测保证不阻断本轮
+                    pass
                 self.rounds += 1
                 try:
                     res = await asyncio.to_thread(self.engine.run_once)
@@ -2675,12 +2690,34 @@ def get_triggers() -> Optional[SyncTriggers]:
     return _triggers
 
 
+def _current_user_localpart() -> str:
+    """当前 Matrix 登录用户的 localpart（matrix.user_id = @name:server → name）。
+
+    设计 §6「当前用户」语义的实现——旧实现硬编码开发期账号 luo，换栈后
+    human 不存在 → 404 "human not found"（WB-REGRESSION D3 次因）。
+    """
+    try:
+        from . import config as _cfg_mod
+
+        matrix_cfg = _cfg_mod.load_config().get("matrix") or {}
+        user_id = str(matrix_cfg.get("user_id") or "")
+        if user_id.startswith("@"):
+            localpart = user_id[1:].split(":", 1)[0]
+            if localpart:
+                return localpart
+    except Exception:  # noqa: BLE001 - 解析失败回退 DEFAULT_HUMAN
+        pass
+    return ""
+
+
 def ensure_engine() -> SyncEngine:
     """取（或惰性建）默认引擎——路由端点容错用：startup hook 未跑
     （如单测直调 /sync/*）时也能工作。"""
     global _engine
     if _engine is None:
-        human = os.environ.get("AGENTTEAMS_SYNC_HUMAN", "").strip() or DEFAULT_HUMAN
+        human = os.environ.get("AGENTTEAMS_SYNC_HUMAN", "").strip()
+        if not human:
+            human = _current_user_localpart() or DEFAULT_HUMAN
         root = resolve_workspace_root()
         _engine = SyncEngine(root, human=human, ctl_call=build_ctl_call())
     return _engine

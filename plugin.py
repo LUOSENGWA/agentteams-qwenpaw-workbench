@@ -211,7 +211,11 @@ class AgentTeamsWorkbenchPlugin:
                     logger.debug("agent-stop file sync trigger failed", exc_info=True)
 
             try:
-                register_stop("agentteams-file-sync-stop", _file_sync_agent_stop)
+                # WB-REGRESSION D4：宿主 PluginApi.register_agent_stop_handler
+                # 签名 = (self, handler, *, priority=100, name="")——handler 是
+                # 唯一位置参、name 是 keyword-only；旧调用把 (name, handler) 当
+                # 两个位置参 → 每次 boot TypeError → agent-stop 触发永久失效。
+                register_stop(_file_sync_agent_stop, name="agentteams-file-sync-stop")
                 logger.info("file sync agent-stop trigger registered")
             except Exception:  # noqa: BLE001 - 注册失败按能力缺失降级
                 logger.info(

@@ -1,3 +1,31 @@
+## 0.5.2-beta9.8（1.2.8–1.2.9+ 统一线 · 批次 9 子批 8：联合回归 D2/D3/D4 三缺陷根因修复 · 2026-11-23）
+
+> **起因**：前后端联合深度回归（WB-JOINT-REGRESSION-20261123，4 根因级缺陷 + 2 观察项，lead 逐条代码仲裁确认）定下本版范围 = 插件侧三缺陷（D2 前端 task fallback 参数名 / D3 file-sync + worker-status 后台 dialer 永久 401 + 静默零扫描 / D4 agent-stop 注册 TypeError）。D1（后端 rooms 端点 task/v1 代际 404）= d41 service 域，非插件范围，另立后端工单。
+>
+> **范围**：frontend/src/api/domains/workflow.ts + agentteams_connector/controller_auth.py + file_sync_engine.py + worker_status.py + plugin.py。
+
+### D2 · 项目面板任务泄漏（全栈任务灌进单项目面板）
+
+- **根因**：task/v1 代际切流的逐项目 /workflow 404 fallback 用 `?project=` 过滤，而 /api/v1/tasks 只认 `project_uid` → 参数被后端忽略 → 返回全栈 tasks → 任一项目面板显示全栈 7 任务（实测 D-12/E-12：`?project_uid={uid}` → tasks[1] 正确、`?project=` → tasks[7]）。
+- **修复**：workflow.ts fallback 改 `?project_uid=`（此处 projectId = 项目 id = 新代际即 project_uid）。
+- **对照**：同插件连接器聚合路径（projects_workflow.py）= 全量拉取 + 本地 project_uid 分组 = 一直正确 = 前端单点契约分歧。
+
+### D3 · file-sync 后台循环永久 401 + worker-status 静默零扫描（同一缺陷族，修了一半）
+
+- **根因**：controller 能力探测缓存 TTL=30s，原只由前台请求路径刷新（/controller-auth 端点、gateway 透传、projects-workflow sweep——后者是**同一缺陷的首次修复**，projects_workflow 注释自认「探测只由前台调用刷新 → 缓存恒空/过期 → _token_or_none 恒 None」）；file-sync 定时轮（300s）与 worker-status sweep 的 dialer 只**读**缓存态（`_token_or_none` 门）从不刷新 → 后台到达时缓存必已过期 → 恒无凭据 → 无凭据裸请求 → 后端**正确** 401（非后端缺陷）→ 每 5min 自持循环（stg + d41 双容器实测 ≈56 事件/5h）；worker-status 同型 = 无凭据静默早退（日志零行）→ 4 worker 灯面恒空。
+- **修复**：① controller_auth 新增共享 `ensure_probe_before_dial(cfg)`（无 token 时主动探测一次 = 30s 缓存 + 单飞不重复拨号 + unreachable 退避 60s——与 projects_workflow._sweep_token 同模式，提取为共享 helper 免再复制）；② file-sync `_dispatch()` 每轮拨号前调用；③ worker-status `_do_sweep()` 无凭据时先探测再复检 + 补日志行（消灭静默零扫描 = 可观测性）。
+- **次因同修**：file-sync 默认 human 硬编码开发期账号 `luo`（设计 §6「当前用户」语义未实现）→ 换栈后 human 不存在 = 404 "human not found"（d41 实测）；现改为解析当前 Matrix 登录用户 localpart（env `AGENTTEAMS_SYNC_HUMAN` 仍优先）。
+
+### D4 · agent-stop 触发永久失效（每次 boot TypeError）
+
+- **根因**：宿主 `PluginApi.register_agent_stop_handler(self, handler, *, priority, name)` = handler 唯一位置参、name keyword-only；插件调 `register_stop("agentteams-file-sync-stop", _file_sync_agent_stop)` = 双位置参 → TypeError（beta9.7 起每次 boot 复现）→ try/except 降级 = AT 回合结束 file-sync 触发**永久禁用** + 日志噪声。
+- **修复**：`register_stop(_file_sync_agent_stop, name="agentteams-file-sync-stop")`。
+
+### 验证
+
+- 语法门禁：4 个改动 Python 文件 py_compile 全过。
+- 待 live 装机验证（QwenPaw002/003，免批安装）：D3 = file-sync 401 循环停止 + worker 灯面有值；D4 = boot 日志 TypeError 消失 + "file sync agent-stop trigger registered"；D2 = 项目面板任务数 = 单项目任务数（task/v1 栈）。
+
 ## 0.5.2-beta9.7（1.2.8–1.2.9+ 统一线 · 批次 9 子批 7：群列表卡片精简（去头像）· 2026-11-23 夜）
 
 > **起因**：用户实测反馈「群列表的卡片要精简，头像去掉」——团队群卡信息密度过高：左侧 32px 占位头像（UsersIcon 通用图标，零信息量）+ 右侧成员头像堆叠（前 3 +「+N」）+「N 人」tag，人数语义重复表达。

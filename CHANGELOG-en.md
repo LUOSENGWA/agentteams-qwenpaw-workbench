@@ -1,3 +1,42 @@
+## 0.5.2-beta9.8 (1.2.8–1.2.9+ unified line · batch 9.8: joint-regression root-cause fixes D2/D3/D4 · 2026-11-23)
+
+> **Trigger**: frontend/backend joint deep regression (WB-JOINT-REGRESSION-20261123; 4 root-cause-level defects + 2 observations, each adjudicated against code by the lead) fixed the scope of this release = three plugin-side defects (D2 frontend task-fallback param name / D3 file-sync + worker-status background dialers stuck in a permanent-401 loop + silent zero-scan / D4 agent-stop registration TypeError). D1 (backend rooms endpoint 404 on the task/v1 generation) is in the d41 service scope, not the plugin — filed separately.
+>
+> **Scope**: frontend/src/api/domains/workflow.ts + agentteams_connector/controller_auth.py + file_sync_engine.py + worker_status.py + plugin.py.
+
+### D2 · Project panel leaking whole-stack tasks
+
+- **Root cause**: the task/v1 cutover fallback (per-project /workflow returns 404) filtered with `?project=`, but /api/v1/tasks only honors `project_uid` → param ignored → whole-stack tasks returned → any project panel showed all 7 stack tasks (measured: `?project_uid={uid}` → tasks[1] correct, `?project=` → tasks[7]).
+- **Fix**: workflow.ts fallback now sends `?project_uid=` (projectId here = project id = project_uid on the new generation).
+- **Cross-check**: the same plugin's connector aggregation path (projects_workflow.py) = fetch-all + local project_uid grouping = always correct = a single-point frontend contract divergence.
+
+### D3 · file-sync background loop permanently 401 + worker-status silent zero-scan (same defect family, previously half-fixed)
+
+- **Root cause**: the controller capability-probe cache TTL = 30s, previously refreshed ONLY by foreground request paths (/controller-auth endpoint, gateway pass-through, projects-workflow sweep — the sweep is the FIRST fix of this same defect; the projects_workflow comment admits "probe only refreshed by foreground calls → cache permanently empty/expired → _token_or_none always None"); the file-sync timer round (300s) and worker-status sweep dialers only READ the cached state (`_token_or_none` gate) and never refresh it → by the time a background round arrives the cache is always expired → no credential → bare unauthenticated request → backend correctly 401 (not a backend defect) → self-sustaining loop every 5 min (both containers ≈56 events/5h); worker-status = same shape = silent early-return (zero log lines) → all 4 worker lamps permanently empty.
+- **Fix**: ① controller_auth gains a shared `ensure_probe_before_dial(cfg)` (actively probes once when no token = 30s cache + single-flight no re-dial + 60s backoff when unreachable — same pattern as projects_workflow._sweep_token, extracted as a shared helper instead of copy-paste); ② file-sync `_dispatch()` calls it before every dial round; ③ worker-status `_do_sweep()` probes then rechecks + gains a log line (kills the silent zero-scan = observability).
+- **Secondary cause fixed too**: file-sync default human was hardcoded to the developer account `luo` (design §6 "current user" semantics never implemented) → on other stacks the human does not exist = 404 "human not found" (measured on d41); now resolves the current Matrix login user's localpart (env `AGENTTEAMS_SYNC_HUMAN` still wins).
+
+### D4 · agent-stop trigger permanently disabled (TypeError on every boot)
+
+- **Root cause**: host `PluginApi.register_agent_stop_handler(self, handler, *, priority, name)` = handler is the only positional arg, name is keyword-only; the plugin called `register_stop("agentteams-file-sync-stop", _file_sync_agent_stop)` = two positional args → TypeError (reproduced every boot since beta9.7) → caught + degraded = AT-turn-end file-sync trigger **permanently disabled** + log noise.
+- **Fix**: `register_stop(_file_sync_agent_stop, name="agentteams-file-sync-stop")`.
+
+### Verification
+
+- Syntax gate: py_compile passes on all 4 modified Python files.
+- Live install verification pending (QwenPaw002/003, no-approval install): D3 = file-sync 401 loop stops + worker lamps populated; D4 = boot TypeError gone + "file sync agent-stop trigger registered"; D2 = project panel task count = single-project task count (task/v1 stack).
+
+## 0.5.2-beta9.7 (1.2.8–1.2.9+ unified line · batch 9.7: team group-card declutter — avatar removal · 2026-11-23 night)
+
+> **Trigger**: user measured feedback "the group-list cards should be simpler, drop the avatars" — team group cards had too much visual density: a left 32px placeholder avatar (UsersIcon generic icon, zero information) + right-side member avatar stack (first 3 + "+N") + "N people" tag; headcount semantics expressed twice.
+
+- **Avatars removed**: left 32px UsersIcon placeholder block + right member avatar stack gone — headcount semantics fully carried by the "N people" tag (clicking it still expands member chips = DM entry unchanged).
+- **Unread badge relocated**: from the avatar corner (absolute) to the end of the name row (inline rounded badge, red = highlighted / gray = plain unread, same visual spec as the old UnreadBubble; 99+ truncation same spec).
+- **Name row re-layout**: name (flex:1, wraps) + time + favorite star + unread badge = single top-aligned row, card height follows line count.
+- **Kept**: project-name row, "N people" tag (member-chips toggle), pending-decision amber badge, last-message preview (72 chars + media markers), member chips (click member → DM).
+- Dead-import cleanup (UsersIcon / WbTooltip / PRIMARY — no remaining uses after avatar removal).
+- Verification: tsc --noEmit 0 errors + vite build (dist rebuilt) + i18n-gate pass (no new i18n keys); change surface = single file (TeamOverviewCards.tsx); live install on QwenPaw002/003 for visual sign-off (user approved no-approval installs for 002/003).
+
 ## 0.5.2-beta9.6 (1.2.8–1.2.9+ unified line · batch 9.6: meta editor named failure states on cutover stacks — W5 stop window + service-managed read-only · 2026-11-22 night)
 
 > **Trigger**: a18 cutover-stack deep regression (STATUS (130)(132)(135)) found two workbench frontend write-failure UX defects on cutover stacks: ① with AGENTTEAMS_TASKFORGE_STOP_META_WRITES=1, PUT /tasks/{id}/meta returns 409 + body code=`meta_writes_stopped` (controller task_meta_commit.go L395-401) and classifyMetaError classified it as generic conflict → the UI falsely reported "changed elsewhere — reloaded" and auto-re-read = **misleading infinite loop** (writes are globally stopped, not concurrent modification); ② service-first tasks (the cutover-era norm): GET /tasks/{id}/meta = 200 (cutover reader, service row) but PUT = 404 "task not found" (legacy OSS write path has no object; BUG-② write cutover not landed) → MetaEditorModal treated PUT not_found as "route not deployed" = **silent close + user edits lost** with no explanation.

@@ -456,8 +456,11 @@ export async function fetchProjectWorkflow(
         // 本地装配 tasks_detail（与连接器 _build_task_v1_workflow 同构：
         // 新面无 DAG/中断/历史 → 缺省；非 404 错误照常抛出）。
         if (httpErrorStatus(e) !== 404) throw e;
+        // WB-REGRESSION D2：/api/v1/tasks 只认 project_uid 过滤参数
+        // （?project= 被后端忽略 → 返回全栈 tasks → 项目面板泄漏他项目
+        // 任务）；此处 projectId = 项目 id = 新代际即 project_uid。
         const raw = (await requestJson(
-          `/agentteams-proxy/controller/api/v1/tasks?project=${encodeURIComponent(projectId)}`,
+          `/agentteams-proxy/controller/api/v1/tasks?project_uid=${encodeURIComponent(projectId)}`,
         )) as { tasks?: unknown[] };
         const tasks = Array.isArray(raw.tasks) ? raw.tasks : [];
         const detail: WorkflowTaskDetail[] = tasks.map((t) => {

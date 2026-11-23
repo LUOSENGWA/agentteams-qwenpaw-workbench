@@ -367,6 +367,36 @@ async def probe_controller_auth(cfg: Dict[str, Any]) -> Dict[str, Any]:
         return dict(payload)
 
 
+# ── 拨号侧能力探测保证（WB-REGRESSION D3）───────────────────────────────────
+# 能力缓存 TTL=30s 原只由前台请求路径刷新（/controller-auth、gateway 透传、
+# projects-workflow sweep）；后台 dialer（file-sync 定时轮、worker-status
+# sweep）到达时缓存必已过期 → _token_or_none 恒 None → 无凭据裸请求 →
+# 后端正确 401 → 自持循环（两容器实测 file-sync 每 5min 永久 401、
+# worker-status 静默零扫描）。后台 dialer 拨号前若 token 为空，应调
+# ensure_probe_before_dial() 主动探测一次（30s 缓存 + 单飞，不重复拨号）。
+_probe_backoff_until = 0.0
+
+
+async def ensure_probe_before_dial(cfg: Dict[str, Any]) -> str:
+    """后台 dialer 侧：无可用 token 时主动执行一次能力探测。
+
+    语义 = probe_controller_auth()（30s 缓存 + 单飞，并发只发一次）；
+    探测 unreachable → 退避 60s（窗口内不再直探，避免对死 controller
+    每轮拨号）。返回探测后的能力状态（"" = 探测异常）。
+    """
+    global _probe_backoff_until
+    if time.monotonic() < _probe_backoff_until:
+        return cached_controller_auth_state(cfg)
+    try:
+        payload = await probe_controller_auth(cfg)
+    except Exception:  # noqa: BLE001 - 探测异常按 unreachable 处理
+        payload = {"state": "unreachable"}
+    state = str(payload.get("state") or "")
+    if state == "unreachable":
+        _probe_backoff_until = time.monotonic() + 60.0
+    return state
+
+
 def preferred_controller_token(cfg: Dict[str, Any]) -> Tuple[str, str]:
     """Controller 拨号凭据（唯一策略，身份化）。
 
