@@ -3,6 +3,7 @@
 // 壳持有的 React state 经 ctx 传入，标识符保持原名。
 
 import {
+  controllerTokenConfigured,
   fetchAdminData,
   fetchL2AdminData,
   enrichWorkflowRoomNames,
@@ -415,8 +416,16 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
     workflowLastFetchRef.current = Date.now();
     if (!silent) setWorkflowLoading(true);
     try {
+      // L1 数据面「token 已配置」判定（与下方 hasExplicitCtlToken 同一口径——
+      // 已提升为工作流域共享 helper controllerTokenConfigured）：透传给取数层，
+      // auth 失败分支挂上（降级横幅据此区分「token 被拒绝」与「token 未配置」）。
+      // 读 configRef = 调用时刻的最新快照（回调闭包里的 config 可能是加载完成
+      // 前的 null，会恒判「未配置」）。横幅侧渲染判定见 WorkflowBoard（同一
+      // 判定，渲染时读 /config——failReason 状态宿主在 WorkbenchPage 壳，
+      // 不在本次改动面内，故不走 state 透传）。
+      const tokenConfigured = controllerTokenConfigured(configRef.current);
       const { events, apiOk, failReason, failDetail } =
-        await fetchWorkflowProjects();
+        await fetchWorkflowProjects(false, { tokenConfigured });
       // 数据波 setState 转 transition。
       if (apiOk) {
         const enriched = enrichWorkflowRoomNames(events);

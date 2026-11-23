@@ -39,6 +39,19 @@ Manager instances and their status. A Manager is the in-team coordinator (messag
 
 Three sections: skill catalog / Worker×skill matrix / MCP matrix. See [Skill center & MCP](./11-skills-en.md).
 
+## Room classification & project binding
+
+Room classification (project-page room list, `TeamOverview.tsx`):
+
+- **Two top-level categories**: **team groups** (member count > 2) vs **DM private chats** (≤2 members); the top-level Segmented switch is "All (n) / Team groups (n) / DMs (n)" (dispatched by `member_count`; unfilled counts as 0).
+- **DM view sub-partition**: when L1 admin data provides a role mapping, the DM view filters by the counterpart's role (Leader / Worker / Manager / Other) via chips below the list; without role data it falls back to a flat list automatically.
+
+Project↔room binding (`TeamOverviewCards.tsx` GroupCard):
+
+- **The project name under the card title is a derived relationship**: the project-name row below the group card title (folder icon + `projectTitles.join("、")`) = the **room_id → project title mapping from Controller workflow events**; a room without a bound project simply doesn't render that row (no placeholder). The binding is driven by event data (registration/task events carry the room_id) and **is not a room attribute** — there is no "bind project to room" write operation on the frontend.
+- **Room naming convention != binding mechanism**: in the d41 environment, task rooms are named `"TASK: <project-key>-..."` (the prefix carries the project key). That is a naming convention; the binding relies on the event mapping above, not on name parsing.
+- **Why the project name on a card may disappear**: if a room's bound project is absent from workflow events (project deleted / event data missing), the mapping breaks and the project-name row stops rendering — that is a missing mapping, **not data loss**; the room itself and its messages remain intact.
+
 ## Permissions
 
 | Operation | L2 | L1 |

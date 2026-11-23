@@ -1,3 +1,33 @@
+## 0.5.2-beta9.11（1.2.8–1.2.9+ 统一线 · 批次 9 子批 11：群卡片排版·2（标题置顶）+ 工作流降级横幅诚实化 + 房间绑定/分类设计文档化 · 2026-11-23 夜）
+
+> **起因**：用户点名三件事：「这个卡片的排版要优化。标题在col的顶部，自动换行」+「工作流为什么还显示……Controller 正源未接通（token 未配置或无效）……」+「项目和群的绑定和分类呢，你查清楚文档和设计没有」。
+>
+> **范围**：frontend/src/components/TeamOverviewCards.tsx + frontend/src/components/WorkflowBoard.tsx + frontend/src/api/domains/workflow.ts + frontend/src/WorkbenchPageData.ts + frontend/src/i18n/domains/creds.ts + docs/04-teams.md + docs/04-teams-en.md。
+
+### F1 · 群卡片排版·2（标题置顶 + meta 下移）
+
+- **根因**：GroupCard 名称行 = 房间名（flex:1 + 2 行 clamp）与 时间/收藏星/未读徽章**同一行**；长房名换 2 行时 meta 浮在右上角 = 观感杂乱（用户截图实锤：TASK: d41-direct-… 卡）。
+- **修复**：房间名 = 卡片**顶部独立一行、全宽、自动换行**（保留 2 行 clamp + hover title 显全名，信息不丢）；时间/收藏/未读徽章整体下移为名称正下方的独立 meta 行。项目名行 / N人 tag / attention 徽章 / 消息预览 / 成员 chips 顺序与行为全部不变。DmCard 核验无同排挤压模式 = 不动。
+- **行为零变化**：onOpenRoom / 收藏 stopPropagation / N人展开 / 成员 chip DM / 输入蓝点均原样。
+
+### F2 · 工作流降级横幅诚实化（故障分类三分支）
+
+- **根因**：横幅单口径「token 未配置或无效」= 把 401/403（凭据被拒）与 5xx（上游故障）混为一谈：003（L2 stg-h）实测 projectsStatus=403 "task: forbidden"（L2 角色无全量项目权限 = 授权设计），002 今早曾遇 controller legacy OSS 瞬断（projectsStatus=500 "0 drives provided"）= 两种真故障都被归到「token」文案 = 误导。
+- **修复**：auth 分支按「token 是否已配置」细分（判定口径 = config.controller_token 非空 || controllerTokenSource==="env"，与既有 hasExplicitCtlToken 同源，提升为共享 helper controllerTokenConfigured）：
+  - 401/403 + token 已配置 = 「Controller 拒绝了当前 token（401/403）：token 可能已过期或该账号无权限。检查配置页 controller_token 与账号权限」
+  - 401/403 + token 未配置 = 原文案（填 controller_token L1 的指引对 L2 账号依然成立）
+  - 5xx/error = 「Controller 正源暂时不可用（上游错误 {detail}）。刷新后自动重试」（detail = 上游错误原文，如 OSS 瞬断串，不再被「token」文案掩盖）
+- **实现边界**：token 配置状态仅在 auth 横幅激活时惰性读一次 /agentteams-proxy/config（零额外常态流量）；端点不可用 → 落「未配置或无效」诚实回退文案。
+
+### F3 · 房间分类与项目绑定设计文档化（docs/04）
+
+- 补载此前只存在于代码的设计：房间分类 = 团队群（member_count>2）vs DM 私聊（≤2）+ Segmented 切换 + 私聊角色分区；项目↔房间绑定 = Controller 工作流事件 room_id→项目 title **派生映射**（非房间属性、前端无绑定写操作）；d41 "TASK: <project-key>-..." 房名 = 命名惯例 ≠ 绑定机制；映射断裂（项目删除/事件缺失）= 项目名行消失，非数据丢失。cn/en 同步。
+
+### 验证
+
+- tsc --noEmit 零错误；vite build 通过（770 modules）。
+- live 装机验证（QwenPaw002/003）：群卡片标题独立顶行 + meta 下移；002（L1）= 无降级横幅；003（L2）= 横幅按新口径渲染。
+
 ## 0.5.2-beta9.10（1.2.8–1.2.9+ 统一线 · 批次 9 子批 10：看板/工作流任务图空板根因 + 群卡片排版 · 2026-11-23 夜）
 
 > **起因**：用户点名「工作流接口没修，看板没有移出没有重构，群卡片排版有问题」= lead 浏览器取证（QwenPaw002 headless chromium 全视图 + API 调用日志 + DOM 几何测量）定案两条真根因。

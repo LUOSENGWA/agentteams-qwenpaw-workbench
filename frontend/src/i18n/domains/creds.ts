@@ -95,6 +95,15 @@ export const credsDict: Record<string, { en: string; zh?: string }> = {
     en: "— Controller not upgraded to a version with the workflow API (404)",
   },
   "——Controller 正源不可用": { en: "— Controller primary source unavailable" },
+  // 降级横幅 auth 分支「token 已配置」细分（tokenConfigured 维度；
+  // 判定 = config.controller_token 非空 || controllerTokenSource==="env"）。
+  "——Controller 拒绝了当前 token（401/403）：token 可能已过期或该账号无权限。检查配置页 controller_token 与账号权限": {
+    en: "— The Controller rejected the current token (401/403): the token may have expired or this account lacks permission. Check controller_token and account permissions on the Settings page",
+  },
+  "——Controller 正源暂时不可用（上游错误 {detail}）。刷新后自动重试": {
+    en: "— The Controller primary source is temporarily unavailable (upstream error {detail}). It will retry automatically on refresh",
+  },
+  // （failDetail 缺省占位「未知」键复用 workflow 域既有「未知」条目。）
   "项目产物（Controller 正源）未接通": {
     en: "Project artifacts (Controller primary source) not connected",
   },

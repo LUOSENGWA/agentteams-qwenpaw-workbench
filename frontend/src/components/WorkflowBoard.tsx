@@ -5,7 +5,12 @@
 import { WarnIcon, TopologyIcon, ChartIcon } from "./icons";
 import type * as ReactNS from "react";
 
-import { fetchWorkflowProjects } from "../api";
+import {
+  controllerTokenConfigured,
+  fetchWorkflowProjects,
+  requestJson,
+  type WorkbenchConfig,
+} from "../api";
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
 import { WorkflowEventsTimeline } from "./WorkflowEventsTimeline";
@@ -113,6 +118,33 @@ function WorkflowBoard(props: WorkflowBoardProps) {
   // 下方 topoEvent 的 withNodes[0] 兜底（Select value 跟随 topoEvent）。
   const topoRun = topoRunProp ?? "";
   const setTopoRun = (runId: string) => onTopoRunChange?.(runId);
+  // L1 token「已配置」判定——降级横幅 auth 分支区分「token 被拒绝」与
+  // 「token 未配置」（用户反馈「工作流为什么还显示……token 未配置或无效」
+  // = 文案与实际故障不符：上游 5xx 被误报 auth，真 401 也分不清配没配）。
+  // 仅在 auth 横幅激活（source=rooms + failReason=auth）时读一次 /config
+  // （与 WorkbenchPageData.hasExplicitCtlToken 同一判定：config.controller_token
+  // 非空 || controllerTokenSource==="env"）；端点不可用（连接器重载窗口）→
+  // 保持 undefined，横幅落「未配置或无效」文案（诚实回退）。
+  const [tokenConfigured, setTokenConfigured] =
+    React.useState<boolean | undefined>(undefined);
+  const authBannerActive = source === "rooms" && failReason === "auth";
+  React.useEffect(() => {
+    if (!authBannerActive) return;
+    let alive = true;
+    requestJson("/agentteams-proxy/config")
+      .then((cfg) => {
+        if (alive)
+          setTokenConfigured(
+            controllerTokenConfigured(cfg as WorkbenchConfig | null),
+          );
+      })
+      .catch(() => {
+        /* 端点不可用 → 保持 undefined，横幅落「token 未配置或无效」文案 */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [authBannerActive]);
   // 窄屏单栏 drill-in（narrow = 容器宽 < 800，与聊天单栏同源判定）：
   // 拓扑视图在窄屏从左右两栏改「项目列表（整宽）→ 点项目 → 详情（整宽）+ ← 返回」，
   // 与聊天「房间列表 → 点进房间」同一心智；宽屏（narrow=false）路径保持原两栏不变。
@@ -344,7 +376,11 @@ function WorkflowBoard(props: WorkflowBoardProps) {
       }}
     >
       {/* 正源降级横幅（不再静默）——用户「Leader 项目看不到，只有
- Manager 的」= 正源 401 静默回退、只剩自己已加入房间的 Matrix 扫描。 */}
+ Manager 的」= 正源 401 静默回退、只剩自己已加入房间的 Matrix 扫描。
+ 数据状态指示 = 首行「当前只显示你已加入房间的项目」（source=rooms 即
+ 唯一降级场景，不新增其他指示场景）。auth 分支按「token 是否已配置」
+ 细分文案（tokenConfigured 渲染时判定，见上方 effect）；error 分支带
+ 真实上游错误原文（failDetail），不再只说「正源不可用」。 */}
       {source === "rooms" ? (
         <div
           style={{
@@ -359,19 +395,14 @@ function WorkflowBoard(props: WorkflowBoardProps) {
         >
           <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><WarnIcon size={12} /> {tr("当前只显示你已加入房间的项目")}</span>
           {failReason === "auth"
-            ? tr("——Controller 正源未接通（token 未配置或无效）。配置页填入 controller_token（L1）后可查看全部项目（含 Leader 创建、你不在其房间内的）")
+            ? tokenConfigured === true
+              ? tr("——Controller 拒绝了当前 token（401/403）：token 可能已过期或该账号无权限。检查配置页 controller_token 与账号权限")
+              : tr("——Controller 正源未接通（token 未配置或无效）。配置页填入 controller_token（L1）后可查看全部项目（含 Leader 创建、你不在其房间内的）")
             : failReason === "not_deployed"
               ? tr("——Controller 未升级到含 workflow API 的版本（404）")
-              : (
-                <>
-                  {tr("——Controller 正源不可用")}
-                  {failDetail ? (
-                    <span style={{ color: t.textSecondary }}>
-                      （{failDetail.slice(0, 160)}）
-                    </span>
-                  ) : null}
-                </>
-              )}
+              : tr("——Controller 正源暂时不可用（上游错误 {detail}）。刷新后自动重试", {
+                  detail: failDetail ? failDetail.slice(0, 160) : tr("未知"),
+                })}
         </div>
       ) : null}
       {/* 竖屏工具行：「工作流」标题去掉（tab 已有）；拆两行——

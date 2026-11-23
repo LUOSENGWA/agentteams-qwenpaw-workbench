@@ -29,9 +29,11 @@ const host = window.QwenPaw.host;
 const React = host.React;
 const antd = host.antd;
 
-/** 团队群卡片（beta9.7 精简·去头像）：名称行（名称+时间+收藏+未读徽章，未读徽章由
- * 头像角标移至名称行尾）+项目名+N 人 tag+最后消息预览+成员 chips
- * （点成员发 DM）。去掉左侧占位头像与右侧成员头像堆叠（人数语义
+/** 团队群卡片（beta9.7 精简·去头像）：标题行（房间名独立顶行、全宽自动换行、
+ * 2 行 clamp + hover 显全名）+ meta 行（时间/收藏/未读徽章，名称正下方小字行）
+ * +项目名+N 人 tag+最后消息预览+成员 chips（点成员发 DM）。
+ * 长房名换 2 行时 meta 不再挤在名称右侧（观感杂乱源）——整体下移独立一行。
+ * 去掉左侧占位头像与右侧成员头像堆叠（人数语义
  * 由「N 人」tag 承担）——卡片信息密度降一档。 */
 export function GroupCard({
   room,
@@ -60,7 +62,8 @@ export function GroupCard({
 }) {
   const t = useThemeColors();
   const tr = useT();
- // beta9.7：未读徽章改挂名称行尾（原挂占位头像角标；头像已移除）。
+ // beta9.7：未读徽章改挂名称行尾（原挂占位头像角标；头像已移除）；
+ // 排版·2：整体下移至名称正下方 meta 行（长名换行不再挤压 meta）。
   const ub = unreadBadgeOf(room);
  // （P8b）：成员列表默认隐藏（成员多的房间 chips 占卡高度，
   // 房间列又长又密），点「N 人」tag 展开/收起。
@@ -81,30 +84,42 @@ export function GroupCard({
     >
       <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          {/* 名称行：名称（flex:1 可换行）+时间+收藏+未读徽章（beta9.7：占位头像
-              与成员头像堆叠已移除，未读徽章挂名称行尾）。 */}
-          <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-            <div
-              title={room.name}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                fontWeight: 600,
-                fontSize: 15,
-                // beta9.10（D4 群卡片排版）：项目页 col2 房间列仅 ≈259px，
-                // 长房名（TASK: d41-direct-harness-…）此前 whiteSpace:normal
-                // 无限换行 = 3-4 行高卡 = 列表参差 + 卡片高度不一致。
-                // 改 2 行截断：溢出隐藏，悬停 title 显全名（信息不丢）。
-                display: "-webkit-box",
-                WebkitLineClamp: 2,
-                WebkitBoxOrient: "vertical",
-                overflow: "hidden",
-                wordBreak: "break-word",
-              }}
-            >
-              {room.name}
-              {groupRunning ? <WorkerSessionDot state="running" /> : null}
-            </div>
+          {/* 标题行（群卡片排版·2）：房间名 = 卡片顶部独立一行、全宽自动换行
+              （beta9.10 的 2 行 clamp 保留；长名换 2 行时不再挤压右侧 meta，
+              时间/收藏/未读徽章整体下移为名称正下方的 meta 行）。
+              hover title={room.name} 显全名不丢信息。 */}
+          <div
+            title={room.name}
+            style={{
+              minWidth: 0,
+              fontWeight: 600,
+              fontSize: 15,
+              // beta9.10（D4 群卡片排版）：项目页 col2 房间列仅 ≈259px，
+              // 长房名（TASK: d41-direct-harness-…）此前 whiteSpace:normal
+              // 无限换行 = 3-4 行高卡 = 列表参差 + 卡片高度不一致。
+              // 保留 2 行截断：溢出隐藏，悬停 title 显全名（信息不丢）。
+              display: "-webkit-box",
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: "vertical",
+              overflow: "hidden",
+              wordBreak: "break-word",
+            }}
+          >
+            {room.name}
+            {groupRunning ? <WorkerSessionDot state="running" /> : null}
+          </div>
+          {/* meta 行（自名称行尾下移）：时间 + 收藏星 + 未读徽章（小字紧凑行，
+              位于名称正下方；行为全部保持：收藏 stopPropagation 防误开房间、
+              未读徽章红=highlight/灰=普通未读）。 */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              marginTop: 2,
+              minWidth: 0,
+            }}
+          >
             <span
               style={{
                 fontSize: 11,
@@ -127,14 +142,14 @@ export function GroupCard({
                 fontSize: 15,
                 color: isFavorite ? "#faad14" : t.textSecondary,
                 opacity: isFavorite ? 1 : 0.45,
-                marginLeft: 6,
                 display: "inline-flex",
+                flexShrink: 0,
               }}
               title={isFavorite ? tr("取消收藏") : tr("收藏到顶部")}
             >
               {isFavorite ? <StarIcon size={15} /> : <StarOutlineIcon size={15} />}
             </span>
-            {/* 未读徽章（红=highlight/灰=普通未读；beta9.7 自头像角标移至名称行尾）。 */}
+            {/* 未读徽章（红=highlight/灰=普通未读）。 */}
             {ub ? (
               <span
                 style={{

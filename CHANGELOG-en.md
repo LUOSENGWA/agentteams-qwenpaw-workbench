@@ -1,3 +1,33 @@
+## 0.5.2-beta9.11 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 11: group-card layout pass 2 (title on top row) + workflow degradation banner honesty + room-binding/classification design documented · 2026-11-23 night)
+
+> **Trigger**: user named three things: "optimize this card's layout — title on the top of the column, auto-wrapping" + "why does the workflow still say …Controller source not connected (token not configured or invalid)…" + "what about the project↔room binding and classification — check the docs and the design".
+>
+> **Scope**: frontend/src/components/TeamOverviewCards.tsx + frontend/src/components/WorkflowBoard.tsx + frontend/src/api/domains/workflow.ts + frontend/src/WorkbenchPageData.ts + frontend/src/i18n/domains/creds.ts + docs/04-teams.md + docs/04-teams-en.md.
+
+### F1 · Group-card layout pass 2 (title on top, meta below)
+
+- **Root cause**: GroupCard name row = room name (flex:1 + 2-line clamp) sharing the row with time / favorite-star / unread badge; when a long room name wraps to 2 lines the meta floats at the top-right = visual clutter (confirmed in user screenshot: TASK: d41-direct-… card).
+- **Fix**: room name = its own full-width row at the top of the card, auto-wrapping (2-line clamp + hover title retained — no information loss); time / favorite / unread badge moved down into a dedicated meta row directly under the name. Project-name row / member tag / attention badge / last-message preview / member chips keep their order and behavior. DmCard audited — no same-row cramming pattern — left unchanged.
+- **Zero behavior change**: onOpenRoom / favorite stopPropagation / member expand / member-chip DM / typing dot all untouched.
+
+### F2 · Workflow degradation banner honesty (three-branch failure classification)
+
+- **Root cause**: the single banner copy "token not configured or invalid" conflated 401/403 (credential rejected) with 5xx (upstream failure): on 003 (L2 stg-h) measured projectsStatus=403 "task: forbidden" (L2 role lacks full project-list permission = authorization design), and on 002 this morning the controller legacy OSS list had a transient outage (projectsStatus=500 "0 drives provided") = two real failure modes both reported under "token" copy = misleading.
+- **Fix**: the auth branch now splits on "token configured or not" (same criterion as the existing hasExplicitCtlToken — config.controller_token non-empty || controllerTokenSource==="env" — promoted to shared helper controllerTokenConfigured):
+  - 401/403 + token configured = "Controller rejected the current token (401/403): the token may be expired or the account lacks permission. Check controller_token and account permissions in Settings."
+  - 401/403 + token not configured = original copy (the "fill controller_token (L1)" guidance stays valid for L2 accounts)
+  - 5xx/error = "Controller source temporarily unavailable (upstream error {detail}). Retries automatically on refresh" (detail = the raw upstream error string, e.g. the OSS outage message — no longer masked by the "token" copy)
+- **Implementation boundary**: token-config state is read lazily once from /agentteams-proxy/config, only while the auth banner is active (zero steady-state traffic); endpoint unavailable → falls back to the honest "not configured or invalid" copy.
+
+### F3 · Room classification & project-binding design documented (docs/04)
+
+- Documented the design that previously existed only in code: room classification = team rooms (member_count>2) vs DMs (≤2) + Segmented switch + DM role sections; project↔room binding = a **derived mapping** from Controller workflow events room_id→project title (not a room attribute; no binding write operation on the frontend); the d41 "TASK: <project-key>-..." room name = naming convention ≠ binding mechanism; a broken mapping (project deleted / events missing) hides the project-name row — not data loss. cn/en kept in sync.
+
+### Verification
+
+- tsc --noEmit clean; vite build passes (770 modules).
+- Live install verification (QwenPaw002/003): group-card title on its own top row + meta below; 002 (L1) = no degradation banner; 003 (L2) = banner renders per the new copy rules.
+
 ## 0.5.2-beta9.10 (1.2.8–1.2.9+ unified line · batch 9.10: kanban/workflow empty-board root cause + room card layout · 2026-11-23 night)
 
 > **Trigger**: user ruling 「工作流接口没修，看板没有移出没有重构，群卡片排版有问题」= lead browser forensics (QwenPaw002 headless chromium full-view + API call logs + DOM geometry measurement) pinned two real root causes.

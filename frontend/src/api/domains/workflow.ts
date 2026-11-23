@@ -298,10 +298,32 @@ interface WorkflowProjectsResult {
   apiOk: boolean;
   failReason?: "auth" | "not_deployed" | "error";
   failDetail?: string;
+  // L1 数据面「token 已配置」与否（调用方从 settings domain 的 config 判定，
+  // 见 controllerTokenConfigured）——只挂 auth 失败分支：UI 据此区分
+  // 「token 被 Controller 拒绝（401/403）」与「token 未配置」，
+  // 不再把上游 5xx 故障误报成「token 未配置或无效」。
+  tokenConfigured?: boolean;
+}
+
+/** L1 数据面「token 已配置」判定——自 WorkbenchPageData 的 hasExplicitCtlToken
+ * 提升为共享 helper（单一口径）：config.controller_token 非空 ||
+ * controllerTokenSource==="env"（env 变量不落盘，config.controller_token 可为
+ * 空但 L1 数据面同样可用）。结构化类型——任何持有 config 的上下文都能用，
+ * 不引入 WorkbenchConfig 类型依赖。 */
+export function controllerTokenConfigured(
+  cfg: {
+    controller_token?: string;
+    controllerTokenSource?: string;
+  } | null | undefined,
+): boolean {
+  return Boolean(cfg?.controller_token || cfg?.controllerTokenSource === "env");
 }
 
 async function loadWorkflowProjectsRaw(
   force = false,
+  // 调用方传入「L1 token 已配置」判定（settings domain config）——auth 失败
+  // 分支挂上，UI 区分「token 被拒绝」与「token 未配置」。
+  tokenConfigured?: boolean,
 ): Promise<WorkflowProjectsResult> {
   // 改走连接器聚合（1 请求）；装配仍在本地。
   // 聚合端点异常（网络/未部署）→ 回退旧直连路径（loadWorkflowProjectsLegacy）。
@@ -311,7 +333,12 @@ async function loadWorkflowProjectsRaw(
     const snap = await fetchProjectsWorkflow(force);
     if (snap.projectsStatus && snap.projectsStatus !== 200) {
       if (snap.projectsStatus === 401 || snap.projectsStatus === 403)
-        return { events: [], apiOk: false, failReason: "auth" };
+        return {
+          events: [],
+          apiOk: false,
+          failReason: "auth",
+          tokenConfigured,
+        };
       if (snap.projectsStatus === 404)
         return { events: [], apiOk: false, failReason: "not_deployed" };
       return {
@@ -338,13 +365,15 @@ async function loadWorkflowProjectsRaw(
       apiOk: true,
     };
   } catch {
-    return loadWorkflowProjectsLegacy();
+    return loadWorkflowProjectsLegacy(tokenConfigured);
   }
 }
 
 /** 旧逐项目直连实现原样保留，仅作兜底
  * （聚合端点异常——网络/未部署——时走这里）。 */
-async function loadWorkflowProjectsLegacy(): Promise<WorkflowProjectsResult> {
+async function loadWorkflowProjectsLegacy(
+  tokenConfigured?: boolean,
+): Promise<WorkflowProjectsResult> {
   try {
     const list = await fetchProjectSummaries();
     if (list.length === 0) return { events: [], apiOk: true };
@@ -385,7 +414,12 @@ async function loadWorkflowProjectsLegacy(): Promise<WorkflowProjectsResult> {
     const status = httpErrorStatus(e);
     const detail = httpErrorDetail(e);
     if (status === 401 || status === 403)
-      return { events: [], apiOk: false, failReason: "auth" };
+      return {
+        events: [],
+        apiOk: false,
+        failReason: "auth",
+        tokenConfigured,
+      };
     if (status === 404)
       return { events: [], apiOk: false, failReason: "not_deployed" };
     return {
@@ -494,11 +528,14 @@ export async function fetchProjectWorkflow(
  * 无参调用 = 原行为（30s 缓存 + 在飞去重，调用者不变）。 */
 export async function fetchWorkflowProjects(
   force = false,
+  // opts.tokenConfigured = 调用方「L1 token 已配置」判定——仅挂 auth 失败
+  // 分支（loadWorkflowProjectsRaw 内使用）；无参调用 = 原行为。
+  opts?: { tokenConfigured?: boolean },
 ): Promise<WorkflowProjectsResult> {
   return cachedRequest(
     "workflow/projects",
     30000,
-    () => loadWorkflowProjectsRaw(force),
+    () => loadWorkflowProjectsRaw(force, opts?.tokenConfigured),
     { force, tags: ["projects"] },
   );
 }
