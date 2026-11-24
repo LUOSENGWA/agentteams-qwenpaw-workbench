@@ -472,6 +472,8 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "墓碑": { en: "Tombstones" },
   "更新于 {t}（{by}）": { en: "Updated {t} (by {by})" },
   "更新于 {t}": { en: "Updated {t}" },
+  // NEW-8：sync 进度 error 态原因（引擎 state().lastError）。
+  "上次出错：{e}": { en: "Last error: {e}" },
   "导出清单原文": { en: "Export manifest" },
   "复制清单原文": { en: "Copy manifest" },
   "清单原文已导出": { en: "Manifest exported" },

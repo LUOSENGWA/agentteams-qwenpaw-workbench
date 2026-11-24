@@ -1,4 +1,22 @@
-## 0.5.2-beta9.14（1.2.8–1.2.9+ 统一线 · 批次 9 子批 14：卡片预览人性化跨面闭环 NEW-3（D8 家族渲染面）· 2026-11-24 夜）
+## 0.5.2-beta9.15（1.2.8–1.2.9+ 统一线 · 批次 9 子批 15：sync 进度 error 态原因面 NEW-8（L2 权限契约身份可自诊）· 2026-11-24 夜）
+
+> **起因**：联合回归 21 路由双端电池发现 = L2（QwenPaw003，stg-h pl=2）/sync/progress **state=error 持久**（引擎 lastError="sync/status HTTP 403" = L2 身份按权限契约读不了自己 human 的 sync/status，by-design）→ 前端 S6 进度块渲染 = 红色 exception 进度条 0% + 「文件 0/0 · 0B/0B · 剩余 —」+「上次运行：时间未知 · 状态未知」= **错误原因无处显示** = 用户不可自诊（NEW-5「token 未配置」误诊家族同源：故障分类不诚实）。数据面已有答案（/sync/state 返回 lastError）= 前端丢弃了该字段。
+>
+> **范围**：frontend/src/manage/files/SyncSettingsModal.tsx（LastRun 类型 + loadLastRun 映射 + S6 进度区 Alert 渲染 + 文件头契约文档）+ frontend/src/i18n/domains/manage.ts（词典 1 条）+ frontend/dist（重建）。**后端零改动**（lastError 语义 = 引擎既有：每次 run_once 后刷新，成功即清——file_sync_engine.py L994）。
+
+### F1 · sync 进度 error 态原因面（NEW-8）
+
+- **机制**：/sync/state 快照的 lastError 字段进入 LastRun 类型 → S6 进度块在 prog.state === "error" && lastRun.lastError 时渲染 antd.Alert（type=warning）「上次出错：{lastError}」= 红色进度条正下方给出原因（L2 = 「上次出错：sync/status HTTP 403」；其他身份瞬态错误同样可自诊）。
+- **语义保真**：lastError = 引擎「最近一次 run_once 的错误（成功即清）」——非陈旧误报（成功同步后字段自动清空 = Alert 自动消失）。
+- **防打地鼠**：单点（S6 进度区）渲染 = 所有消费 /sync/state 的弹窗一次覆盖；词典键「上次出错：{e}」进 manage 域（与「更新于 {t}」等同域键并列）。
+
+### 验证
+
+- vite build OK（dist/index.js 重建；新词典键 + 渲染调用点 dist 双重定位实证：dictionary entry + component call site 均在 bundle）。
+- 双端装机后 live 面：/health = 0.5.2-beta9.15 + L2 sync/progress state=error + /sync/state lastError 面 spot-check（装机后回填）。
+
+
+## 0.5.2-beta9.14
 
 > **起因**：NEW-3（WB-DEFECT-MAP-20261123.md 观察项，D8 同源渲染层，登记时「另批」）= DM 卡/群卡预览 lastBodyPreview 裸显协议 payload（实证「* 已处理」协议哨兵 + D8 同源工具转录/裸 JSON 垃圾类）。D8 修复（beta9.13）只管宿主 inbox 写侧 + 收件箱卡渲染面；**房间 timeline 的 last_body = agent 合法 Matrix 消息（写侧不可过滤）→ 卡预览面（DM 卡 + 群卡 + 概览卡共用 lastBodyPreview）需同源渲染面人性化**。
 >

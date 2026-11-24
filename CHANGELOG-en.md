@@ -1,4 +1,22 @@
-## 0.5.2-beta9.14 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 14: card-preview humanization cross-face closure (NEW-3, D8 family render side) · 2026-11-24 night)
+## 0.5.2-beta9.15 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 15: sync-progress error-state reason face (NEW-8, L2 permission-contract identity self-diagnosis) · 2026-11-24 night)
+
+> **Trigger**: the joint-regression 21-route dual-end battery found = L2 (QwenPaw003, stg-h pl=2) /sync/progress **state=error persistent** (engine lastError="sync/status HTTP 403" = the L2 identity cannot read its own human's sync/status per the permission contract, by design) → the frontend S6 progress block renders a red exception progress bar at 0% + "files 0/0 · 0B/0B · remaining —" + "last run: time unknown · state unknown" = **the error reason is displayed nowhere** = the user cannot self-diagnose (same family as NEW-5's "token not configured" misdiagnosis: dishonest failure classification). The data plane already carries the answer (/sync/state returns lastError) = the frontend dropped the field.
+>
+> **Scope**: frontend/src/manage/files/SyncSettingsModal.tsx (LastRun type + loadLastRun mapping + S6 progress-area Alert render + file-header contract doc) + frontend/src/i18n/domains/manage.ts (one dict entry) + frontend/dist (rebuilt). **Zero backend changes** (lastError semantics = engine existing: refreshed after every run_once, cleared on success — file_sync_engine.py L994).
+
+### F1 · Sync-progress error-state reason face (NEW-8)
+
+- **Mechanism**: the lastError field of the /sync/state snapshot enters the LastRun type → the S6 progress block renders an antd.Alert (type=warning) "Last error: {lastError}" when prog.state === "error" && lastRun.lastError = the reason appears directly below the red progress bar (L2 = "Last error: sync/status HTTP 403"; other identities' transient errors self-diagnose the same way).
+- **Semantic fidelity**: lastError = the engine's "error of the most recent run_once (cleared on success)" — not a stale false alarm (after a successful sync the field auto-clears = the Alert auto-disappears).
+- **Anti-whack-a-mole**: single-point render (the S6 progress area) = every modal consuming /sync/state covered at once; the dict key "上次出错：{e}" joins the manage domain (alongside sibling keys like "更新于 {t}").
+
+### Verification
+
+- vite build OK (dist/index.js rebuilt; the new dict key + the render call site are both located in the bundle — dictionary entry + component call site double-verified).
+- Live install face (both ends) after install: /health = 0.5.2-beta9.15 + L2 sync/progress state=error + /sync/state lastError face spot-check (backfilled after install).
+
+
+## 0.5.2-beta9.14
 
 > **Trigger**: NEW-3 (WB-DEFECT-MAP-20261123.md observation item, D8 same render-layer family, registered as "separate batch") = DM-card / group-card preview lastBodyPreview showing raw protocol payload (evidenced "* 已处理" protocol sentinel + D8-same tool-transcript / raw-JSON garbage classes). The D8 fix (beta9.13) covered the host-inbox write side + inbox-card render face only; **room-timeline last_body = legitimate Matrix messages from agents (write side cannot filter) → the card-preview face (DM card + group card + overview card share lastBodyPreview) needs the same-family render-side humanization**.
 >
