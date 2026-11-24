@@ -4,7 +4,7 @@
 
 ## 快速自查
 
-1. 查你的 Controller 版本：`docker exec agentteams-controller cat /etc/agentteams/version`（或在 dashboard 关于页）
+1. 查你的 Controller 版本：`docker images | grep agentteams`——镜像 tag 含世代 + commit（embedded 单容器栈无 `/etc/agentteams/version` 文件，2026-11-24 双栈实测）；也可看 dashboard 关于页
 2. 对照下表：标「**v1.2.3 未含**」的功能**已全部合并入上游 main，将随 v1.2.4 发布**（上游 2026-09-20 前后发布；v1.2.4 的主体内容正是这批功能——升级 Node Controller 到 v1.2.4 后全部自动点亮，插件不用动）。
 
 ## 功能 × Controller 要求

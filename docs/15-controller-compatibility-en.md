@@ -4,7 +4,7 @@ The workbench gets its data from the AgentTeams Controller. Some features depend
 
 ## Quick check
 
-1. Find your controller version: `docker exec agentteams-controller cat /etc/agentteams/version` (or the dashboard about page)
+1. Find your controller version: `docker images | grep agentteams` — the image tag carries generation + commit (the embedded single-container stack has no `/etc/agentteams/version` file; verified on both stacks 2026-11-24). The dashboard about page works too.
 2. Cross-reference the table: features marked **"not in v1.2.3"** are **all merged into upstream main and ship in the upcoming v1.2.4 release** (upstream is cutting it around 2026-09-20; this feature batch *is* the body of v1.2.4). Upgrading the node controller to v1.2.4 lights them all up automatically — no plugin changes needed.
 
 ## Features × controller requirements
