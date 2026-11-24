@@ -1,3 +1,18 @@
+## 0.5.2-beta9.23（1.2.8–1.2.9+ 统一线 · 批次 9 子批 23：新建任务向导项目创建体适配 service 数据面契约（双契约 body）——cutover 栈 workbench 项目创建 400 根因修复 · 2026-11-24）
+
+> **起因**：d41 E2E 栈滚上 night/all-20261118（service 房间写路径 f488d7f98 + controller nil-gate b64ab7502）后的全量交叉验证发现设计流「先项目再房间」创建入口的跨契约断裂：向导 POST /api/v1/projects 请求体只带 controller 时代字段（title/source/requester/team_id），而 cutover 栈上该路由由 taskforge gateway 拥有并**逐字节透传**至 service /internal/v1/projects，service 必填字段是 name/owner_team_id（project_key）= 旧请求体在 cutover 栈恒 400（"uid, key and name are required"，d41 UI 路径实测复现）。旧栈本地 CreateProject 只认旧字段 = 单一请求体两头不兼容，项目创建在数据面迁移栈上不可用。
+
+### 修复面
+
+- **buildProjectBody 双契约 body**（frontend/src/lib/newTaskWizard.ts）：一份请求体同时携带两代字段——controller 时代（title/source/requester/team_id?）+ service 数据面（name/owner_scope:"team"/owner_team_id?）+ 两代共有的 source_room_id。两代服务端 Go json unmarshal 均忽略未知字段 = 一份 body 在旧栈（本地 CreateProject 读 title/team_id）与 cutover 栈（gateway 透传 service 读 name/owner_team_id）各自成立。
+- **响应侧零改动**：向导对 201 只取成败（不消费响应体字段），两代响应 shape 差异（{project_id,...} vs {project_uid,...}）无影响。
+- **契约注释清偿**（frontend/src/api/domains/workflow.ts createProject 头注释）：移除失效的「controller CreateProject project_handler.go:4795」引用（该 handler 已随 U4-4 移除），改为两代准确契约（旧栈字段/响应 vs cutover 栈字段/响应 + 错误码语义）。
+
+### 验证
+
+- node --test tests/*.mts = 58/58 pass（buildProjectBody 断言更新为双契约 shape，含无 team/空白 team 两分支）；tsc --noEmit = 0 error；vite build OK（771 modules）。
+- d41 UI 路径（QW2 8089 → agentteams-proxy/controller/api/v1/projects）创建带 source_room_id 项目 = 201 + work.projects.origin_room_id 落库（部署后回填）。
+
 ## 0.5.2-beta9.22（1.2.8–1.2.9+ 统一线 · 批次 9 子批 22：侧边栏「任务看板」菜单项移除——宿主侧边栏只留「团队工作台」（看板入口收口 = 工作台内首页「任务看板」按钮独立页）· 2026-11-24）
 
 > **起因**：用户指令（2026-11-24，附截图）——宿主侧边栏出现「团队工作台」+「任务看板」两个条目，用户误认为「搞了个新的插件」= 两看板面并存的 IA 混乱（audit920 R4 观察项：beta9.9 既有侧边栏 KanbanPage vs beta9.20 首页按钮独立页）。用户口径 = 看板就是工作台里的一个东西，侧边栏不该有第二个同名条目。

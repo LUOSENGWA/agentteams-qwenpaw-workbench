@@ -911,15 +911,23 @@ export async function replanProject(
   return r;
 }
 
-/** 创建项目（P0-B item3 向导；controller CreateProject
- * project_handler.go:4795 契约）：
- *   POST /api/v1/projects  {title 必填, source, requester, team_id?,
- *   project_id?, source_room_id?, reply_route?}
- *   201 → {project_id, title, status:"active", team_id, plan_type:"dag"}
- *   409 = 同 (team, project_id) 已存在；404 = 团队不可访问；400 = 校验。
- * source_room_id = 新群↔项目强关联唯一 create 阶段字段（room_id 由
- * taskflow 任务分配后写，前端不预填、不猜）。错误原样抛出——调用方
- * （向导）按 httpErrorStatus 分类展示（classifyProjectCreateError）。 */
+/** 创建项目（P0-B item3 向导）。请求体为双契约 body（见
+ * lib/newTaskWizard.ts buildProjectBody）：controller 时代字段
+ * （title/source/requester/team_id）+ service 数据面字段
+ * （name/owner_scope/owner_team_id）并存，两代栈各取所需：
+ *   POST /api/v1/projects
+ *   - 旧栈（本地 CreateProject）：读 title/team_id，201 →
+ *     {project_id, title, status:"active", team_id, plan_type:"dag"}
+ *   - cutover 栈（gateway 透传 service /internal/v1/projects）：读
+ *     name/owner_team_id/project_key，201 → {project_uid, project_key,
+ *     owner_scope, owner_team_id, name, status, version, ...}
+ *   400 = 校验（两代字段名不同，缺对应代必填字段即 400）；
+ *   409 = 已存在；404 = 团队不可访问。
+ * source_room_id = 两代契约共有的新群↔项目唯一 create 阶段强关联字段
+ * （room_id 由 taskflow 任务分配后写，前端不预填、不猜；service 侧落
+ * projects.origin_room_id，provenance-only）。向导不消费 201 响应体。
+ * 错误原样抛出——调用方按 httpErrorStatus 分类展示
+ * （classifyProjectCreateError）。 */
 export async function createProject(
   body: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {

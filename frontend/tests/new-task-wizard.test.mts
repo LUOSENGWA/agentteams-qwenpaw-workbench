@@ -79,17 +79,25 @@ test("dmNameTemplate：带/不带 team", () => {
   assert.deepEqual(dmNameTemplate(targets[1]), { key: "私聊 · {name}", params: { name: "Ops Manager" } });
 });
 
-test("buildProjectBody：source_room_id 强关联 + 可选 team_id", () => {
+test("buildProjectBody：双契约 body（controller 时代 + service 字段并存）", () => {
   const body = buildProjectBody({ ...initialDraft(), title: " T " }, "!room:hs", "@me:hs", "Alpha");
   assert.deepEqual(body, {
     title: "T",
     source: "workbench-wizard",
     requester: "@me:hs",
     team_id: "Alpha",
+    name: "T",
+    owner_scope: "team",
+    owner_team_id: "Alpha",
     source_room_id: "!room:hs",
   });
-  assert.equal("team_id" in buildProjectBody({ ...initialDraft(), title: "T" }, "!r:hs", "@me:hs"), false);
-  assert.equal("team_id" in buildProjectBody({ ...initialDraft(), title: "T" }, "!r:hs", "@me:hs", "  "), false);
+  const noTeam = buildProjectBody({ ...initialDraft(), title: "T" }, "!r:hs", "@me:hs");
+  assert.equal("team_id" in noTeam, false);
+  assert.equal("owner_team_id" in noTeam, false);
+  assert.equal(noTeam.owner_scope, "team");
+  const blankTeam = buildProjectBody({ ...initialDraft(), title: "T" }, "!r:hs", "@me:hs", "  ");
+  assert.equal("team_id" in blankTeam, false);
+  assert.equal("owner_team_id" in blankTeam, false);
 });
 
 test("buildIntakeText：行结构（头 + 标题/需求/团队入口 [+项目][+期望][+发起人]）", () => {

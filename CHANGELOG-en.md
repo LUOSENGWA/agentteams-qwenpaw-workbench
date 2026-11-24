@@ -1,3 +1,18 @@
+## 0.5.2-beta9.23 (batch 9.23: new-task wizard project-creation body adapted to the service data-plane contract (dual-contract body) — root-cause fix for the 400 on workbench project creation on cutover stacks · 2026-11-24)
+
+> **Trigger**: full cross-verification after rolling the d41 E2E stack onto night/all-20261118 (service room write-path f488d7f98 + controller nil-gate b64ab7502) found a cross-contract break at the "project-first" creation entry of the designed flow: the wizard's POST /api/v1/projects body carried only controller-era fields (title/source/requester/team_id), while on cutover stacks that route is owned by the taskforge gateway and forwarded **verbatim** to the service /internal/v1/projects, whose required fields are name/owner_team_id (project_key) = the old body always 400s on cutover stacks ("uid, key and name are required", reproduced on the d41 UI path). The legacy local CreateProject only reads the old fields = no single body satisfies both generations.
+
+### Changes
+
+- **Dual-contract body in buildProjectBody** (frontend/src/lib/newTaskWizard.ts): one request carries both generations of fields — controller-era (title/source/requester/team_id?) + service data-plane (name/owner_scope:"team"/owner_team_id?) + the shared source_room_id. Both server generations ignore unknown JSON fields (Go unmarshal) = one body works on legacy stacks (local CreateProject reads title/team_id) and cutover stacks (gateway forwards to the service, which reads name/owner_team_id).
+- **Response side untouched**: the wizard only checks success/failure on the 201 (never reads response-body fields), so the two response shapes ({project_id,...} vs {project_uid,...}) are irrelevant.
+- **Stale contract comment retired** (frontend/src/api/domains/workflow.ts createProject doc header): the dead "controller CreateProject project_handler.go:4795" reference (handler removed with U4-4) replaced with the accurate two-generation contract (fields/response/error codes per generation).
+
+### Verification
+
+- node --test tests/*.mts = 58/58 pass (buildProjectBody assertions updated to the dual-contract shape incl. no-team/blank-team branches); tsc --noEmit = 0 errors; vite build OK (771 modules).
+- d41 UI path (QW2 8089 → agentteams-proxy/controller/api/v1/projects) project create with source_room_id = 201 + work.projects.origin_room_id persisted (backfilled after deploy).
+
 ## 0.5.2-beta9.22 (batch 9.22: sidebar "Task board" menu item removed — the host sidebar keeps only "Team workbench" (sole board entry = the in-workbench home-page "Task board" button standalone page) · 2026-11-24)
 
 > **Trigger**: user directive (2026-11-24, with screenshot) — the host sidebar showed two entries, "Team workbench" + "Task board", which the user read as "you created a new plugin" = IA confusion from the two coexisting board surfaces (audit920 R4 observation: the beta9.9 sidebar KanbanPage vs the beta9.20 home-button standalone page). User intent = the board is one thing inside the workbench; the sidebar must not carry a second same-named entry.

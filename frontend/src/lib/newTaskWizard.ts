@@ -119,21 +119,35 @@ export function dmNameTemplate(tgt: WizardTarget): {
     : { key: "私聊 · {name}", params: { name: tgt.label } };
 }
 
-/** 项目创建体（POST /api/v1/projects，CreateProject 契约 L4795）：
- * title 必填；source=来源标记；requester=发起人；team_id=目标所属团队
- * （跨团队 Manager 入口无 team_id → 单团队调用者由服务端默认）；
- * source_room_id=强关联房间（**新群↔项目唯一 create 阶段关联字段**）。 */
+/** 项目创建体（POST /api/v1/projects）——双契约 body：一份请求体同时携带
+ * 「旧 controller 本地 CreateProject」与「service 数据面契约」两代字段，
+ * 两代栈各取所需（Go json unmarshal 忽略未知字段，互不干扰）：
+ * - title/source/requester/team_id = controller 时代契约（无 service 的
+ *   旧栈本地处理，source_room_id 写入 projectMeta）；
+ * - name/owner_scope/owner_team_id = service 契约（cutover 栈经 gateway
+ *   透传至 service /internal/v1/projects，只读这几代字段；uid 缺省由
+ *   service 生成，owner_scope 缺省 "team"）；
+ * - source_room_id = 两代契约共有的新群↔项目唯一 create 阶段强关联字段
+ *   （service 侧落 projects.origin_room_id，provenance-only）。
+ * 向导不消费 201 响应体（只看成败），两代响应 shape 差异无影响。 */
 export function buildProjectBody(
   draft: WizardDraft,
   roomId: string,
   requester: string,
   teamId?: string,
 ): Record<string, unknown> {
+  const title = draft.title.trim();
+  const team = (teamId || "").trim();
   return {
-    title: draft.title.trim(),
+    // controller 时代契约
+    title,
     source: "workbench-wizard",
     requester,
-    ...(teamId && teamId.trim() ? { team_id: teamId.trim() } : {}),
+    ...(team ? { team_id: team } : {}),
+    // service 数据面契约（1.2.8-1.2.9+ cutover 栈）
+    name: title,
+    owner_scope: "team",
+    ...(team ? { owner_team_id: team } : {}),
     source_room_id: roomId,
   };
 }
