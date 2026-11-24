@@ -52,6 +52,7 @@ export const kanbanDict: Record<string, { en: string }> = {
     en: "Controller unavailable (network or upstream error) — data from the Matrix events fallback track",
   },
   // ── beta9.17 UI 层级改造（项目页右栏 = 当前项目工作流 / 独立看板顶层 tab）──
+  "群": { en: "rooms" },
   "打开全局看板（所有项目和任务）": { en: "Open global board (all projects & tasks)" },
   "选中左侧项目后，这里显示该项目的工作流": { en: "Select a project on the left to see its workflow here" },
   "任务 {n} 个": { en: "{n} task(s)" },
