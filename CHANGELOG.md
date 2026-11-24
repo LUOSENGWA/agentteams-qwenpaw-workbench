@@ -1,3 +1,45 @@
+## 0.5.2-beta9.17（1.2.8–1.2.9+ 统一线 · 批次 9 子批 17：UI 层级改造——独立看板顶层 tab + 项目页右栏 = 当前项目工作流 + 悬浮按钮退役（ND-12 家族）· 2026-11-24）
+
+> **起因**：用户指令（2026-11-24）——「项目-群-工作流这些层级和所属关系是乱的：点开项目没有群、群全是孤立的、右边的工作流点不开，而且是**全部塞进去**而不是当前项目的工作流；**看板和工作流不要缩成一个悬浮按钮，要么顶部加按钮要么做成弹窗；看板是独立的（所有的项目和任务），不要和工作流放一起**」。
+>
+> **根因定位（全量交叉检查结论）**：
+> - 「右边工作流 = 全部塞进去」= **UI 语义缺陷**——项目页右栏挂的是全局 WorkflowBoard（跨全部项目混排看板），与选中项目无关（ND-12a）。
+> - 「看板缩成悬浮按钮」= **UI 设计缺陷**——右栏收起后唯一入口是右下角悬浮胶囊（ND-12b）。
+> - 「点开项目没有群」= **数据侧**——QW2（d41 alpha10.21）/projects/{id}/rooms 端点存在但返回 `rooms:[]`（E2E 直连 API 创建的项目无 source_room_id 关联）；QW3（stg alpha10.14）projects 面 = **403 "task: forbidden"**（插件身份 @stg-h = L2 人用户、controller_token 为空，stg-controller 权限契约拒绝 L2 读项目/任务面）= **身份/权限面，非前端缺陷**（ND-12c，用户决策项：配 L1 token 或换身份）。
+> - 「群全是孤立的」= 未选项目时 col2 = 全量会话平铺（TeamOverview）+ 数据侧房间无项目归属，两者叠加。
+>
+> **范围**：frontend/src/{lib/tabRoute.ts, lib/mobileQuickBar.ts, WorkbenchPage.tsx, components/{ProjectWorkspace.tsx, ProjectWorkflowPanel.tsx（新增）, ProjectSidebar.tsx, MobileQuickBar.tsx}, i18n/domains/kanban.ts} + dist（重建）+ 版本号。**后端零改动**。
+
+### F1 · 看板 = 独立顶层 tab（全局：所有项目与任务）
+
+- 顶层 tab 4 → 5：首页 / 项目 / **看板** / 管理 / 通知（桌面 tab 栏 + 移动端底部快捷条同构）。
+- 看板 tab = 全局 WorkflowBoard 全宽渲染（任务看板跨项目混排 + 拓扑视图 + 项目轨），即原右栏里的全局板**原样搬进独立视图** = 用户「看板是独立的」语义。
+- tabRoute 契约扩展（WbTabKey += "board"；WB_TAB_KEYS 顺序；resolveTabRoute 直连；持久化 ui-state 旧值迁移路径自动兼容）+ tab-route 单测更新（8/8）。
+
+### F2 · 项目页右栏「工作流」= 当前项目的工作流（项目作用域）
+
+- 新增 ProjectWorkflowPanel：选中项目 → 项目头（标题+状态+任务数）+ 任务 DAG（buildWorkflowDag/WorkflowDagSvg 复用）+ 任务明细列表（状态/负责人）；未选中 → 诚实空态 + 「打开全局看板」入口按钮。
+- 数据 = 全局快照 workflowEvents[runId]（nodes/taskDetails 已在快照内）= **零额外回源请求**。
+- 「产物」子 tab 不变（右栏子 tab 机制保留）。
+
+### F3 · 悬浮按钮退役 → 顶部显式按钮
+
+- ProjectWorkspace 右下角悬浮开合胶囊（position:absolute right/bottom:12）**删除**；开合入口 = 顶部 tab 栏右侧显式按钮「展开/收起工作流/产物」（仅项目 tab 显示；railOpen 状态提升到 WorkbenchPage，壳内只保留窄屏自动收起逻辑）。
+- 宽屏（≥1280）右栏默认开、中/窄屏默认关（Drawer）= 原初值语义保持。
+
+### F4 · 项目行房间数徽标（归属可感知）
+
+- ProjectSidebar col1 项目行：权威 /rooms 数据已取且非空时显示「N 群」徽标（未取 = 不标，不谎报）= 哪些项目有群/没群一眼可见。
+
+### F5 · 诚实失败横幅（401/403 不再静默）
+
+- 项目/任务面 401/403（QW3 = "task: forbidden" 场景）此前静默显示「暂无项目」；现在项目页顶部渲染 antd.Alert（error）：明示权限不足 + 出路（管理→配置 配 Controller 管理员 token / 换身份）。
+
+### 验证
+
+- tsc --noEmit = 0 error；tab-route 单测 8/8；vite build OK（771 modules）。
+- 双端装机后 live 面验证（/health 版本面 + 数据面回归）见 state/r1-2 部署记录。
+
 ## 0.5.2-beta9.16（1.2.8–1.2.9+ 统一线 · 批次 9 子批 16：前端测试面清偿 TD-FE-PAG-1 + TD-FE-I18N-DUP（i18n 门红→绿；运行时行为零变化）· 2026-11-24 夜）
 
 > **起因**：全量前端冒烟电池（15 smoke + i18n-gate）首跑发现 2 处红：① paginationR2.smoke.mjs 测试①断言失败（「100+ 页深目标找到」false）；② i18n-gate 红（重=18）。两者均为**测试面/字典卫生债**，非代码缺陷。

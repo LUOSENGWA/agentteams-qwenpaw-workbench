@@ -42,6 +42,10 @@ export interface ProjectWorkspaceProps {
   /** 右栏子 tab（持久化于 WorkbenchPage ui-state）。 */
   rightTab: WbRightTab;
   onRightTabChange: (next: WbRightTab) => void;
+  /** 右栏开合（beta9.17 UI 层级改造：父级持有——顶部按钮开合入口，
+   * 本壳只渲染形态；初值语义 = 宽屏开 / 中窄屏关，由父级负责）。 */
+  railOpen: boolean;
+  onRailOpenChange: (v: boolean) => void;
   /** 窄屏 back-stack 中间层：选中项目的群列表（全屏）；null/undefined = 无选中。 */
   selectedProjectNode?: ReactNS.ReactNode | null;
   /** 左栏折叠态（复用聊天 tab 的 chatListHidden 记忆）。 */
@@ -65,6 +69,8 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
     artifacts,
     rightTab,
     onRightTabChange,
+    railOpen,
+    onRailOpenChange,
     selectedProjectNode,
     leftHidden,
     leftWidth,
@@ -96,17 +102,15 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
   // 次列 / <768 单窗全屏。右栏侧栏形态只给宽屏（中屏收 Drawer）。
   const tier: "wide" | "mid" | "narrow" =
     winW >= 1280 ? "wide" : winW >= 768 ? "mid" : "narrow";
-  // 宽屏加载后拖入窄屏：Drawer 初值 true 会残留为全宽覆盖层（Drawer portal
-  // 到 body，还会盖过其它 keep-alive tab）——进入窄屏 tier 自动收起；悬浮钮
-  // 仍可重新打开（窄屏右栏唯一入口）。
+  // 宽屏加载后拖入窄屏：Drawer 开态会残留为全宽覆盖层（Drawer portal
+  // 到 body，还会盖过其它 keep-alive tab）——进入窄屏 tier 自动收起；
+  // 顶部按钮仍可重新打开（beta9.17：开合入口 = 父级顶部按钮，不再有悬浮钮）。
   React.useEffect(() => {
-    if (tier === "narrow") setRailOpen(false);
-  }, [tier]);
+    if (tier === "narrow") onRailOpenChange(false);
+  }, [tier, onRailOpenChange]);
   const sideRail = tier === "wide";
-  // 右栏开合：初值按「常驻侧栏」形态；Drawer 形态默认收起。
-  const [railOpen, setRailOpen] = React.useState<boolean>(
-    () => window.innerWidth >= 1280,
-  );
+  // 右栏开合 = 父级受控（beta9.17 UI 层级改造：初值语义 宽屏开/中窄屏关
+  // 由 WorkbenchPage 负责；本壳只按 tier 决定侧栏 vs Drawer 形态）。
   const railVisible = sideRail && railOpen;
 
   const railTabBtn = (
@@ -157,7 +161,7 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
         <div style={{ flex: 1 }} />
         <button
           type="button"
-          onClick={() => setRailOpen(false)}
+          onClick={() => onRailOpenChange(false)}
           aria-label={tr("收起")}
           title={tr("收起")}
           style={{
@@ -179,42 +183,15 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
     </div>
   );
 
-  // 右栏收起/非侧栏形态：右下角悬浮开合钮（不遮挡聊天头与移动端快捷条——
-  // main 内容区底部已为快捷条留 60px padding）。
-  const railToggle = (
-    <button
-      type="button"
-      onClick={() => setRailOpen(true)}
-      aria-label={tr("展开")}
-      title={`${tr("展开")} ${tr("工作流")} / ${tr("产物")}`}
-      style={{
-        position: "absolute",
-        right: 12,
-        bottom: 12,
-        zIndex: 20,
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 5,
-        height: 30,
-        padding: "0 10px",
-        border: `1px solid ${t.border}`,
-        borderRadius: 15,
-        background: t.bg,
-        color: t.textSecondary,
-        cursor: "pointer",
-        fontSize: 12,
-        boxShadow: "0 2px 8px rgba(0,0,0,0.12)",
-      }}
-    >
-      <TopologyIcon size={13} /> {tr("工作流")} / {tr("产物")}
-    </button>
-  );
+  // beta9.17 UI 层级改造：悬浮开合钮退役（用户指令「看板和工作流不要缩成一个
+  // 悬浮按钮，要么顶部加按钮要么做成弹窗」）——开合入口 = 父级 tab 栏右侧的
+  // 显式按钮（顶部按钮方案）；本壳不再渲染任何悬浮元素。
 
   // 非侧栏（<1024 / 窄屏）右栏 = Drawer。
   const railDrawer = !sideRail ? (
     <antd.Drawer
       open={railOpen}
-      onClose={() => setRailOpen(false)}
+      onClose={() => onRailOpenChange(false)}
       placement="right"
       width={Math.min(420, Math.max(280, Math.round(winW * 0.92)))}
       styles={{ body: { padding: 0, display: "flex", flexDirection: "column" } }}
@@ -232,7 +209,6 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
     return (
       <div style={{ height: "100%", minHeight: 0, position: "relative" }}>
         {center ?? (selectedProjectNode ?? left)}
-        {!railVisible ? railToggle : null}
         {railDrawer}
       </div>
     );
@@ -289,7 +265,6 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
           <div style={{ position: "absolute", top: 10, left: 10, zIndex: 10 }}>{leftToggle}</div>
         ) : null}
         {center ?? placeholder}
-        {!railVisible ? railToggle : null}
       </div>
       {railVisible ? (
         <aside

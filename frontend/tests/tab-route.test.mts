@@ -10,8 +10,8 @@ import {
   resolveTabRoute,
 } from "../src/lib/tabRoute.ts";
 
-test("现行 4 tab key 原样保留", () => {
-  for (const key of ["home", "projects", "team", "inbox"] as const) {
+test("现行顶层 tab key 原样保留（beta9.17 = 5 tab：含独立看板）", () => {
+  for (const key of ["home", "projects", "board", "team", "inbox"] as const) {
     assert.deepEqual(resolveTabRoute(key), { tab: key });
   }
 });

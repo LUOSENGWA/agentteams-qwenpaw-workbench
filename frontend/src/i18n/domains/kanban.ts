@@ -51,4 +51,17 @@ export const kanbanDict: Record<string, { en: string }> = {
   "Controller 不可用（网络或上游错误）——当前数据来自 Matrix 事件降级轨": {
     en: "Controller unavailable (network or upstream error) — data from the Matrix events fallback track",
   },
+  // ── beta9.17 UI 层级改造（项目页右栏 = 当前项目工作流 / 独立看板顶层 tab）──
+  "打开全局看板（所有项目和任务）": { en: "Open global board (all projects & tasks)" },
+  "选中左侧项目后，这里显示该项目的工作流": { en: "Select a project on the left to see its workflow here" },
+  "任务 {n} 个": { en: "{n} task(s)" },
+  "该项目暂无任务——任务在群聊中登记或经 projectflow 创建后显示": { en: "No tasks for this project yet — tasks appear once registered in the group chat or created via projectflow" },
+  "未命名任务": { en: "Untitled task" },
+  "任务明细暂缺——DAG 节点见上图": { en: "Task details unavailable — see DAG nodes above" },
+  "收起工作流/产物": { en: "Hide workflow/artifacts" },
+  "展开工作流/产物": { en: "Show workflow/artifacts" },
+  "隐藏工作流/产物": { en: "Hide workflow/artifacts" },
+  "显示工作流/产物": { en: "Show workflow/artifacts" },
+  "项目列表获取失败（401/403 权限不足）": { en: "Failed to fetch project list (401/403 insufficient permissions)" },
+  "当前身份的 Matrix 账号没有项目/任务面读取权限。可在工作台「管理 → 配置」中配置 Controller 管理员 token（L1 身份），或更换有权限的身份后重试。": { en: "The current Matrix identity lacks read permission for the project/task surface. Configure a Controller admin token (L1 identity) in Workbench → Manage → Settings, or switch to an identity with permission and retry." },
 };

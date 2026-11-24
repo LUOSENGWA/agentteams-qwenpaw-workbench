@@ -33,7 +33,7 @@ import ManagePage from "./manage/ManagePage";
 import type { ManageSectionRequest } from "./manage/useManageNav";
 import { AttentionDecisionModal } from "./components/AttentionDecisionModal";
 import ControllerTokenGate from "./components/ControllerTokenGate";
-import { TeamIcon, HomeIcon, MessageIcon, BellIcon, SearchIcon, FolderIcon, TargetIcon } from "./components/icons";
+import { TeamIcon, HomeIcon, MessageIcon, BellIcon, SearchIcon, FolderIcon, TargetIcon, TodoIcon, TopologyIcon } from "./components/icons";
 import KnowledgeBase from "./components/KnowledgeBase";
 import ModelsTab from "./ModelsTab";
 import { WbTooltip } from "./components/WbTooltip";
@@ -53,6 +53,7 @@ import { ProjectWorkspace } from "./components/ProjectWorkspace";
 import { ProjectOverview } from "./components/ProjectOverview";
 import { ProjectSidebar } from "./components/ProjectSidebar";
 import { ProjectRoomsColumn } from "./components/ProjectRoomsColumn";
+import { ProjectWorkflowPanel } from "./components/ProjectWorkflowPanel";
 import { resolveTabRoute, type WbManageSection } from "./lib/tabRoute";
 import { useWorkbenchDerived } from "./WorkbenchPageDerived";
 import {
@@ -179,6 +180,12 @@ export default function WorkbenchPage() {
   // error 分支的真实上游错误（横幅展示，不再只显示「正源不可用」）。
   const [workflowFailDetail, setWorkflowFailDetail] = React.useState("");
   const [selectedRunId, setSelectedRunId] = React.useState("");
+  // beta9.17 UI 层级改造：项目页右栏开合态提升到本层——顶部 tab 栏右侧的
+  // 显式按钮是开合入口（ProjectWorkspace 内悬浮按钮已退役）。初值语义 =
+  // 宽屏开 / 中窄屏关（与原内部 state 一致；窄屏自动收起逻辑仍在壳内）。
+  const [railOpen, setRailOpen] = React.useState<boolean>(
+    () => window.innerWidth >= 1280,
+  );
 
   const [projectFilesRoom, setProjectFilesRoom] = React.useState<TeamRoom | null>(null);
   const openProjectFiles = React.useCallback(
@@ -749,6 +756,11 @@ export default function WorkbenchPage() {
         if (activeRoom) void refreshMessages(activeRoom, true);
         void refreshWorkflow(true);
         break;
+      case "board":
+        // 看板 tab（beta9.17 独立顶层视图）= 全局任务板——只需工作流数据
+        // （快照已含全部项目与任务；会话列表不参与看板渲染）。
+        void refreshWorkflow(true);
+        break;
       case "inbox":
         setNotifyTick((n) => n + 1);
         break;
@@ -912,29 +924,44 @@ export default function WorkbenchPage() {
       </div>
     </div>
   );
-  // 右栏两块内容：工作流（原 workflow tab）/ 产物（原 artifacts tab）原样复用。
-  const workflowRailEl = (
-    <WorkflowBoard
-      events={workflowEvents}
-      loading={workflowLoading}
-      onRefresh={handleWfRefresh}
-      highlightRunId={selectedRunId}
-      source={workflowSource}
-      failReason={workflowFailReason}
-      failDetail={workflowFailDetail}
-      view={wfMem.view as WfView}
-      onViewChange={handleWfViewChange}
-      topoRun={wfMem.topoRun}
-      onTopoRunChange={handleWfTopoRunChange}
-      onGotoRoom={handleGotoRoom}
-    />
-  );
-  const artifactsRailEl = <Artifacts rooms={rooms} />;
   // 阶段 1：项目概览（主区）——选中项目才渲染；未选中 → null（中栏落回聊天/占位）。
   const selectedProjectEv = React.useMemo(
     () =>
       workflowEvents.find((ev) => ev.runId === selectedProjectId) ?? null,
     [workflowEvents, selectedProjectId],
+  );
+  // beta9.17 UI 层级改造：项目页右栏「工作流」= **当前项目**的工作流（项目作用域；
+  // 数据来自全局快照 workflowEvents[runId]，零额外请求）。全局看板（所有项目与
+  // 任务）不再混进右栏 = 独立顶层「看板」tab 的 boardTabChildren（用户指令
+  // 2026-11-24：「看板是独立的……不要和工作流放一起」）。
+  const workflowRailEl = (
+    <ProjectWorkflowPanel
+      project={selectedProjectEv}
+      onGotoBoard={() => {
+        setTab("board");
+      }}
+    />
+  );
+  const artifactsRailEl = <Artifacts rooms={rooms} />;
+  // beta9.17：看板 = 独立顶层视图（所有项目与任务 = 全局 WorkflowBoard 全宽渲染，
+  // 看板/拓扑双视图 + 项目轨；此前塞在项目页右栏的全局板移到这里）。
+  const boardTabChildren = (
+    <div style={{ height: "100%", minHeight: 0, padding: 8, boxSizing: "border-box" }}>
+      <WorkflowBoard
+        events={workflowEvents}
+        loading={workflowLoading}
+        onRefresh={handleWfRefresh}
+        highlightRunId={selectedRunId}
+        source={workflowSource}
+        failReason={workflowFailReason}
+        failDetail={workflowFailDetail}
+        view={wfMem.view as WfView}
+        onViewChange={handleWfViewChange}
+        topoRun={wfMem.topoRun}
+        onTopoRunChange={handleWfTopoRunChange}
+        onGotoRoom={handleGotoRoom}
+      />
+    </div>
   );
   const projectOverviewEl = selectedProjectEv ? (
     <ProjectOverview
@@ -974,6 +1001,21 @@ export default function WorkbenchPage() {
     </ProjectSidebar>
   );
   const projectTabChildren = (
+    <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
+      {/* beta9.17：诚实失败横幅——项目/任务面 401/403（如 QW3 的 L2 身份
+          @stg-h 在 stg-controller alpha10.14 上无 task 面权限 = "task: forbidden"）
+          此前静默显示「暂无项目」误导用户；现在明示权限问题与出路（配置
+          管理员 token / 更换身份），不静默。 */}
+      {workflowFailReason === "auth" ? (
+        <antd.Alert
+          type="error"
+          showIcon
+          style={{ margin: "8px 8px 0", flexShrink: 0 }}
+          message={tr("项目列表获取失败（401/403 权限不足）")}
+          description={tr("当前身份的 Matrix 账号没有项目/任务面读取权限。可在工作台「管理 → 配置」中配置 Controller 管理员 token（L1 身份），或更换有权限的身份后重试。")}
+        />
+      ) : null}
+      <div style={{ flex: "1 1 auto", minHeight: 0 }}>
     <ProjectWorkspace
       left={projectSidebarEl}
       center={chatRoomEl ?? projectOverviewEl}
@@ -982,6 +1024,8 @@ export default function WorkbenchPage() {
       artifacts={artifactsRailEl}
       rightTab={rightTab}
       onRightTabChange={setRightTab}
+      railOpen={railOpen}
+      onRailOpenChange={setRailOpen}
       selectedProjectNode={
         selectedProjectEv ? (
           <ProjectRoomsColumn
@@ -1005,6 +1049,8 @@ export default function WorkbenchPage() {
       leftToggle={chatListToggleBtn}
       onHideLeft={() => setChatListHiddenPersist(true)}
     />
+      </div>
+    </div>
   );
 
   // P0-B item4：管理页正式并入 ManageRail（九域：团队/CRD/人员/文件/集群
@@ -1425,6 +1471,7 @@ export default function WorkbenchPage() {
         {[
           { key: "home", label: tabLabel(HomeIcon, tr("首页")) },
           { key: "projects", label: tabLabel(FolderIcon, tr("项目")) },
+          { key: "board", label: tabLabel(TodoIcon, tr("看板")) },
           { key: "team", label: tabLabel(TeamIcon, tr("管理")) },
           { key: "inbox", label: tabLabel(BellIcon, tr("通知")) },
         ]
@@ -1482,6 +1529,35 @@ export default function WorkbenchPage() {
             </button>
           );
         })}
+        {/* beta9.17：顶部显式按钮 = 项目页右栏（工作流/产物）开合入口——
+            替代已退役的右下角悬浮钮（用户指令「顶部加按钮」）。仅项目 tab
+            显示：右栏只存在于项目页。 */}
+        {tab === "projects" ? (
+          <button
+            type="button"
+            data-rail-toggle="1"
+            aria-label={railOpen ? tr("隐藏工作流/产物") : tr("显示工作流/产物")}
+            onClick={() => setRailOpen(!railOpen)}
+            style={{
+              marginLeft: "auto",
+              flexShrink: 0,
+              border: `1px solid ${railOpen ? PRIMARY : t.border}`,
+              background: railOpen ? "transparent" : t.bg,
+              color: railOpen ? PRIMARY : t.textSecondary,
+              borderRadius: 12,
+              cursor: "pointer",
+              padding: "3px 10px",
+              fontSize: 12,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+              transition: "color 0.15s, border-color 0.15s",
+            }}
+          >
+            <TopologyIcon size={12} />
+            {railOpen ? tr("收起工作流/产物") : tr("展开工作流/产物")}
+          </button>
+        ) : null}
       </div>
       <div style={{ flex: "0 0 auto", height: 1, background: t.border }} />
 
@@ -1539,6 +1615,7 @@ export default function WorkbenchPage() {
             ),
           },
           { key: "projects", label: tr("项目"), children: projectTabChildren },
+          { key: "board", label: tr("看板"), children: boardTabChildren },
           { key: "team", label: tr("管理"), children: teamTabChildren },
           {
             key: "inbox",

@@ -239,6 +239,23 @@ export function ProjectSidebar({
                   >
                     {ev.title || ev.runId}
                   </antd.Typography.Text>
+                  {(() => {
+                    const rd = roomsByProject[ev.runId];
+                    const rc = rd && Array.isArray(rd.rooms) ? rd.rooms.length : 0;
+                    // beta9.17：房间数徽标——项目行归属可感知；仅权威 /rooms
+                    // 数据已取到时显示（未取 = 不标，诚实不谎报）。
+                    return rc > 0 ? (
+                      <span
+                        style={{
+                          fontSize: 10.5,
+                          color: t.textSecondary,
+                          flexShrink: 0,
+                        }}
+                      >
+                        {rc} {tr("群")}
+                      </span>
+                    ) : null;
+                  })()}
                   <span
                     style={{
                       fontSize: 11,
