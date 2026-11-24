@@ -54,6 +54,8 @@ export const kanbanDict: Record<string, { en: string }> = {
   // ── beta9.17 UI 层级改造（项目页右栏 = 当前项目工作流 / 独立看板顶层 tab）──
   "群": { en: "rooms" },
   "打开全局看板（所有项目和任务）": { en: "Open global board (all projects & tasks)" },
+  // ── beta9.20 重构（任务看板 = 首页按钮入口的独立页；快捷卡 desc）──
+  "全局任务板（所有项目和任务）": { en: "Global task board (all projects & tasks)" },
   "选中左侧项目后，这里显示该项目的工作流": { en: "Select a project on the left to see its workflow here" },
   "任务 {n} 个": { en: "{n} task(s)" },
   "该项目暂无任务——任务在群聊中登记或经 projectflow 创建后显示": { en: "No tasks for this project yet — tasks appear once registered in the group chat or created via projectflow" },

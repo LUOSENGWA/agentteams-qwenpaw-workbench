@@ -958,17 +958,19 @@ export default function WorkbenchPage() {
   }, [activeRoom, selectedProjectEv, roomsByProject]);
   // beta9.17 UI 层级改造：项目页右栏「工作流」= **当前项目**的工作流（项目作用域；
   // 数据来自全局快照 workflowEvents[runId]，零额外请求）。全局看板（所有项目与
-  // 任务）不再混进右栏 = 独立顶层「看板」tab 的 boardTabChildren（用户指令
-  // 2026-11-24：「看板是独立的……不要和工作流放一起」）。
+  // 任务）不再混进右栏 = 任务看板独立页的 boardTabChildren（beta9.20：首页入口
+  // 按钮打开的独立页；用户指令 2026-11-24：「全局看板是单独的……工作流应该点开
+  // 哪个任务/群就显示哪部分」）。
   const workflowRailEl = (
     <ProjectWorkflowPanel
       project={selectedProjectEv}
       scopeRoomId={scopeRoom?.id}
       scopeRoomName={scopeRoom?.name}
       onGotoBoard={() => {
-        // beta9.19 F2：项目页「去看板」→ 任务看板覆盖层（看板已移出顶层 tab）。
-        void refreshWorkflow(true);
-        setTaskBoardOpen(true);
+        // beta9.20：项目页「去看板」→ navigateToTab("board") = 首页 + 任务看板独立页
+        //（navigateToTab 内含 refreshWorkflow(true) + setTaskBoardOpen(true) + setTab("home")；
+        // 看板独立页只在首页 tab 内容区渲染，从任何 tab 进都必须先落首页）。
+        navigateToTab("board");
       }}
     />
   );
@@ -1614,9 +1616,6 @@ export default function WorkbenchPage() {
         style={{
           flex: "1 1 auto",
           minHeight: 0,
-          // beta9.19 F2：position:relative = 任务看板覆盖层的定位上下文
-          //（overlay inset:0 只盖内容区，顶栏/tab 栏仍可操作 = 不锁死页面）。
-          position: "relative",
           /* ：本容器必须 flex 化——
  否则 Tabs 的 flex:1 空转 → content-holder 的 flex:1 整链塌陷，
  分栏左右仍不能独立滚动（12.10 只锁了 CSS 链，漏了这里）。 */
@@ -1641,7 +1640,41 @@ export default function WorkbenchPage() {
           {
             key: "home",
             label: <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><HomeIcon size={15} /> {tr("首页")}</span>,
-            children: (
+            // beta9.20 refactor：任务看板 = 独立页（非覆盖层）——openTaskBoard 激活时
+            // 首页 tab 内容区独占渲染看板页（HomePage 卸载，不是「盖在首页上」=
+            // 全局看板是单独的）。入口 = 首页快捷操作行「任务看板」按钮（用户指令
+            // 2026-11-24：首页加个任务看板按钮；PROJECT-BOARD-NAV-REDESIGN-20261118
+            // §B.3 路由表：home = 概览卡 + 「看板」按钮；看板 = 独立页）。
+            children: taskBoardOpen ? (
+              <div
+                data-testid="task-board-page"
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  flex: "1 1 auto",
+                  minHeight: 0,
+                }}
+              >
+                <div
+                  style={{
+                    flexShrink: 0,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    padding: "6px 12px",
+                    borderBottom: `1px solid ${t.border}`,
+                  }}
+                >
+                  <div style={{ fontSize: 14, fontWeight: 700, color: t.text }}>
+                    {tr("任务看板")}
+                  </div>
+                  <antd.Button size="small" onClick={() => setTaskBoardOpen(false)}>
+                    {tr("关闭")}
+                  </antd.Button>
+                </div>
+                <div style={{ flex: "1 1 auto", minHeight: 0 }}>{boardTabChildren}</div>
+              </div>
+            ) : (
               <HomePage
                 rooms={rooms}
                 config={config}
@@ -1701,43 +1734,7 @@ export default function WorkbenchPage() {
           },
         ]}
       />
-      {/* beta9.19 F2：任务看板 = 首页入口全屏覆盖层（看板移出顶层 tab）。
-          跨项目全局任务板复用 WorkflowBoard 双视图+项目轨（与旧 board tab
-          children 同源 boardTabChildren）；头部显式「关闭」按钮。覆盖层
-          只盖内容区——顶栏/tab 栏恒可操作（不锁死页面）。 */}
-      {taskBoardOpen ? (
-        <div
-          data-testid="task-board-overlay"
-          style={{
-            position: "absolute",
-            inset: 0,
-            zIndex: 20,
-            background: t.bg,
-            display: "flex",
-            flexDirection: "column",
-            minHeight: 0,
-          }}
-        >
-          <div
-            style={{
-              flexShrink: 0,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              padding: "6px 12px",
-              borderBottom: `1px solid ${t.border}`,
-            }}
-          >
-            <div style={{ fontSize: 14, fontWeight: 700, color: t.text }}>
-              {tr("任务看板")}
-            </div>
-            <antd.Button size="small" onClick={() => setTaskBoardOpen(false)}>
-              {tr("关闭")}
-            </antd.Button>
-          </div>
-          <div style={{ flex: "1 1 auto", minHeight: 0 }}>{boardTabChildren}</div>
-        </div>
-      ) : null}
+
       </div>
       {/* 跨房间消息搜索：点击结果 → 打开房间 + 定位事件；
 ：群名搜索（微信式）→ 点击直达房间 */}

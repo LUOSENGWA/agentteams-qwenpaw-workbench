@@ -428,6 +428,16 @@ function HomePage(props: HomePageProps) {
             desc={tr("项目进展与任务拓扑")}
             onClick={() => onGotoTab("workflow")}
           />
+          {/* beta9.20 重构：任务看板 = 首页按钮入口（用户指令 2026-11-24「首页加个
+  任务看板按钮」；PROJECT-BOARD-NAV-REDESIGN-20261118 §B.3 路由表：home =
+  概览卡 + 「看板」按钮）。点击 → 首页 + 任务看板独立页（全局任务板，
+  所有项目和任务；与工作流右栏 = 两个东西，互不混同）。 */}
+          <QuickBtn
+            icon={<TodoIcon size={20} />}
+            label={tr("任务看板")}
+            desc={tr("全局任务板（所有项目和任务）")}
+            onClick={() => onGotoTab("board")}
+          />
           <QuickBtn
             icon={<SearchIcon size={20} />}
             label={tr("全局搜索")}
@@ -531,13 +541,10 @@ function HomePage(props: HomePageProps) {
           <antd.Card style={cardStyle} styles={{ body: cardBody }}>
             <div
               style={{ cursor: "pointer" }}
-              // beta9.19 F2：卡片 = 「任务看板」首页入口——resolveTabRoute(
-              // "board") → home + openTaskBoard 覆盖层（看板已移出顶层 tab；
-              // 卡片数字 = 任务统计，点卡片进看板）。
-              onClick={() => onGotoTab("board")}
+              onClick={() => onGotoTab("workflow")}
             >
               <div style={{ fontSize: 13, fontWeight: 700, color: t.text }}>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><TodoIcon size={14} /> {tr("任务看板")}</span>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><TodoIcon size={14} /> {tr("任务进展")}</span>
               </div>
               <div style={{ display: "flex", gap: 20, marginTop: 8 }}>
                 <div>
