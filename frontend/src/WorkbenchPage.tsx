@@ -187,7 +187,7 @@ export default function WorkbenchPage() {
   const [railOpen, setRailOpen] = React.useState<boolean>(
     () => window.innerWidth >= 1280,
   );
-  // beta9.19 F2：任务看板覆盖层开合态——看板移出顶层 tab = 首页入口
+  // beta9.19 F2（beta9.20 定型）：任务看板独立页开合态——看板移出顶层 tab = 首页入口
   // 「任务看板」卡/旧 board 入口 resolveTabRoute("board") → home + openTaskBoard。
   // 非持久化（每次进工作台默认不弹看板，与顶层 tab 记忆解耦）。
   const [taskBoardOpen, setTaskBoardOpen] = React.useState(false);
@@ -599,7 +599,7 @@ export default function WorkbenchPage() {
       const route = resolveTabRoute(rawKey);
       if (route.rightTab) setRightTab(route.rightTab);
       if (route.manageSection) setManageSection(route.manageSection);
-      // beta9.19 F2：旧顶层 board key = 首页 + 任务看板覆盖层。
+      // beta9.19 F2：旧顶层 board key = 首页 + 任务看板独立页（openTaskBoard）。
       if (route.openTaskBoard) {
         void refreshWorkflow(true);
         setTaskBoardOpen(true);
@@ -957,21 +957,15 @@ export default function WorkbenchPage() {
     return undefined;
   }, [activeRoom, selectedProjectEv, roomsByProject]);
   // beta9.17 UI 层级改造：项目页右栏「工作流」= **当前项目**的工作流（项目作用域；
-  // 数据来自全局快照 workflowEvents[runId]，零额外请求）。全局看板（所有项目与
-  // 任务）不再混进右栏 = 任务看板独立页的 boardTabChildren（beta9.20：首页入口
-  // 按钮打开的独立页；用户指令 2026-11-24：「全局看板是单独的……工作流应该点开
-  // 哪个任务/群就显示哪部分」）。
+  // 数据来自全局快照 workflowEvents[runId]，零额外请求）。beta9.21：全局看板
+  // 与工作流彻底分离（用户指令 2026-11-24：「看板的单独一个，和工作流不是一回事，
+  // 不该放一起」）——右栏不再提供任何看板入口（beta9.20 残留的「打开全局看板」
+  // 按钮移除）；任务看板唯一入口 = 首页快捷操作行「任务看板」按钮（独立页）。
   const workflowRailEl = (
     <ProjectWorkflowPanel
       project={selectedProjectEv}
       scopeRoomId={scopeRoom?.id}
       scopeRoomName={scopeRoom?.name}
-      onGotoBoard={() => {
-        // beta9.20：项目页「去看板」→ navigateToTab("board") = 首页 + 任务看板独立页
-        //（navigateToTab 内含 refreshWorkflow(true) + setTaskBoardOpen(true) + setTab("home")；
-        // 看板独立页只在首页 tab 内容区渲染，从任何 tab 进都必须先落首页）。
-        navigateToTab("board");
-      }}
     />
   );
   const artifactsRailEl = <Artifacts rooms={rooms} />;
@@ -992,6 +986,7 @@ export default function WorkbenchPage() {
         topoRun={wfMem.topoRun}
         onTopoRunChange={handleWfTopoRunChange}
         onGotoRoom={handleGotoRoom}
+        l2Scoped={controllerAuth?.state === "matrix_scoped"}
       />
     </div>
   );
@@ -1514,7 +1509,7 @@ export default function WorkbenchPage() {
         }}
       >
         {[
-          // beta9.19 F2：顶栏 4 tab——任务看板移出顶层 = 首页入口覆盖层
+          // beta9.19 F2：顶栏 4 tab——任务看板移出顶层 = 首页入口独立页（beta9.20）
           // （HomePage「任务看板」卡 + resolveTabRoute("board") 迁移）。
           { key: "home", label: tabLabel(HomeIcon, tr("首页")) },
           { key: "projects", label: tabLabel(FolderIcon, tr("项目")) },

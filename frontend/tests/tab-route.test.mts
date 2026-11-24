@@ -16,7 +16,7 @@ test("现行顶层 tab key 原样保留（beta9.19 = 4 tab：看板移出顶层�
   }
 });
 
-test("旧顶层 board key（beta9.17 持久化残留）= 首页 + 打开任务看板覆盖层", () => {
+test("旧顶层 board key（beta9.17 持久化残留）= 首页 + 打开任务看板独立页", () => {
   assert.deepEqual(resolveTabRoute("board"), {
     tab: "home",
     openTaskBoard: true,

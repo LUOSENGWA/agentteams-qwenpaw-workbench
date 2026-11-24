@@ -1,3 +1,24 @@
+## 0.5.2-beta9.21 (batch 9.21: board/workflow fully separated — "Open global board" button removed from the project-page workflow rail (sole entry = home-page "Task board" button) + QW2 data-plane root cause settled · 2026-11-24)
+
+> **Trigger**: user directive (2026-11-24, with screenshot) — "Tell me this isn't a pile of crap: **the board is a standalone thing, it is not the same thing as workflows, they shouldn't be placed together**. This workflow topology has nothing in it — are you sure the new interface is wired up? What did your E2E tests actually test? **Not a single room inside any project — all the rooms are out there**."
+
+### Fixes
+
+- **Board entry fully removed from the workflow surface** (beta9.20 leftover deviation): the "Open global board (all projects & tasks)" button in ProjectWorkflowPanel (project-page right rail, "Workflows" sub-tab empty state) is **deleted** = zero board entries in the right rail; the onGotoBoard prop chain removed entirely (WorkbenchPage rail wiring + component interface + orphan i18n key = DICT 3311→3310). The **sole entry** to the task board = the home-page quick-action "Task board" button (standalone page).
+- F4 room-scoped workflows / F1 L2 notice / F3 card rich info: unchanged.
+
+### QW2 "empty topology + rooms all outside" — root cause settled (per-endpoint live probes, no guessing)
+
+- **Wiring verified** (docs/15 consumption matrix row-by-row + live probes on QW2 = d41 alpha10.21 night line): every task/v1-generation endpoint the frontend consumes is called and responds correctly — GET /api/v1/projects (9 projects, project_uid new-gen shape) ✓; GET /api/v1/tasks?project_uid={id} (S8A3 project = 1 completed task) ✓; GET /api/v1/projects/{id}/workflow?includeTasks=true (200) ✓; GET /api/v1/projects/{id}/rooms (200, night-only endpoint) ✓.
+- **Empty topology root cause = service-side data fact**: all 9 projects were created by bare API e2e probes (name/status only) with **no real workflow execution ever run through them** → the workflow projection tables are empty for them (nodes=[]); the single task was an S8 lifecycle probe task (marked completed via direct API, not produced by a workflow execution path) → no DAG nodes to project. /workflow/events (plugin scans Matrix room messages for agentteams.workflow structured payloads) = empty too = both data tracks empty → honest empty state.
+- **"Rooms all outside" root cause = task/v1-generation task rows carry no room_id field + bare-API-created projects have no source room** → /projects/{id}/rooms = [] (service semantics: room↔project association requires a real execution chain or a creation path with a source room); the rooms visible on QW2 = team/task/DM rooms (belonging to teams and tasks, not to the 9 probe projects).
+- **E2E test scope clarification**: earlier smoke battery (16/16) and joint regression (~40 endpoints ×3 rounds) tested **interface contracts** (response shapes / permission semantics / endpoint existence), **not business data content** ("project X has visible workflow/rooms" requires actually-executed tasks = gap now registered).
+
+### Verification
+
+- tsc --noEmit = **0 errors**; tests/*.mts = **58/58 pass** (fail=0 ×8 files: 6+4+9+4+5+12+9+9); i18n-gate = `DICT=3310 literals=2857 missing=0 dup=0` **GREEN**; vite build OK (4.98s).
+- QW2/QW3 dual deploy then /api/plugins = 0.5.2-beta9.21 + served-byte comparison.
+
 ## 0.5.2-beta9.20 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 20: task board refactor — homepage "Task Board" button entry + standalone global board page (beta9.19's "card-slot replacement + absolute overlay" retired; implemented per the documented IA in PROJECT-BOARD-NAV-REDESIGN-20261118 §B.3/§C.3) · 2026-11-24)
 
 > **Trigger**: user directive (2026-11-24, refactor demand) — "the workbench plugin is still sloppy: **the global board is standalone**; **the workflow should show the corresponding workflow for whichever task/room is opened — no separate selection column needed**; add a **Task Board button to the homepage**, not the current mess — **refactor it**! there are so many docs in the workspace you never read."

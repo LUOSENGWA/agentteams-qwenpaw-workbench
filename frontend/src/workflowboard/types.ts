@@ -22,6 +22,10 @@ export interface WorkflowBoardProps {
   onTopoRunChange?: (runId: string) => void;
   /** P0 人工介入闭环：干预操作「去房间」深链（父组件=聊天 tab 开房间）。 */
   onGotoRoom?: (roomId: string, eventId?: string) => void;
+  /** beta9.21 R1（audit920）：L2 团队级身份（controllerAuth.state ===
+   * "matrix_scoped"）→ 降级横幅 auth 分支改中性文案（F1 精神：403 = 设计内，
+   * 零 L1-token 劝导语）。 */
+  l2Scoped?: boolean;
 }
 
 /** 10/26：工作流只留看板/拓扑两视图——list/card 退役；

@@ -1,13 +1,13 @@
 /**
  * tabRoute.ts — 顶层 tab 路由与持久化迁移纯函数层（P0-5 四 tab 收敛；
- * 0.5.2-beta9.19：任务看板移出顶层 tab = 首页入口「任务看板」覆盖层，
+ * 0.5.2-beta9.19：任务看板移出顶层 tab = 首页入口「任务看板」独立页（beta9.20 定型），
  * 顶栏回到 4 tab；工作流（项目/房间作用域）与任务看板 = 两个东西，
  * 用户指令 2026-11-24「工作流和任务看板是两个东西，任务看板移出到
  * 首页入口」，权威）。
  *
  * 现行信息架构：顶栏 4 个 tab——首页(home) / 项目(projects) / 管理(team)
  * / 通知(inbox)。任务看板 = 全局任务板（跨所有项目）由首页「任务看板」
- * 入口打开的全屏覆盖层（openTaskBoard 路由旗标）；项目页右栏「工作流」
+ * 入口打开的独立页（openTaskBoard 路由旗标；首页 tab 内容区独占渲染、HomePage 卸载）；beta9.21 起为唯一入口（项目页右栏不再有看板按钮）；项目页右栏「工作流」
  * = 当前项目/房间作用域视图。
  * 旧 10 tab 的 chat/workflow/artifacts 收进「项目」页（工作流/产物=右栏子 tab），
  * knowledge/selfcheck/models/settings 收进「管理」页（页内临时入口行）。
@@ -23,7 +23,7 @@
  */
 
 /** 顶层 tab key（导航唯一契约，与 WorkbenchPage/移动端快捷条共用）。
- * beta9.19 起 = 4 key：任务看板移出顶层 = 首页入口覆盖层（见 openTaskBoard）。 */
+ * beta9.19 起 = 4 key：任务看板移出顶层 = 首页入口独立页（见 openTaskBoard）。 */
 export type WbTabKey = "home" | "projects" | "team" | "inbox";
 
 /** 项目页右栏子 tab。 */
@@ -69,7 +69,7 @@ export interface TabRoute {
   manageSection?: WbManageSection;
   /** 旧「待决策」tab 收编进通知页待决策子页。 */
   attentionSubTab?: boolean;
-  /** beta9.19：顺带打开首页入口「任务看板」覆盖层（旧顶层 board tab 迁移 / 入口跳转）。 */
+  /** beta9.19：顺带打开首页入口「任务看板」独立页（旧顶层 board tab 迁移 / 入口跳转）。 */
   openTaskBoard?: boolean;
 }
 
@@ -82,9 +82,9 @@ export function resolveTabRoute(raw: string | null | undefined): TabRoute {
     case "chat":
     case "projects":
       return { tab: "projects" };
-    // beta9.19：任务看板移出顶层 = 首页入口覆盖层。旧持久化 key "board"
-    // （beta9.17 期间写入的 ui-state）与旧入口（项目页「去看板」按钮）
-    // 一律落首页 + 打开覆盖层——迁移不破，语义不丢。
+    // beta9.19：任务看板移出顶层 = 首页入口独立页。旧持久化 key "board"
+    // （beta9.17 期间写入的 ui-state）与旧入口（beta9.20 项目页「去看板」按钮，
+    // beta9.21 已移除）一律落首页 + 打开独立页——迁移不破，语义不丢。
     case "board":
       return { tab: "home", openTaskBoard: true };
     case "workflow":

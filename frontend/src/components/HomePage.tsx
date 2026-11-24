@@ -400,7 +400,7 @@ function HomePage(props: HomePageProps) {
         <div style={{ fontSize: 12, color: t.textSecondary, marginTop: 2 }}>
           {tr("团队协作总览")}
         </div>
-        {/* 7 快捷卡：窄屏 2 列 grid（等宽不拉伸，末行不满也整齐）；宽屏 flex-wrap。 */}
+        {/* 9 快捷卡（beta9.20 起含「任务看板」）：窄屏 2 列 grid（等宽不拉伸，末行不满也整齐）；宽屏 flex-wrap。 */}
         <div
           style={{
             display: narrow ? "grid" : "flex",

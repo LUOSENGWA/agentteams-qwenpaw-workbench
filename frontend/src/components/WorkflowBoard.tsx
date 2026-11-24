@@ -395,7 +395,9 @@ function WorkflowBoard(props: WorkflowBoardProps) {
         >
           <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><WarnIcon size={12} /> {tr("当前只显示你已加入房间的项目")}</span>
           {failReason === "auth"
-            ? tokenConfigured === true
+            ? l2Scoped
+              ? tr("——当前身份为团队级（L2）：项目/任务正源属 L1 平台身份权限契约，本身份下不可用（设计内行为，非故障）。以下为已加入房间的扫描数据")
+              : tokenConfigured === true
               ? tr("——Controller 拒绝了当前 token（401/403）：token 可能已过期或该账号无权限。检查配置页 controller_token 与账号权限")
               : tr("——Controller 正源未接通（token 未配置或无效）。配置页填入 controller_token（L1）后可查看全部项目（含 Leader 创建、你不在其房间内的）")
             : failReason === "not_deployed"

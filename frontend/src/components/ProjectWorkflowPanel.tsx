@@ -21,10 +21,9 @@ const React = host.React;
 const antd = host.antd;
 
 export interface ProjectWorkflowPanelProps {
-  /** 当前选中项目（null = 未选中 → 空态 + 全局看板入口）。 */
+  /** 当前选中项目（null = 未选中 → 空态）。beta9.21：右栏不再提供全局看板
+   * 入口（看板 = 独立页，唯一入口 = 首页快捷操作行「任务看板」按钮）。 */
   project: WorkflowEvent | null;
-  /** beta9.19 F2：跳任务看板（首页入口覆盖层，已非顶层 tab）。 */
-  onGotoBoard?: () => void;
   /** beta9.19 F4：房间作用域 id = 项目页当前打开且属于该项目的房间；
    * undefined = 项目作用域（全量视图，现行行为）。 */
   scopeRoomId?: string;
@@ -34,7 +33,6 @@ export interface ProjectWorkflowPanelProps {
 
 export function ProjectWorkflowPanel({
   project,
-  onGotoBoard,
   scopeRoomId,
   scopeRoomName,
 }: ProjectWorkflowPanelProps) {
@@ -59,16 +57,6 @@ export function ProjectWorkflowPanel({
         <antd.Typography.Text style={{ fontSize: 12.5, color: t.textSecondary }}>
           {tr("选中左侧项目后，这里显示该项目的工作流")}
         </antd.Typography.Text>
-        {onGotoBoard ? (
-          <antd.Button
-            size="small"
-            type="dashed"
-            style={{ marginTop: 10 }}
-            onClick={onGotoBoard}
-          >
-            {tr("打开全局看板（所有项目和任务）")}
-          </antd.Button>
-        ) : null}
       </div>
     );
   }
@@ -89,8 +77,13 @@ export function ProjectWorkflowPanel({
   // planning 态无 tasks_detail 时全空 = 无法判断房间归属 → 不装作用域，
   // 诚实回退全项目视图，不谎报「该房间无任务」）。
   const hasRoomAttribution = tasks.some((td) => !!td.room_id);
+  // beta9.21 R5（audit920 边缘项）：快照缺 projectRoomId（projRoomN 空）时
+  // 无法判定「作用域房 ≠ 项目群房」→ 项目群房会被误判为任务房作用域（过滤
+  // 出空子集 = 假空态）。fail-safe：无项目群房标识 = 不装任务房作用域，
+  // 回退全项目视图（与 hasRoomAttribution=false 同口径）。
   const isTaskRoomScope =
     !!scopeN &&
+    !!projRoomN &&
     scopeN !== projRoomN &&
     scopeN !== sourceRoomN &&
     hasRoomAttribution;

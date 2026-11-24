@@ -22,7 +22,7 @@ The data plane has **two generations**, read through **two tracks**:
 Since beta9.17 the workflow views are split into two surfaces (the event-list / card views were retired in v0.5.0-beta.16.16; the old "four views" table is obsolete; the Mermaid view merged into topology and retired):
 
 1. **The "Board" tab = the global board** (new standalone top-level view in beta9.17) — the global WorkflowBoard rendered full-width: the task board of all projects and tasks, interleaved across projects + the project rail. Internally an antd.Segmented switch between the **Board / Topology** views; **the view choice and the topology's selected runId persist across reloads** (same ui-state mechanism as the top tabs).
-2. **The "Projects" tab right-rail "Workflow" sub-tab = the current project's workflow** (beta9.17) — project header (title + status + task count) + task DAG + task details list; nothing selected = empty state + an "Open the global board (all projects and tasks)" button (jumps to the "Board" tab). Data = the global snapshot's `workflowEvents[runId]`, zero extra requests.
+2. **The "Projects" tab right-rail "Workflow" sub-tab = the current project's workflow** (beta9.17) — project header (title + status + task count) + task DAG + task details list; nothing selected = empty state (beta9.21: the "Open the global board" button removed = board and workflow fully separated, the right rail provides no board entry; the global board entry = the "Task board" button in the home quick-actions row). Data = the global snapshot's `workflowEvents[runId]`, zero extra requests.
 
 ### Board / Topology = master-detail (rebuilt in v0.5.0-beta.13)
 
@@ -31,7 +31,7 @@ Since beta9.17 the workflow views are split into two surfaces (the event-list / 
 - **Task inspection drawer**: per-task current worker/runtime, latest artifacts, state-transition timeline, duration
 - **In-chat workflow cards go live**: workflow cards posted in rooms are overlaid with fresh controller data every 15 s + LIVE badge (the degraded track intentionally shows no badge)
 
-- Switching to the "Board" / "Projects" tab triggers a silent refresh immediately (2 s debounce); the primary update path is SSE `task_status` events (the old 15 s fallback polling is retired); a 60 s fallback poller takes over while SSE is disconnected
+- Switching to the "Projects" tab triggers a silent refresh immediately (2 s debounce); opening the task-board standalone page triggers one forced refresh (refreshWorkflow(true)); the primary update path is SSE `task_status` events (the old 15 s fallback polling is retired); a 60 s fallback poller takes over while SSE is disconnected
 - If the selected runId becomes invalid (workflow ended/rebuilt), it auto-falls back to the first workflow with nodes — no blank page
 
 (beta9.18 IA alignment, 2026-11-24)
@@ -44,7 +44,7 @@ Since beta9.17 the workflow views are split into two surfaces (the event-list / 
 
 ## Standalone task board page
 
-The sidebar "Task board" entry is a **standalone page** split out of the main workbench (route `/plugin/agentteams-qwenpaw-workbench/board`, menu item id `agentteams-qwenpaw-workbench.board-entry` — beta9.9 fixed a dead entry caused by the menu id colliding with the route id). Its data plane reuses existing endpoints (project summaries + the connector's aggregated workflow snapshot + task-level `GET /tasks/{id}/meta?team=`, polled every 5 s) with **zero new HTTP surfaces**; the board likewise applies the beta9.10 `tasks_detail` fallback when `nodes` is empty. (Do not confuse this with the plugin's internal top-level "Board" tab — that is the global view inside the workbench.)
+The sidebar "Task board" entry is a **standalone page** split out of the main workbench (route `/plugin/agentteams-qwenpaw-workbench/board`, menu item id `agentteams-qwenpaw-workbench.board-entry` — beta9.9 fixed a dead entry caused by the menu id colliding with the route id). Its data plane reuses existing endpoints (project summaries + the connector's aggregated workflow snapshot + task-level `GET /tasks/{id}/meta?team=`, polled every 5 s) with **zero new HTTP surfaces**; the board likewise applies the beta9.10 `tasks_detail` fallback when `nodes` is empty. (Do not confuse this with the task-board standalone page inside the workbench — that is the global view inside the workbench, entered via the "Task board" button in the home quick-actions row (sole entry since beta9.21).)
 
 ## Relationship to other pages
 
