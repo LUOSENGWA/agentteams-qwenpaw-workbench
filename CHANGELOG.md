@@ -1,3 +1,43 @@
+## 0.5.2-beta9.19（1.2.8–1.2.9+ 统一线 · 批次 9 子批 19：用户四连指令——L2 身份中性提示（红横幅退休）+ 任务看板移出顶层 tab 到首页入口 + dashboard 看板卡体富信息全套移植 + 房间作用域工作流（项目-群-工作流关系修复）· 2026-11-24）
+
+> **起因**：用户指令（2026-11-24，四条）——①「QwenPaw003 就是给你登录 L2 账号的……**红横幅没有意义**，工作区这么多文档说这个事你一点没看」；②「昨晚 10 个 PR 合并完了……本地基于 main 重新 rebase」；③「**工作流和任务看板是两个东西，任务看板移出到首页入口，全套移植 dashboard 的看板 UI 和多形态适配**」；④「**项目-群-工作流的关系还是错……工作流应该点开哪个项目/子项目/群就显示哪部分的工作流**」。
+
+### F1 · L2 身份中性提示（替代红横幅）
+
+- QW3（L2 @stg-h）projects/tasks 面 403 = 权限契约的设计内结果（ACL-CROSS-VALIDATION L157/L238：L1/L2/L3 = 身份/能力属性，非项目角色；L2 可用面 = 团队/Worker/团队技能），此前 beta9.17 渲染红 error Alert = 语义错误。
+- 现：`workflowFailReason==="auth"` 且插件身份自诊断 `controllerAuth.state === "matrix_scoped"`（fetchControllerAuth，零新增 API）→ antd.Alert **type="info"**「当前身份为团队级（L2）」+ L2 契约说明行（设计内行为，非故障；团队级身份用团队面）。
+- 其余 state（matrix_invalid / unreachable / legacy+tokenRequired / none / null 首帧）保留红 error Alert = 真故障仍红。
+
+### F2 · 任务看板移出顶层 tab → 首页入口
+
+- 顶栏 5 → **4 tab**：首页 / 项目 / 管理 / 通知（WbTabKey 删 "board"；移动端快捷条同步 4 项）。
+- 首页「任务进展」卡改**「任务看板」**卡 = 跨项目全局任务板入口；点击 → 内容区**全屏覆盖层**（复用 WorkflowBoard 双视图+项目轨，头部「任务看板」+「关闭」按钮；只盖内容区，顶栏恒可操作）。
+- 项目页右栏「工作流」= 项目/房间作用域视图（F4），与全局看板不再共享顶层 tab——「工作流和任务看板是两个东西」。
+- 旧持久化 key "board"（beta9.17 期间写入的 ui-state）= resolveTabRoute 迁移不破 → 落首页 + 开覆盖层。
+- 文件面：lib/tabRoute.ts + lib/mobileQuickBar.ts + MobileQuickBar.tsx + WorkbenchPage.tsx + HomePage.tsx + tests/tab-route.test.mts（9/9）。
+
+### F3 · dashboard 看板卡体富信息 port（v1.4.3 tasks-section 同源语义）
+
+- **OutcomeBadge**：taskDetails[].result_status 四真值 → 卡角标（SUCCESS=绿淡染 / SUCCESS_WITH_NOTES=绿描边「成功 (附注)」/ REVISION_NEEDED=橙「需修订」/ BLOCKED=红「阻塞」；未终态不显示）。
+- **SubtaskProgress**：dependsOn 反向「依赖我」下游集 → 「子任务 c/t 完成」+ % + 细进度条（total=0 不显示）。
+- **来源会话行**：「来源: <room_name>」（enrichWorkflowRoomNames 已填；空值整行隐藏）。
+- **相对时间行**：刚刚 / N 分钟前 / N 小时前 / MM-DD（dashboard displayTime 语义；pure fn + nowMs 可注入）。
+- **runId 短码**：shortId(runId,14) monospace + title 全值（与相对时间同行）。
+- 多形态适配核对：列宽 floor(W/232) / <500 竖屏堆叠横滚 = 零改动；富信息行窄卡内省略号截断；不重复造悬停 Popover（workbench 巡检 Drawer = 详情面）。+9 条单测（workflowboard-card-rich.test.mts）。
+- i18n：workflow 域 +6 键（「刚刚」/「{n} 分钟前」/「{n} 小时前」/「成功 (附注)」/「子任务 {c}/{t} 完成」/「来源:」）；「成功/需修订/阻塞」复用既有键。
+- 附带：tsconfig +allowImportingTsExtensions（纯函数层被 node --test 原生 ESM 加载需显式 .ts 扩展名导入，治 TS5097 一类告警）。
+
+### F4 · 房间作用域工作流（项目-群-工作流关系修复）
+
+- **根因判定**：数据面房间字段齐全（WorkflowEvent.projectRoomId=项目群房 / room_id=发起房 / taskDetails[].room_id=任务房），关系「错」= **前端作用域缺失**——项目页右栏此前只显示项目全量，与打开的群无关。
+- 现 = **自动作用域**：项目页打开属于该项目的房间（activeRoom ∈ 项目房间集：权威 /rooms ∪ 快照字段）→ 右栏工作流自动切到该房间的工作流部分（任务房 = taskDetails[].room_id 命中过滤 + DAG 节点按 task_id/任务名归属裁剪）；头部显作用域标签行（「房间作用域」/「全项目」+ 房间名）；房间无工作流任务 → 诚实空态「该房间暂无工作流任务」；归因数据缺失（taskDetails 全无 room_id）→ 不装作用域回退全项目（不谎报）；非项目房间 → 行为不变。
+
+### 验证
+
+- tests/*.mts 全量 = **58/58 pass**（含 tab-route 9 条 + F3 新增 9 条）；smoke battery 15/15 全绿。
+- i18n-gate = `DICT=3310 字面量使用=2856 缺=0 重=0` **门绿**（基线自 3299 涨 11）。
+- tsc --noEmit = **0 error**；vite build OK（771 modules，dist/index.js 3,757.83 kB / gzip 1,048.07 kB）。
+
 ## 0.5.2-beta9.18（1.2.8–1.2.9+ 统一线 · 批次 9 子批 18：beta9.17 UI 面 i18n 门红→绿清偿（「群」徽标键补齐 + 「未命名任务」跨域重复键去重；运行时行为零变化）· 2026-11-24）
 
 > **起因**：beta9.17 装机后自跑 i18n-gate = **门红**（缺=1 重=1）：①「群」= beta9.17 项目行房间数徽标的 `tr("群")` 单字键未进字典（zh 模式 fallback 自显「群」故 zh 用户无感，en 模式显原中文 = 不诚实）；②「未命名任务」跨 kanban/workflow 两域重复 = beta9.17 新键与 workflow 域既有键撞名（两值相同 = 纯冗余，spread 序 kanban 后展开 = 新键生效、workflow 旧键永不生效）。

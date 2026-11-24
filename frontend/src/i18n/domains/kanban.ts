@@ -57,6 +57,9 @@ export const kanbanDict: Record<string, { en: string }> = {
   "选中左侧项目后，这里显示该项目的工作流": { en: "Select a project on the left to see its workflow here" },
   "任务 {n} 个": { en: "{n} task(s)" },
   "该项目暂无任务——任务在群聊中登记或经 projectflow 创建后显示": { en: "No tasks for this project yet — tasks appear once registered in the group chat or created via projectflow" },
+  "房间作用域": { en: "Room scope" },
+  "全项目": { en: "Full project" },
+  "该房间暂无工作流任务": { en: "No workflow tasks in this room" },
   "未命名任务": { en: "Untitled task" },
   "任务明细暂缺——DAG 节点见上图": { en: "Task details unavailable — see DAG nodes above" },
   "收起工作流/产物": { en: "Hide workflow/artifacts" },
@@ -65,4 +68,6 @@ export const kanbanDict: Record<string, { en: string }> = {
   "显示工作流/产物": { en: "Show workflow/artifacts" },
   "项目列表获取失败（401/403 权限不足）": { en: "Failed to fetch project list (401/403 insufficient permissions)" },
   "当前身份的 Matrix 账号没有项目/任务面读取权限。可在工作台「管理 → 配置」中配置 Controller 管理员 token（L1 身份），或更换有权限的身份后重试。": { en: "The current Matrix identity lacks read permission for the project/task surface. Configure a Controller admin token (L1 identity) in Workbench → Manage → Settings, or switch to an identity with permission and retry." },
+  "当前身份为团队级（L2）": { en: "Current identity is team-level (L2)" },
+  "项目/任务面属于 L1 平台身份的权限契约，本身份下不可用（设计内行为，非故障）。团队级身份可使用团队面：团队 / Worker / 团队技能。": { en: "The project/task surface belongs to the L1 platform identity's permission contract and is unavailable for this identity (by design, not a fault). Team-level identities use the team surface: teams / Workers / team skills." },
 };

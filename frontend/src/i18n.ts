@@ -1,19 +1,19 @@
 import type * as ReactNS from "react";
-import { adminDict } from "./i18n/domains/admin";
-import { attentionDict } from "./i18n/domains/attention";
-import { chatDict } from "./i18n/domains/chat";
-import { credsDict } from "./i18n/domains/creds";
-import { generalDict } from "./i18n/domains/general";
-import { kbDict } from "./i18n/domains/kb";
-import { manageDict } from "./i18n/domains/manage";
-import { millforgeDict } from "./i18n/domains/millforge";
-import { settingsDict } from "./i18n/domains/settings";
-import { teamDict } from "./i18n/domains/team";
-import { upgradeDict } from "./i18n/domains/upgrade";
-import { workerDict } from "./i18n/domains/worker";
-import { workflowDict } from "./i18n/domains/workflow";
-import { kanbanDict } from "./i18n/domains/kanban";
-import { missingDict } from "./i18n/domains/missing";
+import { adminDict } from "./i18n/domains/admin.ts";
+import { attentionDict } from "./i18n/domains/attention.ts";
+import { chatDict } from "./i18n/domains/chat.ts";
+import { credsDict } from "./i18n/domains/creds.ts";
+import { generalDict } from "./i18n/domains/general.ts";
+import { kbDict } from "./i18n/domains/kb.ts";
+import { manageDict } from "./i18n/domains/manage.ts";
+import { millforgeDict } from "./i18n/domains/millforge.ts";
+import { settingsDict } from "./i18n/domains/settings.ts";
+import { teamDict } from "./i18n/domains/team.ts";
+import { upgradeDict } from "./i18n/domains/upgrade.ts";
+import { workerDict } from "./i18n/domains/worker.ts";
+import { workflowDict } from "./i18n/domains/workflow.ts";
+import { kanbanDict } from "./i18n/domains/kanban.ts";
+import { missingDict } from "./i18n/domains/missing.ts";
 
 /** 宿主实例（延迟读，函数调用点求值）：i18n 的 import 时机可能早于宿主注入
  * 与测试 window shim（chat-run-blocks SSR 测试 beforeAll 才建 window）——

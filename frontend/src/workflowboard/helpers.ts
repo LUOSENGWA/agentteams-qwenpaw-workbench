@@ -6,7 +6,9 @@ import type * as ReactNS from "react";
 import type { TaskDetail, WorkflowEvent, WorkflowNode } from "../api";
 import type { ThemeColors } from "../theme";
 import type { DagNodeColor } from "../components/WorkflowDag";
-import { translate } from "../i18n";
+// 显式 .ts 扩展名：Vite 两种写法等价，但 node --test 原生 ESM 不补扩展名
+//（beta9.19 F3 relativeTime/shortId 单测直接 load 本模块）。
+import { translate } from "../i18n.ts";
 
 export const PRIMARY = "var(--app-accent, #FF7F16)";
 
@@ -48,6 +50,26 @@ export function fmtTime(ts: number): string {
   const hh = String(d.getHours()).padStart(2, "0");
   const mm = String(d.getMinutes()).padStart(2, "0");
   return translate("{m}月{d}日 {hh}:{mm}", { m: d.getMonth() + 1, d: d.getDate(), hh, mm });
+}
+
+/** beta9.19 F3 · runId 短码（dashboard tasks-section.tsx L102-105 shortId 语义：
+ * 不超 head 原样返回；超出 = 前 head 字符 + 省略号）。卡角落/详情行 monospace 小字。 */
+export function shortId(id: string, head = 14): string {
+  if (id.length <= head) return id;
+  return `${id.slice(0, head)}…`;
+}
+
+/** beta9.19 F3 · 相对时间行（dashboard tasks-section.tsx L107-116 displayTime 语义：
+ * 刚刚 / N 分钟前 / N 小时前 / MM-DD 本地日期；零 ts = 破折号）。
+ * nowMs 可注入 = 单测固定「现在」（等效固定 Date.now）；缺省调用时刻。 */
+export function relativeTime(ts: number, nowMs?: number): string {
+  if (!ts) return "—";
+  const diff = (nowMs ?? Date.now()) - ts;
+  if (diff < 60_000) return translate("刚刚");
+  if (diff < 3_600_000) return translate("{n} 分钟前", { n: Math.floor(diff / 60_000) });
+  if (diff < 86_400_000) return translate("{n} 小时前", { n: Math.floor(diff / 3_600_000) });
+  const d = new Date(ts);
+  return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 /** DAG 节点配色（主题感知；stroke 与 STATUS_COLOR 同源——看板/DAG 一致）。 */
@@ -205,6 +227,94 @@ export function filterBoardTasks(tasks: BoardTask[], q: string): BoardTask[] {
   });
 }
 
+// ── beta9.19 F3 · dashboard 卡体富信息（SC/agentteams-dashboard tasks-section.tsx TaskCard
+// port：OutcomeBadge / SubtaskProgress / 来源会话行 / 相对时间行 / runId 短码）──
+// 字段全部派生自 WorkflowEvent/taskDetails 既有字段（零新增 API）；
+// 规格见 state/r1-2/WB-BETA9.19-SPEC-20261124.md F3。
+
+/** dashboard TaskOutcome 语义（use-task-board.ts L37 + task-detail-sheet.tsx OUTCOME_LABEL）：
+ * result_status 只存在这四个真值；未知/缺失 = 未终态，角标不显示。 */
+export type BoardOutcome =
+  | "SUCCESS"
+  | "SUCCESS_WITH_NOTES"
+  | "REVISION_NEEDED"
+  | "BLOCKED";
+
+/** dashboard resultStatusToOutcome 同款（与 kanban/model.ts L26-41 同一映射）：
+ * 只认四真值，未知值不产假 outcome（badge 只在真值时渲染）。 */
+export function resultStatusToOutcome(
+  resultStatus?: string,
+): BoardOutcome | undefined {
+  switch (resultStatus) {
+    case "SUCCESS":
+      return "SUCCESS";
+    case "SUCCESS_WITH_NOTES":
+      return "SUCCESS_WITH_NOTES";
+    case "REVISION_NEEDED":
+      return "REVISION_NEEDED";
+    case "BLOCKED":
+      return "BLOCKED";
+    default:
+      return undefined;
+  }
+}
+
+/** OutcomeBadge 角标语义（task-detail-sheet.tsx OUTCOME_LABEL + status-colors.ts
+ * OUTCOME_COLOR token 映射：SUCCESS=done 绿、SUCCESS_WITH_NOTES=绿描边（「附注」
+ * 提示）、REVISION_NEEDED=waiting 橙、BLOCKED=红）。
+ * 徽章 = 淡染底 + 同色描边 + 文本（dashboard statusBadgeClass 公式：底=色 10-15%
+ * tint、边=本色）；色值跟随本文件 STATUS_COLOR / dagNodeColors 的 antd 谱系。
+ * label = i18n 字面量 key（组件层 tr() 求值；「成功/需修订/阻塞」复用既有字典键）。 */
+export const OUTCOME_META: Record<
+  BoardOutcome,
+  { label: string; color: string; bg: string; outline: boolean }
+> = {
+  SUCCESS: { label: "成功", color: "#52c41a", bg: "rgba(82,196,26,0.10)", outline: false },
+  SUCCESS_WITH_NOTES: { label: "成功 (附注)", color: "#52c41a", bg: "transparent", outline: true },
+  REVISION_NEEDED: { label: "需修订", color: "#fa8c16", bg: "rgba(250,140,22,0.10)", outline: false },
+  BLOCKED: { label: "阻塞", color: "#ff4d4f", bg: "rgba(255,77,79,0.10)", outline: false },
+};
+
+/** SubtaskProgress 反向推导（task-detail-sheet.tsx SubtaskProgress 语义，卡版）：
+ * workbench 看板卡无 parentTaskId（workflowboard/BoardTask）——数据里已存在的
+ * 唯一子任务关系 = 同一事件任务图内 dependsOn 反向（「依赖我」= dependsOn 含
+ * 该节点 id 的其他节点）= 下游任务（spec F3 第 2 条：取已存在字段，不发明新关联）。
+ * 节点无 id = 无法被引用 → 空集。 */
+export function downstreamTasksOf(
+  node: WorkflowNode,
+  nodes: WorkflowNode[],
+): WorkflowNode[] {
+  const id = typeof node.id === "string" ? node.id : "";
+  if (!id) return [];
+  const out: WorkflowNode[] = [];
+  for (const n of nodes) {
+    if (n === node) continue;
+    const deps = Array.isArray(n.dependsOn) ? n.dependsOn : [];
+    if (deps.includes(id)) out.push(n);
+  }
+  return out;
+}
+
+/** 下游任务完成度（dashboard subtaskProgress 语义：completed = 归一化状态
+ * completed——与 BoardTask.col 同一归一化口径）。 */
+export function subtaskProgressOf(
+  node: WorkflowNode,
+  nodes: WorkflowNode[],
+): { completed: number; total: number; percent: number } {
+  const ds = downstreamTasksOf(node, nodes);
+  const completed = ds.filter(
+    (n) =>
+      workflowStatusToTaskStatus(
+        typeof n.status === "string" ? n.status : undefined,
+      ) === "completed",
+  ).length;
+  return {
+    total: ds.length,
+    completed,
+    percent: ds.length ? Math.round((completed / ds.length) * 100) : 0,
+  };
+}
+
 export interface BoardTask {
   runId: string;
   projectTitle: string;
@@ -213,6 +323,19 @@ export interface BoardTask {
   col: BoardCol;
   /** 原节点序（列内时间排序的同项目保序键）。 */
   __seq?: number;
+  // ── beta9.19 F3 · dashboard 卡体富信息（全部派生自事件/taskDetails 既有字段）──
+  /** 验收结果角标（taskDetails[i].result_status 归一化；dashboard OutcomeBadge 语义，
+   * 未终态 = undefined → 不显示）。 */
+  outcome?: BoardOutcome;
+  /** 下游任务进度（dependsOn 反向「依赖我」集合；dashboard SubtaskProgress 语义——
+   * total>0 才填，否则 undefined → 不显示该行）。 */
+  subtasks?: { completed: number; total: number; percent: number };
+  /** 来源会话名（WorkflowEvent.room_name，enrichWorkflowRoomNames 已填；
+   * 空 = 不显示该行）。 */
+  sourceRoomName?: string;
+  /** 事件时间戳 ms（dashboard displayTime 相对化；enrichWorkflowRoomNames
+   * 多源富化后的值）。 */
+  ts?: number;
 }
 
 export function boardTasksFromEvents(events: WorkflowEvent[]): BoardTask[] {
@@ -226,7 +349,18 @@ export function boardTasksFromEvents(events: WorkflowEvent[]): BoardTask[] {
         detailById.set(d.task_id, d);
       }
     }
+    // beta9.19 F3：事件级共享字段（来源会话名 / 事件 ts）一次求出，节点行与
+    // 回退行同源——空值 = 卡上不显示该行（诚实降级，与 dashboard 一致）。
+    const roomName =
+      typeof ev.room_name === "string" && ev.room_name.trim()
+        ? ev.room_name
+        : undefined;
+    const evTs = typeof ev.ts === "number" && ev.ts > 0 ? ev.ts : undefined;
     for (const node of nodes) {
+      // 节点 id 命中的 detail 携带 result_status（验收结果角标数据源）。
+      const detail = detailById.get(String(node.id));
+      // dependsOn 反向「依赖我」= 下游任务集（SubtaskProgress 数据源）。
+      const progress = subtaskProgressOf(node, nodes);
       out.push({
         runId: ev.runId,
         projectTitle: ev.title || ev.runId,
@@ -235,6 +369,10 @@ export function boardTasksFromEvents(events: WorkflowEvent[]): BoardTask[] {
         col: workflowStatusToTaskStatus(
           typeof node.status === "string" ? node.status : undefined,
         ),
+        outcome: resultStatusToOutcome(detail?.result_status),
+        ...(progress.total > 0 ? { subtasks: progress } : {}),
+        sourceRoomName: roomName,
+        ts: evTs,
       });
       // 有节点背书的 detail 不进回退循环（防重复合成）。
       detailById.delete(String(node.id));
@@ -260,6 +398,11 @@ export function boardTasksFromEvents(events: WorkflowEvent[]): BoardTask[] {
           assignee: d.assigned_to,
         },
         col: workflowStatusToTaskStatus(d.status),
+        // 回退行（无节点图）：只带 detail 自身的 result_status；无 dependsOn
+        // 数据 = 无下游进度（undefined → 不显示）。
+        outcome: resultStatusToOutcome(d.result_status),
+        sourceRoomName: roomName,
+        ts: evTs,
       });
     }
   }

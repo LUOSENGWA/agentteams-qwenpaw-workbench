@@ -10,6 +10,10 @@
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "noEmit": true,
+    // 纯函数层（workflowboard/helpers 等）需被 node --test 原生 ESM 直接加载，
+    // Node 不补扩展名 → 域字典导入带显式 .ts 后缀（Vite bundler 解析两种等价）；
+    // TS 侧放行该写法（bundler resolution + noEmit = 允许组合）。
+    "allowImportingTsExtensions": true,
     "types": []
   },
   "include": ["src"]

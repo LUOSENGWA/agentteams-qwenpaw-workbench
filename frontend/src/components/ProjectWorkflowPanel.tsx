@@ -5,12 +5,16 @@
 // - 看板 = 独立全局视图（所有项目与任务）= 顶部「看板」tab（不再是右栏内容）。
 // 数据 = 全局快照 workflowEvents[runId]（nodes/taskDetails 已含在快照里，
 // 零额外回源请求）。项目无节点（planning 态）→ 诚实空态，不谎报。
+// beta9.19 F4：房间作用域——「点开哪个项目/子项目/群就显示哪部分的工作流」：
+// 项目页打开某群（activeRoom 属该项目房间集）时本面板自动切到该群的工作流
+// 部分（taskDetails[].room_id 命中过滤；项目群房/发起房 = 全项目语义）。
 
 import { type WorkflowEvent } from "../api";
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
 import { statusMeta, fmtTime, dagNodeColors } from "../workflowboard/helpers";
 import { buildWorkflowDag, WorkflowDagSvg } from "./WorkflowDag";
+import { normalizeRoomId } from "../lib/projectRooms";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -19,11 +23,21 @@ const antd = host.antd;
 export interface ProjectWorkflowPanelProps {
   /** 当前选中项目（null = 未选中 → 空态 + 全局看板入口）。 */
   project: WorkflowEvent | null;
-  /** 跳全局看板 tab（独立视图：所有项目与任务）。 */
+  /** beta9.19 F2：跳任务看板（首页入口覆盖层，已非顶层 tab）。 */
   onGotoBoard?: () => void;
+  /** beta9.19 F4：房间作用域 id = 项目页当前打开且属于该项目的房间；
+   * undefined = 项目作用域（全量视图，现行行为）。 */
+  scopeRoomId?: string;
+  /** 作用域房间显示名（头部作用域行）。 */
+  scopeRoomName?: string;
 }
 
-export function ProjectWorkflowPanel({ project, onGotoBoard }: ProjectWorkflowPanelProps) {
+export function ProjectWorkflowPanel({
+  project,
+  onGotoBoard,
+  scopeRoomId,
+  scopeRoomName,
+}: ProjectWorkflowPanelProps) {
   const t = useThemeColors();
   const tr = useT();
 
@@ -62,7 +76,45 @@ export function ProjectWorkflowPanel({ project, onGotoBoard }: ProjectWorkflowPa
   const meta = statusMeta(project.status || "unknown");
   const nodes = project.nodes ?? [];
   const tasks = project.taskDetails ?? [];
-  const dag = nodes.length > 0 ? buildWorkflowDag(nodes as never[]) : null;
+  // beta9.19 F4：房间作用域过滤（纯计算，不用 hook——本组件上方有
+  // if (!project) 早退，条件 hook 会违反 React rules of hooks）。
+  // 语义：scopeRoomId == 项目群房(projectRoomId) / 发起房(room_id) = 全项目
+  //（该房间就是项目群 / 项目从该房发起 → 不裁剪，头部仍显作用域标签）；
+  // 任务房（taskDetails[].room_id 命中）= 只留该房间的任务子集 + DAG 节点
+  // 按 task_id / 任务名归属裁剪（归属链断 = 不隐藏无法归属的节点，回退全图）。
+  const scopeN = scopeRoomId ? normalizeRoomId(scopeRoomId) : "";
+  const projRoomN = normalizeRoomId(project.projectRoomId || "");
+  const sourceRoomN = normalizeRoomId(project.room_id || "");
+  // 归因数据面 = taskDetails[].room_id 是否有任何非空值（旧 Controller /
+  // planning 态无 tasks_detail 时全空 = 无法判断房间归属 → 不装作用域，
+  // 诚实回退全项目视图，不谎报「该房间无任务」）。
+  const hasRoomAttribution = tasks.some((td) => !!td.room_id);
+  const isTaskRoomScope =
+    !!scopeN &&
+    scopeN !== projRoomN &&
+    scopeN !== sourceRoomN &&
+    hasRoomAttribution;
+  const tasksScoped = isTaskRoomScope
+    ? tasks.filter((td) => normalizeRoomId(td.room_id || "") === scopeN)
+    : tasks;
+  const scopedIds = new Set(
+    tasksScoped.filter((td) => !!td.task_id).map((td) => td.task_id as string),
+  );
+  const scopedTitles = new Set(tasksScoped.map((td) => td.title || ""));
+  const nodesScoped = isTaskRoomScope
+    ? tasksScoped.length === 0
+      ? []
+      : (() => {
+          const hit = nodes.filter(
+            (n) =>
+              scopedIds.has(String(n.id ?? "")) ||
+              (typeof n.task === "string" && n.task !== "" && scopedTitles.has(n.task)),
+          );
+          return hit.length > 0 ? hit : nodes;
+        })()
+    : nodes;
+  const dag =
+    nodesScoped.length > 0 ? buildWorkflowDag(nodesScoped as never[]) : null;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
@@ -96,9 +148,41 @@ export function ProjectWorkflowPanel({ project, onGotoBoard }: ProjectWorkflowPa
           </antd.Tag>
         </div>
         <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 3 }}>
-          {tr("任务 {n} 个", { n: tasks.length })}
+          {tr("任务 {n} 个", { n: tasksScoped.length })}
           {project.ts ? " · " + fmtTime(project.ts) : ""}
         </div>
+        {/* beta9.19 F4：房间作用域标签行——点开哪个群就显示哪部分的工作流，
+            标签明示当前视图的作用域（房间名 + 全项目/房间作用域区分）。 */}
+        {scopeRoomName && scopeN ? (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 4,
+              marginTop: 3,
+              minWidth: 0,
+            }}
+          >
+            <antd.Tag
+              color={isTaskRoomScope ? "blue" : "default"}
+              style={{ fontSize: 10, lineHeight: "16px", marginRight: 0, flexShrink: 0 }}
+            >
+              {isTaskRoomScope ? tr("房间作用域") : tr("全项目")}
+            </antd.Tag>
+            <span
+              style={{
+                fontSize: 11,
+                color: t.textSecondary,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+                minWidth: 0,
+              }}
+            >
+              {scopeRoomName}
+            </span>
+          </div>
+        ) : null}
       </div>
 
       <div style={{ flex: "1 1 auto", minHeight: 0, overflow: "auto", padding: 8 }}>
@@ -108,13 +192,21 @@ export function ProjectWorkflowPanel({ project, onGotoBoard }: ProjectWorkflowPa
             <WorkflowDagSvg dag={dag} nodeColors={dagNodeColors(t)} title="" />
           </div>
         ) : null}
-        {nodes.length === 0 && tasks.length === 0 ? (
-          <antd.Typography.Text style={{ fontSize: 12, color: t.textSecondary }}>
-            {tr("该项目暂无任务——任务在群聊中登记或经 projectflow 创建后显示")}
-          </antd.Typography.Text>
+        {nodesScoped.length === 0 && tasksScoped.length === 0 ? (
+          // beta9.19 F4：房间作用域下无命中 = 诚实空态（该房间暂无工作流任务），
+          // 不回落全项目列表（那正是用户说的「关系错」——A 群显示 B 群任务）。
+          isTaskRoomScope ? (
+            <antd.Typography.Text style={{ fontSize: 12, color: t.textSecondary }}>
+              {tr("该房间暂无工作流任务")}
+            </antd.Typography.Text>
+          ) : (
+            <antd.Typography.Text style={{ fontSize: 12, color: t.textSecondary }}>
+              {tr("该项目暂无任务——任务在群聊中登记或经 projectflow 创建后显示")}
+            </antd.Typography.Text>
+          )
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            {tasks.map((td, i) => {
+            {tasksScoped.map((td, i) => {
               const tm = statusMeta(td.status || "unknown");
               return (
                 <div
@@ -156,7 +248,7 @@ export function ProjectWorkflowPanel({ project, onGotoBoard }: ProjectWorkflowPa
                 </div>
               );
             })}
-            {tasks.length === 0 && nodes.length > 0 ? (
+            {tasksScoped.length === 0 && nodesScoped.length > 0 ? (
               <antd.Typography.Text
                 style={{ fontSize: 11.5, color: t.textSecondary, padding: "2px 4px" }}
               >

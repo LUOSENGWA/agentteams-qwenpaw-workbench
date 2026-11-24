@@ -33,7 +33,7 @@ import ManagePage from "./manage/ManagePage";
 import type { ManageSectionRequest } from "./manage/useManageNav";
 import { AttentionDecisionModal } from "./components/AttentionDecisionModal";
 import ControllerTokenGate from "./components/ControllerTokenGate";
-import { TeamIcon, HomeIcon, MessageIcon, BellIcon, SearchIcon, FolderIcon, TargetIcon, TodoIcon, TopologyIcon } from "./components/icons";
+import { TeamIcon, HomeIcon, MessageIcon, BellIcon, SearchIcon, FolderIcon, TargetIcon, TopologyIcon } from "./components/icons";
 import KnowledgeBase from "./components/KnowledgeBase";
 import ModelsTab from "./ModelsTab";
 import { WbTooltip } from "./components/WbTooltip";
@@ -55,6 +55,7 @@ import { ProjectSidebar } from "./components/ProjectSidebar";
 import { ProjectRoomsColumn } from "./components/ProjectRoomsColumn";
 import { ProjectWorkflowPanel } from "./components/ProjectWorkflowPanel";
 import { resolveTabRoute, type WbManageSection } from "./lib/tabRoute";
+import { normalizeRoomId } from "./lib/projectRooms";
 import { useWorkbenchDerived } from "./WorkbenchPageDerived";
 import {
   onPendingNav,
@@ -186,6 +187,10 @@ export default function WorkbenchPage() {
   const [railOpen, setRailOpen] = React.useState<boolean>(
     () => window.innerWidth >= 1280,
   );
+  // beta9.19 F2：任务看板覆盖层开合态——看板移出顶层 tab = 首页入口
+  // 「任务看板」卡/旧 board 入口 resolveTabRoute("board") → home + openTaskBoard。
+  // 非持久化（每次进工作台默认不弹看板，与顶层 tab 记忆解耦）。
+  const [taskBoardOpen, setTaskBoardOpen] = React.useState(false);
 
   const [projectFilesRoom, setProjectFilesRoom] = React.useState<TeamRoom | null>(null);
   const openProjectFiles = React.useCallback(
@@ -594,10 +599,15 @@ export default function WorkbenchPage() {
       const route = resolveTabRoute(rawKey);
       if (route.rightTab) setRightTab(route.rightTab);
       if (route.manageSection) setManageSection(route.manageSection);
+      // beta9.19 F2：旧顶层 board key = 首页 + 任务看板覆盖层。
+      if (route.openTaskBoard) {
+        void refreshWorkflow(true);
+        setTaskBoardOpen(true);
+      }
       setTab(route.tab);
       scrollTabIntoView(route.tab);
     },
-    [setRightTab, setManageSection, setTab, scrollTabIntoView],
+    [setRightTab, setManageSection, setTab, scrollTabIntoView, refreshWorkflow],
   );
   const openManageSection = React.useCallback(
     (section: WbManageSection) => {
@@ -754,11 +764,6 @@ export default function WorkbenchPage() {
         // 项目页 = 会话 + 工作流/产物三栏（原 chat/workflow/artifacts 三 tab 合并）。
         void refreshRooms(true);
         if (activeRoom) void refreshMessages(activeRoom, true);
-        void refreshWorkflow(true);
-        break;
-      case "board":
-        // 看板 tab（beta9.17 独立顶层视图）= 全局任务板——只需工作流数据
-        // （快照已含全部项目与任务；会话列表不参与看板渲染）。
         void refreshWorkflow(true);
         break;
       case "inbox":
@@ -930,6 +935,27 @@ export default function WorkbenchPage() {
       workflowEvents.find((ev) => ev.runId === selectedProjectId) ?? null,
     [workflowEvents, selectedProjectId],
   );
+  // beta9.19 F4：房间作用域 = 「点开哪个项目/子项目/群就显示哪部分的工作流」。
+  // 自动作用域：项目页打开属于当前项目的房间（activeRoom ∈ 项目房间集）→
+  // 工作流右栏自动切到该房间的工作流部分。房间集 = 权威 /rooms 列表
+  // （kind=project/source/task）∪ 快照字段（projectRoomId=项目群房 /
+  // room_id=发起房）；非项目房间（普通团队会话等）→ scope undefined =
+  // 项目作用域行为不变（不装作用域，避免误裁）。
+  const scopeRoom = React.useMemo(() => {
+    if (!activeRoom || !selectedProjectEv) return undefined;
+    const aid = normalizeRoomId(activeRoom.room_id);
+    if (!aid) return undefined;
+    const ev = selectedProjectEv;
+    const name = activeRoom.name || activeRoom.room_id;
+    const projN = normalizeRoomId(ev.projectRoomId || "");
+    const srcN = normalizeRoomId(ev.room_id || "");
+    if (projN === aid) return { id: ev.projectRoomId || aid, name };
+    if (srcN === aid) return { id: ev.room_id || aid, name };
+    const auth = roomsByProject[ev.runId]?.rooms ?? [];
+    const hit = auth.find((r) => normalizeRoomId(r.room_id) === aid);
+    if (hit) return { id: hit.room_id, name };
+    return undefined;
+  }, [activeRoom, selectedProjectEv, roomsByProject]);
   // beta9.17 UI 层级改造：项目页右栏「工作流」= **当前项目**的工作流（项目作用域；
   // 数据来自全局快照 workflowEvents[runId]，零额外请求）。全局看板（所有项目与
   // 任务）不再混进右栏 = 独立顶层「看板」tab 的 boardTabChildren（用户指令
@@ -937,8 +963,12 @@ export default function WorkbenchPage() {
   const workflowRailEl = (
     <ProjectWorkflowPanel
       project={selectedProjectEv}
+      scopeRoomId={scopeRoom?.id}
+      scopeRoomName={scopeRoom?.name}
       onGotoBoard={() => {
-        setTab("board");
+        // beta9.19 F2：项目页「去看板」→ 任务看板覆盖层（看板已移出顶层 tab）。
+        void refreshWorkflow(true);
+        setTaskBoardOpen(true);
       }}
     />
   );
@@ -1002,18 +1032,31 @@ export default function WorkbenchPage() {
   );
   const projectTabChildren = (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
-      {/* beta9.17：诚实失败横幅——项目/任务面 401/403（如 QW3 的 L2 身份
-          @stg-h 在 stg-controller alpha10.14 上无 task 面权限 = "task: forbidden"）
-          此前静默显示「暂无项目」误导用户；现在明示权限问题与出路（配置
-          管理员 token / 更换身份），不静默。 */}
+      {/* beta9.19 F1：L2 身份（controllerAuth.state === "matrix_scoped"）=
+          权限契约的设计内结果（ACL-CROSS-VALIDATION.md L157/L238：L1/L2/L3
+          是身份/能力属性；L2 在 accessibleTeams 内可用团队面，项目/任务面
+          属 L1 平台身份契约）→ 中性 info 提示，非故障，不劝操作（配 admin
+          token = 换身份，不是 L2 用法）。其他 state（invalid/unreachable/
+          legacy 无 token/none）= 真故障，保留红 error；controllerAuth 未加载
+          （null）= 临时态，保留红 Alert，加载后自纠正。 */}
       {workflowFailReason === "auth" ? (
-        <antd.Alert
-          type="error"
-          showIcon
-          style={{ margin: "8px 8px 0", flexShrink: 0 }}
-          message={tr("项目列表获取失败（401/403 权限不足）")}
-          description={tr("当前身份的 Matrix 账号没有项目/任务面读取权限。可在工作台「管理 → 配置」中配置 Controller 管理员 token（L1 身份），或更换有权限的身份后重试。")}
-        />
+        controllerAuth?.state === "matrix_scoped" ? (
+          <antd.Alert
+            type="info"
+            showIcon
+            style={{ margin: "8px 8px 0", flexShrink: 0 }}
+            message={tr("当前身份为团队级（L2）")}
+            description={tr("项目/任务面属于 L1 平台身份的权限契约，本身份下不可用（设计内行为，非故障）。团队级身份可使用团队面：团队 / Worker / 团队技能。")}
+          />
+        ) : (
+          <antd.Alert
+            type="error"
+            showIcon
+            style={{ margin: "8px 8px 0", flexShrink: 0 }}
+            message={tr("项目列表获取失败（401/403 权限不足）")}
+            description={tr("当前身份的 Matrix 账号没有项目/任务面读取权限。可在工作台「管理 → 配置」中配置 Controller 管理员 token（L1 身份），或更换有权限的身份后重试。")}
+          />
+        )
       ) : null}
       <div style={{ flex: "1 1 auto", minHeight: 0 }}>
     <ProjectWorkspace
@@ -1469,9 +1512,10 @@ export default function WorkbenchPage() {
         }}
       >
         {[
+          // beta9.19 F2：顶栏 4 tab——任务看板移出顶层 = 首页入口覆盖层
+          // （HomePage「任务看板」卡 + resolveTabRoute("board") 迁移）。
           { key: "home", label: tabLabel(HomeIcon, tr("首页")) },
           { key: "projects", label: tabLabel(FolderIcon, tr("项目")) },
-          { key: "board", label: tabLabel(TodoIcon, tr("看板")) },
           { key: "team", label: tabLabel(TeamIcon, tr("管理")) },
           { key: "inbox", label: tabLabel(BellIcon, tr("通知")) },
         ]
@@ -1570,6 +1614,9 @@ export default function WorkbenchPage() {
         style={{
           flex: "1 1 auto",
           minHeight: 0,
+          // beta9.19 F2：position:relative = 任务看板覆盖层的定位上下文
+          //（overlay inset:0 只盖内容区，顶栏/tab 栏仍可操作 = 不锁死页面）。
+          position: "relative",
           /* ：本容器必须 flex 化——
  否则 Tabs 的 flex:1 空转 → content-holder 的 flex:1 整链塌陷，
  分栏左右仍不能独立滚动（12.10 只锁了 CSS 链，漏了这里）。 */
@@ -1615,7 +1662,6 @@ export default function WorkbenchPage() {
             ),
           },
           { key: "projects", label: tr("项目"), children: projectTabChildren },
-          { key: "board", label: tr("看板"), children: boardTabChildren },
           { key: "team", label: tr("管理"), children: teamTabChildren },
           {
             key: "inbox",
@@ -1655,9 +1701,46 @@ export default function WorkbenchPage() {
           },
         ]}
       />
+      {/* beta9.19 F2：任务看板 = 首页入口全屏覆盖层（看板移出顶层 tab）。
+          跨项目全局任务板复用 WorkflowBoard 双视图+项目轨（与旧 board tab
+          children 同源 boardTabChildren）；头部显式「关闭」按钮。覆盖层
+          只盖内容区——顶栏/tab 栏恒可操作（不锁死页面）。 */}
+      {taskBoardOpen ? (
+        <div
+          data-testid="task-board-overlay"
+          style={{
+            position: "absolute",
+            inset: 0,
+            zIndex: 20,
+            background: t.bg,
+            display: "flex",
+            flexDirection: "column",
+            minHeight: 0,
+          }}
+        >
+          <div
+            style={{
+              flexShrink: 0,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              padding: "6px 12px",
+              borderBottom: `1px solid ${t.border}`,
+            }}
+          >
+            <div style={{ fontSize: 14, fontWeight: 700, color: t.text }}>
+              {tr("任务看板")}
+            </div>
+            <antd.Button size="small" onClick={() => setTaskBoardOpen(false)}>
+              {tr("关闭")}
+            </antd.Button>
+          </div>
+          <div style={{ flex: "1 1 auto", minHeight: 0 }}>{boardTabChildren}</div>
+        </div>
+      ) : null}
       </div>
       {/* 跨房间消息搜索：点击结果 → 打开房间 + 定位事件；
- ：群名搜索（微信式）→ 点击直达房间 */}
+：群名搜索（微信式）→ 点击直达房间 */}
       <MessageSearch
         open={globalSearchOpen}
         onClose={handleGlobalSearchClose}

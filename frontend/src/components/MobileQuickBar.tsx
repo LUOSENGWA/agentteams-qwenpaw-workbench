@@ -1,11 +1,12 @@
 // MobileQuickBar.tsx — ≤600px 底部固定快捷条（R2）。
 //
-// 五项固定 首页/项目/看板/管理/通知（tab key 与 WorkbenchPage 顶层一致；
-// beta9.17 起含独立看板 tab），44px 高 + safe-area 内边距；桌面（宽 >600px）
-// 不渲染。父级按 useQuickBarVisible 给内容区补底部内边距，避免遮住最后一行。
+// 四项固定 首页/项目/管理/通知（tab key 与 WorkbenchPage 顶层一致；
+// beta9.19 起看板移出顶层 = 首页「任务看板」卡入口），44px 高 +
+// safe-area 内边距；桌面（宽 >600px）不渲染。父级按 useQuickBarVisible
+// 给内容区补底部内边距，避免遮住最后一行。
 
 import type * as ReactNS from "react";
-import { BellIcon, FolderIcon, HomeIcon, TeamIcon, TodoIcon } from "./icons";
+import { BellIcon, FolderIcon, HomeIcon, TeamIcon } from "./icons";
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
 import { QUICK_BAR_ITEMS, shouldShowQuickBar } from "../lib/mobileQuickBar";
@@ -16,7 +17,6 @@ const React = host.React;
 const ICONS: Record<string, ReactNS.ComponentType<{ size?: number }>> = {
   home: HomeIcon,
   projects: FolderIcon,
-  board: TodoIcon,
   team: TeamIcon,
   inbox: BellIcon,
 };

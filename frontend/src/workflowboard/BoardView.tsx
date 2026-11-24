@@ -21,8 +21,12 @@ import {
   boardTasksFromEvents,
   filterBoardTasks,
   replanSeedTasks,
+  OUTCOME_META,
+  relativeTime,
+  shortId,
   type BoardTask,
   type BoardCol,
+  type BoardOutcome,
 } from "./helpers";
 import { TaskCancelModal, TaskMoveOutModal } from "./panels";
 import { InterventionActions } from "./blocks";
@@ -30,6 +34,33 @@ import { InterventionActions } from "./blocks";
 const host = window.QwenPaw.host;
 const React = host.React;
 const antd = host.antd;
+
+/** beta9.19 F3 · dashboard OutcomeBadge 等价物（task-detail-sheet.tsx L102-107
+ * OUTCOME_LABEL + status-colors.ts OUTCOME_COLOR 颜色语义：SUCCESS=绿、
+ * SUCCESS_WITH_NOTES=绿描边（带「附注」提示）、REVISION_NEEDED=橙、BLOCKED=红；
+ * 未终态/无 result_status = 不显示，调用方条件渲染）。
+ * 徽章 = 淡染底 + 同色描边 + 文本（dashboard statusBadgeClass 公式）；
+ * outline 变体 = 透明底 + 绿描边（inline style 覆盖 antd.Tag 默认基底）。 */
+function OutcomeBadge({ outcome }: { outcome: BoardOutcome }) {
+  const tr = useT();
+  const meta = OUTCOME_META[outcome];
+  const label = tr(meta.label);
+  return (
+    <antd.Tag
+      title={label}
+      style={{
+        margin: 0,
+        fontSize: 10.5,
+        lineHeight: "17px",
+        color: meta.color,
+        background: meta.bg,
+        borderColor: meta.color,
+      }}
+    >
+      {label}
+    </antd.Tag>
+  );
+}
 
 /** 看板任务卡：任务名 + 项目 + 负责人 + 依赖 badge + 非终态任务取消按钮。
  * 依赖不画跨列连线（与 dashboard 一致：看板列内 badge，依赖树走拓扑视图）。
@@ -166,6 +197,9 @@ export function BoardCard(props: {
         ) : null}
       </div>
       <div style={{ display: "flex", gap: 4, flexWrap: "wrap", minWidth: 0 }}>
+        {/* beta9.19 F3：dashboard OutcomeBadge——验收结果角标（行首；
+         * 终态真值才渲染，未终态/无 result_status = 不显示）。 */}
+        {task.outcome ? <OutcomeBadge outcome={task.outcome} /> : null}
         {assignee ? (
           /* worker 名允许换行/断词（下划线长名无断点）——不撑破卡片容器。 */
           <antd.Tag
@@ -232,6 +266,118 @@ export function BoardCard(props: {
             ) : null}
           </span>
         ) : null}
+      </div>
+      {/* ── beta9.19 F3 · dashboard 卡体富信息行（tasks-section.tsx TaskCard
+       * 卡体语义：SubtaskProgress / 来源会话行 / 相对时间行 / runId 短码）──
+       * 全部按数据有无条件渲染（无数据 = 不显示该行，只加不减）；
+       * 窄卡（232px）适配：来源行 truncate 单行 + title 属性全值，
+       * runId 短码 monospace（shortId(runId, 14)）+ title 全 runId。 */}
+      {task.subtasks && task.subtasks.total > 0 ? (
+        /* dashboard SubtaskProgress（task-detail-sheet.tsx）：「子任务 x/y 完成」
+         * + 右侧 percent + 细进度条（自绘 div 条——宿主环境无 tailwind，
+         * 观感与 LoopBlock 进度条同一轨）。 */
+        <div style={{ minWidth: 0 }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              gap: 6,
+              fontSize: 11,
+              color: t.textSecondary,
+            }}
+          >
+            <span
+              style={{
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+                minWidth: 0,
+              }}
+            >
+              {tr("子任务 {c}/{t} 完成", {
+                c: task.subtasks.completed,
+                t: task.subtasks.total,
+              })}
+            </span>
+            <span style={{ flexShrink: 0 }}>{task.subtasks.percent}%</span>
+          </div>
+          <div
+            style={{
+              height: 4,
+              borderRadius: 2,
+              background: t.hoverBg,
+              overflow: "hidden",
+              marginTop: 2,
+            }}
+          >
+            <div
+              style={{
+                height: "100%",
+                width: `${task.subtasks.percent}%`,
+                background: "#52c41a",
+                borderRadius: 2,
+              }}
+            />
+          </div>
+        </div>
+      ) : null}
+      {task.sourceRoomName ? (
+        /* dashboard「来源会话」dl 行 = 「来源：<room_name>」（WorkflowEvent.room_name，
+         * enrichWorkflowRoomNames 已填；降级轨空值 = 不显示该行）。
+         * truncate 单行，title 悬停全值。 */
+        <div
+          title={task.sourceRoomName}
+          style={{
+            display: "flex",
+            gap: 4,
+            fontSize: 11,
+            color: t.textSecondary,
+            minWidth: 0,
+          }}
+        >
+          <span style={{ flexShrink: 0 }}>{tr("来源:")}</span>
+          <span
+            style={{
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+              minWidth: 0,
+            }}
+          >
+            {task.sourceRoomName}
+          </span>
+        </div>
+      ) : null}
+      {/* 相对时间行（dashboard displayTime 语义：刚刚/N 分钟前/N 小时前/MM-DD）
+       * + runId 短码（dashboard tasks-section.tsx L279-281 runId 行语义，
+       * monospace 小字；短 runId 不截断）。 */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 6,
+          fontSize: 10.5,
+          color: t.textSecondary,
+          minWidth: 0,
+        }}
+      >
+        <span style={{ flexShrink: 0 }}>
+          {task.ts ? relativeTime(task.ts) : ""}
+        </span>
+        <span
+          title={task.runId}
+          style={{
+            fontFamily:
+              "'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+            minWidth: 0,
+          }}
+        >
+          {shortId(task.runId, 14)}
+        </span>
       </div>
       <TaskCancelModal
         open={cancelOpen}

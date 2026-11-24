@@ -478,4 +478,14 @@ export const workflowDict: Record<string, { en: string }> = {
     en: "No workspaces (no MFGraph artifact events)",
   },
   "MFGraph 暂不可用": { en: "MFGraph temporarily unavailable" },
+  // ── beta9.19 F3 · dashboard 看板卡体富信息（SC/agentteams-dashboard
+  // tasks-section.tsx TaskCard 卡体 port）── 验收结果徽章标签中「成功 /
+  // 需修订 / 阻塞」复用既有字典键（millforge/workflow/admin 域，避免跨文件
+  // 重键触 i18n 门红），此处只收唯一标签 + 相对时间/来源/子任务进度行键。
+  "刚刚": { en: "just now" },
+  "{n} 分钟前": { en: "{n} min ago" },
+  "{n} 小时前": { en: "{n} h ago" },
+  "成功 (附注)": { en: "Success (notes)" },
+  "子任务 {c}/{t} 完成": { en: "Subtasks {c}/{t} done" },
+  "来源:": { en: "Source:" },
 };

@@ -10,10 +10,17 @@ import {
   resolveTabRoute,
 } from "../src/lib/tabRoute.ts";
 
-test("现行顶层 tab key 原样保留（beta9.17 = 5 tab：含独立看板）", () => {
-  for (const key of ["home", "projects", "board", "team", "inbox"] as const) {
+test("现行顶层 tab key 原样保留（beta9.19 = 4 tab：看板移出顶层）", () => {
+  for (const key of ["home", "projects", "team", "inbox"] as const) {
     assert.deepEqual(resolveTabRoute(key), { tab: key });
   }
+});
+
+test("旧顶层 board key（beta9.17 持久化残留）= 首页 + 打开任务看板覆盖层", () => {
+  assert.deepEqual(resolveTabRoute("board"), {
+    tab: "home",
+    openTaskBoard: true,
+  });
 });
 
 test("旧 chat tab 收敛进项目页（不记忆右栏）", () => {

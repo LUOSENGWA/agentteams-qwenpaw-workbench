@@ -19,7 +19,7 @@ AgentTeams QwenPaw Workbench（`agentteams-qwenpaw-workbench`）是 AgentTeams�
 | 02 | [5 分钟上手](./02-quickstart.md) | 首次配置、L1/L2 权限选择 |
 | 03 | [首页](./03-home.md) | 协作总览、发起任务、概览卡、待审批 |
 | 04 | [团队管理](./04-teams.md) | 「管理」tab 团队管理域：团队列表（含 Manager 行）/ 团队拓扑 / Worker·Manager 详情 / 团队设置（含团队技能）；邻域人员管理 |
-| 05 | [工作流](./05-workflows.md) | 看板 tab（全局任务板 + 拓扑两视图）+ 项目页右栏「工作流」子 tab（当前项目工作流） |
+| 05 | [工作流](./05-workflows.md) | 任务看板（首页「任务看板」卡入口的全屏覆盖层：跨项目全局任务板 + 拓扑两视图，beta9.19 起移出顶层 tab）+ 项目页右栏「工作流」子 tab（当前项目工作流，打开属该项目的房间自动切该房间作用域，beta9.19） |
 | 06 | [产物与项目](./06-artifacts.md) | 产物两面：首页房间附件（Matrix 面）+「项目」tab 右栏「产物」子 tab（MFGraph 面） |
 | 07 | [知识库](./07-knowledge.md) | 四分类浏览、跨 Agent 搜索、2D/3D 知识图谱 |
 | 08 | [团队聊天](./08-chat.md) | 全部时间序、线程、房间管理、消息搜索 |
