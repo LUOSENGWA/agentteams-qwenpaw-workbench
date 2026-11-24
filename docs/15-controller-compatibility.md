@@ -55,7 +55,7 @@
 | task-rooms 归档族 | task-rooms 归档端点 | 缓做（chat 面批次，未排期） |
 
 - `POST /gateway/assets/...（模型/MCP 目录探测）` 是 **dashboard 侧**端点，工作台不直接消费，未列入上表。
-- `GET /api/v1/tasks/recoverable`（中断任务可恢复性）：**两线控制器均注册（端点存在）**，但**工作台未消费**（前端无调用点；该端点要求 worker/team-leader 服务账号身份，工作台账号无法列出）——此处仅说明端点存在性，不进入上表消费矩阵。
+- `GET /api/v1/tasks/recoverable`（中断任务可恢复性）：**存在性取决于 Controller 世代**——night-line（d41 alpha10.21 实测 = 403 契约体，要求 worker/team-leader 服务账号身份）= 已注册；**mainline@c4d29479b（1.2.9+ 世代）= 未注册（ml1 实测 404）**。工作台未消费（前端无调用点），两种世代下均不进入上表消费矩阵；此处仅说明端点存在性。
 - 「旧 Controller」= v1.2.7 及更早任一版本；缺失时一律「隐藏或原样显示错误码」——不崩、不编造数据。
 
 ## task/v1 代际（TaskForge cutover 栈）

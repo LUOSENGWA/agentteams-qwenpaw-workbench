@@ -55,7 +55,7 @@ The table above covers the v1.2.3→v1.2.4 period. The 0.5.2 workbench series ad
 | task-rooms archive family | task-rooms archive endpoint | pending (chat-surface batch, deferred) |
 
 - `POST /gateway/assets/...` (model/MCP catalog probing) is a **dashboard-side** endpoint; the workbench does not consume it, so it is not listed above.
-- `GET /api/v1/tasks/recoverable` (recoverable interrupted tasks): **registered on both controller lines (the endpoint exists)** but **not consumed by the workbench** (no frontend call site; the endpoint requires a worker/team-leader service-account identity, which the workbench account cannot list) — noted here only for endpoint existence; it does not enter the consumption matrix above.
+- `GET /api/v1/tasks/recoverable` (recoverable interrupted tasks): **existence is generation-dependent** — night-line (verified on d41 alpha10.21 = 403 contract body, requires worker/team-leader service-account identity) = registered; **mainline@c4d29479b (1.2.9+ generation) = not registered (404, verified on ml1)**. Not consumed by the workbench (no frontend call site) either way; noted here only for endpoint existence; it does not enter the consumption matrix above.
 - "Older controller" = any of v1.2.7 or earlier; missing features uniformly degrade to "hidden or raw error" — no crashes, no fabricated data.
 
 ## task/v1 generation (TaskForge cutover stacks)
