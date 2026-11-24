@@ -58,6 +58,7 @@ function rowSelected(isSel: boolean, border: string): ReactNS.CSSProperties {
 export function NewTaskWizard({
   open,
   targets,
+  accessibleTeams,
   treeSource = "",
   config,
   onDm,
@@ -67,6 +68,8 @@ export function NewTaskWizard({
   open: boolean;
   /** 目标列表（团队 Leader + Manager 跨团队入口——HomePage 组装）。 */
   targets: WizardTarget[];
+  /** ACL 范围：仅这些团队可选（L1/L2 都按用户实际拥有的团队收窄）。 */
+  accessibleTeams?: string[];
   /** 'room-fallback' = Controller 未接入（诚实降级提示）。 */
   treeSource?: string;
   /** 工作区配置（取 matrix.user_id 作 requester）。 */
@@ -85,6 +88,14 @@ export function NewTaskWizard({
   const [projectsState, setProjectsState] = React.useState<"idle" | "loading" | "ok" | "error">("idle");
   const [confirming, setConfirming] = React.useState(false);
   const [confirmError, setConfirmError] = React.useState<string | null>(null);
+  /** 多 Leader 选择（用户指令 11-24：发起任务可多选；按 ACL 收窄）。 */
+  const [targetKeys, setTargetKeys] = React.useState<string[]>([]);
+  const scopedTargets = React.useMemo(() => {
+    const list = accessibleTeams && accessibleTeams.length
+      ? targets.filter((x) => x.crossTeam || !x.team || accessibleTeams.indexOf(x.team) >= 0)
+      : targets;
+    return list;
+  }, [targets, accessibleTeams]);
 
   const requester = config?.matrix?.user_id || "";
 
@@ -93,6 +104,7 @@ export function NewTaskWizard({
     if (!open) return;
     setStep(1);
     setDraft(initialDraft());
+    setTargetKeys([]);
     setConfirmError(null);
     let dead = false;
     setProjectsState("loading");
@@ -138,8 +150,11 @@ export function NewTaskWizard({
 
   const confirm = async () => {
     if (confirming) return;
-    const tgt = targets.find((x) => x.key === draft.targetKey);
-    if (!tgt) return;
+    const list = targetKeys.length
+      ? scopedTargets.filter((x) => targetKeys.indexOf(x.key) >= 0)
+      : scopedTargets.filter((x) => x.key === draft.targetKey);
+    if (!list.length) return;
+    const tgt = list[0];
     setConfirming(true);
     setConfirmError(null);
     const L = {
@@ -193,6 +208,16 @@ export function NewTaskWizard({
         }
         // ④ 跳转（既有验证路径：fetchTeamsSync→开房间+toast）。
         await onDm?.(tgt.mxid, dm.room_id, dmName);
+        // ④ 多 Leader：其余选中目标各自建 DM + 发同一 intake（项目/首房间已就绪）。
+        for (const extra of list.slice(1)) {
+          try {
+            const etpl = dmNameTemplate(extra);
+            const edm = await openDm(extra.mxid, tr(etpl.key, etpl.params as Record<string, string | number>));
+            await sendRoomMessage(edm.room_id, buildIntakeText(draft, { target: extra, mode: "new-project", requester: requester || undefined }, L));
+          } catch {
+            antd.message.warning(tr("部分 Leader 派发失败：{e}", { e: extra.label }));
+          }
+        }
       } else {
         // 既有项目：intake 发进项目房间 → 开房间。
         const p = projects.find((x) => x.key === draft.existingKey);
@@ -229,9 +254,13 @@ export function NewTaskWizard({
   };
 
   const targetRow = (tgt: WizardTarget) => {
-    const isSel = draft.targetKey === tgt.key;
+    const isSel = targetKeys.indexOf(tgt.key) >= 0;
     return (
-      <div key={tgt.key} onClick={() => patch({ targetKey: tgt.key })} style={rowSelected(isSel, t.border)}>
+      <div key={tgt.key} onClick={() => {
+        const next = isSel ? targetKeys.filter((k) => k !== tgt.key) : targetKeys.concat([tgt.key]);
+        setTargetKeys(next);
+        setDraft((d) => ({ ...d, targetKey: next[0] || "" }));
+      }} style={rowSelected(isSel, t.border)}>
         <span
           style={{
             width: 14,
@@ -393,6 +422,7 @@ export function NewTaskWizard({
           <div style={{ display: "grid", gap: 6 }}>
             <div style={{ fontSize: 12, fontWeight: 600, color: t.textSecondary }}>
               {tr("选择团队/Leader/Manager 入口")}
+              {targetKeys.length > 1 ? <span style={{ marginLeft: 6, fontSize: 11, color: t.textSecondary }}>{tr("可多选")} · {targetKeys.length}</span> : <span style={{ marginLeft: 6, fontSize: 11, color: t.textSecondary }}>{tr("可多选")}</span>}
             </div>
             {targets.length === 0 ? (
               <div style={{ fontSize: 12, color: t.textSecondary, padding: "6px 0" }}>

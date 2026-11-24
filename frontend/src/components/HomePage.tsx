@@ -89,6 +89,7 @@ function HomePage(props: HomePageProps) {
     workflowEvents,
     workerTree,
     managers,
+    accessibleTeams,
     onOpenRoom,
     onGotoTab,
     onGotoCluster,
@@ -783,6 +784,7 @@ function HomePage(props: HomePageProps) {
       <NewTaskWizard
         open={newTaskOpen}
         targets={newTaskTargets}
+        accessibleTeams={accessibleTeams}
         treeSource={treeSource}
         config={config}
         onDm={onDm}

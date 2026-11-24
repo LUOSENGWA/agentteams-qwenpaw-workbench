@@ -1,3 +1,16 @@
+## 0.5.2-beta9.27 (batch 9.27: spawns endpoint temporarily hidden + multi-leader selection in the new-task wizard, ACL-scoped to teams the user actually owns)
+
+- /spawns does not exist on the task/v1 kernel (per-project 404 noise on home load) -> hidden per user directive: SPAWNS_ENABLED=false, no spawns requests are issued until the endpoint semantics are clarified.
+- New-task wizard step 1 supports selecting multiple Leader/Manager entries: a DM is opened and the same intake dispatched to each selected target (the first target creates the project/room); rows toggle multi-select with a selected-count hint.
+- ACL: options are narrowed to the teams the user actually owns (accessibleTeams threaded into the wizard; the cross-team Manager entry stays; L1 and L2 follow the same rule, no implicit select-all).
+
+## 0.5.2-beta9.26 (batch 9.26: workflow topology three-level view — derived topology (D+) with narrow-screen status-dot inverted tree and wide-screen node cards; portfolio / project / project-group levels; ACL badge; tap/click for an info card)
+
+- New frontend/src/workflowboard/topologyModel.ts (pure builders for the three graphs + BFS layered layout) and TopologyView.tsx (narrow: inverted-tree colored dots + info card; wide: status-colored node-card topology with hover highlight; level switcher + ACL badge + derived-view label).
+- WorkflowBoard topology tab wired: real nodes/edges (legacy/meta projects) keep DagTopo; new-generation task/v1 projects (always empty nodes) now render the derived topology instead of a blank state.
+- Data = existing APIs (fetchWorkflowEvents events/taskDetails/team_id); zero kernel change, zero new endpoints; when the kernel DAG data plane (option A) lands the same component switches transparently.
+- Design decision = state/r1-2/TOPOLOGY-VIEW-DESIGN-20261124.md.
+
 ## 0.5.2-beta9.25 (batch 9.25: selfcheck L0 version gate aligned to the plugin.json-declared constraint — hardcoded prefix removed, hosts on 2.3.x no longer show a false red)
 
 - agentteams_connector/selfcheck_levels.py: version gate now reads plugin.json qwenpaw_version {min, max} ([min, max) semver semantics) instead of a hardcoded startswith(("2.1","2.2")); hint text made neutral (old text claimed "requires QwenPaw 2.1.x/2.2.x" = inconsistent with the declared 2.0.0-3.0.0 range, misleading host troubleshooting).

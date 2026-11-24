@@ -1672,6 +1672,7 @@ export default function WorkbenchPage() {
             ) : (
               <HomePage
                 rooms={rooms}
+                accessibleTeams={controllerAuth?.accessibleTeams}
                 config={config}
                 workflowEvents={workflowEvents}
                 workerTree={workerTree}

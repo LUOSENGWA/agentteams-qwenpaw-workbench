@@ -262,8 +262,12 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
   // +2min）：团队管理「一开始刷不出、手动也不行」。现 structure 一到即
   // 渲染树（携带旧 spawns 值防闪烁），spawn 异步合并（in-flight 闸防
   // 30s tick 重叠双拉）；树首帧不再被 spawn 拖累。
+  // /spawns 端点在新内核（task/v1）不存在：首页每项目一拉 = 15 个 404 噪声。
+  // 用户指令 11-24：暂时隐藏、功能不触发，端点语义查清后再恢复。
+  const SPAWNS_ENABLED = false;
   const spawnsInFlightRef = React.useRef(false);
   const loadSpawns = React.useCallback(async () => {
+    if (!SPAWNS_ENABLED) return;
     if (spawnsInFlightRef.current) return;
     spawnsInFlightRef.current = true;
     try {

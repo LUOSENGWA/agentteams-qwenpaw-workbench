@@ -1,0 +1,349 @@
+// 拓扑三级视图（项目总图 / 子项目图 / 项目群）：窄屏 = 状态色点阵倒置树 +
+// 信息卡；宽屏 = 节点卡详细拓扑；数据 = 现有 API 派生（topologyModel）。
+// 真实 nodes/edges 存在时由 WorkflowBoard 走 DagTopo（本组件不接管）。
+import type * as ReactNS from "react";
+import type { WorkflowEvent } from "../api/domains/workflow";
+import type { ThemeColors } from "../theme";
+import { useWbViewport } from "../WbViewportContext";
+import { statusMeta } from "./helpers";
+import {
+  buildGroupGraph,
+  buildPortfolioGraph,
+  buildProjectGraph,
+  layoutGraph,
+  type TopoGraph,
+  type TopoLevel,
+  type TopoNode,
+} from "./topologyModel";
+
+const host = window.QwenPaw.host;
+const React: typeof ReactNS = host.React;
+
+export type TopologyViewProps = {
+  events: WorkflowEvent[];
+  project?: WorkflowEvent | null;
+  scope?: "all" | "team";
+  t: ThemeColors;
+  tr: (key: string) => string;
+  onSelectProject?: (runId: string) => void;
+  onSelectTask?: (taskId: string) => void;
+};
+
+type LevelDef = { id: TopoLevel; label: string };
+
+function kindLabel(kind: TopoNode["kind"], tr: (k: string) => string): string {
+  if (kind === "team") return tr("团队");
+  if (kind === "project") return tr("项目");
+  if (kind === "task") return tr("任务");
+  return tr("执行者");
+}
+
+export function TopologyView(props: TopologyViewProps) {
+  const { events, project, scope, t, tr, onSelectProject, onSelectTask } = props;
+  const { narrow } = useWbViewport();
+  const [level, setLevel] = React.useState<TopoLevel>("portfolio");
+  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [hoverId, setHoverId] = React.useState<string | null>(null);
+
+  const effLevel: TopoLevel = level === "project" && !project ? "portfolio" : level;
+  const graph: TopoGraph = React.useMemo(() => {
+    if (effLevel === "project" && project) return buildProjectGraph(project);
+    if (effLevel === "group") return buildGroupGraph(events);
+    return buildPortfolioGraph(events);
+  }, [effLevel, project, events]);
+
+  const metrics = narrow
+    ? { nodeW: 30, nodeH: 30, gapX: 20, gapY: 52 }
+    : { nodeW: 172, nodeH: 80, gapX: 26, gapY: 88 };
+  const layout = React.useMemo(() => layoutGraph(graph, metrics), [graph, narrow]);
+
+  const byId = React.useMemo(() => {
+    const m = new Map<string, TopoNode>();
+    graph.nodes.forEach((n) => m.set(n.id, n));
+    return m;
+  }, [graph]);
+  const selected = selectedId ? byId.get(selectedId) || null : null;
+  const activeId = hoverId || selectedId;
+
+  const relations = React.useMemo(() => {
+    if (!selected) return { parents: [] as TopoNode[], children: [] as TopoNode[] };
+    const parents: TopoNode[] = [];
+    const children: TopoNode[] = [];
+    graph.edges.forEach((e) => {
+      if (e.to === selected.id) {
+        const p = byId.get(e.from);
+        if (p) parents.push(p);
+      }
+      if (e.from === selected.id) {
+        const c = byId.get(e.to);
+        if (c) children.push(c);
+      }
+    });
+    return { parents, children };
+  }, [selected, graph, byId]);
+
+  const levels: LevelDef[] = [
+    { id: "portfolio", label: tr("项目总图") },
+    { id: "project", label: tr("子项目图") },
+    { id: "group", label: tr("项目群") },
+  ];
+
+  const hasDepends = graph.edges.some((e) => e.kind === "depends");
+  const containerRef = React.useRef<HTMLDivElement | null>(null);
+
+  const onNodeClick = (n: TopoNode) => {
+    setSelectedId(n.id);
+    if (n.kind === "project" && n.projectId) {
+      onSelectProject?.(n.projectId);
+    }
+    if (n.kind === "task" && n.taskId) {
+      onSelectTask?.(n.taskId);
+    }
+  };
+
+  const chip = (label: string, value: number, color: string) => (
+    <span
+      key={label}
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 4,
+        padding: "1px 8px",
+        borderRadius: 999,
+        border: "1px solid " + t.border,
+        fontSize: 11,
+        lineHeight: "18px",
+        color: t.textSecondary,
+        whiteSpace: "nowrap",
+      }}
+    >
+      <span style={{ width: 7, height: 7, borderRadius: 999, background: color, display: "inline-block" }} />
+      {label} {value}
+    </span>
+  );
+
+  const infoCard = selected ? (
+    <div
+      style={{
+        border: "1px solid " + t.border,
+        borderRadius: 10,
+        background: t.popoverBg,
+        padding: "10px 12px",
+        marginTop: 10,
+        fontSize: 12,
+        color: t.text,
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <span style={{ fontSize: 11, color: t.textSecondary }}>{kindLabel(selected.kind, tr)}</span>
+        <strong style={{ fontSize: 13 }}>{selected.label}</strong>
+        <span
+          style={{
+            fontSize: 11,
+            padding: "0 8px",
+            borderRadius: 999,
+            color: "#fff",
+            background: statusMeta(selected.status).color,
+          }}
+        >
+          {statusMeta(selected.status).label}
+        </span>
+      </div>
+      {selected.sub ? <div style={{ color: t.textSecondary, marginTop: 2 }}>{selected.sub}</div> : null}
+      {selected.counts && selected.counts.total > 0 ? (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+          {chip(tr("进行中"), selected.counts.running, "#1677ff")}
+          {chip(tr("阻塞"), selected.counts.blocked, "#ff4d4f")}
+          {chip(tr("完成"), selected.counts.done, "#52c41a")}
+          {chip(tr("待办"), selected.counts.planned, "#8c8c8c")}
+        </div>
+      ) : null}
+      {relations.parents.length || relations.children.length ? (
+        <div style={{ marginTop: 6, color: t.textSecondary, lineHeight: "20px" }}>
+          {relations.parents.length ? <div>{tr("所属")}：{relations.parents.map((p) => p.label).join("、")}</div> : null}
+          {relations.children.length ? (
+            <div>
+              {tr("包含")} {relations.children.length} {tr("项")}：
+              {relations.children.slice(0, 6).map((c) => c.label).join("、")}
+              {relations.children.length > 6 ? " …" : ""}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  ) : null;
+
+  const header = (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+      <div style={{ display: "inline-flex", border: "1px solid " + t.border, borderRadius: 8, overflow: "hidden" }}>
+        {levels.map((lv) => {
+          const active = effLevel === lv.id;
+          const disabled = lv.id === "project" && !project;
+          return (
+            <button
+              key={lv.id}
+              type="button"
+              disabled={disabled}
+              onClick={() => { if (!disabled) { setLevel(lv.id); setSelectedId(null); } }}
+              style={{
+                padding: "5px 12px",
+                fontSize: 12,
+                border: "none",
+                cursor: disabled ? "not-allowed" : "pointer",
+                background: active ? t.accentBg : "transparent",
+                color: disabled ? t.textSecondary : active ? t.text : t.textSecondary,
+                fontWeight: active ? 600 : 400,
+              }}
+            >
+              {lv.label}
+            </button>
+          );
+        })}
+      </div>
+      <span style={{ fontSize: 11, color: t.textSecondary }}>
+        {scope === "team" ? tr("团队范围（ACL）") : tr("全部可见（ACL）")}
+        {" · "}
+        {graph.nodes.length} {tr("节点")} / {graph.edges.length} {tr("关系")}
+      </span>
+      {!hasDepends ? (
+        <span style={{ fontSize: 11, color: t.textSecondary, border: "1px dashed " + t.border, borderRadius: 999, padding: "0 8px" }}>
+          {tr("归属视图（非依赖关系）")}
+        </span>
+      ) : null}
+    </div>
+  );
+
+  if (!graph.nodes.length) {
+    return (
+      <div style={{ color: t.textSecondary, fontSize: 12, padding: "12px 2px" }}>
+        {tr("暂无拓扑数据——项目/任务登记后自动出现")}
+      </div>
+    );
+  }
+
+  const svgW = Math.max(layout.width, 40);
+  const svgH = Math.max(layout.height, 40);
+  const nodeW = metrics.nodeW;
+  const nodeH = metrics.nodeH;
+  const posById = new Map(layout.nodes.map((n) => [n.id, n]));
+
+  return (
+    <div>
+      {header}
+      <div
+        ref={containerRef}
+        style={{
+          position: "relative",
+          overflowX: "auto",
+          overflowY: "hidden",
+          border: "1px solid " + t.border,
+          borderRadius: 10,
+          background: t.cardBg,
+          padding: narrow ? 8 : 14,
+        }}
+      >
+        <div style={{ position: "relative", width: svgW, height: svgH, minWidth: "100%" }}>
+          <svg
+            width={svgW}
+            height={svgH}
+            style={{ position: "absolute", left: 0, top: 0, overflow: "visible", pointerEvents: "none" }}
+          >
+            {layout.edges.map((e) => {
+              const a = posById.get(e.from);
+              const b = posById.get(e.to);
+              if (!a || !b) return null;
+              const x1 = a.x + nodeW / 2;
+              const y1 = a.y + nodeH;
+              const x2 = b.x + nodeW / 2;
+              const y2 = b.y;
+              const hot = activeId && (e.from === activeId || e.to === activeId);
+              const stroke = e.kind === "depends" ? "#1677ff" : hot ? t.text : t.border;
+              const midY = (y1 + y2) / 2;
+              return (
+                <path
+                  key={e.id}
+                  d={"M " + x1 + " " + y1 + " C " + x1 + " " + midY + ", " + x2 + " " + midY + ", " + x2 + " " + y2}
+                  fill="none"
+                  stroke={stroke}
+                  strokeWidth={hot ? 1.6 : 1}
+                  strokeDasharray={e.kind === "depends" ? "0" : "4 4"}
+                  opacity={hot ? 1 : 0.6}
+                />
+              );
+            })}
+          </svg>
+          {layout.nodes.map((n) => {
+            const sm = statusMeta(n.status);
+            const isSel = selectedId === n.id;
+            const isHot = activeId === n.id;
+            if (narrow) {
+              const d = 18;
+              return (
+                <button
+                  key={n.id}
+                  type="button"
+                  onClick={() => onNodeClick(n)}
+                  onMouseEnter={() => setHoverId(n.id)}
+                  onMouseLeave={() => setHoverId((v) => (v === n.id ? null : v))}
+                  title={n.label}
+                  style={{
+                    position: "absolute",
+                    left: n.x + (nodeW - d) / 2,
+                    top: n.y + (nodeH - d) / 2,
+                    width: d,
+                    height: d,
+                    borderRadius: 999,
+                    background: sm.color,
+                    border: isSel ? "2px solid " + t.text : isHot ? "2px solid " + t.textSecondary : "2px solid transparent",
+                    boxShadow: isSel ? "0 0 0 4px " + t.accentBg : "none",
+                    padding: 0,
+                    cursor: "pointer",
+                  }}
+                />
+              );
+            }
+            return (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => onNodeClick(n)}
+                onMouseEnter={() => setHoverId(n.id)}
+                onMouseLeave={() => setHoverId((v) => (v === n.id ? null : v))}
+                style={{
+                  position: "absolute",
+                  left: n.x,
+                  top: n.y,
+                  width: nodeW,
+                  minHeight: nodeH,
+                  textAlign: "left",
+                  padding: "8px 10px",
+                  borderRadius: 10,
+                  border: "1px solid " + (isSel ? sm.color : t.border),
+                  borderLeft: "3px solid " + sm.color,
+                  background: isSel ? t.accentBg : t.popoverBg,
+                  color: t.text,
+                  cursor: "pointer",
+                  boxShadow: isHot || isSel ? "0 2px 8px rgba(0,0,0,0.10)" : "none",
+                }}
+              >
+                <div style={{ fontSize: 11, color: t.textSecondary }}>{kindLabel(n.kind, tr)}</div>
+                <div style={{ fontSize: 12, fontWeight: 600, lineHeight: "16px", maxHeight: 32, overflow: "hidden" }}>{n.label}</div>
+                {n.counts && n.counts.total > 0 ? (
+                  <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 2 }}>
+                    {tr("任务")} {n.counts.total} · {tr("进行中")} {n.counts.running} · {tr("阻塞")} {n.counts.blocked} · {tr("完成")} {n.counts.done}
+                  </div>
+                ) : n.sub ? (
+                  <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{n.sub}</div>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {infoCard}
+      <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 6 }}>
+        {narrow ? tr("点击圆点查看该点：状态 / 计数 / 关系") : tr("点击节点卡片查看状态 / 计数 / 关系")}
+      </div>
+    </div>
+  );
+}

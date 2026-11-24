@@ -1,3 +1,16 @@
+## 0.5.2-beta9.27（批次 9 子批 27：spawns 端点暂时隐藏 + 发起任务多 Leader 选择（ACL 收窄到用户实际拥有的团队））
+
+- /spawns 端点在新内核 task/v1 不存在（首页每项目 404 噪声）→ 按用户指令暂时隐藏：frontend SPAWNS_ENABLED=false，不再发起任何 spawns 请求，待端点语义查清后恢复。
+- 新建任务向导 Step1 支持多选 Leader/Manager 入口：选中集合逐个建 DM 并派发同一 intake（首个目标创建项目/房间）；行选中为多选切换 + 已选计数提示。
+- ACL：可选项按用户实际拥有的团队收窄（accessibleTeams 传入向导；跨团队 Manager 入口保留；L1/L2 同规则，不再默认全量可选）。
+
+## 0.5.2-beta9.26（1.2.8-1.2.9+ 统一线 · 批次 9 子批 26：工作流拓扑三级视图 D+ 派生拓扑——窄屏状态色点阵树/宽屏节点卡，项目总图/子项目图/项目群，ACL 徽标，点击出信息卡）
+
+- 新增 frontend/src/workflowboard/topologyModel.ts（纯函数：portfolio/project/group 三图装配 + BFS 分层布局）与 TopologyView.tsx（窄屏 = 倒置树彩色点阵 + 信息卡；宽屏 = 状态色节点卡拓扑 + hover 高亮；级别切换 + ACL 徽标 + 派生视图标注）。
+- WorkflowBoard 拓扑面接线：真实 nodes/edges（legacy/meta 项目）仍走 DagTopo；新代 task/v1 项目（nodes 恒空）渲染 D+ 派生拓扑，不再空白。
+- 数据源 = 现有 API（fetchWorkflowEvents 的 events/taskDetails/team_id），零内核变更、零新端点；内核 DAG 数据面（选项 A）接通后同一组件透明切换。
+- 设计定稿 = state/r1-2/TOPOLOGY-VIEW-DESIGN-20261124.md（A/B/C/D 裁决与验收）。
+
 ## 0.5.2-beta9.25（1.2.8–1.2.9+ 统一线 · 批次 9 子批 25：selfcheck L0 版本门禁对齐 plugin.json 声明约束——写死前缀去除，宿主 2.3.x 不再误报红）
 
 - agentteams_connector/selfcheck_levels.py：版本门禁由 startswith(("2.1","2.2")) 写死改为读 plugin.json qwenpaw_version {min, max}（[min, max) semver 语义）；hint 文案改为中性描述（旧文案声称「需要 QwenPaw 2.1.x/2.2.x」= 与声明范围 2.0.0–3.0.0 不符，误导宿主排查）。
