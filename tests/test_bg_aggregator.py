@@ -14,6 +14,8 @@ from __future__ import annotations
 import asyncio
 import time
 
+import pytest
+
 from agentteams_connector.bg_aggregator import BgTicker
 
 
@@ -21,6 +23,7 @@ def _state(scan_at: float = 0.0, scanning: bool = False) -> dict:
     return {"scan_at": scan_at, "scanning": scanning, "data": None}
 
 
+@pytest.mark.asyncio
 async def test_single_flight_no_reentry():
     """单飞：扫描进行中，ensure_fresh（含 force）不重入。"""
     started = asyncio.Event()
@@ -46,6 +49,7 @@ async def test_single_flight_no_reentry():
     assert calls == [1]
 
 
+@pytest.mark.asyncio
 async def test_ttl_dedup_and_force():
     """去重：TTL 内非 force 跳过；force 无视 TTL 触发。"""
     calls: list[int] = []
@@ -76,6 +80,7 @@ def test_ensure_fresh_no_loop_silent_skip():
     assert state["scanning"] is False
 
 
+@pytest.mark.asyncio
 async def test_sweep_exception_swallowed_and_flag_reset():
     """单轮扫描体异常只告警：scanning 复位、下一轮可再扫。"""
 

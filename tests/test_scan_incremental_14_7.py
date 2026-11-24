@@ -112,6 +112,12 @@ def client(monkeypatch):
         {"mentions": now, "approvals": now, "workflow": now, "artifacts": now}
     )
     sync_watcher._room_last_ts.clear()
+    # 实时 mention 缓冲（/room-mentions 双源之一）是账号级模块态——
+    # 不随 conftest 通用清空走；先前的 mention 类测试（如
+    # test_mention_inbox_d8）残留条目会泄漏进本文件的 count 断言
+    #（TD-SCAN-1 定案：测试隔离缺漏，非代码缺陷）。
+    sync_watcher._mention_buffer.clear()
+    sync_watcher._mention_eids.clear()
     # conftest 的通用清空会把 *_cache dict 清成 {} —— 端点直接按键读取，
     # 需回填骨架。
     for cache in (
