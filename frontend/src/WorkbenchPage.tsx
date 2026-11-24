@@ -12,11 +12,12 @@ import {
   type AuthStatus,
   fetchProjectRooms,
   type ProjectRoomsResponse,
+  acceptInvite,
+  fetchTeamsSync,
 } from "./api";
 import RoomChat from "./components/RoomChat";
 import { MobileQuickBar, useQuickBarVisible } from "./components/MobileQuickBar";
 import { WbViewportProvider } from "./WbViewportContext";
-import TeamOverview from "./components/TeamOverview";
 import { logoUrl as LOGO_URL } from "./lib/logo";
 import HomePage from "./components/HomePage";
 import WorkflowBoard, { WfView } from "./components/WorkflowBoard";
@@ -54,6 +55,7 @@ import { ProjectOverview } from "./components/ProjectOverview";
 import { ProjectSidebar } from "./components/ProjectSidebar";
 import { ProjectRoomsColumn } from "./components/ProjectRoomsColumn";
 import { ProjectWorkflowPanel } from "./components/ProjectWorkflowPanel";
+import { TeamRoomsPanel } from "./components/TeamRoomsPanel";
 import { resolveTabRoute, type WbManageSection } from "./lib/tabRoute";
 import { normalizeRoomId } from "./lib/projectRooms";
 import { useWorkbenchDerived } from "./WorkbenchPageDerived";
@@ -206,7 +208,10 @@ export default function WorkbenchPage() {
   const [adminData, setAdminData] = React.useState<AdminData | null>(null);
   const [adminLoading, setAdminLoading] = React.useState(false);
 
-  const [markingAllRead, setMarkingAllRead] = React.useState(false);
+  // beta9.28：TeamOverview embedded 退役（未选项目不再摊开全量房间列表）——
+  // handleMarkAllRead/markingAllRead 不再在页面层消费，但 useWorkbenchMessages
+  // 的「全部已读」实现仍需 setter，故只保留 setter。
+  const [, setMarkingAllRead] = React.useState(false);
 
   // ── 分页：加载更早的消息（dir=b，from=窗口游标），前插 ──────────────
   // 收敛：I3 命中/兜底 + I4 空页走查收敛进
@@ -243,7 +248,6 @@ export default function WorkbenchPage() {
 
   const {
     markCurrentRead,
-    handleMarkAllRead,
     refreshMessages,
     loadMore,
     loadOriginal,
@@ -333,6 +337,48 @@ export default function WorkbenchPage() {
     writeUiState,
     tr,
   });
+
+  // beta9.28：项目房间「未加入」行的显式加入动作 = Matrix join → 强制同步
+  // 房间列表 → 打开聊天。项目 /rooms 数据是写入端权威结果，可能出现
+  // 「项目已登记、当前账号尚未加入」的房间（项目群由 Controller 创建、
+  // 管理员未受邀等）；旧 UI 这类行只有一行灰字、无任何动作。失败原因
+  // 原样抛给行组件显式展示（不吞错、不谎报已加入）。
+  const handleJoinRoom = React.useCallback(
+    async (roomId: string): Promise<void> => {
+      await acceptInvite(roomId);
+      const payload = await fetchTeamsSync(true);
+      setRooms(payload.rooms || []);
+      setInvites(payload.invites || []);
+      const fresh = (payload.rooms || []).find((r) => r.room_id === roomId);
+      if (!fresh) {
+        throw new Error(tr("已加入，但房间列表尚未同步——请稍后刷新重试"));
+      }
+      setActiveRoom(fresh);
+      writeUiState("projects", roomId);
+      setTab("projects");
+      void refreshMessages(fresh);
+    },
+    [refreshMessages, setActiveRoom, setInvites, setRooms, setTab, tr, writeUiState],
+  );
+
+  // beta9.28：项目页右栏「工作流」行 → 任务看板独立页 + 拓扑视图 + 定位
+  // 该项目（WorkflowBoard highlightRunId 副作用会同步切 topo）。不传 runId
+  // = 打开全局看板视图（右栏空态入口）。此前右栏只有文字、无任何打开入口。
+  const openWorkflowBoard = React.useCallback(
+    (runId?: string) => {
+      if (runId) {
+        setSelectedRunId(runId);
+        setWfMem({ view: "topo", topoRun: runId });
+      } else {
+        setWfMem({ view: "board" });
+      }
+      setTaskBoardOpen(true);
+      setTab("home");
+      scrollTabIntoView("home");
+      void refreshWorkflow(true);
+    },
+    [refreshWorkflow, scrollTabIntoView, setSelectedRunId, setTab, setWfMem],
+  );
 
   // 阶段 1「项目→房间」导航：项目页主区选中项目（概览）——持久化（"" = 未选中）；
   // 项目树展开态为会话级（不持久，刷新回收起默认态）。
@@ -648,8 +694,6 @@ export default function WorkbenchPage() {
     liveWorkflows,
     adminWorkers,
     selfCheckLayout,
-    roomProjectNames,
-    workerRoleByMxid,
   } = useWorkbenchDerived({
     config,
     rooms,
@@ -882,31 +926,25 @@ export default function WorkbenchPage() {
     />
   ) : null;
 
-  const chatListEl = (
-    <TeamOverview
+  // beta9.28：未选中项目时 col2 = 团队级房间（TeamRoomsPanel）——按团队
+  // 归属过滤 + 群/DM 分类，不再把 agentteams-matrix 全量房间直接摊开
+  //（用户：不选择项目就看到所有房间 = 归属关系错）。
+  const teamRoomsEl = (
+    <TeamRoomsPanel
       rooms={rooms}
+      projects={workflowEvents}
+      teams={workerTree}
       invites={invites}
       loading={roomsLoading}
-      user_id={config?.matrix?.user_id}
-      workerSessionByRoom={workerSessionStates.byRoom}
-      workerMxids={workerSessionStates.workerMxids}
-      roomProjectNames={roomProjectNames}
-      attentionPendingByRoom={
-        attention?.deployed ? attentionPendingByRoom : undefined
-      }
-      workerRoleByMxid={workerRoleByMxid}
       onOpenRoom={openRoom}
-      onRefresh={handleRoomsRefresh}
+      onJoinRoom={handleJoinRoom}
       onInviteSettled={handleInviteSettled}
-      onDm={handleDmStable}
-      onGlobalSearch={openGlobalSearch}
-      onMarkAllRead={handleMarkAllRead}
-      markingAllRead={markingAllRead}
-      embedded
+      onRefresh={handleRoomsRefresh}
     />
   );
   // P0-5 / beta1.5：项目页窗口壳——左=两列（col1 项目列表 / col2 选中项目的
-  // 群列表；未选中项目时 col2 = 全量会话列表）、中=聊天、右=工作流/产物。
+  // 群列表；未选中项目时 col2 = 团队级房间——beta9.28 起不复用全量会话
+  // 列表）、中=聊天、右=工作流/产物。
   // 窄屏 <768 = 单窗 back-stack（项目列表 → 项目群 → 聊天）。
   // 未选房间的中栏占位（原 chat tab 占位页原样搬入）。
   const chatPlaceholderEl = (
@@ -966,6 +1004,7 @@ export default function WorkbenchPage() {
       project={selectedProjectEv}
       scopeRoomId={scopeRoom?.id}
       scopeRoomName={scopeRoom?.name}
+      onOpenWorkflow={openWorkflowBoard}
     />
   );
   const artifactsRailEl = <Artifacts rooms={rooms} />;
@@ -1003,10 +1042,11 @@ export default function WorkbenchPage() {
       onOpenRoom={(rid) => {
         void openRoom(rid);
       }}
+      onJoinRoom={handleJoinRoom}
     />
   ) : null;
   // 阶段 1：项目页左栏——上=项目树（一级=项目，展开见该项目 rooms），
-  // 下=会话列表（TeamOverview embedded；无项目归属的会话仍可见，不回归）。
+  // 下=项目房间/团队级房间（beta9.28：未选择项目时不再展示全量会话列表）。
   const projectSidebarEl = (
     <ProjectSidebar
       projects={workflowEvents}
@@ -1022,9 +1062,10 @@ export default function WorkbenchPage() {
       onOpenRoom={(rid) => {
         void openRoom(rid);
       }}
+      onJoinRoom={handleJoinRoom}
       roomsByProject={roomsByProject}
     >
-      {chatListEl}
+      {teamRoomsEl}
     </ProjectSidebar>
   );
   const projectTabChildren = (
@@ -1079,6 +1120,7 @@ export default function WorkbenchPage() {
             onOpenRoom={(rid) => {
               void openRoom(rid);
             }}
+            onJoinRoom={handleJoinRoom}
             onBackToAll={() => setSelProject("")}
           />
         ) : null

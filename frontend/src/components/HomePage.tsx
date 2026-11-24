@@ -75,6 +75,10 @@ interface HomePageProps {
   ) => Promise<void> | void;
   /** 团队结构来源（）："room-fallback"=Controller 未接入——房间聚合不可当团队，Leader 列表只留 Manager 入口。 */
   treeSource?: string;
+  /** beta9.27 发起任务向导 ACL 收窄：可选项只保留用户实际拥有的团队
+   *（跨团队 Manager 入口恒保留）。beta9.28 补声明——运行时 beta9.27 已透传，
+   * 类型漏写导致 tsc 报错。 */
+  accessibleTeams?: string[];
   /** ：通知中心未读数（快捷入口角标）。 */
   inboxUnread?: number;
   /** ：全局搜索快捷入口（搜消息和群聊）。 */

@@ -15,6 +15,7 @@ import { useThemeColors } from "../theme";
 import { statusMeta, fmtTime, dagNodeColors } from "../workflowboard/helpers";
 import { buildWorkflowDag, WorkflowDagSvg } from "./WorkflowDag";
 import { normalizeRoomId } from "../lib/projectRooms";
+import { TopologyIcon } from "./icons";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -29,12 +30,16 @@ export interface ProjectWorkflowPanelProps {
   scopeRoomId?: string;
   /** 作用域房间显示名（头部作用域行）。 */
   scopeRoomName?: string;
+  /** beta9.28：打开任务看板/拓扑。传 runId = 在看板拓扑视图定位到该项目；
+   * 不传 = 打开全局看板视图。右栏工作流行（项目头/任务行）都可点。 */
+  onOpenWorkflow?: (runId?: string) => void;
 }
 
 export function ProjectWorkflowPanel({
   project,
   scopeRoomId,
   scopeRoomName,
+  onOpenWorkflow,
 }: ProjectWorkflowPanelProps) {
   const t = useThemeColors();
   const tr = useT();
@@ -51,12 +56,19 @@ export function ProjectWorkflowPanel({
           minHeight: 160,
           padding: 16,
           textAlign: "center",
+          gap: 10,
         }}
       >
-        <div style={{ fontSize: 26, marginBottom: 8, opacity: 0.45 }}>⛓</div>
+        <div style={{ fontSize: 26, opacity: 0.45 }}>⛓</div>
         <antd.Typography.Text style={{ fontSize: 12.5, color: t.textSecondary }}>
           {tr("选中左侧项目后，这里显示该项目的工作流")}
         </antd.Typography.Text>
+        {onOpenWorkflow ? (
+          // beta9.28：空态不再是「只有一行字」——给显式看板入口。
+          <antd.Button size="small" icon={<TopologyIcon size={12} />} onClick={() => onOpenWorkflow()}>
+            {tr("打开任务看板")}
+          </antd.Button>
+        ) : null}
       </div>
     );
   }
@@ -111,12 +123,17 @@ export function ProjectWorkflowPanel({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
-      {/* 项目头：标题 + 状态 + 任务数 = 归属上下文（这是「当前项目」的工作流） */}
+      {/* 项目头：标题 + 状态 + 任务数 = 归属上下文（这是「当前项目」的工作流）。
+          beta9.28：整块可点 → 打开看板/拓扑并定位本项目（右栏工作流不再是
+          「只有一行字」的不可交互区）。 */}
       <div
+        onClick={() => onOpenWorkflow?.(project.runId)}
+        title={tr("打开该项目的工作流看板/拓扑")}
         style={{
           padding: "8px 10px",
           borderBottom: `1px solid ${t.border}`,
           flexShrink: 0,
+          cursor: onOpenWorkflow ? "pointer" : "default",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
@@ -140,9 +157,33 @@ export function ProjectWorkflowPanel({
             {meta.label}
           </antd.Tag>
         </div>
-        <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 3 }}>
-          {tr("任务 {n} 个", { n: tasksScoped.length })}
-          {project.ts ? " · " + fmtTime(project.ts) : ""}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            fontSize: 11,
+            color: t.textSecondary,
+            marginTop: 3,
+          }}
+        >
+          <span>
+            {tr("任务 {n} 个", { n: tasksScoped.length })}
+            {project.ts ? " · " + fmtTime(project.ts) : ""}
+          </span>
+          {onOpenWorkflow ? (
+            <antd.Button
+              type="link"
+              size="small"
+              style={{ padding: 0, height: 16, fontSize: 11 }}
+              onClick={(e: { stopPropagation: () => void }) => {
+                e.stopPropagation();
+                onOpenWorkflow(project.runId);
+              }}
+            >
+              <TopologyIcon size={11} /> {tr("看板/拓扑")}
+            </antd.Button>
+          ) : null}
         </div>
         {/* beta9.19 F4：房间作用域标签行——点开哪个群就显示哪部分的工作流，
             标签明示当前视图的作用域（房间名 + 全项目/房间作用域区分）。 */}
@@ -188,15 +229,23 @@ export function ProjectWorkflowPanel({
         {nodesScoped.length === 0 && tasksScoped.length === 0 ? (
           // beta9.19 F4：房间作用域下无命中 = 诚实空态（该房间暂无工作流任务），
           // 不回落全项目列表（那正是用户说的「关系错」——A 群显示 B 群任务）。
-          isTaskRoomScope ? (
+          // beta9.28：空态也给显式看板入口（否则整块只有一行字、无从进入拓扑）。
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start" }}>
             <antd.Typography.Text style={{ fontSize: 12, color: t.textSecondary }}>
-              {tr("该房间暂无工作流任务")}
+              {isTaskRoomScope
+                ? tr("该房间暂无工作流任务")
+                : tr("该项目暂无任务——任务在群聊中登记或经 projectflow 创建后显示")}
             </antd.Typography.Text>
-          ) : (
-            <antd.Typography.Text style={{ fontSize: 12, color: t.textSecondary }}>
-              {tr("该项目暂无任务——任务在群聊中登记或经 projectflow 创建后显示")}
-            </antd.Typography.Text>
-          )
+            {onOpenWorkflow ? (
+              <antd.Button
+                size="small"
+                icon={<TopologyIcon size={12} />}
+                onClick={() => onOpenWorkflow(project.runId)}
+              >
+                {tr("在工作流看板/拓扑中打开")}
+              </antd.Button>
+            ) : null}
+          </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             {tasksScoped.map((td, i) => {
@@ -204,6 +253,10 @@ export function ProjectWorkflowPanel({
               return (
                 <div
                   key={td.task_id || i}
+                  // beta9.28：任务行 = 顶栏工作流行 → 点击打开看板/拓扑并
+                  // 定位本项目（不再是无 onClick 的死行）。
+                  onClick={() => onOpenWorkflow?.(project.runId)}
+                  title={tr("打开该项目的工作流看板/拓扑")}
                   style={{
                     display: "flex",
                     alignItems: "center",
@@ -213,6 +266,7 @@ export function ProjectWorkflowPanel({
                     border: `1px solid ${t.border}`,
                     background: t.cardBg,
                     minWidth: 0,
+                    cursor: onOpenWorkflow ? "pointer" : "default",
                   }}
                 >
                   <span

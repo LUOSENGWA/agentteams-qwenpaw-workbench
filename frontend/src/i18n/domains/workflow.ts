@@ -510,4 +510,34 @@ export const workflowDict: Record<string, { en: string }> = {
   "暂无拓扑数据——项目/任务登记后自动出现": { en: "No topology data yet — it appears once projects/tasks are registered" },
   "点击圆点查看该点：状态 / 计数 / 关系": { en: "Tap a dot to see its status, counts and relations" },
   "点击节点卡片查看状态 / 计数 / 关系": { en: "Click a node card to see its status, counts and relations" },
+
+  // ── beta9.28：项目房间可点/可加入 + 房间归属分类 + 工作流右栏动作 ──
+  "团队级房间（{n}）": { en: "Team-level rooms ({n})" },
+  "未选择项目——先选择左侧项目查看该项目房间（项目群 / 任务房 / 源房 / DM）": {
+    en: "No project selected — pick a project on the left to see its rooms (project group / task room / source room / DM)",
+  },
+  "暂无团队级房间——选择左侧项目查看该项目房间": {
+    en: "No team-level rooms — pick a project on the left to see its rooms",
+  },
+  "团队：{team}": { en: "Team: {team}" },
+  "归属：{team}": { en: "Belongs to: {team}" },
+  "归属：{project} · {team}": { en: "Belongs to: {project} · {team}" },
+  "按项目/团队归属过滤：未归属房间不展示": {
+    en: "Filtered by project/team attribution: unattributed rooms are hidden",
+  },
+  "已隐藏 {n} 个来源未知房间": { en: "{n} unknown-origin room(s) hidden" },
+  "未加入——点击加入后打开聊天": { en: "Not joined — click Join to open the chat" },
+  "加入": { en: "Join" },
+  "加入并打开": { en: "Join & open" },
+  "加入失败：{e}": { en: "Join failed: {e}" },
+  "DM": { en: "DM" },
+  "DM（群）": { en: "DM (group)" },
+  "DM（私聊）": { en: "DM (direct)" },
+  "群聊（{n}）": { en: "Groups ({n})" },
+  "打开任务看板": { en: "Open task board" },
+  "打开该项目的工作流看板/拓扑": {
+    en: "Open this project's workflow board / topology",
+  },
+  "看板/拓扑": { en: "Board / topology" },
+  "在工作流看板/拓扑中打开": { en: "Open in workflow board / topology" },
 };

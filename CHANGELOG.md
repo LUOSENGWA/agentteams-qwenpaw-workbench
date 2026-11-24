@@ -1,3 +1,22 @@
+## 0.5.2-beta9.28（1.2.9+ 统一线 · 批次 9 子批 28：项目房间行全可点可加入 + 未选项目不再摊开全量房间（团队级房间分类/归属/过滤）+ 右栏工作流行可点开看板拓扑 · 2026-11-24）
+
+> **起因**：用户四条 UI 缺陷并发（beta9.27 实机截图）：①「点开项目之后，项目群点不进去，只有一行字」；②「工作流也是只有一行字」；③「对群/DM 要有分类和归属，不应该不选择项目就看到所有房间」；④「要对 agentteams-matrix 的房间有过滤，后面可以考虑改造 agentteams-matrix」。
+
+### 修复面
+
+- **① 项目房间行恒可操作**（ProjectOverview / ProjectRoomsColumn / ProjectSidebar）：已加入行点击打开聊天；未加入行不再是「未加入——暂无法打开聊天」一行死字——显式「加入 / 加入并打开」按钮 + 行点击同一动作 = Matrix join（CS-API POST /rooms/{id}/join，与接受邀请同一路径）→ 强制同步房间列表 → 打开聊天；失败原因（403/404/网络）行内红字展示，可重试，不吞错不谎报。行上补 DM 标记与归属（项目标题 · 团队 id）。
+- **② 右栏工作流行可点**（ProjectWorkflowPanel）：项目头 / 任务行 / 空态点击 → 任务看板独立页 + **拓扑视图** + 定位该项目（openWorkflowBoard：setSelectedRunId + wfMem{view:topo,topoRun:runId} + taskBoardOpen + 切首页 tab）；未选项目空态给「打开任务看板」按钮。右栏不再是不可交互的「一行字」。
+- **③ 未选项目不再展示全量房间**：项目页左栏 col2 未选项目态由 TeamOverview embedded 换为 TeamRoomsPanel——只渲染能归属到**团队**的团队级房间（按团队分组、群/DM 分类、行上归属），无团队级房间时中性空态；选中项目 = 只显示该项目 roomsByProject（原有行为）。邀请区（接受/拒绝）保留，刷新入口保留。
+- **④ 客户端房间归属过滤**：新增 frontend/src/lib/roomAttribution.ts（纯函数，node --test 可跑）——项目↔房间用写入端权威字段（project_room_id / source_room_id / taskDetails[].room_id，沿用 lib/projectRooms，不做名称推断）；团队↔房间用 teams/structure 的团队房 / Worker 个人房 room_id + 房间成员与 Worker MXID 交集。两条都归不上的房间内部标记 unattributed，UI 过滤不渲染（根注释记录后续 agentteams-matrix 改造方向：/rooms 响应直接携带 project_id/team_id；本任务不改该插件）。
+- **i18n**：新增中文键 + i18n/domains/workflow.ts 英文对照（团队级房间/加入/归属/DM 分类/工作流打开动作等 22 键）。
+- **顺带**：HomePage 补 `accessibleTeams?` 属性类型声明（beta9.27 运行时已透传、类型漏写 → tsc 报错）；项目页 TeamOverview embedded 退役（未选项目不再摊开全量会话；全部已读/房间搜索入口随诊断收口，聊天/首页/通知入口不变）。
+
+### 验证
+
+- tsc --noEmit = 0 error；node --test tests/room-attribution.test.mts = 7/7 pass；既有 tests/project-rooms.test.mts = 12/12 pass。
+- vite build OK（零 error/warning；no-module-imports 守卫通过 = dist 仍零 import）。
+- QW2（L1 英文）/ QW3（L2 中文）部署 + 真实浏览器 Playwright 截图：项目详情房间行可点/加入态、右栏工作流点击进拓扑、未选项目团队级房间视图（分类 + 归属 + 过滤）、工作流向导多 Leader 多选可见选中。
+
 ## 0.5.2-beta9.27（批次 9 子批 27：spawns 端点暂时隐藏 + 发起任务多 Leader 选择（ACL 收窄到用户实际拥有的团队））
 
 - /spawns 端点在新内核 task/v1 不存在（首页每项目 404 噪声）→ 按用户指令暂时隐藏：frontend SPAWNS_ENABLED=false，不再发起任何 spawns 请求，待端点语义查清后恢复。

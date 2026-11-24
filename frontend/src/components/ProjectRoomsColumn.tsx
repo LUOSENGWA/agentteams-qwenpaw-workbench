@@ -12,6 +12,8 @@ import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
 import { deriveProjectRooms, normalizeRoomId, partitionProjectRoomsByKind } from "../lib/projectRooms";
 import { MessageIcon } from "./icons";
+import { PRIMARY } from "./RoomChatShared";
+import { useRoomJoin } from "./useRoomJoin";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -57,7 +59,9 @@ export interface ProjectRoomsColumnProps {
   /** 权威 /rooms 数据：undefined = 尚未取；null = 端点未部署（404）；对象 = 权威。 */
   data: ProjectRoomsResponse | null | undefined;
   onOpenRoom: (roomId: string) => void;
-  /** 返回（取消选中项目 → 全量会话列表 / 窄屏返回项目列表）。 */
+  /** beta9.28：未加入房间的显式 Join 动作（Matrix join → 打开；失败行内给原因）。 */
+  onJoinRoom: (roomId: string) => Promise<void>;
+  /** 返回（取消选中项目 → 团队级房间列表 / 窄屏返回项目列表）。 */
   onBackToAll: () => void;
 }
 
@@ -66,10 +70,12 @@ export function ProjectRoomsColumn({
   rooms,
   data,
   onOpenRoom,
+  onJoinRoom,
   onBackToAll,
 }: ProjectRoomsColumnProps) {
   const t = useThemeColors();
   const tr = useT();
+  const joinState = useRoomJoin(onJoinRoom);
   const [cat, setCat] = React.useState<RoomCat>("all");
   const [sort, setSort] = React.useState<RoomSort>("recent");
 
@@ -114,9 +120,14 @@ export function ProjectRoomsColumn({
     });
   }, [data, roomByNorm, project]);
 
+  // beta9.28 分类修正：成员数未知（未加入房间 member_count=0）不按私聊算
+  //——此前 <=2 的判定把未加入的项目群/任务房全归进「私聊」（DM（3）误导），
+  //现在只有已知 1–2 人的房间才是私聊，其余（含未知）归群聊。
+  const isDirectDmRow = (r: RoomRow): boolean =>
+    r.memberCount > 0 && r.memberCount <= 2;
   const visible = React.useMemo(() => {
     const arr = allRows.filter((r) =>
-      cat === "all" ? true : cat === "group" ? r.memberCount > 2 : r.memberCount <= 2,
+      cat === "all" ? true : cat === "group" ? !isDirectDmRow(r) : isDirectDmRow(r),
     );
     arr.sort((a, b) =>
       sort === "name" ? a.name.localeCompare(b.name) : (b.lastTs || 0) - (a.lastTs || 0),
@@ -174,24 +185,52 @@ export function ProjectRoomsColumn({
   const catCounts = React.useMemo(
     () => ({
       all: allRows.length,
-      group: allRows.filter((r) => r.memberCount > 2).length,
-      dm: allRows.filter((r) => r.memberCount <= 2).length,
+      group: allRows.filter((r) => !isDirectDmRow(r)).length,
+      dm: allRows.filter((r) => isDirectDmRow(r)).length,
     }),
     [allRows],
   );
+  // beta9.28：窄栏（col2 ~270px）下 antd.Segmented block 会把分类标签截成
+  // "Groups…"——改为可换行的轻量 pill 按钮（分类 + 计数），排序留在右侧。
+  const catBtn = (key: RoomCat, label: string) => (
+    <button
+      key={key}
+      type="button"
+      onClick={() => setCat(key)}
+      style={{
+        border: "none",
+        background:
+          cat === key
+            ? "color-mix(in srgb, var(--app-accent, #FF7F16) 12%, transparent)"
+            : "transparent",
+        color: cat === key ? PRIMARY : t.textSecondary,
+        fontWeight: cat === key ? 700 : 400,
+        fontSize: 11,
+        padding: "2px 7px",
+        borderRadius: 9,
+        cursor: "pointer",
+        whiteSpace: "nowrap",
+      }}
+    >
+      {label}
+    </button>
+  );
   const filters = (
-    <div style={{ display: "flex", alignItems: "center", gap: 4, padding: "0 10px 4px", flexShrink: 0 }}>
-      <antd.Segmented
-        size="small"
-        block
-        value={cat}
-        onChange={(v: string | number) => setCat(v as RoomCat)}
-        options={[
-          { label: tr("全部") + "（" + catCounts.all + "）", value: "all" },
-          { label: tr("团队群（{n}）", { n: catCounts.group }), value: "group" },
-          { label: tr("私聊") + "（" + catCounts.dm + "）", value: "dm" },
-        ]}
-      />
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 2,
+        padding: "0 10px 4px",
+        flexShrink: 0,
+        flexWrap: "wrap",
+        rowGap: 2,
+      }}
+    >
+      {catBtn("all", tr("全部") + "（" + catCounts.all + "）")}
+      {catBtn("group", tr("群聊（{n}）", { n: catCounts.group }))}
+      {catBtn("dm", tr("私聊") + "（" + catCounts.dm + "）")}
+      <div style={{ flex: 1 }} />
       <antd.Segmented
         size="small"
         value={sort}
@@ -230,45 +269,102 @@ export function ProjectRoomsColumn({
                 {kindLabel(sec.kind)}（{sec.rooms.length}）
               </span>
             </div>
-            {sec.rooms.map((r) => (
-              <div
-                key={r.roomId}
-                onClick={r.joined ? () => onOpenRoom(r.roomId) : undefined}
-                title={r.joined ? r.name : tr("未加入——暂无法打开聊天")}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  padding: "6px 6px",
-                  borderRadius: 6,
-                  cursor: r.joined ? "pointer" : "default",
-                  opacity: r.joined ? 1 : 0.65,
-                }}
-              >
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <antd.Typography.Text
-                    style={{ display: "block", fontSize: 13, color: t.text }}
-                    ellipsis={{ tooltip: r.name }}
-                  >
-                    {r.name}
-                  </antd.Typography.Text>
+            {sec.rooms.map((r) => {
+              const directDm = r.memberCount > 0 && r.memberCount <= 2;
+              const joinErr = joinState.errors[r.roomId];
+              const joining = joinState.joiningId === r.roomId;
+              return (
+                <div
+                  key={r.roomId}
+                  // beta9.28：行恒可操作——已加入 = 打开聊天；未加入 = 显式加入
+                  //（Matrix join 成功即打开；失败原因落行内，不留死行）。
+                  onClick={() => {
+                    if (r.joined) onOpenRoom(r.roomId);
+                    else joinState.join(r.roomId);
+                  }}
+                  title={
+                    r.joined
+                      ? r.name
+                      : tr("未加入——点击加入后打开聊天")
+                  }
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                    padding: "5px 6px",
+                    borderRadius: 6,
+                    cursor: "pointer",
+                    opacity: r.joined ? 1 : 0.85,
+                  }}
+                >
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}>
+                      <antd.Typography.Text
+                        style={{ fontSize: 13, color: t.text, minWidth: 0 }}
+                        ellipsis={{ tooltip: r.name }}
+                      >
+                        {r.name}
+                      </antd.Typography.Text>
+                      {directDm ? (
+                        <antd.Tag
+                          color="magenta"
+                          style={{ marginRight: 0, fontSize: 9.5, lineHeight: "14px", flexShrink: 0 }}
+                        >
+                          {tr("DM")}
+                        </antd.Tag>
+                      ) : null}
+                    </div>
+                    {/* 归属：项目标题 + 团队 id（用户要求行上可见归属） */}
+                    <div
+                      style={{
+                        fontSize: 10,
+                        color: t.textSecondary,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {tr("归属：{project} · {team}", {
+                        project: project.title || project.runId,
+                        team: project.team_id || "—",
+                      })}
+                    </div>
+                    {joinErr ? (
+                      <div style={{ fontSize: 10, color: "#f5222d", lineHeight: 1.4 }}>
+                        {tr("加入失败：{e}", { e: joinErr })}
+                      </div>
+                    ) : null}
+                  </div>
+                  {!r.joined ? (
+                    <antd.Button
+                      type="link"
+                      size="small"
+                      loading={joining}
+                      style={{ padding: 0, height: 18, fontSize: 11, flexShrink: 0 }}
+                      onClick={(e: { stopPropagation: () => void }) => {
+                        e.stopPropagation();
+                        joinState.join(r.roomId);
+                      }}
+                    >
+                      {tr("加入")}
+                    </antd.Button>
+                  ) : r.unread > 0 ? (
+                    <antd.Badge
+                      count={r.unread}
+                      size="small"
+                      style={{ flexShrink: 0 }}
+                    />
+                  ) : (
+                    <span style={{ fontSize: 11, color: t.textSecondary, flexShrink: 0 }}>
+                      {fmtRoomTime(r.lastTs)}
+                    </span>
+                  )}
+                  {r.joined ? (
+                    <MessageIcon size={11} style={{ color: t.textSecondary, flexShrink: 0 }} />
+                  ) : null}
                 </div>
-                {r.unread > 0 ? (
-                  <antd.Badge
-                    count={r.unread}
-                    size="small"
-                    style={{ flexShrink: 0 }}
-                  />
-                ) : (
-                  <span style={{ fontSize: 11, color: t.textSecondary, flexShrink: 0 }}>
-                    {fmtRoomTime(r.lastTs)}
-                  </span>
-                )}
-                {r.joined ? (
-                  <MessageIcon size={11} style={{ color: t.textSecondary, flexShrink: 0 }} />
-                ) : null}
-              </div>
-            ))}
+              );
+            })}
           </div>
         ))}
       </div>

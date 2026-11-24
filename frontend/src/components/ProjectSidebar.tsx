@@ -1,8 +1,8 @@
 // 项目页左栏（0.5.1-beta1.5「项目→群」两级结构，布局权威 = 20261117 草图）：
 // col1 = 项目列表（搜索 + 时间|名称排序 + 项目行 + 子任务展开）；
 // col2 = 选中项目的群/会话列表（ProjectRoomsColumn，权威 /rooms 端点数据；
-//   未选中项目时 = 全量会话列表 children = TeamOverview embedded——无项目归属
-//   的会话不回归）；
+//   未选中项目时 = 团队级房间列表（TeamRoomsPanel）——beta9.28 起不再摊开
+//   全量会话列表：只展示能归属到团队/项目的房间，来源未知房间过滤不渲染）；
 // 窄屏（<768）= 单窗 back-stack：本组件只渲染 col1，col2/聊天由
 //   ProjectWorkspace 的返回栈接管（项目列表 → 项目群 → 聊天）。
 // 点项目行 = 选中（col2 过滤到该项目房间）；再点 = 取消选中（返回全量）。
@@ -46,6 +46,8 @@ export interface ProjectSidebarProps {
   /** 取消选中（返回全量会话列表 / 窄屏返回项目列表）。 */
   onClearSelection: () => void;
   onOpenRoom: (roomId: string) => void;
+  /** beta9.28：未加入项目房间的显式 Join 动作（Matrix join → 打开）。 */
+  onJoinRoom: (roomId: string) => Promise<void>;
   /** 子任务展开状态（会话级，不持久）。 */
   expanded: Record<string, boolean>;
   onToggleExpand: (runId: string) => void;
@@ -65,6 +67,7 @@ export function ProjectSidebar({
   onSelectProject,
   onClearSelection,
   onOpenRoom,
+  onJoinRoom,
   expanded,
   onToggleExpand,
   roomsByProject,
@@ -356,6 +359,7 @@ export function ProjectSidebar({
             rooms={rooms}
             data={roomsByProject[selectedEv.runId]}
             onOpenRoom={onOpenRoom}
+            onJoinRoom={onJoinRoom}
             onBackToAll={onClearSelection}
           />
         ) : (

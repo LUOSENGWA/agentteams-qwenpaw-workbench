@@ -1,3 +1,22 @@
+## 0.5.2-beta9.28 (1.2.9+ unified line · batch 9.28: project room rows fully actionable with explicit Join + no full room dump before a project is selected (team-level rooms with classification/attribution/filtering) + clickable workflow rail that opens the board/topology · 2026-11-24)
+
+> **Trigger**: four concurrent user-reported UI defects (beta9.27 live screenshots): (1) "after opening a project the project group can't be entered, only a line of text"; (2) "the workflow is also just a line of text"; (3) "groups/DMs need classification and ownership — all rooms must not be visible without selecting a project"; (4) "filter the agentteams-matrix rooms; refactoring that plugin can come later".
+
+### Changes
+
+- **1) Project room rows are always actionable** (ProjectOverview / ProjectRoomsColumn / ProjectSidebar): joined rows open the chat; unjoined rows are no longer a dead "Not joined — chat cannot be opened yet" line — an explicit "Join / Join & open" button plus the same action on row click = Matrix join (CS-API POST /rooms/{id}/join, the same path used for accepting invites) → force room-list sync → open the chat; failures (403/404/network) are shown inline per row, retryable, never swallowed or faked. Rows now also carry a DM badge and ownership (project title · team id).
+- **2) Workflow rail rows are clickable** (ProjectWorkflowPanel): the project header / task rows / empty state open the standalone task board in the **topology** view focused on that project (openWorkflowBoard: setSelectedRunId + wfMem{view:topo,topoRun:runId} + taskBoardOpen + switch to the home tab); the no-project empty state offers an "Open task board" button. The rail is no longer an inert one-liner.
+- **3) No full room dump before a project is selected**: the projects left column's no-selection state moves from the embedded TeamOverview to TeamRoomsPanel — only rooms attributable to a **team** are rendered (grouped by team, group/DM classification, ownership on the row), with a neutral empty state when there are none; with a project selected only that project's roomsByProject are shown (unchanged). Invite accept/reject and refresh entry points are preserved.
+- **4) Client-side room attribution filter**: new frontend/src/lib/roomAttribution.ts (pure functions, runnable under node --test) — project↔room uses write-side authoritative fields (project_room_id / source_room_id / taskDetails[].room_id via lib/projectRooms, no name heuristics); team↔room uses teams/structure team/worker personal room_id plus member-MXID intersection with worker MXIDs. Rooms matched by neither are internally flagged unattributed and filtered out of the UI (the root comment documents the future agentteams-matrix refactor: return project_id/team_id from /rooms; that plugin is untouched in this task).
+- **i18n**: 22 new Chinese keys with English translations in i18n/domains/workflow.ts (team-level rooms / join / ownership / DM classification / workflow-open actions).
+- **Drive-by**: added the `accessibleTeams?` prop declaration to HomePage (beta9.27 already threaded it at runtime, the missing type made tsc fail); the embedded TeamOverview is retired from the projects page (no full-session dump before selection; mark-all-read/room-search entries consolidated — chat/home/inbox entries unchanged).
+
+### Verification
+
+- tsc --noEmit = 0 errors; node --test tests/room-attribution.test.mts = 7/7 pass; existing tests/project-rooms.test.mts = 12/12 pass.
+- vite build OK (zero error/warning; the no-module-imports guard passes = dist still has zero imports).
+- Deployed to QW2 (L1 English) / QW3 (L2 Chinese) + real-browser Playwright screenshots: project-detail room rows clickable/join state, workflow rail click opens topology, team-level room view without a project (classification + ownership + filtered), multi-leader wizard selection visibly checked.
+
 ## 0.5.2-beta9.27 (batch 9.27: spawns endpoint temporarily hidden + multi-leader selection in the new-task wizard, ACL-scoped to teams the user actually owns)
 
 - /spawns does not exist on the task/v1 kernel (per-project 404 noise on home load) -> hidden per user directive: SPAWNS_ENABLED=false, no spawns requests are issued until the endpoint semantics are clarified.
