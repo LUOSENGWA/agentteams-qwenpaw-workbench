@@ -1,6 +1,7 @@
 /** TeamOverview 子模块——自 TeamOverview.tsx 纯搬移拆出
  * （行为零变化）。 */
 import type { TeamMember, TeamRoom } from "../api";
+import { humanizeInboxBody } from "../util";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -84,8 +85,14 @@ const MEDIA_FILE_RE =
 export function lastBodyPreview(
   body?: string,
 ): { text: string; marker: "img" | "file" | null } | null {
-  const b = (body || "").replace(/\s+/g, " ").trim();
-  if (!b) return null;
-  const marker = MEDIA_IMG_RE.test(b) ? "img" : MEDIA_FILE_RE.test(b) ? "file" : null;
+  const raw = (body || "").replace(/\s+/g, " ").trim();
+  if (!raw) return null;
+  // 媒体标记按原始 body 判定（媒体语义 = 原消息属性，人性化不改语义）。
+  const marker = MEDIA_IMG_RE.test(raw) ? "img" : MEDIA_FILE_RE.test(raw) ? "file" : null;
+  // D8 家族渲染面闭环（beta9.14，NEW-3）：DM 卡/群卡预览 = 全预览面
+  // 共用函数——工具转录块 → 紧凑标记 / 裸 JSON → 人面字段提取（与
+  // 收件箱卡同源 humanizeInboxBody；写侧 D8 修复只管宿主 inbox，
+  // 房间 timeline 的 last_body 是 agent 合法消息 → 仅渲染面人性化）。
+  const b = humanizeInboxBody(raw);
   return { text: b.length > 72 ? b.slice(0, 72) + "…" : b, marker };
 }

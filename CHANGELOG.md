@@ -1,3 +1,22 @@
+## 0.5.2-beta9.14（1.2.8–1.2.9+ 统一线 · 批次 9 子批 14：卡片预览人性化跨面闭环 NEW-3（D8 家族渲染面）· 2026-11-24 夜）
+
+> **起因**：NEW-3（WB-DEFECT-MAP-20261123.md 观察项，D8 同源渲染层，登记时「另批」）= DM 卡/群卡预览 lastBodyPreview 裸显协议 payload（实证「* 已处理」协议哨兵 + D8 同源工具转录/裸 JSON 垃圾类）。D8 修复（beta9.13）只管宿主 inbox 写侧 + 收件箱卡渲染面；**房间 timeline 的 last_body = agent 合法 Matrix 消息（写侧不可过滤）→ 卡预览面（DM 卡 + 群卡 + 概览卡共用 lastBodyPreview）需同源渲染面人性化**。
+>
+> **范围**：frontend/src/components/TeamOverviewShared.tsx（lastBodyPreview 共用函数）+ frontend/src/util.ts（复用，零新逻辑）+ frontend/dist（重建）+ frontend/scripts/cardPreview.smoke.mjs（新冒烟）。
+
+### F1 · 卡片预览面人性化（lastBodyPreview × D8 家族）
+
+- **机制**：lastBodyPreview = DM 卡 / 群卡 / 概览卡**全预览面共用函数**——媒体标记判定按原始 body（语义 = 原消息属性，人性化不改语义）→ 文本走 humanizeInboxBody（转录块 → 紧凑标记「🔧 工具调用：toolname」/ 裸 JSON → 人面字段提取）→ 72 字截断（不变）。
+- **防打地鼠**：单点修共用函数 = 所有预览消费面（TeamOverviewCards L219/L408/L414 等）一次覆盖，无需逐卡补丁。
+- **测试**：frontend/scripts/cardPreview.smoke.mjs = **9/9 PASS**（C1-C9：普通正文不变 / 转录块 → 标记 / 裸 JSON 提取 / 媒体标记 img·file·null 三分支 / 72 截断 / 空值 null / 裸 JSON 非文件名标记 / 转录整体 → 标记 / 人性化 + 截断组合）。
+
+### 验证
+
+- vite build = 770 modules OK（dist/index.js 重建）。
+- 双端装机后 live 面：/health = 0.5.2-beta9.14 + 卡预览面 spot-check（装机后回填）。
+
+
+
 ## 0.5.2-beta9.13（1.2.8–1.2.9+ 统一线 · 批次 9 子批 13：Inbox 协议 payload 人性化 + 陈旧通知清理 D8 · 2026-11-24 夜）
 
 > **起因**：D8（WB-DEFECT-MAP-20261123.md OPEN 技术债）= 通知中心宿主通知裸显协议 payload：L1 /app/working/inbox_events.json 实证 21 条（2026-11-21 nav-e2e 残留）中 3 条直接裸显工具调用转录 JSON（「🔧 **teamharness__message** 三反引号围栏 {"action": "send", "channel": "matrix", ...} 围栏」形态）+ 多条 Matrix 用户 ID 前缀噪声 = 「协议 payload 直接当文本显示」。

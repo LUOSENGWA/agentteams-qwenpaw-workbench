@@ -1,3 +1,21 @@
+## 0.5.2-beta9.14 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 14: card-preview humanization cross-face closure (NEW-3, D8 family render side) · 2026-11-24 night)
+
+> **Trigger**: NEW-3 (WB-DEFECT-MAP-20261123.md observation item, D8 same render-layer family, registered as "separate batch") = DM-card / group-card preview lastBodyPreview showing raw protocol payload (evidenced "* 已处理" protocol sentinel + D8-same tool-transcript / raw-JSON garbage classes). The D8 fix (beta9.13) covered the host-inbox write side + inbox-card render face only; **room-timeline last_body = legitimate Matrix messages from agents (write side cannot filter) → the card-preview face (DM card + group card + overview card share lastBodyPreview) needs the same-family render-side humanization**.
+>
+> **Scope**: frontend/src/components/TeamOverviewShared.tsx (lastBodyPreview shared function) + frontend/src/util.ts (reused, zero new logic) + frontend/dist (rebuilt) + frontend/scripts/cardPreview.smoke.mjs (new smoke).
+
+### F1 · Card-preview-face humanization (lastBodyPreview × D8 family)
+
+- **Mechanism**: lastBodyPreview = the **shared function of all preview faces** (DM card / group card / overview card) — media-marker detection runs on the raw body (semantics = a property of the original message; humanization does not change semantics) → text goes through humanizeInboxBody (transcript block → compact marker "🔧 工具调用：toolname" / raw JSON → human-facing field extraction) → 72-char truncation (unchanged).
+- **Anti-whack-a-mole**: single-point fix on the shared function = all preview consumer faces (TeamOverviewCards L219/L408/L414 etc.) covered at once, no per-card patching.
+- **Test**: frontend/scripts/cardPreview.smoke.mjs = **9/9 PASS** (C1-C9: plain body unchanged / transcript block → marker / raw-JSON extraction / media markers img·file·null three branches / 72-char truncation / empty → null / raw-JSON non-filename marker / full transcript → marker / humanization + truncation combined).
+
+### Verification
+
+- vite build = 770 modules OK (dist/index.js rebuilt).
+- Live install face (both ends) after install: /health = 0.5.2-beta9.14 + card-preview spot-check (backfilled after install).
+
+
 ## 0.5.2-beta9.13 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 13: Inbox protocol-payload humanization + stale-notification cleanup (D8) · 2026-11-24 night)
 
 > **Trigger**: D8 (WB-DEFECT-MAP-20261123.md OPEN tech debt) = notification-center host notifications displaying raw protocol payload: L1 /app/working/inbox_events.json evidence = 21 events (2026-11-21 nav-e2e leftovers), 3 of them showing tool-call transcript JSON verbatim ("🔧 **teamharness__message** fence {"action": "send", "channel": "matrix", ...} fence" shape) + Matrix user-ID prefix noise = "protocol payload displayed as plain text".
