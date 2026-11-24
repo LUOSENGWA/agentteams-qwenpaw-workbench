@@ -1,3 +1,9 @@
+## 0.5.2-beta9.25 (batch 9.25: selfcheck L0 version gate aligned to the plugin.json-declared constraint — hardcoded prefix removed, hosts on 2.3.x no longer show a false red)
+
+- agentteams_connector/selfcheck_levels.py: version gate now reads plugin.json qwenpaw_version {min, max} ([min, max) semver semantics) instead of a hardcoded startswith(("2.1","2.2")); hint text made neutral (old text claimed "requires QwenPaw 2.1.x/2.2.x" = inconsistent with the declared 2.0.0-3.0.0 range, misleading host troubleshooting).
+- Host proof: QW2/QW3 (QwenPaw 2.3.0.post1) selfcheck L0 "QwenPaw version" item red -> green; L1/L2 items unchanged (Matrix/Controller/whoami/rooms/projects all PASS).
+- Scope = connector (Python) only; zero frontend change (dist not rebuilt), zero kernel change, zero contract change.
+
 ## 0.5.2-beta9.24 (batch 9.24: wizard project-creation body gains the service-required project_key — the true root-cause fix for the cutover-stack create 400 (beta9.23's dual-contract body was necessary but not sufficient) · 2026-11-24)
 
 > **Trigger**: after beta9.23 was deployed to both QW2/QW3 plugin dirs with served-bytes verification, the UI path (QW2 8089 → agentteams-proxy/controller/api/v1/projects) project create still returned 400 "task: project create: uid, key and name are required". Layer-by-layer isolation (plugin proxy = verbatim pass-through → controller gateway = verbatim body → service decodeBody = standard Unmarshal) plus an in-container A/B test against the d41 controller pinned it: **body with service fields only (project_key + name) = 201; body with legacy fields but no project_key = 400**. Root cause = **service Store.CreateProject rejects on any of UID/Key/Name missing, and project_key has no server-side generation path (only project_uid defaults via NewID), while the wizard body never carried project_key** = workbench project creation 100% broken on cutover stacks. beta9.23 added name but not key.

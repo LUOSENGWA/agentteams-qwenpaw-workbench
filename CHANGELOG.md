@@ -1,3 +1,9 @@
+## 0.5.2-beta9.25（1.2.8–1.2.9+ 统一线 · 批次 9 子批 25：selfcheck L0 版本门禁对齐 plugin.json 声明约束——写死前缀去除，宿主 2.3.x 不再误报红）
+
+- agentteams_connector/selfcheck_levels.py：版本门禁由 startswith(("2.1","2.2")) 写死改为读 plugin.json qwenpaw_version {min, max}（[min, max) semver 语义）；hint 文案改为中性描述（旧文案声称「需要 QwenPaw 2.1.x/2.2.x」= 与声明范围 2.0.0–3.0.0 不符，误导宿主排查）。
+- 宿主实证：QW2/QW3（QwenPaw 2.3.0.post1）selfcheck L0「QwenPaw 版本」项 红 → 绿；L1/L2 全项不变（Matrix/Controller/whoami/rooms/projects 全 ✅）。
+- 范围 = 仅 connector（Python），零前端变更（dist 不重建）、零内核变更、零契约变更。
+
 ## 0.5.2-beta9.24（1.2.8–1.2.9+ 统一线 · 批次 9 子批 24：新建任务向导项目创建体补 service 必填 project_key——cutover 栈创建 400 真根因修复（beta9.23 双契约 body 必要但不充分）· 2026-11-24）
 
 > **起因**：beta9.23 双契约 body 部署到 QW2/QW3 两端伺服字节验证一致后，UI 路径（QW2 8089 → agentteams-proxy/controller/api/v1/projects）创建仍返回 400 "task: project create: uid, key and name are required"。逐层隔离定位（插件 proxy 原样透传 → controller gateway body 原样透传 → service decodeBody 标准 Unmarshal）后，容器内直打 controller 对照实验定案：**body 只含 service 字段（project_key+name）= 201；含 legacy 字段而缺 project_key = 400**。根因 = **service Store.CreateProject 对 UID/Key/Name 缺一即 400，其中 project_key 无服务端生成路径（仅 project_uid 缺省由 service NewID 生成），而向导两代 body 从未携带 project_key** = cutover 栈上 workbench 项目创建 100% 断裂。beta9.23 补了 name 但没补 key。
