@@ -1,6 +1,6 @@
 # Skill Center & MCP
 
-A unified surface for team skills (Team Management → "Skill Center", three collapsible sections) plus the local host skills (a separate tab).
+A unified surface for team skills (Manage tab → Team Management → "Skill Center", three collapsible sections). Note: the plugin's former "Host skills" tab was removed in 0.5.0-beta.14.16 (host Agent skill management is a QwenPaw core feature, managed in the host console; this plugin does not duplicate it).
 
 ## The three Skill Center sections
 
@@ -21,9 +21,9 @@ Rows = Workers, columns = skills, checkbox = assign/revoke.
 
 MCP Server list and assignment: **name / url / transport edited inline**, writable by L1.
 
-## Host skills (separate tab)
+## Host skills (moved out of the plugin)
 
-"Host skills" = **this machine's own QwenPaw instance SkillPool** (the host's skills), not the Workers' team skills — renamed from "Skills" in v0.5.0-beta.12 to disambiguate, with a quick entry on the home page.
+"Host skills" = **this machine's own QwenPaw instance SkillPool** (the host Agent's skills), not the Workers' team skills. The tab was removed from the plugin in **0.5.0-beta.14.16** (the host skill system is a QwenPaw core feature managed in the host console; this plugin keeps only the team-side "Skill Center" and no longer provides a host-side entry).
 
 ## Common situations
 

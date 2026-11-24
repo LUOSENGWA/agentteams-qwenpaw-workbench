@@ -1,8 +1,10 @@
 # Team Management
 
-Five sub-tabs: **Teams (n) / Users (n) / Managers (n) / Channels / Skill Center**. Team structure data comes from the real Team/Worker CRDs (L1 = full scope, L2 = accessible scope).
+The old five sub-tabs (Teams (n) / Users (n) / Managers (n) / Channels / Skill Center) have been merged into the current **Manage** tab, which carries nine rail domains: Team Management / CRD Management / People / Files / Cluster / Knowledge Base / Models (L1 admins only) / Self-check / Config. Mapping: **Users (n) → the People domain; Managers (n) → the "Manager" rows in the Team Management domain's team list + Manager detail; Channels → the "Channel configuration" card in the Worker detail pane; Skill Center → the "Team skills" section in team settings** (the Worker detail pane also carries the Worker×skill / MCP matrix). Team structure data comes from the real Team/Worker CRDs (L1 = full scope, L2 = accessible scope).
 
-## Teams (n)
+(beta9.18 IA alignment, 2026-11-24)
+
+## Team list / Worker tree (Team Management domain)
 
 - **Team list + Worker tree**: each team shows its real Worker structure (spawn tree filled from the source of truth); Worker cards show runtime status/phase; **spawn-tree nodes show "Allowed tools / Allowed skills" tags** (v0.5.0-beta.13: the per-dispatch tool narrowing is persisted by the Worker runtime and surfaced through the Controller spawn endpoint; **rendered only when the data is available — zero noise otherwise**; visibility conditions in [Controller version compatibility](./15-controller-compatibility-en.md))
 - **Inline Worker model editing** (since v0.5.0-beta.9): change a Worker's model right on the card (provider untouched, diff sends only what changed, save goes through `PUT /workers` merge semantics, read-back verification after save); rebinding a Worker re-fetches the baseline
@@ -12,19 +14,19 @@ Five sub-tabs: **Teams (n) / Users (n) / Managers (n) / Channels / Skill Center*
 - **Worker-row phase/runtime badges** (since v0.5.0-beta.12): each Worker row shows a `phase` status dot + `runtime` (+ version), sourced from the Worker CR fields; when admin data isn't loaded it falls back to the team-structure passthrough (zero new requests); **1:1 Worker rooms also show the phase/runtime badge pair in the chat header**
 - **Private chat jumps to the personal room** (since v0.5.0-beta.12): clicking a Worker's "DM" jumps straight to that Worker's personal room (CR `roomID`) — a Worker container cannot accept a Matrix invite, so a freshly created DM room the Worker can never join (a dead end); it only falls back to creating a DM when there is no `roomID`
 
-## Users (n)
+## User list (People domain)
 
 Human CRD list: Matrix human accounts + permission level (level 1 admin / level 2 regular member). The Controller's Matrix auth only admits level 2 — a level-mismatched account in L2 mode gets 401 (see [Configuration reference](./12-config-en.md)).
 
-## Managers (n)
+## Manager rows / Manager detail (Team Management domain)
 
 Manager instances and their status. A Manager is the in-team coordinator (messaging, room management, Worker status inspection) — not a human account.
 
 - **Model column is editable** (since v0.5.0-beta.12, aligned with the dashboard manager-edit dialog): same model union dropdown + pre-write validation; save goes through `PUT /managers/{name} {model}` (Controller merge semantics — only non-empty fields applied, provider unchanged); the Controller reconcile restarts the Manager container to apply it (minute-scale)
-- **Runtime column** (since v0.5.0-beta.12): each Manager shows its own `runtime` (a Manager CR field, zero new endpoints) — runtime management lives in Team management; the Ops page no longer carries the multi-runtime card
-- **Detail panel (row expand)** (since v0.5.0-beta.12): expanding a row shows image / version / MXID / personal room + **DM (jumps to the personal room)** + **Logs** (L1, last 300 lines, via the existing docker-logs proxy, zero new endpoints)
+- **Runtime column** (since v0.5.0-beta.12): each Manager shows its own `runtime` (a Manager CR field, zero new endpoints) — runtime management lives in Team management (the Manage page no longer carries the multi-runtime card)
+- **Detail panel** (since v0.5.0-beta.12): opened by clicking a Manager row; shows image / version / MXID / personal room + **DM (jumps to the personal room)** + **Logs** (L1, last 300 lines, via the existing docker-logs proxy, zero new endpoints)
 
-## Channels
+## Channel configuration ("Channel configuration" card in the Worker detail pane)
 
 **Worker channel configuration** (lights up automatically once the upstream AgentTeams channel endpoint merges; until then a 404 placeholder card — expected):
 
@@ -35,7 +37,7 @@ Manager instances and their status. A Manager is the in-team coordinator (messag
 - **PUT hot-reload read-back verification**: re-read after save to confirm it took effect
 - On 2.0 hosts, worker-level 404s are skipped automatically (no error)
 
-## Skill Center
+## Skill Center (team-settings "Team skills" section / Worker detail pane)
 
 Three sections: skill catalog / Worker×skill matrix / MCP matrix. See [Skill center & MCP](./11-skills-en.md).
 

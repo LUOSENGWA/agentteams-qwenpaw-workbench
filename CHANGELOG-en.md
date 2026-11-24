@@ -1,3 +1,38 @@
+## 0.5.2-beta9.18 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 18: beta9.17 UI-surface i18n gate red→green clearance ("群" badge key added + "未命名任务" cross-domain duplicate key deduplicated; zero runtime behavior change) · 2026-11-24)
+
+> **Trigger**: post-install i18n-gate self-run after beta9.17 = **RED** (missing=1 dup=1). Both are dictionary-hygiene debt introduced by the beta9.17 UI surface: (1) "群" — the single-character key from the project-row room-count badge `tr("群")` was never added to the dictionary (zh mode falls back to showing "群" itself so zh users never notice, but **en mode shows raw Chinese = dishonest**); (2) "未命名任务" collides with an existing key in the workflow domain — both values identical ("Untitled task") = pure redundancy; in i18n.ts spread order L40 workflow → L41 kanban, so the kanban entry wins from beta9.17 on and the workflow entry is dead.
+>
+> **Scope**: frontend/src/i18n/domains/kanban.ts (+ "群" key) + frontend/src/i18n/domains/workflow.ts (remove the dead loser entry, migration comment kept) + frontend/dist (rebuild). **Zero component/logic changes.**
+
+- F1 · "群" key added (missing 1→0): kanban domain + `"群": { en: "rooms" }`; the en-mode badge no longer falls back to raw Chinese.
+- F2 · "未命名任务" cross-domain dedup (dup 1→0): values identical = pure redundancy; remove the workflow-domain entry that is never effective after beta9.17 (call sites api/domains/workflow.ts L672 + ProjectWorkflowPanel L146 unchanged in semantics, runtime bytes unchanged).
+- **Verification**: i18n-gate = DICT=3299 literals-used=2850 missing=0 dup=0 **GREEN**; smoke battery 16/16 all green (15 smoke + i18n-gate); tsc 0 errors; tab-route 8/8; vite 771 modules (dist = 3,750,967 B).
+- **Deploy**: both instances, docker cp 7 files + sha256 7/7 MATCH + restart → /health both = 0.5.2-beta9.18 active diagnostics=[]; data-face regression zero change (QW2 9 projects / attention ND-2 preserved; QW3 403 surface unchanged = expected).
+
+## 0.5.2-beta9.17 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 17: ND-12 family UI hierarchy overhaul — independent global board top tab + project-scoped workflow rail + explicit top-bar rail toggle + room-count badge + honest 401/403 banner · 2026-11-24)
+
+> **User mandate (2026-11-24, verbatim sense)**: clicking a project shows no rooms and rooms look isolated; the right-rail workflow won't open and it dumps ALL projects' workflows instead of the current project's; the board/workflow must NOT collapse into a floating pill — put a button in the top bar or make them modals; the board is independent (all projects and tasks). Research on standard UI/UX patterns informed the IA below.
+>
+> **Root-cause table** (ND-12 family): ND-12a = project-page right rail carried the global WorkflowBoard (cross-project mix) regardless of selection = UI semantics fault; ND-12b = rail collapse exposed only via bottom-right floating pill = discoverability/design fault; ND-12c = QW2 d41 `/rooms` = 200 but `rooms:[]` (E2E API-created projects have no source_room_id association = data-plane fact; source-level closure 2026-11-24: service-served response, createProject API accepts no room fields, both-generation derivation semantics = correct behavior, not a bug) + QW3 stg 403 "task: forbidden" on projects/tasks surface (plugin identity @stg-h L2 + empty controller_token = backend permission contract; UI now honest-bannered) = user decision item.
+
+### F1 · New top-level "看板" (Board) tab — global, independent view
+- 5-tab IA: home / projects / board / team / inbox (lib/tabRoute.ts WbTabKey += "board"; WB_TAB_KEYS order; resolveTabRoute; persisted ui-state migration idempotent).
+- Full-width WorkflowBoard (task board across all projects + topology mode + project rail) = "all projects and tasks" per mandate; distinct from the project-page rail's project-scoped workflow.
+
+### F2 · Project-page right rail = CURRENT project's workflow
+- New ProjectWorkflowPanel component: status header (dot + title + task count + time) + WorkflowDagSvg DAG + task rows; data = workflowEvents[runId] from the existing global snapshot = **zero extra API calls**; unselected = empty state with "open global board" escape button; honest empty states for no-tasks / missing detail.
+
+### F3 · Floating rail-toggle pill REMOVED → explicit top-bar button
+- "Expand/Collapse workflow/deliverables" button in the top tab bar (projects tab only, data-rail-toggle="1"); railOpen lifted to WorkbenchPage state; wide screens (≥1280px) default open, narrow default closed (Drawer).
+
+### F4 · Project-row room-count badge (honest)
+- "N 群" badge on project rows, rendered ONLY when authoritative /rooms data was fetched and is non-empty = no fake counts when unfetched.
+
+### F5 · Honest 401/403 failure banner
+- antd.Alert error on the projects tab when workflowFailReason === "auth" (the QW3 "task: forbidden" scenario): message + description pointing at the controller admin token config (L1 identity) or identity change — no more silent "no projects".
+
+- **Verification**: tsc 0 errors; tab-route unit 8/8; smoke battery green; vite 771 modules; bundle Chinese strings verified via \uXXXX escape sequences (terser uppercases non-ASCII — raw UTF-8 grep = false alarm).
+- **Deploy**: both instances (QwenPaw002 + QwenPaw003), file-level docker cp (not ZIP) + per-file .bak-beta9.16 in-container backups + sha256 host-vs-container readback 12/12 MATCH + restart; /health both = 0.5.2-beta9.17 active diagnostics=[]; data-face regression zero change.
 ## 0.5.2-beta9.16 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 16: frontend test-face resolution TD-FE-PAG-1 + TD-FE-I18N-DUP (i18n gate red→green; zero runtime behavior change) · 2026-11-24 night)
 
 > **Trigger**: the full frontend smoke battery (15 smokes + i18n-gate) first run found 2 reds: ① paginationR2.smoke.mjs test-① assertion failure ("100+ page deep target found" false); ② i18n-gate red (dups=18). Both are **test-face / dictionary-hygiene debt**, not code defects.
@@ -22,7 +57,7 @@
 - Frontend smoke battery = **16/16 all green** (15 smokes + i18n-gate; anchor-probe.mjs excluded = environment lacks /usr/bin/chromium = environment face, not code face).
 
 
-## 0.5.2-beta9.15## 0.5.2-beta9.15 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 15: sync-progress error-state reason face (NEW-8, L2 permission-contract identity self-diagnosis) · 2026-11-24 night)
+## 0.5.2-beta9.15 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 15: sync-progress error-state reason face (NEW-8, L2 permission-contract identity self-diagnosis) · 2026-11-24 night)
 
 > **Trigger**: the joint-regression 21-route dual-end battery found = L2 (QwenPaw003, stg-h pl=2) /sync/progress **state=error persistent** (engine lastError="sync/status HTTP 403" = the L2 identity cannot read its own human's sync/status per the permission contract, by design) → the frontend S6 progress block renders a red exception progress bar at 0% + "files 0/0 · 0B/0B · remaining —" + "last run: time unknown · state unknown" = **the error reason is displayed nowhere** = the user cannot self-diagnose (same family as NEW-5's "token not configured" misdiagnosis: dishonest failure classification). The data plane already carries the answer (/sync/state returns lastError) = the frontend dropped the field.
 >

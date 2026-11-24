@@ -6,14 +6,14 @@
 |------|-------|
 | QwenPaw host | 2.0 – 2.2.x (plugin version gate `>=2.0.0, <3.0.0`) |
 | AgentTeams cluster | A deployed AgentTeams single entry (Higress; recommended, D41 single-entry) or a legacy Controller + Matrix homeserver (the plugin reaches them through an in-process backend proxy; credentials live server-side, the browser stays zero-credential) |
-| Install media | The ZIP built from this repo (`agentteams-qwenpaw-workbench-v0.5.2-beta9.10.zip`) or the matching version from Releases |
+| Install media | The ZIP built from this repo (`agentteams-qwenpaw-workbench-v0.5.2-beta9.18.zip`) or the matching version from Releases |
 
 ## Install
 
 **Option 1: CLI (recommended)**
 
 ```
-qwenpaw plugin install agentteams-qwenpaw-workbench-v0.5.2-beta9.10.zip
+qwenpaw plugin install agentteams-qwenpaw-workbench-v0.5.2-beta9.18.zip
 ```
 
 **Option 2: Console**

@@ -15,39 +15,39 @@ The data plane has **two generations**, read through **two tracks**:
 | Detail level (single-project card / task inspection drawer) | primary track = Controller `GET /api/v1/projects/{id}/workflow`; that endpoint 404s under the task/v1 generation → fallback `GET /api/v1/tasks?project_uid={id}`, assembling `tasks_detail` locally | beta9.8 fixed the fallback parameter name (`?project=` → `?project_uid=`); non-404 errors still propagate |
 
 - **beta9.10**: when `nodes` is empty, the board / workflow-board view falls back to consuming `tasks_detail` and synthesizes task rows — planning-state projects are no longer an empty board (verified live on d41: the board's "Completed" column shows task rows).
+- **beta9.17/9.18 IA changes (the dual-track data source itself is unchanged)**: (1) a new top-level "Board" tab = the global board as a standalone top-level view; (2) the old top-level "Workflows" tab retired — the project-scoped workflow moved into the "Workflow" sub-tab of the "Projects" tab's right rail; (3) the event-list / card views were already retired in v0.5.0-beta.16.16 (see "Current views" below).
 
-## Four views (Segmented switcher; the chosen view persists across refreshes)
+## Current views: two surfaces
 
-| View | Best for |
-|------|----------|
-| **Events** | the timeline — what happened in a workflow, replayed in order |
-| **Cards** | one card per workflow — status/phase/owner at a glance |
-| **Board** | tasks in phase columns (live counts) — team load and blockers |
-| **Topology** | layered execution DAG (live node counts) — dispatch chains and structure |
+Since beta9.17 the workflow views are split into two surfaces (the event-list / card views were retired in v0.5.0-beta.16.16; the old "four views" table is obsolete; the Mermaid view merged into topology and retired):
 
-### Card / Topology = master-detail (rebuilt in v0.5.0-beta.13)
+1. **The "Board" tab = the global board** (new standalone top-level view in beta9.17) — the global WorkflowBoard rendered full-width: the task board of all projects and tasks, interleaved across projects + the project rail. Internally an antd.Segmented switch between the **Board / Topology** views; **the view choice and the topology's selected runId persist across reloads** (same ui-state mechanism as the top tabs).
+2. **The "Projects" tab right-rail "Workflow" sub-tab = the current project's workflow** (beta9.17) — project header (title + status + task count) + task DAG + task details list; nothing selected = empty state + an "Open the global board (all projects and tasks)" button (jumps to the "Board" tab). Data = the global snapshot's `workflowEvents[runId]`, zero extra requests.
+
+### Board / Topology = master-detail (rebuilt in v0.5.0-beta.13)
 
 - **Left: project list** (time / status / name sort, independent scrolling); **right: project detail** — click to select, no page jumps
 - **Topology = top-down layered DAG** (no longer a force graph): ready-state highlight + external-dependency notes
 - **Task inspection drawer**: per-task current worker/runtime, latest artifacts, state-transition timeline, duration
 - **In-chat workflow cards go live**: workflow cards posted in rooms are overlaid with fresh controller data every 15 s + LIVE badge (the degraded track intentionally shows no badge)
 
-- The current view and the topology's selected runId **persist in page state** — refreshes / switching top tabs don't lose them
-- **15s auto-refresh** (since v0.5.0-beta.12, aligned with the dashboard `refetchInterval:15000`): silent polling only while the Workflows tab is active (stops when switched away, no flicker)
+- Switching to the "Board" / "Projects" tab triggers a silent refresh immediately (2 s debounce); the primary update path is SSE `task_status` events (the old 15 s fallback polling is retired); a 60 s fallback poller takes over while SSE is disconnected
 - If the selected runId becomes invalid (workflow ended/rebuilt), it auto-falls back to the first workflow with nodes — no blank page
+
+(beta9.18 IA alignment, 2026-11-24)
 
 ## Topology details
 
 - One execution tree per workflow: nodes = execution units (Worker task cells, filled from the spawn source of truth), edges = dispatch/dependency
-- Only workflows with nodes appear in the topology view (the Segment count is the number of workflows with a topology)
+- In the topology view only projects with nodes draw a DAG (an honest note is shown when the task graph is empty: the project may still be in planning)
 - Click a node for details
 
 ## Standalone task board page
 
-The sidebar "Task board" entry is a **standalone page** split out of the main workbench (route `/plugin/agentteams-qwenpaw-workbench/board`, menu item id `agentteams-qwenpaw-workbench.board-entry` — beta9.9 fixed a dead entry caused by the menu id colliding with the route id). Its data plane reuses existing endpoints (project summaries + the connector's aggregated workflow snapshot + task-level `GET /tasks/{id}/meta?team=`, polled every 5 s) with **zero new HTTP surfaces**; the board likewise applies the beta9.10 `tasks_detail` fallback when `nodes` is empty.
+The sidebar "Task board" entry is a **standalone page** split out of the main workbench (route `/plugin/agentteams-qwenpaw-workbench/board`, menu item id `agentteams-qwenpaw-workbench.board-entry` — beta9.9 fixed a dead entry caused by the menu id colliding with the route id). Its data plane reuses existing endpoints (project summaries + the connector's aggregated workflow snapshot + task-level `GET /tasks/{id}/meta?team=`, polled every 5 s) with **zero new HTTP surfaces**; the board likewise applies the beta9.10 `tasks_detail` fallback when `nodes` is empty. (Do not confuse this with the plugin's internal top-level "Board" tab — that is the global view inside the workbench.)
 
 ## Relationship to other pages
 
-- Home's "Task progress" card is the count summary of the same data plane (connector aggregation + dual-track) — clicking through lands here
-- The Artifacts page aggregates deliverables per project; workflows are the process, artifacts are the results
+- Home's "Task progress" card is the count summary of the same data plane (connector aggregation + dual-track) — clicking through lands on the "Workflow" sub-tab of the "Projects" tab's right rail (the current project's workflow)
+- The "Artifacts" sub-tab of the "Projects" tab right rail aggregates deliverables per project; workflows are the process, artifacts are the results
 - L2 users see only projects their account can access; L1 sees everything
