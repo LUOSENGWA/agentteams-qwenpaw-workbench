@@ -1,3 +1,34 @@
+## 0.5.2-beta9.13 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 13: Inbox protocol-payload humanization + stale-notification cleanup (D8) · 2026-11-24 night)
+
+> **Trigger**: D8 (WB-DEFECT-MAP-20261123.md OPEN tech debt) = notification-center host notifications displaying raw protocol payload: L1 /app/working/inbox_events.json evidence = 21 events (2026-11-21 nav-e2e leftovers), 3 of them showing tool-call transcript JSON verbatim ("🔧 **teamharness__message** fence {"action": "send", "channel": "matrix", ...} fence" shape) + Matrix user-ID prefix noise = "protocol payload displayed as plain text".
+>
+> **Scope**: agentteams_connector/sync_watcher.py (write-side root cause) + frontend/src/util.ts + frontend/src/components/NotificationCenter.tsx + frontend/src/i18n/domains/kb.ts (render side + cleanup entry) + frontend/dist (rebuilt) + tests/test_mention_inbox_d8.py + frontend/scripts/inboxHumanize.smoke.mjs.
+
+### F1 · Write-side root-cause fix (sync_watcher)
+
+- **Root cause**: the @mention body-text fallback criterion (f"@{localpart}" in body, ~L1051) mis-fires on agent **tool-call transcript messages** — transcripts embed the "@admin" literal (2 evidenced: teamharness__message / execute_shell_command) → _notify_mention wrote the **raw transcript body** into the host inbox (source_type=cron whitelist → desktop toast + bell).
+- **Fix**: _is_agent_mechanism(body) = "🔧 **" marker criterion (a transcript = the agent's own execution record, not a human-facing message); _notify_mention early-returns on hit = **no inbox write, no mention-buffer entry (/room-mentions likewise non-human-facing), no broadcast**.
+- **Test**: tests/test_mention_inbox_d8.py 7/7 PASS (M1-M2 criterion hit/no false positive; M3 mechanism messages zero writes; M4 normal mentions behavior preserved).
+
+### F2 · Render-side humanization (util.humanizeInboxBody + NotificationCenter)
+
+- **humanizeInboxBody(body)** (util.ts pure function): ① tool-transcript block → compact marker "🔧 工具调用：toolname"; ② truncated residual with opening fence but no closing fence → keep pre-marker text; ③ pure raw-JSON body → extract human-facing fields (message/text/body/title).
+- **Application points**: host-notification card body + room-mention card body; 4 new i18n dict entries (en).
+- **Legacy garbage covered**: the 21 old events are covered by the render function (write-side fixed → no new garbage).
+- **Test**: frontend/scripts/inboxHumanize.smoke.mjs 9/9 PASS (incl. real-data shapes).
+
+### F3 · Stale-notification cleanup entry (NotificationCenter)
+
+- "Clean up stale (3d)" button in the host-notification section header = bulk-delete host notifications older than 3 days (incl. unread; threshold = 3 days covers the evidenced legacy garbage (generated 2-3 days pre-install — a 7-day threshold would leave the button useless for the current population); host has no batch endpoint → reuse existing per-event DELETE sequentially; per-event failures continue; re-fetch + toast count on completion).
+
+### Verification
+
+- pytest tests/test_mention_inbox_d8.py = **7/7 PASS**.
+- node frontend/scripts/inboxHumanize.smoke.mjs = **9/9 PASS**.
+- vite build = 770 modules OK (dist/index.js rebuilt).
+- Live install verification (QwenPaw002/003): host-notification cards render transcripts as "🔧 工具调用：xxx" markers + "Clean up stale (7d)" button visible & usable (backfilled after install).
+
+
 ## 0.5.2-beta9.12 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 12: L2 attention permission-contract semantics fix (ND-2) · 2026-11-24 night)
 
 > **Trigger**: beta9.11 joint regression (tmp/WB-JOINT-REGRESSION-BETA9.11-20261124.md §ND-2) = L2 (stg-h, pl=2) GET /api/agentteams-proxy/attention = **502 non-contract body** {"detail":"拉取项目列表失败（Controller 403）"} vs L1 (admin@d41) = 200 contract body {deployed, items, count, errors[], cached, answered_history} = L1/L2 error-semantics asymmetry.

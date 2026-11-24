@@ -94,6 +94,46 @@ export function copyText(x: string, onResult: (ok: boolean) => void): void {
   }
 }
 
+/** D8（beta9.13）：Inbox 正文人性化（渲染层修复；写入侧已由
+ * sync_watcher._is_agent_mechanism 根治不再产新垃圾）：
+ * ① agent 工具调用转录块（🔧 **tool** ```json``` 形态）→ 紧凑
+ * 标记「🔧 工具调用：toolname」；② 无闭合围栏的转录残段（截断
+ * body）→ 截到标记前保留前文；③ 纯裸 JSON 正文 → 提取人面字段
+ * （message/text/body/title）。存量垃圾（2026-11-21 nav-e2e 残留，
+ * 旧版写入）由本函数覆盖渲染面。 */
+export function humanizeInboxBody(body: string): string {
+  if (!body) return "";
+  let b = String(body);
+  b = b.replace(
+    /🔧\s*\*\*([^*]+)\*\*\s*```[\s\S]*?```/g,
+    "🔧 工具调用：$1",
+  );
+  const i = b.indexOf("🔧 **");
+  if (i >= 0) {
+    const tail = b.slice(i);
+    const fenceIdx = tail.indexOf("```");
+    // 有开围栏但无闭合围栏（截断残段）→ 保留标记前部分
+    if (fenceIdx >= 0 && tail.indexOf("```", fenceIdx + 3) < 0) {
+      const head = b.slice(0, i).trim();
+      b = head ? head + " …" : "🔧 工具调用转录";
+    }
+  }
+  const t = b.trim();
+  if (t.startsWith("{") || t.startsWith("[")) {
+    try {
+      const o: unknown = JSON.parse(t);
+      if (o && typeof o === "object") {
+        const rec = o as Record<string, unknown>;
+        const inner = rec.message ?? rec.text ?? rec.body ?? rec.title;
+        if (typeof inner === "string" && inner.trim()) return inner.trim();
+      }
+    } catch {
+      /* 非 JSON → 原样 */
+    }
+  }
+  return b;
+}
+
 // 审批 severity → 颜色（单源，P1-6 色值漂移收敛）：CRITICAL/HIGH = antd error
 // 红 #f5222d（antd 5 error），MEDIUM = 橙，LOW = 绿。此前 SEV_COLOR 在
 // NotificationCenter / ApprovalCard 各持一份、HomePage 又内联 #ff4d4f 漂移 →

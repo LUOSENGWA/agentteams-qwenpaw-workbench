@@ -1,3 +1,34 @@
+## 0.5.2-beta9.13（1.2.8–1.2.9+ 统一线 · 批次 9 子批 13：Inbox 协议 payload 人性化 + 陈旧通知清理 D8 · 2026-11-24 夜）
+
+> **起因**：D8（WB-DEFECT-MAP-20261123.md OPEN 技术债）= 通知中心宿主通知裸显协议 payload：L1 /app/working/inbox_events.json 实证 21 条（2026-11-21 nav-e2e 残留）中 3 条直接裸显工具调用转录 JSON（「🔧 **teamharness__message** 三反引号围栏 {"action": "send", "channel": "matrix", ...} 围栏」形态）+ 多条 Matrix 用户 ID 前缀噪声 = 「协议 payload 直接当文本显示」。
+>
+> **范围**：agentteams_connector/sync_watcher.py（写入侧根因）+ frontend/src/util.ts + frontend/src/components/NotificationCenter.tsx + frontend/src/i18n/domains/kb.ts（渲染面 + 清理入口）+ frontend/dist（重建）+ tests/test_mention_inbox_d8.py + frontend/scripts/inboxHumanize.smoke.mjs。
+
+### F1 · 写入侧根因修复（sync_watcher）
+
+- **根因**：@mention 正文兜底判据（f"@{localpart}" in body，L1051 区域）对 agent **工具调用转录消息**误触发——转录内嵌 "@admin" 字面量（实证 2 条：teamharness__message / execute_shell_command）→ _notify_mention 把**原始转录体**写宿主收件箱（source_type=cron 白名单 → 桌面 toast + 铃铛）。
+- **修复**：_is_agent_mechanism(body) = 「🔧 **」标记判据（转录 = agent 自身执行记录，不是面向人的消息）；_notify_mention 命中早退 = **不写收件箱、不进 mention 缓冲（/room-mentions 同样非人面）、不广播**。
+- **测试**：tests/test_mention_inbox_d8.py 7/7 PASS（M1-M2 判据命中/不误判；M3 机制消息零写入；M4 普通提及行为保持）。
+
+### F2 · 渲染面人性化（util.humanizeInboxBody + NotificationCenter）
+
+- **humanizeInboxBody(body)**（util.ts 纯函数）：① 工具转录块 → 紧凑标记「🔧 工具调用：toolname」；② 开围栏无闭合的截断残段 → 保标记前部分；③ 纯裸 JSON 正文 → 提取人面字段（message/text/body/title）。
+- **应用点**：宿主通知卡 body + 房间通知卡 body；i18n 词典登记 4 条新串（en）。
+- **存量垃圾覆盖**：21 条旧数据由渲染函数覆盖（写入侧修复后不再产新垃圾）。
+- **测试**：frontend/scripts/inboxHumanize.smoke.mjs 9/9 PASS（含实证数据形态）。
+
+### F3 · 陈旧通知清理入口（NotificationCenter）
+
+- 宿主通知区头部「清理陈旧（3 天）」按钮 = 批量删除 created_at > 3 天的宿主通知（含未读；阈值=3 天 = 覆盖实证存量垃圾（产生于装机前 2-3 天），7 天阈值下按钮对当前存量无效；宿主无批量端点 → 复用既有单条 DELETE 逐条执行；单条失败继续；完成后重拉 + toast 计数）。
+
+### 验证
+
+- pytest tests/test_mention_inbox_d8.py = **7/7 PASS**。
+- node frontend/scripts/inboxHumanize.smoke.mjs = **9/9 PASS**。
+- vite build = 770 modules OK（dist/index.js 重建）。
+- live 装机验证（QwenPaw002/003）：宿主通知卡转录体显示为「🔧 工具调用：xxx」标记 + 「清理陈旧（7 天）」按钮可见可用（装机后回填）。
+
+
 ## 0.5.2-beta9.12（1.2.8–1.2.9+ 统一线 · 批次 9 子批 12：L2 attention 权限契约语义修复 ND-2 · 2026-11-24 夜）
 
 > **起因**：beta9.11 全量联合回归（tmp/WB-JOINT-REGRESSION-BETA9.11-20261124.md §ND-2）= L2（stg-h pl=2）GET /api/agentteams-proxy/attention = **502 非契约体** {"detail":"拉取项目列表失败（Controller 403）"} vs L1（admin@d41）= 200 契约体 {deployed, items, count, errors[], cached, answered_history} = L1/L2 错误语义不对称。

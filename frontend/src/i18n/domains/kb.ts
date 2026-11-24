@@ -93,6 +93,11 @@ export const kbDict: Record<string, { en: string }> = {
   "暂无 @你 的房间消息": { en: "No room mentions of you yet" },
   "点击跳转对应消息": { en: "Click to jump to the message" },
   "宿主通知": { en: "Host notifications" },
+  // D8（beta9.13）：陈旧通知清理（阈值=3 天，覆盖实证存量垃圾）
+  "清理陈旧（3 天）": { en: "Clean up stale (3d)" },
+  "删除 3 天前的宿主通知（含未读）": { en: "Delete host notifications older than 3 days (including unread)" },
+  "没有陈旧通知（>3 天）": { en: "No stale notifications (older than 3 days)" },
+  "已清理 {n} 条陈旧通知": { en: "Cleaned up {n} stale notification(s)" },
   "全局搜索": { en: "Global search" },
   "搜消息和群聊": { en: "Search messages & rooms" },
   "有 {n} 条通知": { en: "{n} notifications" },

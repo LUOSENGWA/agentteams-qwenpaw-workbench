@@ -28,7 +28,7 @@ import { useT } from "../i18n";
 import { useTabActive } from "../tabActivity";
 import { usePoller } from "../usePoller";
 import { useForceReload } from "../lib/useForceReload";
-import { formatChatTime, sevColor } from "../util";
+import { formatChatTime, humanizeInboxBody, sevColor } from "../util";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -303,6 +303,36 @@ function NotificationCenter(props: {
     } catch {
       /* 静默 */
     }
+  };
+
+  /** D8（beta9.13）：清理陈旧宿主通知（>3 天）。阈值=3 天：实证存量
+   * 垃圾 = 2026-11-21 nav-e2e 残留 21 条（工具转录/协议消息裸显），
+   * 产生于装机前 2-3 天——7 天阈值下按钮对当前存量无效（点击=
+   * 「没有陈旧通知」= 半修复观感）；3 天 = 覆盖当前存量且仍属「陈旧」
+   * 语义（3 天未读宿主噪声）。写入侧已修复不再产新垃圾，存量批量
+   * 清理走既有单条 DELETE 端点（宿主无批量端点）。 */
+  const [staleCleaning, setStaleCleaning] = React.useState(false);
+  const cleanStale = async () => {
+    const cutoff = Date.now() / 1000 - 3 * 86400;
+    const stale = events.filter((e) => (e.created_at || 0) < cutoff);
+    if (stale.length === 0) {
+      antd.message.info(tr("没有陈旧通知（>3 天）"));
+      return;
+    }
+    setStaleCleaning(true);
+    let ok = 0;
+    for (const ev of stale) {
+      try {
+        await deleteInboxEvent(ev.id);
+        ok += 1;
+      } catch {
+        /* 单条失败继续 */
+      }
+    }
+    setEvents((prev) => prev.filter((e) => (e.created_at || 0) >= cutoff));
+    setStaleCleaning(false);
+    void load();
+    antd.message.success(tr("已清理 {n} 条陈旧通知", { n: ok }));
   };
 
   return (
@@ -637,7 +667,7 @@ function NotificationCenter(props: {
                     whiteSpace: "pre-wrap",
                   }}
                 >
-                  {m.body}
+                  {humanizeInboxBody(m.body)}
                 </div>
               </div>
             ))}
@@ -662,6 +692,17 @@ function NotificationCenter(props: {
           <span style={{ fontSize: 11, color: t.textSecondary, fontWeight: 400 }}>
             {tr("本机 QwenPaw 事件 · 与团队房间通知不同源，多数无房间可跳")}
           </span>
+          <span style={{ flex: 1 }} />
+          <antd.Button
+            size="small"
+            type="text"
+            loading={staleCleaning}
+            onClick={() => void cleanStale()}
+            title={tr("删除 3 天前的宿主通知（含未读）")}
+            style={{ fontSize: 11, color: t.textSecondary }}
+          >
+            <TrashIcon size={12} style={{ verticalAlign: "-1px", marginRight: 3 }} /> {tr("清理陈旧（3 天）")}
+          </antd.Button>
         </div>
 
       {/* 事件列表 */}
@@ -757,7 +798,10 @@ function NotificationCenter(props: {
                         {formatChatTime(ev.created_at)}
                       </span>
                     </div>
-                    {/* 15.14：展开=全文（无 clamp 类），收起=wb-clamp-2。 */}
+                    {/* 15.14：展开=全文（无 clamp 类），收起=wb-clamp-2。
+                    D8（beta9.13）：humanizeInboxBody 渲染层人性化——
+                    工具转录块 → 紧凑标记，裸 JSON → 人面字段提取
+                    （存量垃圾覆盖；写入侧已修复）。 */}
                     <div
                       className={isExpanded ? undefined : "wb-clamp-2"}
                       style={{
@@ -767,7 +811,7 @@ function NotificationCenter(props: {
                         whiteSpace: "pre-wrap",
                       }}
                     >
-                      {ev.body}
+                      {humanizeInboxBody(ev.body)}
                     </div>
                     <div
                       style={{

@@ -363,6 +363,26 @@ async def stop() -> None:
     logger.info("sync watcher stopped")
 
 
+# 工具调用转录标记（「🔧 **tool** ```json...```」形态，agent 执行记录）
+# —— D8 写入侧修复（beta9.13）：L1 inbox_events.json 实证（2026-11-21
+# nav-e2e 残留 21 条中 3 条裸显工具转录 JSON）= 正文兜底提及判据被
+# 转录内嵌 "@admin" 字面量误触发 → 原始转录体进宿主收件箱。
+_TOOL_CALL_MARKER = "🔧 **"
+
+
+def _is_agent_mechanism(body: str) -> bool:
+    """agent 机制消息判据（D8，beta9.13 根因修复）：工具调用转录
+    （``🔧 **tool** ```json````` 形态）= agent 自身执行记录，不是
+    面向人的消息。实证（2026-11-21 nav-e2e 残留，L1
+    inbox_events.json）：manager 的 teamharness__message /
+    execute_shell_command 转录消息内嵌 "@admin" 字面量 → 正文兜底
+    提及判据（``f"@{localpart}" in body``，L1051 区域）触发 → 原始
+    转录体写宿主收件箱 = 「协议 payload 直接当文本显示」的写入侧根因。
+    命中 = 不写收件箱、不进 mention 缓冲（/room-mentions 同样非人面）。
+    """
+    return _TOOL_CALL_MARKER in (body or "")
+
+
 def _mention_body(sender: str, body: str) -> str:
     local = sender.split(":", 1)[0].lstrip("@")
     return f"{local}：{(body or '').strip().replace(chr(10), ' ')[:100]}"
@@ -407,6 +427,12 @@ async def _notify_mention(
     """@提到我：实时缓冲+ 收件箱 + SSE 广播。"""
     if _is_muted(room_id):
         return  # 静音房间不通知（消息本体仍可见）
+    if _is_agent_mechanism(body):
+        # D8（beta9.13）：agent 机制消息（工具调用转录）不是面向人的
+        # 提及——正文兜底判据会因转录内嵌 "@admin" 字面量误触发（实证
+        # 2 条：teamharness__message / execute_shell_command）。不写
+        # 收件箱、不进 mention 缓冲、不广播。
+        return
     # 实时缓冲（event_id 去重；sync 重放安全）。
     if event_id and event_id not in _mention_eids:
         _mention_buffer.append(
