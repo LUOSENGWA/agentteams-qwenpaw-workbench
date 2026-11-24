@@ -1715,6 +1715,15 @@ export default function WorkbenchPage() {
               <HomePage
                 rooms={rooms}
                 accessibleTeams={controllerAuth?.accessibleTeams}
+                // beta9.29：ACL 级别感知——L1（admin / Matrix-L1）在
+                // authorizer.go L132-134 被设计内绕过团队 ACL，向导须展示全量；
+                // L2 只展示 accessibleTeams 内团队（空 = 诚实空态）。
+                isL1={
+                  controllerAuth
+                    ? controllerAuth.admin ||
+                      controllerAuth.state === "matrix_l1"
+                    : false
+                }
                 config={config}
                 workflowEvents={workflowEvents}
                 workerTree={workerTree}

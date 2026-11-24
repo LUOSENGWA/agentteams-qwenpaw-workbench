@@ -13,6 +13,7 @@ import {
   initialDraft,
   newProjectKey,
   projectRoomFor,
+  scopeWizardTargets,
   validateStep,
 } from "../src/lib/newTaskWizard.ts";
 
@@ -155,4 +156,36 @@ test("classifyProjectCreateError：404/409/403/4xx/其他", () => {
   assert.equal(classifyProjectCreateError(403), "无该团队访问权限（项目创建被拒）");
   assert.equal(classifyProjectCreateError(422), "项目创建参数校验失败");
   assert.equal(classifyProjectCreateError(500), "项目创建失败");
+});
+
+// beta9.29 ACL 级别感知（用户指令「L1/L2 只能选择自己有的团队」）：
+// L1 = authorizer.go RoleAdmin/RoleManager → full access（accessibleTeams 恒空
+// 但可选全量）；L2 = RoleHuman 按 Human.spec.accessibleTeams 收窄，空 = []。
+test("scopeWizardTargets：L1 = 全量（accessibleTeams 空/undefined 都不裁剪）", () => {
+  assert.deepEqual(scopeWizardTargets(targets, [], true), targets);
+  assert.deepEqual(scopeWizardTargets(targets, undefined, true), targets);
+  assert.deepEqual(scopeWizardTargets([], ["Alpha"], true), []);
+});
+
+test("scopeWizardTargets：L2 有团队 = 只保留该团队 + 跨团队入口恒保留", () => {
+  const out = scopeWizardTargets(targets, ["Alpha"], false);
+  assert.deepEqual(out.map((t) => t.key), ["t1-l", "mgr"]);
+});
+
+test("scopeWizardTargets：L2 无团队 = []（写面 requireSameTeam 必 403，诚实空态）", () => {
+  assert.deepEqual(scopeWizardTargets(targets, [], false), []);
+  assert.deepEqual(scopeWizardTargets(targets, undefined, false), []);
+});
+
+test("scopeWizardTargets：L2 别的团队/无团队字段目标——别的团队隐藏、无团队目标保留", () => {
+  const extra = [
+    { key: "x1", label: "X", team: "Beta", mxid: "@x:hs" },
+    { key: "x2", label: "Y", mxid: "@y:hs" },
+    { key: "x3", label: "Ops", mxid: "@o:hs", crossTeam: true },
+  ];
+  assert.deepEqual(
+    scopeWizardTargets(extra, ["Alpha"], false).map((t) => t.key),
+    ["x2", "x3"],
+  );
+  assert.deepEqual(scopeWizardTargets(extra, ["Beta"], false).map((t) => t.key), ["x1", "x2", "x3"]);
 });

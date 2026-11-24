@@ -1,3 +1,18 @@
+## 0.5.2-beta9.29 (1.2.9+ unified line · batch 9.29: ACL level-aware new-task wizard — L1 full access unfiltered / L2 narrowed to accessibleTeams / L2 without teams shows an honest empty state · 2026-11-24)
+
+> **Trigger**: user directive "L1/L2 must only select teams they actually own" + "every user has an Accessible teams field, right? check it properly". Verified kernel facts: agentteams-controller/internal/auth/authorizer.go L132-134 `case RoleAdmin, RoleManager: return nil // full access` — L1 (systemAdmin / permissionLevel=1) **bypasses team ACL by design**; L2 (RoleHuman) = list filtered by caller.Teams + write-side requireSameTeam, where caller.Teams is populated from Human.spec.accessibleTeams in matrix_authenticator.go L125-162 (omitempty; only L2 users get it populated). beta9.27's wizard rule "empty accessibleTeams = show everything" is only correct for L1; for an L2 user with no teams it showed all leaders while every dispatch would 403 (fake availability).
+
+### Changes
+
+- **HomePageNewTask**: new `isL1` prop; `scopedTargets` branches by level — L1 returns all targets (authorizer full access); L2 with empty accessibleTeams returns [] (no guaranteed-failure entries) plus i18n key "No accessible teams — this identity has no writable team; ask an admin to assign teams to your account before dispatching a task"; L2 with teams keeps only accessibleTeams (the cross-team Manager entry stays).
+- **Hidden-row reachability (fake ACL) fixed**: beta9.27 computed scopedTargets but never used it (render + validateStep still used full targets) — the rendered list and validateStep now both consume scopedTargets, so L2 cannot select an unrendered target.
+- **HomePage** threads isL1; **WorkbenchPage** derives it as `controllerAuth.admin || controllerAuth.state === "matrix_l1"` (true for L1 admin and Matrix-L1; false while auth is still loading → safe empty state, never an accidental full list).
+
+### Verification
+
+- tsc --noEmit = 0 errors; vite build OK (zero errors/warnings); unit tests all green: tests/new-task-wizard.test.mts = 14/14 (+4 ACL level-aware cases: L1 full / L2 narrowed / L2-without-teams empty state / cross-team entry kept), room-attribution 7/7, project-rooms 12/12.
+- Live Playwright: QW2 (L1 admin, state=matrix_l1, accessibleTeams=[]) wizard still lists all 4 rows (d41-w2 / mixed-a-lead / mixed-b-lead / cross-team Manager); QW3 (L2 l2-tester, state=matrix_scoped, accessibleTeams=["d41-team"]) lists only the single d41-w2 row (no other teams). Screenshots: state/r1-2/tmp/acl-l1.png / acl-l2.png.
+
 ## 0.5.2-beta9.28 (1.2.9+ unified line · batch 9.28: project room rows fully actionable with explicit Join + no full room dump before a project is selected (team-level rooms with classification/attribution/filtering) + clickable workflow rail that opens the board/topology · 2026-11-24)
 
 > **Trigger**: four concurrent user-reported UI defects (beta9.27 live screenshots): (1) "after opening a project the project group can't be entered, only a line of text"; (2) "the workflow is also just a line of text"; (3) "groups/DMs need classification and ownership — all rooms must not be visible without selecting a project"; (4) "filter the agentteams-matrix rooms; refactoring that plugin can come later".

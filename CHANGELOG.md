@@ -1,3 +1,18 @@
+## 0.5.2-beta9.29（1.2.9+ 统一线 · 批次 9 子批 29：发起任务向导 ACL 级别感知——L1 全量可见 / L2 按 accessibleTeams 收窄 / L2 无团队诚实空态 · 2026-11-24）
+
+> **起因**：用户指令「L1/L2 只能选择自己有的团队」「每个用户都有 Accessible teams 字段的吧，你查清楚」。核查内核事实：agentteams-controller/internal/auth/authorizer.go L132-134 `case RoleAdmin, RoleManager: return nil // full access` —— L1（systemAdmin / permissionLevel=1）**设计内绕过团队 ACL**；L2（RoleHuman）= list 按 caller.Teams 过滤 + 写面 requireSameTeam，而 caller.Teams 由 matrix_authenticator.go L125-162 从 Human.spec.accessibleTeams 填入（该字段 omitempty，仅 L2 用户会被填）。beta9.27 向导语义「accessibleTeams 空 = 展示全量」只对 L1 成立；对 accessibleTeams 为空的 L2 = 展示全量但每次派发必 403（假可用）。
+
+### 修复面
+
+- **HomePageNewTask**：新增 `isL1` prop；`scopedTargets` 按级别分派——L1 直接返回 targets（authorizer full access）；L2 且 accessibleTeams 为空返回 []（不列必然失败入口）+ i18n 键「无可访问团队——当前身份没有可写入的团队，请联系管理员为你的账号分配团队后再发起任务」；L2 有 accessibleTeams 则只保留该范围团队（跨团队 Manager 入口恒保留）。
+- **隐藏行可达（假 ACL）修复**：beta9.27 的 scopedTargets 只算了未使用（渲染/校验仍用全量 targets）——本次渲染列表与 validateStep 校验均改用 scopedTargets，L2 不再能选中未渲染的目标。
+- **HomePage** 透传 isL1；**WorkbenchPage** 以 `controllerAuth.admin || controllerAuth.state === "matrix_l1"` 计算（L1 admin 与 Matrix-L1 均真值；未加载时 false → 安全空态，不误放全量）。
+
+### 验证
+
+- tsc --noEmit 0 error；vite build OK（零 error/warning）；单测全绿：tests/new-task-wizard.test.mts = 14/14（+4 ACL 级别感知用例：L1 全量 / L2 收窄 / L2 无团队空态 / 跨团队入口保留），room-attribution 7/7、project-rooms 12/12。
+- 实机 Playwright：QW2（L1 admin，state=matrix_l1，accessibleTeams=[]）向导仍列全量 4 行（d41-w2 / mixed-a-lead / mixed-b-lead / 跨团队 Manager）；QW3（L2 l2-tester，state=matrix_scoped，accessibleTeams=["d41-team"]）只列 1 行 d41-w2（其它团队不出现）。截图：state/r1-2/tmp/acl-l1.png / acl-l2.png。
+
 ## 0.5.2-beta9.28（1.2.9+ 统一线 · 批次 9 子批 28：项目房间行全可点可加入 + 未选项目不再摊开全量房间（团队级房间分类/归属/过滤）+ 右栏工作流行可点开看板拓扑 · 2026-11-24）
 
 > **起因**：用户四条 UI 缺陷并发（beta9.27 实机截图）：①「点开项目之后，项目群点不进去，只有一行字」；②「工作流也是只有一行字」；③「对群/DM 要有分类和归属，不应该不选择项目就看到所有房间」；④「要对 agentteams-matrix 的房间有过滤，后面可以考虑改造 agentteams-matrix」。

@@ -126,6 +126,11 @@ export const credsDict: Record<string, { en: string; zh?: string }> = {
   "未找到 Leader（团队结构未加载或 Controller 未接入）。请先到配置页检查 Controller 连接，再重新打开本弹窗。": {
     en: "No leaders found (team structure not loaded or Controller not connected). Check the Controller connection on the Settings page and reopen this dialog.",
   },
+  // beta9.29 ACL 级别感知：L2（RoleHuman）且 accessibleTeams 为空 = 任何团队写
+  // 操作都会被 requireSameTeam 拒（403）——向导给诚实空态，不列必然失败入口。
+  "无可访问团队——当前身份没有可写入的团队，请联系管理员为你的账号分配团队后再发起任务": {
+    en: "No accessible teams — this identity has no writable team; ask an admin to assign teams to your account before dispatching a task",
+  },
   "已创建私聊，等待对方接受邀请": {
     en: "DM created, waiting for the other side to accept the invite",
   },

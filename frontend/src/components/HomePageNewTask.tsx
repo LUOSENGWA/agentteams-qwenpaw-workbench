@@ -28,6 +28,7 @@ import {
   dmNameTemplate,
   initialDraft,
   projectRoomFor,
+  scopeWizardTargets,
   validateStep,
   type WizardDraft,
   type WizardExistingProject,
@@ -59,6 +60,7 @@ export function NewTaskWizard({
   open,
   targets,
   accessibleTeams,
+  isL1 = false,
   treeSource = "",
   config,
   onDm,
@@ -68,8 +70,16 @@ export function NewTaskWizard({
   open: boolean;
   /** 目标列表（团队 Leader + Manager 跨团队入口——HomePage 组装）。 */
   targets: WizardTarget[];
-  /** ACL 范围：仅这些团队可选（L1/L2 都按用户实际拥有的团队收窄）。 */
+  /** ACL 范围：L2 用户实际拥有的团队（ControllerHuman.accessibleTeams）。
+   * L1 恒为空数组/undefined —— 旧语义「空 = 全量」只对 L1 成立。 */
   accessibleTeams?: string[];
+  /** beta9.29：调用者是否 L1（controllerAuth.admin || state==="matrix_l1"）。
+   * 权限事实（agentteams-controller/internal/auth/authorizer.go L132-134：
+   * case RoleAdmin, RoleManager: return nil // full access）= L1 绕过团队 ACL；
+   * L2（RoleHuman）按 caller.Teams 过滤 + 写操作 requireSameTeam。因此
+   * 「accessibleTeams 空」的含义必须按级别分派：L1 = 全量可见，L2 = 无可写团队
+   *（见 scopedTargets）。 */
+  isL1?: boolean;
   /** 'room-fallback' = Controller 未接入（诚实降级提示）。 */
   treeSource?: string;
   /** 工作区配置（取 matrix.user_id 作 requester）。 */
@@ -90,12 +100,17 @@ export function NewTaskWizard({
   const [confirmError, setConfirmError] = React.useState<string | null>(null);
   /** 多 Leader 选择（用户指令 11-24：发起任务可多选；按 ACL 收窄）。 */
   const [targetKeys, setTargetKeys] = React.useState<string[]>([]);
-  const scopedTargets = React.useMemo(() => {
-    const list = accessibleTeams && accessibleTeams.length
-      ? targets.filter((x) => x.crossTeam || !x.team || accessibleTeams.indexOf(x.team) >= 0)
-      : targets;
-    return list;
-  }, [targets, accessibleTeams]);
+  // beta9.29 ACL 级别感知（用户指令「L1/L2 只能选择自己有的团队」+ 事实核查）：
+  // - L1（authorizer.go L132-134 RoleAdmin/RoleManager → nil full access）：
+  //   团队 ACL 被设计内绕过，accessibleTeams 恒空但可选全量 → 返回 targets；
+  // - L2（RoleHuman）：只保留 accessibleTeams 内的团队（跨团队 Manager 入口
+  //   恒保留，其 DM/派发走 manager 自身的平台身份）；
+  // - L2 且 accessibleTeams 为空 = 任何团队写操作必 403 → 返回空列表 +
+  //   诚实空态（不展示任何必然失败的选项，避免「看得到、点必败」）。
+  const scopedTargets = React.useMemo(
+    () => scopeWizardTargets(targets, accessibleTeams, isL1),
+    [targets, accessibleTeams, isL1],
+  );
 
   const requester = config?.matrix?.user_id || "";
 
@@ -136,9 +151,15 @@ export function NewTaskWizard({
     };
   }, [open]);
 
+  // 校验与渲染同源：用 scopedTargets（ACL 过滤后的可选项）——否则 L2 仍可
+  // 通过未渲染目标的旧 targetKey 通过校验（隐藏行可达 = 假 ACL）。
   const stepErrors = React.useMemo(
-    () => validateStep(step, draft, { targets, existingProjects: projects }),
-    [step, draft, targets, projects],
+    () =>
+      validateStep(step, draft, {
+        targets: scopedTargets,
+        existingProjects: projects,
+      }),
+    [step, draft, scopedTargets, projects],
   );
 
   const patch = (p: Partial<WizardDraft>) => setDraft((d) => ({ ...d, ...p }));
@@ -424,13 +445,19 @@ export function NewTaskWizard({
               {tr("选择团队/Leader/Manager 入口")}
               {targetKeys.length > 1 ? <span style={{ marginLeft: 6, fontSize: 11, color: t.textSecondary }}>{tr("可多选")} · {targetKeys.length}</span> : <span style={{ marginLeft: 6, fontSize: 11, color: t.textSecondary }}>{tr("可多选")}</span>}
             </div>
-            {targets.length === 0 ? (
-              <div style={{ fontSize: 12, color: t.textSecondary, padding: "6px 0" }}>
-                {tr("未找到 Leader（团队结构未加载或 Controller 未接入）。请先到配置页检查 Controller 连接，再重新打开本弹窗。")}
+            {scopedTargets.length === 0 ? (
+              <div style={{ fontSize: 12, color: t.textSecondary, padding: "6px 0", lineHeight: 1.6 }}>
+                {!isL1 &&
+                treeSource !== "room-fallback" &&
+                (!accessibleTeams || !accessibleTeams.length)
+                  ? // L2 且无任何可写团队：Controller 写面 requireSameTeam 必 403，
+                    // 诚实空态（不列必然失败的入口）。
+                    tr("无可访问团队——当前身份没有可写入的团队，请联系管理员为你的账号分配团队后再发起任务")
+                  : tr("未找到 Leader（团队结构未加载或 Controller 未接入）。请先到配置页检查 Controller 连接，再重新打开本弹窗。")}
               </div>
             ) : (
               <div style={{ display: "grid", gap: 8, maxHeight: 220, overflowY: "auto" }}>
-                {targets.map(targetRow)}
+                {scopedTargets.map(targetRow)}
               </div>
             )}
           </div>

@@ -52,6 +52,30 @@ export interface WizardDraft {
 export const WIZARD_TITLE_MAX = 100;
 export const WIZARD_DESC_MAX = 2000;
 
+/**
+ * beta9.29 向导目标 ACL 收窄（级别感知纯函数）——权限事实核对：
+ * - L1（authorizer.go L132-134 `case RoleAdmin, RoleManager: return nil //
+ *   full access`）= 设计内绕过团队 ACL，Controller 返回的 accessibleTeams
+ *   恒空，但可选全量 → 原样返回 targets；
+ * - L2（RoleHuman）= list 按 caller.Teams 过滤 + 写面 requireSameTeam，
+ *   caller.Teams 来自 Human.spec.accessibleTeams（omitempty，仅 L2 会填）→
+ *   只保留 accessibleTeams 内团队；跨团队 Manager 入口（crossTeam）恒保留
+ *  （其 DM/派发走 manager 自己的平台身份）；
+ * - L2 且 accessibleTeams 为空 = 任何团队写操作必 403 → 返回空数组，UI 给
+ *   诚实空态（不列表里必然失败的入口）。
+ */
+export function scopeWizardTargets(
+  targets: WizardTarget[],
+  accessibleTeams: string[] | undefined,
+  isL1: boolean,
+): WizardTarget[] {
+  if (isL1) return targets;
+  if (!accessibleTeams || accessibleTeams.length === 0) return [];
+  return targets.filter(
+    (x) => x.crossTeam || !x.team || accessibleTeams.indexOf(x.team) >= 0,
+  );
+}
+
 export function initialDraft(mode: WizardMode = "new-project"): WizardDraft {
   return {
     mode,
