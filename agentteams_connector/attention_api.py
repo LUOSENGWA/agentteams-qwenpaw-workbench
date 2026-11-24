@@ -122,6 +122,9 @@ async def _fetch_all(include_resolved: bool) -> Dict[str, Any]:
  返回 ``{"deployed": bool, "items": [...], "errors": [...]}``：
  - controller 404（项目列表或任一 attention URL）= 端点未部署（旧版本）
    → ``deployed=False, items=[]``（诚实降级信号）；
+ - 项目列表 403 = 权限契约（L2 身份如 pl=2 禁读 /projects；ND-2
+   beta9.12）→ ``deployed=True, items=[], errors=[原因]``（契约体 200，
+   与 L1 admin 的 200+errors[] 体对称；UI 渲染空态而非 502/永久骨架）；
  - 项目列表/聚合不可用（无 token、无地址、5xx）→ 抛 502；
  - 逐项目失败（5xx/异常）→ 记 ``errors``，其余照常（不致命）。
  """
@@ -152,6 +155,22 @@ async def _fetch_all(include_resolved: bool) -> Dict[str, Any]:
     st, data, _text = await worker_status._ctl_get(f"{base}/api/v1/projects", token)
     if st == 404:
         return {"deployed": False, "items": [], "errors": []}
+    if st == 403:
+        # 权限契约（ND-2，beta9.11 联合回归发现；beta9.12 修复）：L2
+        # 身份（如 pl=2 的 stg-h）被 controller 按权限契约禁读
+        # /projects（403 "task: forbidden"）。端点已部署但此身份无法
+        # 枚举项目列表 → 契约体 200 + errors[] 说明原因（与 L1 admin
+        # 的 200+errors[] 体对称）。旧行为 = 502 {"detail":"拉取项目
+        # 列表失败（Controller 403）"} 非契约体 → 前端 fetchAttention
+        # 非 2xx → payload 恒未就绪 → AttentionPanel 永久骨架屏。
+        return {
+            "deployed": True,
+            "items": [],
+            "errors": [
+                "项目列表不可用：Controller 403（权限契约——当前身份无"
+                " /projects 读权限，attention 项无法枚举）"
+            ],
+        }
     if st != 200:
         raise HTTPException(
             status_code=502, detail=f"拉取项目列表失败（Controller {st}）"

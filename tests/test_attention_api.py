@@ -12,6 +12,8 @@ attention-api）；404 = 端点未部署（旧 controller）→ 诚实降级
   + project_id 补全。
 - A2 旧 controller 404 → HTTP 200 + deployed=false（不报错）。
 - A3 逐项目失败不致命：一项目 500 → errors 非空 + 其余照常返回。
+- A6 项目列表 403（L2 权限契约，ND-2）→ HTTP 200 契约体 + errors[]
+   原因（deployed=true，items=[]，逐项目零拨号；不再 502）。
 - A4 无 controller token → 502（零拨号）。
 - A5 30s 缓存：第二次 GET 命中（不重新拨号）；refresh=1 绕过。
 - B0 task_id/answer 缺失 → 400（零拨号）。
@@ -248,6 +250,31 @@ def test_not_deployed_404_degrades(client):
     assert d["deployed"] is False
     assert d["items"] == []
     assert d["count"] == 0
+
+
+def test_projects_403_permission_contract_contract_body(client):
+    """A6（ND-2，beta9.12）：项目列表 403（L2 权限契约）→ HTTP 200 契约体
+    + deployed=true + items=[] + errors[] 原因说明（与 L1 200+errors[]
+    体对称；不再 502 非契约体）。"""
+    tc, _ = client
+    _FakeClient.get_spec = {
+        "/api/v1/projects": (403, {"error": {"code": "forbidden", "message": "task: forbidden"}}),
+    }
+    r = tc.get("/attention")
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["deployed"] is True
+    assert d["items"] == []
+    assert d["count"] == 0
+    assert len(d["errors"]) == 1
+    assert "403" in d["errors"][0]
+    assert "权限契约" in d["errors"][0]
+    # 项目列表 403 → 逐项目 attention 零拨号（短路）；拨号面 = 能力探测
+    #（ensure_probe_before_dial，beta9.9 D7 同款路径）+ 项目列表本身
+    calls = _FakeClient.get_calls()
+    assert len(calls) == 3, calls
+    assert "http://10.0.0.1:8090/api/v1/projects" in calls
+    assert not any("/attention" in c for c in calls)
 
 
 def test_per_project_failure_tolerated(client):

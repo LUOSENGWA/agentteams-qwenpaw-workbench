@@ -1,3 +1,23 @@
+## 0.5.2-beta9.12（1.2.8–1.2.9+ 统一线 · 批次 9 子批 12：L2 attention 权限契约语义修复 ND-2 · 2026-11-24 夜）
+
+> **起因**：beta9.11 全量联合回归（tmp/WB-JOINT-REGRESSION-BETA9.11-20261124.md §ND-2）= L2（stg-h pl=2）GET /api/agentteams-proxy/attention = **502 非契约体** {"detail":"拉取项目列表失败（Controller 403）"} vs L1（admin@d41）= 200 契约体 {deployed, items, count, errors[], cached, answered_history} = L1/L2 错误语义不对称。
+>
+> **范围**：agentteams_connector/attention_api.py + tests/test_attention_api.py（前端零改动 = dist 无需重建）。
+
+### F1 · L2 attention 权限契约 403 → 契约体 200（ND-2 修复）
+
+- **根因**：_fetch_all 对项目列表 st != 200 一律抛 502（beta9.11 时代 L152-158）= **403（权限契约：L2 身份按设计被 controller 禁读 /projects，403 "task: forbidden"）被统一转 502 非契约体** → 前端 fetchAttention 非 2xx → payload 恒未就绪 → AttentionPanel **永久骨架屏**（L2 用户见永久 loading = 垃圾 UI 实证）。
+- **修复**：403 单点分支 = 返回 {"deployed": true, "items": [], "errors": ["项目列表不可用：Controller 403（权限契约——当前身份无 /projects 读权限，attention 项无法枚举）"]}（HTTP 200 契约体，与 L1 的 200+errors[] 体对称）：403 证明 /projects 路由存在 = deployed=true 诚实；此身份无法枚举 = items=[]；errors[] = 原因说明。UI 行为 = antd.Empty 诚实空态（无错误 toast、无永久骨架）。
+- **语义边界**：404（端点未部署）→ 200+deployed=false（不变）；5xx/无 token/无地址 → 502（不变）；逐项目 attention 非 200 仍走既有 errors[] 路径（不变）。本分支仅项目列表 403 单点。
+- **测试**：A6 回归（tests/test_attention_api.py::test_projects_403_permission_contract_contract_body）= 403 → 200 契约体 + errors[] 含「403」「权限契约」+ 逐项目 attention 零拨号（短路核验）。
+- **既有测试债记录（不在本版范围）**：test_no_token_502_no_dial / test_cache_hit_and_refresh_bypass = HEAD（beta9.11）基线即失败的既有 2 项 = beta9.9 D7 ensure_probe_before_dial 探测路径引入后「零拨号 / 3 次拨号」断言陈旧（探测追加 audit+me 两次拨号）= TD-ATTN-1，另批处理。
+
+### 验证
+
+- pytest tests/test_attention_api.py = A6 PASS；套件 11 pass + 2 既有失败（与 HEAD 基线同集，与本变更无关）。
+- live 装机验证（QwenPaw002/003）：L2 GET /api/agentteams-proxy/attention = **200 契约体 + errors[] 说明**（修复前 502 非契约体）；L1 面行为不变（200 契约体原样）。
+
+
 ## 0.5.2-beta9.11（1.2.8–1.2.9+ 统一线 · 批次 9 子批 11：群卡片排版·2（标题置顶）+ 工作流降级横幅诚实化 + 房间绑定/分类设计文档化 · 2026-11-23 夜）
 
 > **起因**：用户点名三件事：「这个卡片的排版要优化。标题在col的顶部，自动换行」+「工作流为什么还显示……Controller 正源未接通（token 未配置或无效）……」+「项目和群的绑定和分类呢，你查清楚文档和设计没有」。

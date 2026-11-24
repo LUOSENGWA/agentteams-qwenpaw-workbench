@@ -1,3 +1,23 @@
+## 0.5.2-beta9.12 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 12: L2 attention permission-contract semantics fix (ND-2) · 2026-11-24 night)
+
+> **Trigger**: beta9.11 joint regression (tmp/WB-JOINT-REGRESSION-BETA9.11-20261124.md §ND-2) = L2 (stg-h, pl=2) GET /api/agentteams-proxy/attention = **502 non-contract body** {"detail":"拉取项目列表失败（Controller 403）"} vs L1 (admin@d41) = 200 contract body {deployed, items, count, errors[], cached, answered_history} = L1/L2 error-semantics asymmetry.
+>
+> **Scope**: agentteams_connector/attention_api.py + tests/test_attention_api.py (frontend untouched = no dist rebuild needed).
+
+### F1 · L2 attention permission-contract 403 → contract body 200 (ND-2 fix)
+
+- **Root cause**: _fetch_all raised 502 for any non-200 projects-list status (beta9.11-era L152-158) = **403 (permission contract: L2 identity is forbidden from /projects by design — controller answers 403 "task: forbidden") was converted to a 502 non-contract body** → frontend fetchAttention non-2xx → payload never ready → AttentionPanel **stuck on skeleton forever** (L2 users saw a permanent loading state = garbage-UI evidence).
+- **Fix**: single-point 403 branch = return {"deployed": true, "items": [], "errors": ["项目列表不可用：Controller 403（权限契约——当前身份无 /projects 读权限，attention 项无法枚举）"]} (HTTP 200 contract body, symmetric with L1's 200+errors[] shape): 403 proves the /projects route exists = deployed=true is honest; this identity cannot enumerate = items=[]; errors[] = the reason. UI behavior = antd.Empty honest empty state (no error toast, no permanent skeleton).
+- **Semantic boundary**: 404 (endpoint not deployed) → 200 + deployed=false (unchanged); 5xx / no token / no address → 502 (unchanged); per-project attention non-200 still goes through the existing errors[] path (unchanged). The new branch covers only the projects-list 403 single point.
+- **Test**: A6 regression (tests/test_attention_api.py::test_projects_403_permission_contract_contract_body) = 403 → 200 contract body + errors[] contains "403" + "权限契约" + per-project attention zero-dial (short-circuit check).
+- **Pre-existing test debt recorded (out of this batch)**: test_no_token_502_no_dial / test_cache_hit_and_refresh_bypass = 2 tests failing at HEAD (beta9.11) baseline = the "zero-dial / exactly-3-dials" assertions went stale when beta9.9 D7 introduced the ensure_probe_before_dial probe path (the probe adds audit+me dials) = TD-ATTN-1, handled in a separate batch.
+
+### Verification
+
+- pytest tests/test_attention_api.py = A6 PASS; suite 11 pass + 2 pre-existing failures (same set as HEAD baseline, unrelated to this change).
+- Live install verification (QwenPaw002/003): L2 GET /api/agentteams-proxy/attention = **200 contract body + errors[] explanation** (was 502 non-contract body before the fix); L1 face behavior unchanged (200 contract body as before).
+
+
 ## 0.5.2-beta9.11 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 11: group-card layout pass 2 (title on top row) + workflow degradation banner honesty + room-binding/classification design documented · 2026-11-23 night)
 
 > **Trigger**: user named three things: "optimize this card's layout — title on the top of the column, auto-wrapping" + "why does the workflow still say …Controller source not connected (token not configured or invalid)…" + "what about the project↔room binding and classification — check the docs and the design".
