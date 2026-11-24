@@ -65,14 +65,16 @@ function simulateBackfill({ totalPages, targetPage, pageSize = 50 }) {
   return { pages, found, action: nextBackfillAction(found, cursor, pages) };
 }
 
-// ① 100+ 页深度定位：110 页房间，目标在第 104 页（0 基）→ 需翻 104 页
-//    < 上限 120 → 必须 found（验收：100+ 页深度定位目标）。
+// ① 页上限内深度定位（TD-FE-PAG-1 对齐：beta16.53 把 ORIGINAL_PAGE_CAP
+//    120→20——原测试①「110 页房间目标第 104 页」= cap=120 时代语义，
+//    cap=20 下超限目标按设计不可达（exhausted → /context 兜底）。
+//    现语义：30 页房间目标第 15 页 < 上限 → 翻 15 页必须 found）。
 {
-  const r = simulateBackfill({ totalPages: 110, targetPage: 104 });
-  assert.strictEqual(r.found, true, "100+ 页深目标找到");
-  assert.strictEqual(r.pages, 104, "翻页数=目标深度");
+  const r = simulateBackfill({ totalPages: 30, targetPage: 15 });
+  assert.strictEqual(r.found, true, "页上限内深目标找到");
+  assert.strictEqual(r.pages, 15, "翻页数=目标深度");
   assert.strictEqual(r.action, "done-found");
-  console.log(`100+ 页深度定位 ✓（翻 ${r.pages} 页命中）`);
+  console.log(`页上限内深度定位 ✓（翻 ${r.pages} 页命中）`);
 }
 // ② 页上限上界：目标在第 150 页（> 上限）→ 恰好 120 页停，exhausted
 //    （banner 落 /context 兜底；请求量上界可控）。

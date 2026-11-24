@@ -123,7 +123,6 @@ export const adminDict: Record<string, { en: string; zh?: string }> = {
   "已删除": { en: "Deleted" },
   "人员列表": { en: "People" },
   "团队列表": { en: "Teams list" },
-  "阶段": { en: "Phase" },
   "Leader": { en: "Leader" },
   "就绪": { en: "Ready" },
   "心跳": { en: "Heartbeat" },

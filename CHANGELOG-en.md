@@ -1,4 +1,28 @@
-## 0.5.2-beta9.15 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 15: sync-progress error-state reason face (NEW-8, L2 permission-contract identity self-diagnosis) · 2026-11-24 night)
+## 0.5.2-beta9.16 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 16: frontend test-face resolution TD-FE-PAG-1 + TD-FE-I18N-DUP (i18n gate red→green; zero runtime behavior change) · 2026-11-24 night)
+
+> **Trigger**: the full frontend smoke battery (15 smokes + i18n-gate) first run found 2 reds: ① paginationR2.smoke.mjs test-① assertion failure ("100+ page deep target found" false); ② i18n-gate red (dups=18). Both are **test-face / dictionary-hygiene debt**, not code defects.
+>
+> **Scope**: frontend/scripts/paginationR2.smoke.mjs (test-① rewritten to current cap semantics) + frontend/src/i18n/domains/{admin,kanban,manage,worker,workflow}.ts (18 cross-domain duplicate keys deduplicated) + frontend/dist (rebuilt).
+
+### F1 · TD-FE-PAG-1: paginationR2 smoke test-① stale cap semantics
+
+- **Root cause**: beta16.53 "full workbench overhaul" (commit fbc517d) lowered `ORIGINAL_PAGE_CAP` from 120 to **20** (originalJump.ts L12, product decision = tighter backfill request ceiling), but paginationR2.smoke.mjs test-① still asserted the cap=120-era semantics (110-page room, target on page 104 = needs 104 flips < 120 → must be found). Under cap=20 that target is unreachable by design (20 pages exhausted → /context fallback) = stale assertion.
+- **Fix**: test-① rewritten to current semantics (30-page room, target on page 15 < cap 20 → must be found after 15 flips) + comment anchoring the cap=20 alignment rationale. Test-② (cap ceiling) references the ORIGINAL_PAGE_CAP constant = auto-aligned, unchanged.
+- **Verification**: smoke 9 assertion groups all green (incl. "exactly 20 pages → exhausted").
+
+### F2 · TD-FE-I18N-DUP: 18 cross-domain duplicate dict keys deduplicated (i18n gate red→green)
+
+- **Root cause**: the domain-dictionary split (1616-key baseline → 15 domain files) left 18 cross-domain duplicate keys (kanban×workflow 12 keys + chat/creds/general/kb 1-3 keys each). 12 keys with identical values = pure redundancy; **5 keys with differing values** (阶段/文件数/任务/子任务/暂无任务) = the DICT spread order (i18n.ts L29-43: …workflow first, kanban after…) makes the **later-spread entry the effective one** (kanban/manage values were always winning).
+- **Fix**: deleted the 18 **never-effective loser entries** (admin 1 + kanban 3 + manage 1 + worker 1 + workflow 12) = runtime byte-identical (the spread semantics had already been selecting exactly the kept values); dictionary state = runtime semantics state.
+- **Verification**: i18n-gate = `DICT=3287 literals-used=2837 missing=0 dups=0` gate green (was dups=18 red); after dist rebuild the loser values ("File count"/"No tasks yet") are gone from the bundle, winner values retained, NEW-8 key + render call site still present.
+
+### Verification
+
+- vite build OK (dist/index.js rebuilt, 3730203B).
+- Frontend smoke battery = **16/16 all green** (15 smokes + i18n-gate; anchor-probe.mjs excluded = environment lacks /usr/bin/chromium = environment face, not code face).
+
+
+## 0.5.2-beta9.15## 0.5.2-beta9.15 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 15: sync-progress error-state reason face (NEW-8, L2 permission-contract identity self-diagnosis) · 2026-11-24 night)
 
 > **Trigger**: the joint-regression 21-route dual-end battery found = L2 (QwenPaw003, stg-h pl=2) /sync/progress **state=error persistent** (engine lastError="sync/status HTTP 403" = the L2 identity cannot read its own human's sync/status per the permission contract, by design) → the frontend S6 progress block renders a red exception progress bar at 0% + "files 0/0 · 0B/0B · remaining —" + "last run: time unknown · state unknown" = **the error reason is displayed nowhere** = the user cannot self-diagnose (same family as NEW-5's "token not configured" misdiagnosis: dishonest failure classification). The data plane already carries the answer (/sync/state returns lastError) = the frontend dropped the field.
 >

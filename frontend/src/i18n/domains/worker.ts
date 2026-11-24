@@ -768,7 +768,6 @@ export const workerDict: Record<string, { en: string }> = {
   "创建 ↓": { en: "Created ↓" },
   "名称 A-Z": { en: "Name A–Z" },
   "依赖图": { en: "Dependency graph" },
-  "依赖": { en: "deps" },
   "外部依赖": { en: "external deps" },
   "缩小": { en: "Zoom out" },
   "放大": { en: "Zoom in" },

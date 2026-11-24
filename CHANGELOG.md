@@ -1,4 +1,28 @@
-## 0.5.2-beta9.15（1.2.8–1.2.9+ 统一线 · 批次 9 子批 15：sync 进度 error 态原因面 NEW-8（L2 权限契约身份可自诊）· 2026-11-24 夜）
+## 0.5.2-beta9.16（1.2.8–1.2.9+ 统一线 · 批次 9 子批 16：前端测试面清偿 TD-FE-PAG-1 + TD-FE-I18N-DUP（i18n 门红→绿；运行时行为零变化）· 2026-11-24 夜）
+
+> **起因**：全量前端冒烟电池（15 smoke + i18n-gate）首跑发现 2 处红：① paginationR2.smoke.mjs 测试①断言失败（「100+ 页深目标找到」false）；② i18n-gate 红（重=18）。两者均为**测试面/字典卫生债**，非代码缺陷。
+>
+> **范围**：frontend/scripts/paginationR2.smoke.mjs（测试①按现行 cap 语义重写）+ frontend/src/i18n/domains/{admin,kanban,manage,worker,workflow}.ts（18 跨域重复键去重）+ frontend/dist（重建）。
+
+### F1 · TD-FE-PAG-1：paginationR2 冒烟测试①陈旧 cap 语义
+
+- **根因**：beta16.53「full workbench overhaul」（commit fbc517d）把 `ORIGINAL_PAGE_CAP` 从 120 降到 **20**（originalJump.ts L12，产品决策 = 回填请求量上界收紧），但 paginationR2.smoke.mjs 测试①仍按 cap=120 时代语义断言（110 页房间目标第 104 页 = 需翻 104 页 < 120 → 必须 found）。cap=20 下该目标按设计不可达（翻满 20 页 exhausted → /context 兜底）= 陈旧断言。
+- **修复**：测试①重写为现行语义（30 页房间目标第 15 页 < 上限 20 → 翻 15 页必须 found）+ 注释锚定 cap=20 对齐缘由。测试②（上限上界）引用 ORIGINAL_PAGE_CAP 常量 = 自动对齐无需改。
+- **验证**：冒烟 9 断言组全绿（含「恰好翻 20 页 → exhausted」）。
+
+### F2 · TD-FE-I18N-DUP：18 跨域重复字典键去重（i18n 门红→绿）
+
+- **根因**：域字典拆分（1616 键基线 → 15 域文件）遗留 18 键跨域重复（kanban×workflow 12 键 + chat/creds/general/kb 各 1-3 键）。12 键同值 = 纯冗余；**5 键异值**（阶段/文件数/任务/子任务/暂无任务）= DICT spread 序（i18n.ts L29-43：…workflow 先、kanban 后…）决定**后展开者现行有效**（kanban/manage 值一直在赢）。
+- **修复**：删除 18 条**永不生效的输家条目**（admin 1 + kanban 3 + manage 1 + worker 1 + workflow 12）= 运行时字节不变（spread 语义此前已选中的正是保留值），字典态 = 运行时语义态。
+- **验证**：i18n-gate = `DICT=3287 字面量使用=2837 缺=0 重=0` 门绿（此前重=18 门红）；dist 重建后败者值（"File count"/"No tasks yet"）清零、胜者值保留、NEW-8 键 + 渲染调用点仍在 bundle。
+
+### 验证
+
+- vite build OK（dist/index.js 重建，3730203B）。
+- 前端冒烟电池 = **16/16 全绿**（15 smoke + i18n-gate；anchor-probe.mjs 除外 = 环境缺 /usr/bin/chromium = 环境面非代码面）。
+
+
+## 0.5.2-beta9.15## 0.5.2-beta9.15（1.2.8–1.2.9+ 统一线 · 批次 9 子批 15：sync 进度 error 态原因面 NEW-8（L2 权限契约身份可自诊）· 2026-11-24 夜）
 
 > **起因**：联合回归 21 路由双端电池发现 = L2（QwenPaw003，stg-h pl=2）/sync/progress **state=error 持久**（引擎 lastError="sync/status HTTP 403" = L2 身份按权限契约读不了自己 human 的 sync/status，by-design）→ 前端 S6 进度块渲染 = 红色 exception 进度条 0% + 「文件 0/0 · 0B/0B · 剩余 —」+「上次运行：时间未知 · 状态未知」= **错误原因无处显示** = 用户不可自诊（NEW-5「token 未配置」误诊家族同源：故障分类不诚实）。数据面已有答案（/sync/state 返回 lastError）= 前端丢弃了该字段。
 >

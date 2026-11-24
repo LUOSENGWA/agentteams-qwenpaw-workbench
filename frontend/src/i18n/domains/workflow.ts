@@ -3,7 +3,6 @@
 export const workflowDict: Record<string, { en: string }> = {
   // ── 阶段 1「项目→房间」导航：项目页左栏 / 项目概览 ──
   "搜索项目": { en: "Search projects" },
-  "项目群": { en: "Project room" },
   "来源房": { en: "Source room" },
   "任务房": { en: "Task room" },
   "尚未登记房间": { en: "No rooms registered yet" },
@@ -30,8 +29,6 @@ export const workflowDict: Record<string, { en: string }> = {
   "暂无信号事件——读取端点已接通，SIG-* 事件写入后自动出现": {
     en: "No signal events yet — the read endpoint is live; SIG-* events appear here once written.",
   },
-  "时间 新→旧": { en: "Time: newest first" },
-  "时间 旧→新": { en: "Time: oldest first" },
   "名称 A→Z": { en: "Name A–Z" },
   "全部团队": { en: "All teams" },
   "暂无已登记项目——经 projectflow 登记的项目会显示在这里": {
@@ -41,12 +38,9 @@ export const workflowDict: Record<string, { en: string }> = {
     en: "No project artifacts yet — deliverables of registered project tasks appear here (unregistered projects only via the room-attachment scan below)",
   },
   "该分类下还没有文件": { en: "No files in this category" },
-  "任务": { en: "Task" },
   "已有 {n} 个项目，但任务图（nodes）全空——多为 planning 状态：项目刚建、任务在群聊 @mention 协调，未登记进 Controller 的任务 DAG": {
     en: "{n} project(s) listed but the task graph (nodes) is empty — usually planning state: tasks are coordinated via @mentions in the room, not yet registered in the Controller DAG",
   },
-  "项目": { en: "Projects" },
-  "子任务": { en: "Subtask" },
   "展开子任务": { en: "Expand subtasks" },
   "收起子任务": { en: "Collapse subtasks" },
   "打开任务房": { en: "Open task room" },
@@ -168,7 +162,6 @@ export const workflowDict: Record<string, { en: string }> = {
   "修改意见": { en: "Revise" },
   "修改意见…": { en: "Revision notes…" },
   // ── 看板视图──
-  "看板": { en: "Board" },
   "待办": { en: "To Do" },
   "已派发": { en: "Assigned" },
   "失败": { en: "Failed" },
@@ -199,9 +192,6 @@ export const workflowDict: Record<string, { en: string }> = {
     en: "No files declared yet — shown after tasks produce results",
   },
   // ── 干预三件套（任务取消 / 项目完成 / 重规划）──
-  "完成": {
-    en: "Complete",
-  },
   "完成项目": {
     en: "Complete Project",
   },
@@ -421,7 +411,6 @@ export const workflowDict: Record<string, { en: string }> = {
   },
   "{shown}/{total}": { en: "{shown}/{total}" },
   "未找到匹配任务": { en: "No matching tasks" },
-  "暂无任务": { en: "No tasks yet" },
   "移出": { en: "Move out" },
   "移出看板": { en: "Move out of board" },
   "移出看板（从项目任务图删除，经 replan 提交，不可恢复）": {
@@ -438,15 +427,12 @@ export const workflowDict: Record<string, { en: string }> = {
   },
 
   // ── 0.5.2-beta7.1 缺陷3：产物页单一 MFGraph 正源 ──
-  "产物": { en: "Artifacts" },
   "MFGraph 产物": { en: "MFGraph Artifacts" },
   "子项目": { en: "Subproject" },
-  "工作区": { en: "Workspace" },
   "文件数": { en: "Files" },
   "房间（{n}）": { en: "Rooms ({n})" },
   "未绑定": { en: "unbound" },
   "无工作区": { en: "no workspaces" },
-  "加载中…": { en: "Loading…" },
   "项目树不可用": { en: "Project tree unavailable" },
   "MFGraph 未接通": { en: "MFGraph offline" },
   "最近活跃": { en: "Recent activity" },
