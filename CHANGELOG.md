@@ -1,4 +1,20 @@
-## 0.5.2-beta9.23（1.2.8–1.2.9+ 统一线 · 批次 9 子批 23：新建任务向导项目创建体适配 service 数据面契约（双契约 body）——cutover 栈 workbench 项目创建 400 根因修复 · 2026-11-24）
+## 0.5.2-beta9.24（1.2.8–1.2.9+ 统一线 · 批次 9 子批 24：新建任务向导项目创建体补 service 必填 project_key——cutover 栈创建 400 真根因修复（beta9.23 双契约 body 必要但不充分）· 2026-11-24）
+
+> **起因**：beta9.23 双契约 body 部署到 QW2/QW3 两端伺服字节验证一致后，UI 路径（QW2 8089 → agentteams-proxy/controller/api/v1/projects）创建仍返回 400 "task: project create: uid, key and name are required"。逐层隔离定位（插件 proxy 原样透传 → controller gateway body 原样透传 → service decodeBody 标准 Unmarshal）后，容器内直打 controller 对照实验定案：**body 只含 service 字段（project_key+name）= 201；含 legacy 字段而缺 project_key = 400**。根因 = **service Store.CreateProject 对 UID/Key/Name 缺一即 400，其中 project_key 无服务端生成路径（仅 project_uid 缺省由 service NewID 生成），而向导两代 body 从未携带 project_key** = cutover 栈上 workbench 项目创建 100% 断裂。beta9.23 补了 name 但没补 key。
+> **更正**：beta9.23 条目「验证」节中「d41 UI 路径创建 = 201」一行当时未实测达成（误记）——实测 201 的路径是 service internal API 直连（Bearer + signed claims），UI 路径当时仍 400。本条目修复后 UI 路径验证回填。
+
+### 修复面
+
+- **buildProjectBody 增加 project_key**（frontend/src/lib/newTaskWizard.ts）：新增导出 newProjectKey() = "proj-<epoch秒>-<4位hex 随机>"（格式对齐 service 面既有行惯例 proj-<slug>-<时间戳>；随机后缀保证同秒同名不撞键，撞键 = INSERT 唯一约束失败）。now 参数可注入（测试确定性）。
+- **契约注释更新**：buildProjectBody 头注释写明 project_key/name 为 service 必填（缺键或缺名 = 400 原文），legacy 栈对 project_key 为未知字段忽略（旧栈键值自生成），双契约语义不变。
+
+### 验证
+
+- node --test tests/*.mts = **59/59 pass**（+2：project_key 格式 /^proj-\d+-[0-9a-f]{4}$/ + 200 次同秒生成互异 + 确定性 now 段）；tsc --noEmit = 0 error；vite build OK。
+- 对照实验（QW2 容器内直打 d41 controller）：缺 key 双契约体 = 400；纯 service 字段体 = 201（project_uid 01M87FBD4Q032C3H476X2S3N2J 落库）。
+- 部署后 UI 路径创建回填见 TRACKING.md §0.27。
+
+## ## 0.5.2-beta9.23（1.2.8–1.2.9+ 统一线 · 批次 9 子批 23：新建任务向导项目创建体适配 service 数据面契约（双契约 body）——cutover 栈 workbench 项目创建 400 根因修复 · 2026-11-24）
 
 > **起因**：d41 E2E 栈滚上 night/all-20261118（service 房间写路径 f488d7f98 + controller nil-gate b64ab7502）后的全量交叉验证发现设计流「先项目再房间」创建入口的跨契约断裂：向导 POST /api/v1/projects 请求体只带 controller 时代字段（title/source/requester/team_id），而 cutover 栈上该路由由 taskforge gateway 拥有并**逐字节透传**至 service /internal/v1/projects，service 必填字段是 name/owner_team_id（project_key）= 旧请求体在 cutover 栈恒 400（"uid, key and name are required"，d41 UI 路径实测复现）。旧栈本地 CreateProject 只认旧字段 = 单一请求体两头不兼容，项目创建在数据面迁移栈上不可用。
 

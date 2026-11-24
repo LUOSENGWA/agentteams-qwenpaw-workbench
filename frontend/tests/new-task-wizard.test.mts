@@ -11,6 +11,7 @@ import {
   classifyProjectCreateError,
   dmNameTemplate,
   initialDraft,
+  newProjectKey,
   projectRoomFor,
   validateStep,
 } from "../src/lib/newTaskWizard.ts";
@@ -81,16 +82,27 @@ test("dmNameTemplate：带/不带 team", () => {
 
 test("buildProjectBody：双契约 body（controller 时代 + service 字段并存）", () => {
   const body = buildProjectBody({ ...initialDraft(), title: " T " }, "!room:hs", "@me:hs", "Alpha");
-  assert.deepEqual(body, {
-    title: "T",
-    source: "workbench-wizard",
-    requester: "@me:hs",
-    team_id: "Alpha",
-    name: "T",
-    owner_scope: "team",
-    owner_team_id: "Alpha",
-    source_room_id: "!room:hs",
-  });
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(body).filter(([k]) => k !== "project_key")),
+    {
+      title: "T",
+      source: "workbench-wizard",
+      requester: "@me:hs",
+      team_id: "Alpha",
+      name: "T",
+      owner_scope: "team",
+      owner_team_id: "Alpha",
+      source_room_id: "!room:hs",
+    },
+  );
+  // project_key = service Store.CreateProject 必填（无服务端生成路径）；
+  // 格式 proj-<epoch秒>-<4位hex>，随机后缀保证同秒不撞键。
+  assert.match(String(body.project_key), /^proj-\d+-[0-9a-f]{4}$/);
+  const keys = new Set<string>();
+  for (let i = 0; i < 200; i++) {
+    keys.add(String(buildProjectBody({ ...initialDraft(), title: "T" }, "!r:hs", "@me:hs").project_key));
+  }
+  assert.equal(keys.size, 200, "200 次同秒生成键应互异");
   const noTeam = buildProjectBody({ ...initialDraft(), title: "T" }, "!r:hs", "@me:hs");
   assert.equal("team_id" in noTeam, false);
   assert.equal("owner_team_id" in noTeam, false);
@@ -98,6 +110,11 @@ test("buildProjectBody：双契约 body（controller 时代 + service 字段并�
   const blankTeam = buildProjectBody({ ...initialDraft(), title: "T" }, "!r:hs", "@me:hs", "  ");
   assert.equal("team_id" in blankTeam, false);
   assert.equal("owner_team_id" in blankTeam, false);
+});
+
+test("newProjectKey：确定性 now 参数 → epoch 秒段可预测", () => {
+  const k = newProjectKey(1700000000000);
+  assert.match(k, /^proj-1700000000-[0-9a-f]{4}$/);
 });
 
 test("buildIntakeText：行结构（头 + 标题/需求/团队入口 [+项目][+期望][+发起人]）", () => {

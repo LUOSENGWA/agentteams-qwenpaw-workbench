@@ -1,4 +1,20 @@
-## 0.5.2-beta9.23 (batch 9.23: new-task wizard project-creation body adapted to the service data-plane contract (dual-contract body) — root-cause fix for the 400 on workbench project creation on cutover stacks · 2026-11-24)
+## 0.5.2-beta9.24 (batch 9.24: wizard project-creation body gains the service-required project_key — the true root-cause fix for the cutover-stack create 400 (beta9.23's dual-contract body was necessary but not sufficient) · 2026-11-24)
+
+> **Trigger**: after beta9.23 was deployed to both QW2/QW3 plugin dirs with served-bytes verification, the UI path (QW2 8089 → agentteams-proxy/controller/api/v1/projects) project create still returned 400 "task: project create: uid, key and name are required". Layer-by-layer isolation (plugin proxy = verbatim pass-through → controller gateway = verbatim body → service decodeBody = standard Unmarshal) plus an in-container A/B test against the d41 controller pinned it: **body with service fields only (project_key + name) = 201; body with legacy fields but no project_key = 400**. Root cause = **service Store.CreateProject rejects on any of UID/Key/Name missing, and project_key has no server-side generation path (only project_uid defaults via NewID), while the wizard body never carried project_key** = workbench project creation 100% broken on cutover stacks. beta9.23 added name but not key.
+> **Correction**: the beta9.23 entry's verification line "d41 UI path create = 201" was recorded prematurely and never actually measured — the path that returned 201 at the time was the service internal API directly (Bearer + signed claims); the UI path was still 400. UI-path verification is backfilled after this fix.
+
+### Changes
+
+- **project_key added to buildProjectBody** (frontend/src/lib/newTaskWizard.ts): new exported newProjectKey() = "proj-<epoch-seconds>-<4-hex-rand>" (format aligned with existing service-plane rows' proj-<slug>-<timestamp> convention; random suffix guarantees no key collision for same-second same-name, a collision = INSERT unique-constraint failure). Injectable now parameter for deterministic tests.
+- **Contract comment updated**: buildProjectBody doc header states project_key/name are service-required (missing key or name = the 400 message verbatim); legacy stacks treat project_key as an unknown field and ignore it (legacy stacks generate their own key). Dual-contract semantics unchanged.
+
+### Verification
+
+- node --test tests/*.mts = **59/59 pass** (+2: project_key format /^proj-\d+-[0-9a-f]{4}$/ + 200 same-second generations all distinct + deterministic now segment); tsc --noEmit = 0 error; vite build OK.
+- A/B test (direct from the QW2 container to the d41 controller): dual-contract body without key = 400; pure service-fields body = 201 (project_uid 01M87FBD4Q032C3H476X2S3N2J persisted).
+- Post-deploy UI-path create verification: see TRACKING.md §0.27.
+
+## ## 0.5.2-beta9.23 (batch 9.23: new-task wizard project-creation body adapted to the service data-plane contract (dual-contract body) — root-cause fix for the 400 on workbench project creation on cutover stacks · 2026-11-24)
 
 > **Trigger**: full cross-verification after rolling the d41 E2E stack onto night/all-20261118 (service room write-path f488d7f98 + controller nil-gate b64ab7502) found a cross-contract break at the "project-first" creation entry of the designed flow: the wizard's POST /api/v1/projects body carried only controller-era fields (title/source/requester/team_id), while on cutover stacks that route is owned by the taskforge gateway and forwarded **verbatim** to the service /internal/v1/projects, whose required fields are name/owner_team_id (project_key) = the old body always 400s on cutover stacks ("uid, key and name are required", reproduced on the d41 UI path). The legacy local CreateProject only reads the old fields = no single body satisfies both generations.
 

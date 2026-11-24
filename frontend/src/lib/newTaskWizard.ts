@@ -119,14 +119,30 @@ export function dmNameTemplate(tgt: WizardTarget): {
     : { key: "私聊 · {name}", params: { name: tgt.label } };
 }
 
+/** service 数据面 project_key 生成：proj-<epoch-秒>-<4位hex>。
+ * service Store.CreateProject 对 UID/Key/Name 三者缺一即 400，其中
+ * project_key 无服务端生成路径（仅 UID 缺省由 service NewID），必须由
+ * 调用方提供；格式对齐 service 面既有行惯例（slug-时间戳），随机后缀
+ * 保证同秒同名不撞键（撞键 = INSERT 唯一约束失败 = 创建不可重试）。 */
+export function newProjectKey(now: number = Date.now()): string {
+  const ts = Math.floor(now / 1000);
+  let rand = "";
+  for (let i = 0; i < 4; i++) {
+    rand += "0123456789abcdef".charAt(Math.floor(Math.random() * 16));
+  }
+  return "proj-" + ts + "-" + rand;
+}
+
 /** 项目创建体（POST /api/v1/projects）——双契约 body：一份请求体同时携带
  * 「旧 controller 本地 CreateProject」与「service 数据面契约」两代字段，
  * 两代栈各取所需（Go json unmarshal 忽略未知字段，互不干扰）：
  * - title/source/requester/team_id = controller 时代契约（无 service 的
- *   旧栈本地处理，source_room_id 写入 projectMeta）；
- * - name/owner_scope/owner_team_id = service 契约（cutover 栈经 gateway
- *   透传至 service /internal/v1/projects，只读这几代字段；uid 缺省由
- *   service 生成，owner_scope 缺省 "team"）；
+ *   旧栈本地处理，source_room_id 写入 projectMeta；project_key 为未知
+ *   字段被忽略，旧栈键值由其自身生成）；
+ * - project_key/name/owner_scope/owner_team_id = service 契约（cutover
+ *   栈经 gateway 透传至 service /internal/v1/projects；project_key 与
+ *   name 为必填——缺键或缺名 = HTTP 400 "uid, key and name are
+ *   required"；uid 缺省由 service 生成，owner_scope 缺省 "team"）；
  * - source_room_id = 两代契约共有的新群↔项目唯一 create 阶段强关联字段
  *   （service 侧落 projects.origin_room_id，provenance-only）。
  * 向导不消费 201 响应体（只看成败），两代响应 shape 差异无影响。 */
@@ -135,6 +151,7 @@ export function buildProjectBody(
   roomId: string,
   requester: string,
   teamId?: string,
+  now: number = Date.now(),
 ): Record<string, unknown> {
   const title = draft.title.trim();
   const team = (teamId || "").trim();
@@ -145,6 +162,7 @@ export function buildProjectBody(
     requester,
     ...(team ? { team_id: team } : {}),
     // service 数据面契约（1.2.8-1.2.9+ cutover 栈）
+    project_key: newProjectKey(now),
     name: title,
     owner_scope: "team",
     ...(team ? { owner_team_id: team } : {}),
