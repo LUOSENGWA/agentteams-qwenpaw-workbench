@@ -14,7 +14,8 @@ attention-api）；404 = 端点未部署（旧 controller）→ 诚实降级
 - A3 逐项目失败不致命：一项目 500 → errors 非空 + 其余照常返回。
 - A6 项目列表 403（L2 权限契约，ND-2）→ HTTP 200 契约体 + errors[]
    原因（deployed=true，items=[]，逐项目零拨号；不再 502）。
-- A4 无 controller token → 502（零拨号）。
+- A4 无 controller token → 502（拨号面 = 能力探测一次，beta9.9 D7
+  ensure_probe_before_dial 接入后不再「零拨号」——TD-ATTN-1 定案）。
 - A5 30s 缓存：第二次 GET 命中（不重新拨号）；refresh=1 绕过。
 - B0 task_id/answer 缺失 → 400（零拨号）。
 - B1 有 options 时 answer 必须是 option id 之一，否则 400。
@@ -292,13 +293,24 @@ def test_per_project_failure_tolerated(client):
     assert any("p1" in e for e in d["errors"]), d["errors"]
 
 
-def test_no_token_502_no_dial(client):
+def test_no_token_502_probe_only(client):
+    """无显式 controller token → 502「未配置 Controller token」。
+
+    拨号面 = 能力探测一次（GET /api/v1/me）——beta9.9 D7 把 attention
+    接入 ensure_probe_before_dial（attention_api._fetch_all L138-143
+    文档化语义）后，首调不再「零拨号」；原「零拨号」断言 = beta9.9 前
+    旧契约，已过期（TD-ATTN-1 定案：行为有意、测试更新）。
+    """
     tc, state = client
     state["data"]["controller_token"] = ""
     _FakeClient.get_spec = _default_spec()
     r = tc.get("/attention")
     assert r.status_code == 502
-    assert _FakeClient.get_calls() == []  # 零拨号
+    assert "未配置 Controller token" in r.json()["detail"]
+    calls = _FakeClient.get_calls()
+    assert len(calls) == 1, calls  # 仅能力探测
+    assert calls[0].endswith("/api/v1/me"), calls
+    assert not any("/attention" in c for c in calls)
 
 
 def test_cache_hit_and_refresh_bypass(client):
@@ -308,7 +320,9 @@ def test_cache_hit_and_refresh_bypass(client):
     assert r1.status_code == 200, r1.text
     assert r1.json()["cached"] is False
     n1 = len(_FakeClient.get_calls())
-    assert n1 == 3  # 1 项目列表 + 2 attention
+    # beta9.9 D7 探测接入后 = 1 能力探测 + 1 项目列表 + 2 attention
+    #（原断言 n1 == 3 = beta9.9 前旧契约，TD-ATTN-1 定案更新）
+    assert n1 == 5, _FakeClient.get_calls()
     # 第二次 GET 命中 30s 缓存 → 不重新拨号
     r2 = tc.get("/attention")
     assert r2.json()["cached"] is True
