@@ -632,9 +632,11 @@ window.QwenPaw.route?.add("agentteams-qwenpaw-workbench", {
   component: WorkbenchEntry,
 });
 
-// 任务看板独立页（拆出主工作台——lead 任务）：同插件域第二路由，菜单
-// order 13 紧跟团队工作台（order 12）。看板/项目视图切换与深链均页面内
-// 处理（KanbanPage），宿主路由面只有一条 path。
+// 任务看板第二路由（beta9.9 既有 KanbanPage）：beta9.22 起**不再注册侧边栏
+// 菜单项**（用户指令 2026-11-24：侧边栏出现第二个「任务看板」条目 = 被误认
+// 为新插件，看板入口收口 = 工作台内首页「任务看板」按钮独立页）。路由保留
+// 仅为深链兼容（/plugin/agentteams-qwenpaw-workbench/board 直开仍可达），
+// 宿主侧边栏从此只有一个「团队工作台」条目。
 window.QwenPaw.route?.add("agentteams-qwenpaw-workbench", {
   id: "agentteams-qwenpaw-workbench.board",
   path: "/plugin/agentteams-qwenpaw-workbench/board",
@@ -659,16 +661,9 @@ window.QwenPaw.menu?.add("agentteams-qwenpaw-workbench", {
   order: 12, // right after core.inbox (10), before core.app-center (15)
 });
 
-window.QwenPaw.menu?.add("agentteams-qwenpaw-workbench", {
-  // 0.5.2-beta9.9 D1：菜单项 id 原与 route id（L639）完全相同 =
-  // 宿主 id 映射被 menu.add 覆盖 → 点「任务看板」解析不到 path →
-  // 回落 /chat（死条目）。菜单项 id 改名，route 字段不变。
-  id: "agentteams-qwenpaw-workbench.board-entry",
-  location: "primary.agentScoped",
-  label: translate("任务看板"),
-  icon: SIDEBAR_ICON,
-  route: "agentteams-qwenpaw-workbench.board",
-  order: 13,
-});
+// beta9.22：「任务看板」侧边栏菜单项移除（原 L662-672 menu.add
+// "agentteams-qwenpaw-workbench.board-entry"）——侧边栏只留「团队工作台」；
+// 任务看板唯一入口 = 工作台首页快捷操作行「任务看板」按钮（独立页）。
+// KanbanPage 路由保留 = 深链兼容（见上方 route.add 注释）。
 
 export { React };

@@ -1,3 +1,18 @@
+## 0.5.2-beta9.22 (batch 9.22: sidebar "Task board" menu item removed — the host sidebar keeps only "Team workbench" (sole board entry = the in-workbench home-page "Task board" button standalone page) · 2026-11-24)
+
+> **Trigger**: user directive (2026-11-24, with screenshot) — the host sidebar showed two entries, "Team workbench" + "Task board", which the user read as "you created a new plugin" = IA confusion from the two coexisting board surfaces (audit920 R4 observation: the beta9.9 sidebar KanbanPage vs the beta9.20 home-button standalone page). User intent = the board is one thing inside the workbench; the sidebar must not carry a second same-named entry.
+
+### Changes
+
+- **Host sidebar menu item "Task board" (agentteams-qwenpaw-workbench.board-entry) removed** (index.tsx former L662-672 menu.add) = the sidebar now carries a single "Team workbench" entry.
+- **KanbanPage route kept** (/plugin/agentteams-qwenpaw-workbench/board = deep-link compatibility, still reachable by direct URL; no longer surfaced in any navigation).
+- **Sole board entry** = the "Task board" button in the workbench home quick-actions row (standalone page; semantics unchanged since beta9.21).
+
+### Verification
+
+- tsc --noEmit = 0 errors; tests/*.mts = 58/58 pass; i18n-gate missing=0 dup=0 GREEN; vite build OK.
+- QW2/QW3 dual deploy then /api/plugins = 0.5.2-beta9.22 + served-byte comparison + single sidebar entry confirmation.
+
 ## 0.5.2-beta9.21 (batch 9.21: board/workflow fully separated — "Open global board" button removed from the project-page workflow rail (sole entry = home-page "Task board" button) + QW2 data-plane root cause settled · 2026-11-24)
 
 > **Trigger**: user directive (2026-11-24, with screenshot) — "Tell me this isn't a pile of crap: **the board is a standalone thing, it is not the same thing as workflows, they shouldn't be placed together**. This workflow topology has nothing in it — are you sure the new interface is wired up? What did your E2E tests actually test? **Not a single room inside any project — all the rooms are out there**."

@@ -45,7 +45,7 @@ beta9.17 起工作流视图拆成两个面（事件列表/卡片视图已退役�
 
 ## 任务看板独立页
 
-侧边栏「任务看板」是拆出主工作台的**独立页**（路由 `/plugin/agentteams-qwenpaw-workbench/board`，菜单项 id `agentteams-qwenpaw-workbench.board-entry`——beta9.9 修复菜单 id 与 route id 撞名导致的死条目）。数据面复用既有端点（项目摘要 + 连接器聚合工作流快照 + 任务级 `GET /tasks/{id}/meta?team=`，5s 轮询），**零新增 HTTP 面**；看板在 `nodes` 为空时同样走 beta9.10 的 `tasks_detail` 回退。（勿与工作台内的任务看板独立页混淆——后者是工作台内的全局视图（首页快捷操作行「任务看板」按钮入口，beta9.21 起唯一入口）。）
+beta9.9 曾以宿主侧边栏「任务看板」菜单项（路由 `/plugin/agentteams-qwenpaw-workbench/board`，KanbanPage 独立页）作为看板入口；**beta9.22 起侧边栏菜单项移除**（与工作台内首页「任务看板」按钮独立页 = 两入口同名并存导致被误认「新插件」，用户指令收口）——路由保留仅深链兼容，侧边栏只留「团队工作台」。数据面复用既有端点（项目摘要 + 连接器聚合工作流快照 + 任务级 `GET /tasks/{id}/meta?team=`，5s 轮询），**零新增 HTTP 面**；看板在 `nodes` 为空时同样走 beta9.10 的 `tasks_detail` 回退。（勿与工作台内的任务看板独立页混淆——后者是工作台内的全局视图（首页快捷操作行「任务看板」按钮入口，beta9.21 起唯一入口）。）
 
 ## 与其他页的关系
 
