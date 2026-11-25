@@ -50,14 +50,18 @@ export interface ProjectWorkspaceProps {
   onStartRailDrag: (e: ReactNS.MouseEvent) => void;
   /** 右栏宽键盘步进（←/→，Shift=大步）——写回父级并持久化。 */
   onRailWidthChange: (w: number) => void;
+  /** 右栏 <aside> 元素 ref——父级拖拽期直接改 DOM width（零 re-render）。 */
+  railColRef?: ReactNS.MutableRefObject<HTMLElement | null>;
   /** 窄屏 back-stack 中间层：选中项目的群列表（全屏）；null/undefined = 无选中。 */
   selectedProjectNode?: ReactNS.ReactNode | null;
   /** 左栏折叠态（复用聊天 tab 的 chatListHidden 记忆）。 */
   leftHidden: boolean;
   /** 左栏宽（复用 chatSplitW）。 */
   leftWidth: number;
-  /** 左栏拖宽（复用 startChatSplitDrag）。 */
+  /** 左栏拖宽（父级 startProjSplitDrag：拖拽期直改 DOM，松手提交）。 */
   onStartLeftDrag: (e: ReactNS.MouseEvent) => void;
+  /** 左栏元素 ref——父级拖拽期直接改 DOM width（零 re-render）。 */
+  leftColRef?: ReactNS.MutableRefObject<HTMLDivElement | null>;
   /** 左栏隐藏时浮在左上的「显示房间列表」按钮（聊天 tab 既有）。 */
   leftToggle: ReactNS.ReactNode;
   /** 左栏折叠（宽屏）——与聊天 tab 的「隐藏房间列表」同一持久化字段。 */
@@ -78,10 +82,12 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
     railWidth,
     onStartRailDrag,
     onRailWidthChange,
+    railColRef,
     selectedProjectNode,
     leftHidden,
     leftWidth,
     onStartLeftDrag,
+    leftColRef,
     leftToggle,
     onHideLeft,
   } = props;
@@ -295,6 +301,7 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
       {!leftHidden ? (
         <>
           <div
+            ref={leftColRef}
             style={{
               position: "relative",
               width: leftWidth,
@@ -373,6 +380,7 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
             }}
           />
           <aside
+            ref={railColRef}
             style={{
               width: railWidth,
               flexShrink: 0,

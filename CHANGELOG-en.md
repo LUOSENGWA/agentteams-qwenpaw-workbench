@@ -1,3 +1,30 @@
+## 0.5.2-beta9.36 (1.2.9+ unified line · batch 9.36: drag-lag root-cause fix (DOM-direct) + tree node long-name auto-wrap + project-list custom sort (D-SEL-1) · 2026-11-25)
+
+> **Trigger**: user design-doctrine live audit (night of 2026-11-25) exposed two defects + one gap: "the artifacts-management column-width drag is very laggy" (D-BUG-1); "the list cards also don't auto-wrap" (D-BUG-2); "the left-column project list ... should also support custom sorting" (D-SEL-1). Root-cause audit: state/r1-2/tmp/UI-DESIGN-doctrine-conformance-20261125.md.
+
+### D-BUG-1 drag lag (WorkbenchPageLayout.tsx + ProjectWorkspace.tsx + WorkbenchPage.tsx)
+
+- **Root cause**: startRailSplitDrag / startProjSplitDrag called React setState on every mousemove event (the code comment self-documents "setState per frame during drag") -> the entire workbench subtree (left project tree + center + right artifacts/workflow panel incl. Antd Tree/Table) fully re-rendered at 60-125Hz pointer rate = lag.
+- **Fix** = the already-proven pattern of the Artifacts tree-column divider (useTreeColWidth, same mode since beta12.3): during drag, onMove mutates the DOM directly (style.width on the rail <aside> / left-column <div> element refs, zero re-renders); on mouseup, onUp does a single setState commit + one persist. Ref chain = useRef in the hook -> passed through WorkbenchPage -> attached in ProjectWorkspace.
+- Baseline measurement (pre-fix): synthetic 60-step @16ms drag on the admin-page artifacts tree-column divider + rAF frame-gap monitoring = 60fps zero lag = that divider was already DOM-direct and never lagged; the lag lived in the two setState-per-frame dividers (rail/projSplit).
+
+### D-BUG-2 tree-node long names not wrapping (Artifacts.tsx)
+
+- **Root cause**: the three tree-node title renderers (project name / workspace name / room name) set whiteSpace:"nowrap" + textOverflow:"ellipsis" explicitly on the name span = long names truncated on one line, the trailing status tag (e.g. "active") clipped at the column edge (confirmed by live DOM dump + screenshot: "L2 write-path smoke 00:27", "F1M Compat [act").
+- **Fix** = the three name spans drop nowrap/ellipsis -> auto-wrap allowed (overflowWrap:"anywhere" backstop for long tokens without spaces + minWidth:0); the tag stays trailing; the treenode row height grows with content automatically.
+
+### D-SEL-1 project-list custom sort (ProjectSidebar.tsx + Artifacts.tsx)
+
+- The left-column project-list sort Segmented gains "Custom" = drag-to-reorder project rows (HTML5 DnD: draggable + live reorder preview on dragover + idempotent moveBefore + join-guard against same-position re-render thrash). First entry into custom mode with no stored order = seeded by most-recent time.
+- The artifacts panel (global mode) project-sort Select gains a "Custom" option reading the same localStorage key (agentteams-qwenpaw-workbench:proj-custom-order) = the user order dragged out in the left column takes effect on the admin-page artifacts-management view (the "same selector" semantics).
+- Projects never ordered by the user trail at a 1e9 placeholder rank (avoids Infinity - Infinity = NaN breaking stable sort).
+- i18n: "Custom" reuses an existing key (worker domain), zero new keys.
+
+### Verification
+
+- tsc --noEmit = 0 errors; vite build OK (dist/index.js 3,836.80 kB); i18n gate = DICT 3381 missing=0 dup=0; topology-redesign vitest = 12/12 PASS.
+- Dual-instance live verification (QW2 L1 EN / QW3 L2 ZH) pending after deploy: rail-divider drag frame-gap monitoring + long-name wrap screenshots + custom-sort drag round-trip.
+
 ## 0.5.2-beta9.35 (1.2.9+ unified line · batch 9.35: artifacts panel dual fix — project-scope room-group filtering (F-R1) + narrow-rail drill-in single column (F-R2) · 2026-11-25)
 
 > **Trigger**: the beta9.34 dual-instance deep regression (regress-b934, PASS 14 / FAIL 1) exposed two defects (the remainder of user item-3 "everything is crammed together"): FINDING-R1 = in project-scope mode the MFGraph tree "Rooms" group still shows the account's full room list (L1 37 / L2 16) instead of filtering to the current project (minor, display-scope leak, contradicts the header-comment design claim); FINDING-R2 = at the default 320px rail the workspace summary table is squeezed into a ~28px right-edge sliver rendering one character per line (medium, core panel unreadable in the default experience: tree column default 260px flexShrink:0 + right column flex:1 leaves 28-65px + antd.Table without scroll.x + the narrow check uses viewport width instead of panel width -> wide viewport + narrow rail never enters drill-in mode).

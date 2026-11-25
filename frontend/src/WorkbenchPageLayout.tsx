@@ -268,6 +268,12 @@ export function useWorkbenchChatLayout(ctx: WorkbenchPageLayoutCtx) {
     const v = Number(readUiState(UI_STATE_KEY).projSplitW);
     return Number.isFinite(v) && v >= 380 && v <= 680 ? v : 500;
   });
+  // 拖拽期直接改 DOM + 松手提交 state（与 Artifacts useTreeColWidth 同款）：
+  // 旧实现每个 mousemove 事件一次 setProjSplitW = 整工作台子树每指针事件
+  // 全量 re-render（60–125Hz）= 左栏拖拽卡（用户报告 2026-11-25）。
+  // leftColRef = col1 元素 ref（ProjectWorkspace 挂）；拖拽期并发 re-render
+  // 不会重置 DOM 宽度（width prop 值未变 = React style diff 跳过写回）。
+  const leftColRef = React.useRef<HTMLDivElement | null>(null);
   const startProjSplitDrag = React.useCallback(
     (e: ReactNS.MouseEvent) => {
       e.preventDefault();
@@ -275,11 +281,13 @@ export function useWorkbenchChatLayout(ctx: WorkbenchPageLayoutCtx) {
       const startW = projSplitW;
       const clamp = (w: number) => Math.min(680, Math.max(380, w));
       const onMove = (ev: globalThis.MouseEvent) => {
-        setProjSplitW(clamp(startW + (ev.clientX - startX)));
+        const c = leftColRef.current;
+        if (c) c.style.width = `${clamp(startW + (ev.clientX - startX))}px`;
       };
       const onUp = (ev: globalThis.MouseEvent) => {
         window.removeEventListener("mousemove", onMove);
         window.removeEventListener("mouseup", onUp);
+        setProjSplitW(clamp(startW + (ev.clientX - startX)));
         mergeUiState({
           projSplitW: String(clamp(startW + (ev.clientX - startX))),
         });
@@ -291,7 +299,9 @@ export function useWorkbenchChatLayout(ctx: WorkbenchPageLayoutCtx) {
   );
 
   // beta9.30 T6：项目页右栏（工作流/产物）宽度——默认 320，280–640，
-  // 与 projSplitW 同一 ui-state 持久化；拖拽中每帧 setState，落点写盘一次。
+  // 与 projSplitW 同一 ui-state 持久化；拖拽期直接改 DOM，松手提交 state
+  // + 写盘一次（2026-11-25 修复：旧版拖拽中每帧 setState = 整页 re-render
+  // = 「产物管理栏宽度拖动很卡」根因）。
   // beta9.33：右栏 = 右锚定列，拖柄在栏左缘——鼠标左移（clientX 减小）
   // 必须加宽（startW - dx）；此前「startW + dx」方向反了（左拖变窄，
   // 分栏线反向移动，用户实锤 repro-project-drag.js）。projSplitW 的
@@ -309,6 +319,9 @@ export function useWorkbenchChatLayout(ctx: WorkbenchPageLayoutCtx) {
     },
     [mergeUiState],
   );
+  // railColRef = 右栏 <aside> 元素 ref（ProjectWorkspace 挂）；拖拽期
+  // onMove 直改 DOM width（零 re-render），onUp 一次性 setRailW + 写盘。
+  const railColRef = React.useRef<HTMLElement | null>(null);
   const startRailSplitDrag = React.useCallback(
     (e: ReactNS.MouseEvent) => {
       e.preventDefault();
@@ -318,11 +331,13 @@ export function useWorkbenchChatLayout(ctx: WorkbenchPageLayoutCtx) {
       const onMove = (ev: globalThis.MouseEvent) => {
         // 右锚定列符号：左移加宽（见上方 beta9.33 注释）。
         last = clampRailWidth(startW - (ev.clientX - startX));
-        setRailW(last);
+        const c = railColRef.current;
+        if (c) c.style.width = `${last}px`;
       };
       const onUp = () => {
         window.removeEventListener("mousemove", onMove);
         window.removeEventListener("mouseup", onUp);
+        setRailW(last);
         mergeUiState({ railW: String(last) });
       };
       window.addEventListener("mousemove", onMove);
@@ -375,8 +390,10 @@ export function useWorkbenchChatLayout(ctx: WorkbenchPageLayoutCtx) {
     chatListToggleBtn,
     projSplitW,
     startProjSplitDrag,
+    leftColRef,
     railW,
     setRailWPersist,
     startRailSplitDrag,
+    railColRef,
   };
 }

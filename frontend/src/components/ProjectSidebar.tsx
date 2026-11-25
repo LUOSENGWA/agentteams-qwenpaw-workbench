@@ -26,6 +26,37 @@ const ChevronRightIcon = pick("RightOutlined");
 /** 窗口宽 < 768 = 窄屏单窗（窗口模型断点，与聊天 800 阈值不同源）。 */
 const NARROW_WIN = 768;
 
+// 自定义排序（用户教义 D-SEL-1：左栏项目列表「还有可以自定义排序」）：
+// 拖拽重排项目行，顺序持久化于 localStorage；本 key 与 Artifacts 全局列表
+// 的「自定义」排序共用 = 两端同一选择器语义（同一份用户顺序）。
+const PROJ_CUSTOM_ORDER_KEY = "agentteams-qwenpaw-workbench:proj-custom-order";
+
+function readCustomOrder(): string[] {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(PROJ_CUSTOM_ORDER_KEY) || "[]");
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCustomOrder(order: string[]): void {
+  try {
+    window.localStorage.setItem(PROJ_CUSTOM_ORDER_KEY, JSON.stringify(order));
+  } catch {
+    // 隐私模式 / 存储满 = 丢持久化不丢交互
+  }
+}
+
+/** 把 fromId 移到 toId 之前（顺序数组）；toId 不在 = 移到末尾。 */
+function moveBefore(list: string[], fromId: string, toId: string): string[] {
+  const next = list.filter((x) => x !== fromId);
+  const idx = next.indexOf(toId);
+  if (idx >= 0) next.splice(idx, 0, fromId);
+  else next.push(fromId);
+  return next;
+}
+
 function fmtTime(ts?: number): string {
   if (!ts || !Number.isFinite(ts)) return "";
   const d = new Date(ts);
@@ -77,7 +108,11 @@ export function ProjectSidebar({
   const t = useThemeColors();
   const tr = useT();
   const [query, setQuery] = React.useState("");
-  const [sort, setSort] = React.useState<"recent" | "name">("recent");
+  const [sort, setSort] = React.useState<"recent" | "name" | "custom">("recent");
+  // 自定义顺序（runId 数组，用户拖拽设定）；空 = 尚未重排 = custom 模式
+  // 首次进入时按最近时间播种（下方 effect）。
+  const [customOrder, setCustomOrder] = React.useState<string[]>(() => readCustomOrder());
+  const [dragId, setDragId] = React.useState<string | null>(null);
 
   // 窗口宽追踪（rAF 合并，同 ProjectWorkspace 模式）→ 窄屏自动切换。
   const [winW, setWinW] = React.useState(() => window.innerWidth);
@@ -106,13 +141,37 @@ export function ProjectSidebar({
         (ev.title || "").toLowerCase().includes(q) ||
         ev.runId.toLowerCase().includes(q),
     );
+    if (sort === "custom") {
+      // 用户顺序优先；未被排过的项（新登记项目）按最近时间尾随（1e9 占位
+      // 避免 Infinity - Infinity = NaN 破坏稳定排序）。
+      const rank = new Map(customOrder.map((id, i) => [id, i]));
+      const r = (id: string) => {
+        const i = rank.get(id);
+        return i === undefined ? 1e9 : i;
+      };
+      arr.sort((a, b) => r(a.runId) - r(b.runId));
+      return arr;
+    }
     arr.sort((a, b) =>
       sort === "name"
         ? (a.title || a.runId).localeCompare(b.title || b.runId)
         : (b.ts || 0) - (a.ts || 0),
     );
     return arr;
-  }, [projects, query, sort]);
+  }, [projects, query, sort, customOrder]);
+
+  // 首次切到自定义排序且无已存顺序 = 按最近时间播种（给用户一个可重排的
+  // 起点，而不是空白）。
+  React.useEffect(() => {
+    if (sort !== "custom" || customOrder.length > 0 || projects.length === 0)
+      return;
+    const seeded = projects
+      .slice()
+      .sort((a, b) => (b.ts || 0) - (a.ts || 0))
+      .map((p) => p.runId);
+    setCustomOrder(seeded);
+    writeCustomOrder(seeded);
+  }, [sort, customOrder.length, projects]);
 
   const selectedEv =
     projects.find((p) => p.runId === selectedProjectId) ?? null;
@@ -149,10 +208,11 @@ export function ProjectSidebar({
         <antd.Segmented
           size="small"
           value={sort}
-          onChange={(v: string | number) => setSort(v as "recent" | "name")}
+          onChange={(v: string | number) => setSort(v as "recent" | "name" | "custom")}
           options={[
             { label: tr("时间 ↓"), value: "recent" },
             { label: tr("名称 A-Z"), value: "name" },
+            { label: tr("自定义"), value: "custom" },
           ]}
         />
       </div>
@@ -190,6 +250,29 @@ export function ProjectSidebar({
                   onClick={() =>
                     selected ? onClearSelection() : onSelectProject(ev.runId)
                   }
+                  draggable={sort === "custom"}
+                  onDragStart={(e) => {
+                    setDragId(ev.runId);
+                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.setData("text/plain", ev.runId);
+                  }}
+                  onDragOver={(e) => {
+                    // 自定义排序：悬停他行 = 拖动行移到该行之前（实时重排
+                    // 预览）；moveBefore 幂等 + join 守卫防同位反复触发渲染。
+                    if (!dragId || dragId === ev.runId) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    const base =
+                      customOrder.length > 0
+                        ? customOrder
+                        : visible.map((p) => p.runId);
+                    const moved = moveBefore(base, dragId, ev.runId);
+                    if (moved.join("\u0000") === base.join("\u0000")) return;
+                    setCustomOrder(moved);
+                    writeCustomOrder(moved);
+                  }}
+                  onDrop={(e) => e.preventDefault()}
+                  onDragEnd={() => setDragId(null)}
                   style={{
                     display: "flex",
                     alignItems: "center",
@@ -201,6 +284,7 @@ export function ProjectSidebar({
                     border: selected
                       ? `1px solid ${t.border}`
                       : "1px solid transparent",
+                    opacity: dragId === ev.runId ? 0.5 : 1,
                   }}
                 >
                   {tasks.length > 0 ? (
@@ -230,18 +314,21 @@ export function ProjectSidebar({
                   ) : (
                     <span style={{ width: 11, flexShrink: 0 }} />
                   )}
-                  <antd.Typography.Text
+                  {/* 长名自动换行（D-BUG-2 同类：列表卡片不截断，无空格长
+                      token 由 overflowWrap:anywhere 兜底断行）。 */}
+                  <span
                     style={{
                       flex: 1,
                       minWidth: 0,
                       fontSize: 13,
                       color: t.text,
                       fontWeight: selected ? 600 : 400,
+                      overflowWrap: "anywhere",
                     }}
-                    ellipsis={{ tooltip: ev.title || ev.runId }}
+                    title={ev.title || ev.runId}
                   >
                     {ev.title || ev.runId}
-                  </antd.Typography.Text>
+                  </span>
                   {(() => {
                     const rd = roomsByProject[ev.runId];
                     const rc = rd && Array.isArray(rd.rooms) ? rd.rooms.length : 0;

@@ -57,6 +57,19 @@ import { FileListBlock } from "./ArtifactsFileList";
 import { useTreeColWidth } from "./ArtifactsTreeCol";
 import { MfGitGraph } from "./MfGitGraph";
 
+// 自定义排序（用户教义 D-SEL-1「同一个选择器 + 可自定义排序」）：与
+// ProjectSidebar 左栏「自定义」共用同一 localStorage key = 一端拖出的
+// 用户顺序另一端生效。
+const PROJ_CUSTOM_ORDER_KEY = "agentteams-qwenpaw-workbench:proj-custom-order";
+function readProjCustomOrder(): string[] {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(PROJ_CUSTOM_ORDER_KEY) || "[]");
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
 const antd = host.antd;
@@ -129,9 +142,9 @@ function Artifacts(props: ArtifactsProps) {
   const [expandedKeys, setExpandedKeys] = React.useState<ReactNS.Key[]>([
     K_ROOT,
   ]);
-  const [projSort, setProjSort] = React.useState<"time_desc" | "name">(
-    "time_desc",
-  );
+  const [projSort, setProjSort] = React.useState<
+    "time_desc" | "name" | "custom"
+  >("time_desc");
   const [teamFilter, setTeamFilter] = React.useState<string>("all");
   const [preview, setPreview] = React.useState<PreviewFile | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -190,6 +203,17 @@ function Artifacts(props: ArtifactsProps) {
     let list = [...(events || [])];
     if (teamFilter !== "all")
       list = list.filter((e) => e.team_id === teamFilter);
+    if (projSort === "custom") {
+      // 用户顺序（localStorage 共享 key）优先；未排过的新项目按 1e9 尾随
+      // （避免 Infinity - Infinity = NaN 破坏稳定排序）。
+      const rank = new Map(readProjCustomOrder().map((id, i) => [id, i]));
+      list.sort((a, b) => {
+        const ra = rank.get(a.runId);
+        const rb = rank.get(b.runId);
+        return (ra === undefined ? 1e9 : ra) - (rb === undefined ? 1e9 : rb);
+      });
+      return list;
+    }
     list.sort((a, b) =>
       projSort === "name"
         ? (a.title || "").localeCompare(b.title || "")
@@ -492,13 +516,7 @@ function Artifacts(props: ArtifactsProps) {
                   minWidth: 0,
                 }}
               >
-                <span
-                  style={{
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
+                <span style={{ overflowWrap: "anywhere", minWidth: 0 }}>
                   {ws.name}
                 </span>
                 {ws.branches && ws.branches.length > 0 ? (
@@ -560,14 +578,7 @@ function Artifacts(props: ArtifactsProps) {
             minWidth: 0,
           }}
         >
-          <span
-            style={{
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-              fontWeight: 600,
-            }}
-          >
+          <span style={{ overflowWrap: "anywhere", fontWeight: 600, minWidth: 0 }}>
             {ev.title || ev.runId}
           </span>
           {ev.status ? (
@@ -631,13 +642,7 @@ function Artifacts(props: ArtifactsProps) {
               minWidth: 0,
             }}
           >
-            <span
-              style={{
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              }}
-            >
+            <span style={{ overflowWrap: "anywhere", minWidth: 0 }}>
               {r.name || r.room_id.slice(0, 16)}
             </span>
             {ev ? (
@@ -1014,11 +1019,14 @@ function Artifacts(props: ArtifactsProps) {
           <antd.Select
             size="small"
             value={projSort}
-            onChange={(v: unknown) => setProjSort(v as "time_desc" | "name")}
-            style={{ width: 104 }}
+            onChange={(v: unknown) =>
+              setProjSort(v as "time_desc" | "name" | "custom")
+            }
+            style={{ width: 112 }}
             options={[
               { value: "time_desc", label: tr("最近活跃") },
               { value: "name", label: tr("名称") },
+              { value: "custom", label: tr("自定义") },
             ]}
           />
         )}

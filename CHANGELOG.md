@@ -1,3 +1,30 @@
+## 0.5.2-beta9.36（1.2.9+ 统一线 · 批次 9 子批 36：拖拽卡顿根因修复（DOM 直改）+ 树节点长名自动换行 + 项目列表自定义排序（D-SEL-1）· 2026-11-25）
+
+> **起因**：用户设计教义回归实测（2026-11-25 夜）暴露两缺陷 + 一缺口：「产物管理的栏宽度拖动很卡」（D-BUG-1）；「列表卡片也没有自动换行」（D-BUG-2）；「左栏项目列表……还有可以自定义排序」（D-SEL-1）。根因审计见 state/r1-2/tmp/UI-DESIGN-doctrine-conformance-20261125.md。
+
+### D-BUG-1 拖拽卡顿（WorkbenchPageLayout.tsx + ProjectWorkspace.tsx + WorkbenchPage.tsx）
+
+- **根因**：startRailSplitDrag / startProjSplitDrag 每个 mousemove 事件一次 React setState（代码注释自证「拖拽中每帧 setState」）→ 整个工作台子树（左栏项目树 + 中栏 + 右栏产物/工作流面板含 Antd Tree/Table）@ 60-125Hz 指针速率全量 re-render = 卡。
+- **修复** = Artifacts 树列分栏（useTreeColWidth，自 beta12.3 同款）已验证的模式：拖拽期 onMove 直接改 DOM（rail <aside> / 左栏 <div> 元素 ref 的 style.width，零 re-render），松手 onUp 一次性 setState 提交 + 写盘一次。ref 链 = hook 内 useRef → WorkbenchPage 透传 → ProjectWorkspace 挂元素。
+- 对照实测（修复前基线）：管理页产物管理树列分栏合成拖拽 60 步 @16ms + rAF 帧间隔监控 = 60fps 零卡顿 = 该分栏本就 DOM 直改，不卡；卡的是 rail/projSplit 两个 setState-per-frame 分栏。
+
+### D-BUG-2 树节点长名不换行（Artifacts.tsx）
+
+- **根因**：三处树节点标题渲染器（项目名 / 工作区名 / 房间名）的 name span 显式 whiteSpace:"nowrap" + textOverflow:"ellipsis" = 长名单行截断、尾部状态 tag（active 等）被列边裁掉（实测 DOM + 截图实锤「L2 write-path smoke 00:27」「F1M Compat [act」）。
+- **修复** = 三处 name span 去 nowrap/ellipsis → 允许自动换行（overflowWrap:"anywhere" 兜底无空格长 token + minWidth:0）；tag 保持尾随；treenode 行高随内容自动增高。
+
+### D-SEL-1 项目列表自定义排序（ProjectSidebar.tsx + Artifacts.tsx）
+
+- 左栏项目列表排序 Segmented 增「自定义」= 拖拽重排项目行（HTML5 DnD：draggable + dragover 实时重排预览 + moveBefore 幂等 + join 守卫防同位反复渲染）；首次进入自定义模式无已存顺序 = 按最近时间播种。
+- 产物面板（全局模式）项目排序 Select 增「自定义」选项，读同一 localStorage key（agentteams-qwenpaw-workbench:proj-custom-order）= 左栏拖出的用户顺序在产物管理全局面生效（「同一个选择器」语义）。
+- 未排过的新项目按 1e9 占位尾随（避免 Infinity - Infinity = NaN 破坏稳定排序）。
+- i18n：「自定义」既有键复用（worker 域），零新键。
+
+### 验证
+
+- tsc --noEmit = 0 error；vite build OK（dist/index.js 3,836.80 kB）；i18n 门 = DICT 3381 缺=0 重=0；topology-redesign vitest = 12/12 PASS。
+- live 双端验证（QW2 L1 EN / QW3 L2 ZH）待部署后执行：rail 分栏拖拽帧间隔监控 + 长名换行截图 + 自定义排序拖拽往返。
+
 ## 0.5.2-beta9.35（1.2.9+ 统一线 · 批次 9 子批 35：产物面板双修——项目作用域房间组过滤（F-R1）+ 窄 rail 面板钻入式单栏（F-R2）· 2026-11-25）
 
 > **起因**：beta9.34 双端全方位回归（regress-b934，PASS 14 / FAIL 1）暴露两缺陷（用户 item-3「全部挤在一起了」的剩余面）：FINDING-R1 = 项目作用域模式 MFGraph 树「房间」组仍显示账号全量房间（L1 37 / L2 16），未按当前项目过滤（minor，显示 scope 泄漏，与头注设计声明矛盾）；FINDING-R2 = 默认 320px rail 下工作区汇总表被挤成右缘约 28px 单字符竖排（中等，默认体验核心面板不可读：树列默认 260px flexShrink:0 + 右栏 flex:1 仅剩 28-65px + antd.Table 无 scroll.x + narrow 判定用 viewport 宽度而非面板宽度 → 宽视口 + 窄 rail 不走钻入式）。
