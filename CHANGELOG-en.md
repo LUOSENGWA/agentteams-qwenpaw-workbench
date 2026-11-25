@@ -1,3 +1,43 @@
+## 0.5.2-beta9.34 (1.2.9+ unified line · batch 9.34: i18n module-level translate() always-falls-back-to-Chinese fix on EN pages — host useLocale is a React hook · 2026-11-25)
+
+> **Trigger**: during the beta9.33 live cross-instance verification: on the EN page (QW2/L1) clicking a private project source room -> server 403 M_FORBIDDEN -> the inline error rendered the **Chinese source text** ("Join failed: 该房间为私有且当前账号未被邀请，无法直接加入") even though the DICT holds the EN counterpart. Root cause = a pre-existing product bug (first exposure this round): the module-level translate() calls the host useLocale() from an event callback (non-render context), but useLocale is a React hook -> throws React #321 (Invalid hook call) -> the old try/catch swallowed it -> lang always fell back to "zh". Confirmed empirically on the live page: calling host.useLocale() from page context = THREW #321.
+
+### Root cause
+
+Among the host API surface (React/ReactDOM/antd/useTheme/useLocale/...), useLocale carries the "use" prefix = React hook semantics: legal inside a render pass (useT()/useLang() go this route = component rendering is fully EN-correct), illegal outside (Invalid hook call #321). The module-level translate() in i18n.ts (route labels / event callbacks / other hook-less scenarios) previously called h.useLocale() directly with a try/catch -> the exception was swallowed -> every module-level translate() path on EN pages rendered the Chinese source text.
+
+### Fix (frontend/src/i18n.ts)
+
+- useLang() now writes a module-level mirror lastLang on every render pass (idempotent assignment, no side effects).
+- translate() reads the lastLang mirror instead of calling the host hook. Before the first render the mirror = "zh" = identical to the old behavior (no regression).
+
+### Verification
+
+- tsc --noEmit = 0 errors; vite build OK; i18n gate = DICT 3381 missing=0 dup=0; topology-redesign vitest = 12/12 PASS.
+- QW2 (EN) live: private room 403 -> inline = "Join failed: This room is private and your account has not been invited — it cannot be joined directly" (join POST genuinely sent + server 403 M_FORBIDDEN returned as-is).
+- QW3 (ZH) behavior unchanged (mirror always zh = source text).
+- Screenshots: state/r1-2/tmp/b934-qw{2,3}-s*.png.
+
+## 0.5.2-beta9.33 (1.2.9+ unified line · batch 9.33: workbench 5-item user batch — rail workflow tab topology revival / drag direction inversion / artifacts panel project scoping / Manage domain #10 "Artifact Management" / room-join error root cause · 2026-11-25)
+
+> **Trigger**: user screenshot batch of 5 items (verbatim quotes = state/r1-2/UI-FIX-beta9.33-9.34-workbench-rail-topology-artifacts.md §1): (1) workflow topology disappeared, task board entry = home page ONLY; (2) per-column widths adjustable + remembered, left-drag moves the rail the wrong way; (3) artifacts panel shows everything crammed together — scope it by the left-column project/room selection; (4) all-projects all-artifacts incl. MFGraph belongs in a Manage-page "Artifact Management" domain as the global manager, and the topology should follow the selection with drill-down; (5) clicking rooms gives 500 or "401". Design decisions first = state/r1-2/UI-DESIGN-20261125-workbench-rail-topology-artifacts.md (D-A…D-E).
+
+### Implementation
+
+- **D-A rail "Workflow" tab = TopologyView revived** (components/ProjectWorkflowPanel.tsx rewritten 429->227 lines; workflowboard/TopologyView.tsx +initialLevel prop): no project selected = honest empty state (no board button); project selected = initialLevel="project" project master graph (0 tasks = honest single-project-node state); task-room scope = pre-filtered clone via scopeProjectWorkflow; clicking a project node at portfolio level = drill = switch left-column selection. **All board entries removed from the rail** -> the task board's only entry = the home-page quick-action card (route.openTaskBoard).
+- **D-C rail drag direction inversion fix** (WorkbenchPageLayout.tsx L320): the rail is right-anchored, the handle sits at the rail's LEFT edge, dragging left must widen = clampRailWidth(startW - (ev.clientX - startX)) (sign flip + technical comment). Width memory = the existing railW ui-state (live-verified this batch: after dragging, localStorage railW=416).
+- **D-B artifacts panel project scoping** (components/Artifacts.tsx +project prop): the project-page rail "Artifacts" tab = selected project -> events seeded [project] (zero extra requests) + single visible project + team/sort controls hidden + scopeTag "Project scope"; unselected = honest empty state. Global form (no prop) = used by the Manage page.
+- **D-D Manage domain #10 "Artifact Management"** (manage/useManageNav.ts + ManageRail.tsx + ManagePage.tsx + lib/tabRoute.ts WbManageSection synced 9->10): adminOnly rail row (BoxIcon), full-page domain = global Artifacts (all projects + MFGraph master-management surface); invisible to L2.
+- **D-E room-join error root cause** (lib/matrixRoomErrors.ts new + WorkbenchPage.tsx handleJoinRoom): stale regtest room IDs carry server part d41.example (local Matrix = matrix-local.agentteams.io:18080) -> join 500 "error sending request" -> a preflight compares server parts locally and sends **no HTTP at all** on mismatch, showing "This room belongs to server {s} (not this environment) and cannot be joined"; private room 403 not-public -> "This room is private and your account has not been invited — it cannot be joined directly" (the D6 controller-side gap = the controller never invites humans into project source rooms, registered); 401/stale token -> "Session expired — refresh the page and retry".
+- **i18n**: workflow domain +7 keys / manage domain +1 key (all with EN counterparts).
+
+### Verification
+
+- tsc --noEmit = 0 errors; vite build OK; i18n gate = DICT 3381 missing=0 dup=0; topology-redesign vitest = 12/12 PASS.
+- QW2 (L1 EN) live: topology single-project-node state (0 task(s) · 1 Node / 0 links) + no board button; artifacts scopeTag "Project scope"; Manage "Artifact Management" row + global surface (no scope tag + MFGraph section); stale room preflight = 0 join POSTs + EN message; private room = 1 join POST + server 403 + EN friendly message; rail dragged left 96px -> railW 320->416 + persisted.
+- QW3 (L2 ZH) live: same paths rendered in ZH (Project scope tag); the "Artifact Management" row is invisible to L2 (adminOnly); clicking an already-joined room = opens the chat directly (correct semantics).
+- Screenshots: state/r1-2/tmp/b934-qw{2,3}-s*.png + b933-qw2-s*.png.
+
 ## 0.5.2-beta9.32 (1.2.9+ unified line · batch 9.32: Artifacts Tree sub-view selection navigation fix — off-by-one split indices on the consumer side of mf: keys · 2026-11-25)
 
 > **Trigger**: the round-64b cross-instance regression (beta9.31) found in the Artifacts "Tree" sub-view: the tree renders real data (project/workspace nodes fine), but selecting a project leaves the right pane at "No workspaces for this project yet", and selecting a workspace/room cannot load the file list — the whole artifacts-tree navigation chain was broken.

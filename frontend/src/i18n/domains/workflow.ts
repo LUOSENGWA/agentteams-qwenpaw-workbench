@@ -584,4 +584,21 @@ export const workflowDict: Record<string, { en: string }> = {
   "快照详情加载失败": { en: "Failed to load the snapshot detail" },
   "该快照暂无文件": { en: "This snapshot has no files yet" },
   "作者": { en: "Author" },
+  // ── beta9.33：房间加入错误语义化 + 项目页右栏作用域空态 ──
+  "该房间属于服务器 {s}（非本环境），无法加入": {
+    en: "This room belongs to server {s} (not this environment) and cannot be joined",
+  },
+  "登录状态已失效——请刷新页面后重试": {
+    en: "Session expired — reload the page and retry",
+  },
+  "该房间为私有且当前账号未被邀请，无法直接加入": {
+    en: "This room is private and your account has not been invited — it cannot be joined directly",
+  },
+  "无法连接该房间所在服务器（房间可能已失效或服务器名不匹配）": {
+    en: "Cannot reach the server hosting this room (the room may be stale or its server name does not match)",
+  },
+  "选中左侧项目后，这里显示该项目的产物": {
+    en: "Select a project in the left column to show its artifacts here",
+  },
+  "项目作用域": { en: "Project scope" },
 };

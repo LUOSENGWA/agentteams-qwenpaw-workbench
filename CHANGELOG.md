@@ -1,3 +1,43 @@
+## 0.5.2-beta9.34（1.2.9+ 统一线 · 批次 9 子批 34：i18n 模块级 translate() EN 页面恒回退中文修复——宿主 useLocale 是 React hook · 2026-11-25）
+
+> **起因**：beta9.33 双端 live 验证发现：EN 页面（QW2/L1）点私有项目 source 房 → 服务端 403 M_FORBIDDEN → 行内错误显示**中文源文本**「Join failed: 该房间为私有且当前账号未被邀请，无法直接加入」——DICT 里有 EN 对照却未生效。根因 = 既有产品 bug（本轮首次暴露）：模块级 translate() 在事件回调（非 render 上下文）直接调用宿主 useLocale()，而它是 React hook → 抛 React #321（Invalid hook call）→ 旧 try/catch 吞掉异常 → lang 恒回退 "zh"。活页面实测证实：页面上下文直接调用 host.useLocale() = THREW #321。
+
+### 根因
+
+宿主 API 面（React/ReactDOM/antd/useTheme/useLocale/…）中 useLocale 带 use 前缀 = React hook 语义：render pass 内调用合法（useT()/useLang() 走此路 = 组件渲染面全 EN 正常），render pass 外调用 = Invalid hook call（#321）。i18n.ts 的模块级 translate()（路由 label / 事件回调等无 hook 场景）旧实现直接 h.useLocale() + try/catch → 异常被吞 → EN 页面任何走模块级 translate() 的路径渲染中文源文本。
+
+### 修复（frontend/src/i18n.ts）
+
+- useLang() 每次 render pass 写模块级镜像 lastLang（幂等赋值，零副作用）。
+- translate() 改读镜像 lastLang，不再调用宿主 hook。首 render 前镜像 = "zh" = 与旧行为一致（不回归）。
+
+### 验证
+
+- tsc --noEmit = 0 error；vite build OK；i18n 门 = DICT 3381 缺=0 重=0；topology-redesign vitest = 12/12 PASS。
+- QW2（EN）live：私有房 403 → 行内 = 「Join failed: This room is private and your account has not been invited — it cannot be joined directly」（join POST 真实发出 + 服务端 403 M_FORBIDDEN 原样返回）。
+- QW3（ZH）行为不变（镜像恒 zh = 源文本）。
+- 截图：state/r1-2/tmp/b934-qw{2,3}-s*.png。
+
+## 0.5.2-beta9.33（1.2.9+ 统一线 · 批次 9 子批 33：工作台 5 项用户批——右栏工作流 tab 拓扑回归 / 拖拽方向反修 / 产物面板项目作用域 / 管理页第 10 域「产物管理」/ 房间加入报错根因 · 2026-11-25）
+
+> **起因**：用户截图批 5 项（原话全文 = state/r1-2/UI-FIX-beta9.33-9.34-workbench-rail-topology-artifacts.md §1）：① 工作流拓扑没了、任务看板只留首页入口；② 每栏宽度可调整+记忆、左拖右移方向反了；③ 产物面板全挤一起、应随左栏项目/群区分范围；④ 全项目全产物+MFGraph 放管理页「产物管理」总管理，拓扑点到哪显示到哪；⑤ 点群不是 500 就是 401。设计裁决先行 = state/r1-2/UI-DESIGN-20261125-workbench-rail-topology-artifacts.md（D-A…D-E）。
+
+### 实现面
+
+- **D-A 右栏「工作流」= TopologyView 回归**（components/ProjectWorkflowPanel.tsx 429→227 行重写；workflowboard/TopologyView.tsx +initialLevel prop）：未选项目 = 诚实空态（⛓ + 无看板按钮）；选中 = initialLevel="project" 项目主图（0 任务 = 单项目节点诚实态）；任务房 scope = scopeProjectWorkflow 预裁剪克隆；portfolio 层点项目节点 = drill 切左栏选中。**删除右栏全部看板入口** → 任务看板唯一入口 = 首页快捷卡（route.openTaskBoard）。
+- **D-C 右栏拖拽方向反修**（WorkbenchPageLayout.tsx L320）：右锚定列 handle 在 rail 左缘，左拖必须加宽 = clampRailWidth(startW - (ev.clientX - startX))（符号翻转 + 技术注释）。宽度记忆 = 既有 railW ui-state（本批 live 验证：拖后 localStorage railW=416）。
+- **D-B 产物面板项目作用域**（components/Artifacts.tsx +project prop）：项目页右栏「产物」tab = 选中项目 → 事件种子 [project]（零额外请求）+ 单项目可见 + 隐藏 team/排序控件 + scopeTag「项目作用域」；未选 = 诚实空态。全局形态（不传 prop）= 管理页用。
+- **D-D 管理页第 10 域「产物管理」**（manage/useManageNav.ts + ManageRail.tsx + ManagePage.tsx + lib/tabRoute.ts WbManageSection 同步 9→10）：adminOnly rail 行（BoxIcon），full-page 域 = 全局 Artifacts（全项目 + MFGraph 总管理面）；L2 不可见。
+- **D-E 房间加入报错根因**（lib/matrixRoomErrors.ts 新 + WorkbenchPage.tsx handleJoinRoom）：陈旧 regtest 房间 ID 服务器段 = d41.example（本地 Matrix = matrix-local.agentteams.io:18080）→ join 500「error sending request」= preflight 本地比对服务器段，不匹配**不发 HTTP** 直接「该房间属于服务器 {s}（非本环境），无法加入」；私有房 403 not public → 「该房间为私有且当前账号未被邀请，无法直接加入」（D6 controller 侧缺口 = 建项目 source 房从不邀请 human，已登记）；401/token 失效 → 「登录状态已失效——请刷新页面后重试」。
+- **i18n**：workflow 域 +7 键 / manage 域 +1 键（全带 EN 对照）。
+
+### 验证
+
+- tsc --noEmit = 0 error；vite build OK；i18n 门 = DICT 3381 缺=0 重=0；topology-redesign vitest = 12/12 PASS。
+- QW2（L1 EN）live：拓扑单项目节点态（0 task(s) · 1 Node / 0 links）+ 无看板按钮；产物 scopeTag「Project scope」；管理页「Artifact Management」行 + 全局面（无 scope tag + MFGraph 区）；陈旧房 preflight = 0 个 join POST + EN 文案；私有房 = join POST 1 次 + 服务端 403 + EN 友好句；右栏左拖 96px → railW 320→416 + 持久化。
+- QW3（L2 ZH）live：同路径 ZH 渲染（项目作用域 tag）；「产物管理」行对 L2 不可见（adminOnly）；已加入房间点击 = 直接开聊天（正确语义）。
+- 截图：state/r1-2/tmp/b934-qw{2,3}-s*.png + b933-qw2-s*.png。
+
 ## 0.5.2-beta9.32（1.2.9+ 统一线 · 批次 9 子批 32：Artifacts Tree 子视图选中导航修复——mf: 键消费侧 split 下标 off-by-one · 2026-11-25）
 
 > **起因**：round-64b 双端回归（beta9.31）在 Artifacts「Tree」子视图发现：树可渲染真实数据（项目/workspace 节点正常），但选中项目右栏恒显示「No workspaces for this project yet / 该项目暂无工作区」，workspace/房间选中同样无法加载文件列表——产物树导航链路整体不可用。

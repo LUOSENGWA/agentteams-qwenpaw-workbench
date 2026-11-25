@@ -1,5 +1,5 @@
 /**
- * ManageRail.tsx — 「管理」页左栏九域导航（L0）。
+ * ManageRail.tsx — 「管理」页左栏十域导航（L0）。
  *
  * P0-B item4 正式并入：团队 / CRD / 人员 / 文件 / 集群（原有五域）+
  * 知识库 / 模型（仅管理员）/ 自检 / 配置（原独立 tab，WorkbenchPage
@@ -18,6 +18,7 @@ import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
 import {
   BrainIcon,
+  BoxIcon,
   DocIcon,
   FolderIcon,
   NotesIcon,
@@ -50,6 +51,7 @@ const RAIL_ITEMS: {
   { key: "crd", label: "CRD 管理", Icon: NotesIcon, adminOnly: true },
   { key: "people", label: "人员管理", Icon: UsersIcon, adminOnly: true },
   { key: "files", label: "文件管理", Icon: FolderIcon },
+  { key: "artifacts", label: "产物管理", Icon: BoxIcon, adminOnly: true },
   { key: "cluster", label: "集群管理", Icon: WrenchIcon, adminOnly: true },
   { key: "knowledge", label: "知识库", Icon: DocIcon, adminOnly: true },
   { key: "models", label: "模型", Icon: BrainIcon, adminOnly: true },

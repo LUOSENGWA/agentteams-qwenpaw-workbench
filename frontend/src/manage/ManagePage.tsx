@@ -45,6 +45,7 @@ import CrdSection from "./CrdSection";
 import PeopleSection from "./PeopleSection";
 import FilesSection from "./FilesSection";
 import ClusterSection from "./ClusterSection";
+import Artifacts from "../components/Artifacts";
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
@@ -110,6 +111,8 @@ const SECTION_TITLE: Record<ManageSection, string> = {
   models: "模型",
   selfcheck: "自检",
   settings: "配置",
+  // 产物管理全页域（Artifacts 全局模式：全项目列表 + 团队筛选 + 逐项目树）。
+  artifacts: "产物管理",
 };
 
 function ManagePage(props: ManagePageProps) {
@@ -271,11 +274,11 @@ function ManagePage(props: ManagePageProps) {
     setClusterView,
   } = nav;
 
-  // P0-B item4：全页域判定（知识库/模型/自检/配置绕过栏 grid 单栏铺满）。
+  // P0-B item4：全页域判定（知识库/模型/自检/配置/产物管理绕过栏 grid 单栏铺满）。
   const isFullPage = (FULL_PAGE_SECTIONS as readonly string[]).includes(section);
   // L1 域守卫（rail 行对 L2 已隐藏；此处守深链/记忆域误入）：
-  // 模型/CRD/人员/集群/知识库 = 整域 L1 管理面，L2 一律回团队域。
-  const L1_SECTIONS = ["models", "crd", "people", "cluster", "knowledge"] as const;
+  // 模型/CRD/人员/集群/知识库/产物管理 = 整域 L1 管理面，L2 一律回团队域。
+  const L1_SECTIONS = ["models", "crd", "people", "cluster", "knowledge", "artifacts"] as const;
   React.useEffect(() => {
     if (!isAdmin && (L1_SECTIONS as readonly string[]).includes(section)) {
       setSection("team");
@@ -284,7 +287,12 @@ function ManagePage(props: ManagePageProps) {
   }, [section, isAdmin]);
 
   const renderFullPage = () =>
-    section === "knowledge"
+    section === "artifacts" ? (
+      // 产物管理 = Artifacts 全局模式（不传 project prop = 全项目列表 +
+      // 团队筛选 + 逐项目树；项目作用域模式由 WorkbenchPage 项目页右栏
+      // artifactsRailEl 传 project 消费，与本全页域互不干涉）。
+      <Artifacts />
+    ) : section === "knowledge"
       ? renderKnowledge?.()
       : section === "models"
         ? renderModels?.()
@@ -642,7 +650,7 @@ function ManagePage(props: ManagePageProps) {
           </div>
         </div>
       ) : isFullPage ? (
-        // ── P0-B item4：全页域（知识库/模型/自检/配置）单栏铺满；
+        // ── P0-B item4：全页域（知识库/模型/自检/配置/产物管理）单栏铺满；
         // 域导航 rail 保留（≥3 栏展开时内联成第一列；窄屏走抽屉）──
         <div
           style={{

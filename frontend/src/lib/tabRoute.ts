@@ -30,7 +30,8 @@ export type WbTabKey = "home" | "projects" | "team" | "inbox";
 export type WbRightTab = "workflow" | "artifacts";
 
 /** 管理页域（P0-B item4：5→9，与 ManagePage/useManageNav 同构——
- * 前 5 为 ManageRail 栏内域，后 4 为全页域；原 P0 临时入口行已删）。 */
+ * 前 5 为 ManageRail 栏内域，后 4 为全页域；原 P0 临时入口行已删。
+ * beta9.33：+「产物管理」全页域（MFGraph 产物总管理面，L1-only）→ 9→10。 */
 export type WbManageSection =
   | "team"
   | "crd"
@@ -40,7 +41,8 @@ export type WbManageSection =
   | "knowledge"
   | "models"
   | "selfcheck"
-  | "settings";
+  | "settings"
+  | "artifacts";
 
 /** 顶层 tab 顺序 = 顶栏/移动端快捷条渲染顺序（权威 IA：首页/项目/管理/通知；
  * beta9.19 起任务看板 = 首页入口，不在顶层）。 */
@@ -58,6 +60,7 @@ export const WB_MANAGE_SECTIONS: readonly WbManageSection[] = [
   "models",
   "selfcheck",
   "settings",
+  "artifacts",
 ];
 
 export interface TabRoute {

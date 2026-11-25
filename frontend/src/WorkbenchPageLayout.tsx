@@ -292,6 +292,10 @@ export function useWorkbenchChatLayout(ctx: WorkbenchPageLayoutCtx) {
 
   // beta9.30 T6：项目页右栏（工作流/产物）宽度——默认 320，280–640，
   // 与 projSplitW 同一 ui-state 持久化；拖拽中每帧 setState，落点写盘一次。
+  // beta9.33：右栏 = 右锚定列，拖柄在栏左缘——鼠标左移（clientX 减小）
+  // 必须加宽（startW - dx）；此前「startW + dx」方向反了（左拖变窄，
+  // 分栏线反向移动，用户实锤 repro-project-drag.js）。projSplitW 的
+  // 拖柄在左栏右缘 = 右移加宽，「startW + dx」正确，不动。
   const [railW, setRailW] = React.useState<number>(() =>
     clampRailWidth(Number(readUiState(UI_STATE_KEY).railW)),
   );
@@ -312,7 +316,8 @@ export function useWorkbenchChatLayout(ctx: WorkbenchPageLayoutCtx) {
       const startW = railWRef.current;
       let last = startW;
       const onMove = (ev: globalThis.MouseEvent) => {
-        last = clampRailWidth(startW + (ev.clientX - startX));
+        // 右锚定列符号：左移加宽（见上方 beta9.33 注释）。
+        last = clampRailWidth(startW - (ev.clientX - startX));
         setRailW(last);
       };
       const onUp = () => {

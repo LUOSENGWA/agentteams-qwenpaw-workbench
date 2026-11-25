@@ -23,6 +23,8 @@ export type TopologyViewProps = {
   events: WorkflowEvent[];
   project?: WorkflowEvent | null;
   scope?: "all" | "team";
+  /** 初始层级（缺省 "portfolio"；项目级承载面传 "project" 直入子项目图）。 */
+  initialLevel?: TopoLevel;
   t: ThemeColors;
   tr: (key: string) => string;
   onSelectProject?: (runId: string) => void;
@@ -39,9 +41,10 @@ function kindLabel(kind: TopoNode["kind"], tr: (k: string) => string): string {
 }
 
 export function TopologyView(props: TopologyViewProps) {
-  const { events, project, scope, t, tr, onSelectProject, onSelectTask } = props;
+  const { events, project, scope, t, tr, initialLevel, onSelectProject, onSelectTask } = props;
   const { narrow } = useWbViewport();
-  const [level, setLevel] = React.useState<TopoLevel>("portfolio");
+  // 初值取 initialLevel（useState 仅首次渲染读取）；未传 = "portfolio"，行为不变。
+  const [level, setLevel] = React.useState<TopoLevel>(initialLevel ?? "portfolio");
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [hoverId, setHoverId] = React.useState<string | null>(null);
 

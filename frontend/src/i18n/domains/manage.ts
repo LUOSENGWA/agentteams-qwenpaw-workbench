@@ -5,6 +5,9 @@
 export const manageDict: Record<string, { en: string; zh?: string }> = {
   "修改": { en: "Modified" },
 
+  // ── beta9.33：「产物管理」全页域（全项目 + MFGraph 总管理面，L1-only）──
+  "产物管理": { en: "Artifact Management" },
+
   // ── 文件列表：Finder 风格列 ──
   "类型": { en: "Kind" },
   "详细类型": { en: "Detailed type" },

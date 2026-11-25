@@ -20,6 +20,9 @@
 //   房间产物 = rooms prop 房间 ↔ 项目房间映射（source_room_id /
 //              project_room_id / 任务房）→ 绑定项目的 MFGraph 树；
 //              未绑定房间诚实标注。
+//   项目作用域模式（传入 project prop）= 调用方已加载的项目对象直接 seed
+//              events=[project]（零 fetchWorkflowProjects 请求）；探测/取树/
+//              房间映射/图形子视图均自然只覆盖该项目。
 import { BoxIcon, WarnIcon } from "./icons";
 import type * as ReactNS from "react";
 
@@ -60,6 +63,11 @@ const LeftIcon = pick("LeftOutlined");
 interface ArtifactsProps {
   rooms?: { room_id: string; name: string }[];
   onBack?: () => void;
+  /** 项目作用域模式：传入 project = events 直接 seed 为 [project]（零
+   * fetchWorkflowProjects 请求，项目对象由调用方已加载传入），探测/取树/
+   * 房间映射/图形子视图均只覆盖该项目；undefined/null = 全局模式（全项目
+   * 列表 + 团队筛选 + 逐项目树，现状行为）。 */
+  project?: WorkflowEvent | null;
 }
 
 // 树节点 key（:: 分隔——项目/工作区 id 可能含 : 与 -，裸 : 切分会歧义）
@@ -97,7 +105,7 @@ type MfTreeNode = {
 function Artifacts(props: ArtifactsProps) {
   const t = useThemeColors();
   const tr = useT();
-  const { rooms = [], onBack } = props;
+  const { rooms = [], onBack, project } = props;
 
   const [events, setEvents] = React.useState<WorkflowEvent[] | null>(null);
   const [probe, setProbe] = React.useState<MfgraphProbe | null>(null);
@@ -147,8 +155,10 @@ function Artifacts(props: ArtifactsProps) {
     return m;
   }, [events]);
 
-  // 可见项目（排序 + 团队筛选，纯前端，零后端改动）
+  // 可见项目（排序 + 团队筛选，纯前端，零后端改动）；项目作用域模式 =
+  // 仅该项目（单一项目，团队筛选/项目排序控件不渲染）。
   const visibleProjects = React.useMemo(() => {
+    if (project) return [project];
     let list = [...(events || [])];
     if (teamFilter !== "all")
       list = list.filter((e) => e.team_id === teamFilter);
@@ -158,7 +168,7 @@ function Artifacts(props: ArtifactsProps) {
         : (b.ts || 0) - (a.ts || 0),
     );
     return list;
-  }, [events, projSort, teamFilter]);
+  }, [events, projSort, teamFilter, project]);
 
   const teamOptions = React.useMemo(() => {
     const s = new Set<string>();
@@ -184,13 +194,24 @@ function Artifacts(props: ArtifactsProps) {
       });
   }, []);
 
-  // 主加载：项目快照 + MFGraph 可用性探测 → 逐项目取树（互不拖垮）
+  // 主加载：项目快照 + MFGraph 可用性探测 → 逐项目取树（互不拖垮）。
+  // 项目作用域模式 = events 直接 seed 为 [project]（零项目列表请求，
+  // 项目对象由调用方已加载传入），仅对该项目探测 + 取树。
   const refresh = React.useCallback(async (force = false) => {
-    if (force) invalidateTags(["projects"]);
     setGraphTick((n) => n + 1);
     setTreeByProject({});
     setWsFiles({});
     inflight.current.clear();
+    if (project) {
+      setEvents([project]);
+      const pr = await probeMfgraph(project.runId, force);
+      setProbe(pr);
+      if (pr.available) {
+        await loadTree(project.runId, project.title || project.runId);
+      }
+      return;
+    }
+    if (force) invalidateTags(["projects"]);
     const proj = await fetchWorkflowProjects(force);
     setEvents(proj.events);
     // 探针 = 项目上下文（无租户级探针端点）：以首个项目为探针载体；
@@ -211,7 +232,7 @@ function Artifacts(props: ArtifactsProps) {
         return void loadTree(pid, ev?.title || pid);
       }),
     );
-  }, [loadTree]);
+  }, [loadTree, project]);
 
   React.useEffect(() => {
     void refresh(false);
@@ -844,6 +865,35 @@ function Artifacts(props: ArtifactsProps) {
     </div>
   );
 
+  // 项目作用域模式的作用域标签（树区顶部——让作用域可见；全局模式不渲染）。
+  const scopeTag = project ? (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 6,
+        fontSize: 12,
+        color: t.textSecondary,
+        minWidth: 0,
+      }}
+    >
+      <BoxIcon size={12} style={{ flexShrink: 0 }} />
+      <span
+        style={{
+          fontWeight: 600,
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          whiteSpace: "nowrap",
+        }}
+      >
+        {project.title || project.runId}
+      </span>
+      <antd.Tag style={{ margin: 0, flexShrink: 0 }}>
+        {tr("项目作用域")}
+      </antd.Tag>
+    </div>
+  ) : null;
+
   return (
     // 高度链容器化（RoomChat 同款）：tabpane 定高 → 本根 flex 列 100%，
     // 内容区 flex:1 内滚（弃 calc(100vh-280px) 魔法值）。
@@ -904,16 +954,19 @@ function Artifacts(props: ArtifactsProps) {
             ]}
           />
         ) : null}
-        <antd.Select
-          size="small"
-          value={projSort}
-          onChange={(v: unknown) => setProjSort(v as "time_desc" | "name")}
-          style={{ width: 104 }}
-          options={[
-            { value: "time_desc", label: tr("最近活跃") },
-            { value: "name", label: tr("名称") },
-          ]}
-        />
+        {project ? null : (
+          // 项目作用域模式 = 单一项目，排序无意义，不渲染。
+          <antd.Select
+            size="small"
+            value={projSort}
+            onChange={(v: unknown) => setProjSort(v as "time_desc" | "name")}
+            style={{ width: 104 }}
+            options={[
+              { value: "time_desc", label: tr("最近活跃") },
+              { value: "name", label: tr("名称") },
+            ]}
+          />
+        )}
         <antd.Button
           icon={<ReloadIcon />}
           size="small"
@@ -985,6 +1038,7 @@ function Artifacts(props: ArtifactsProps) {
                 paddingRight: 8,
               }}
             >
+              {scopeTag}
               <antd.Tree
                 blockNode
                 treeData={treeData}
@@ -1079,6 +1133,7 @@ function Artifacts(props: ArtifactsProps) {
           </div>
         ) : (
           <div style={{ flex: 1, minWidth: 0, overflow: "auto" }}>
+            {scopeTag}
             <antd.Tree
               blockNode
               treeData={treeData}

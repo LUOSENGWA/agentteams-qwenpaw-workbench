@@ -46,6 +46,13 @@ const DICT: Record<string, { en: string; zh?: string }> = {
 
 type Lang = "zh" | "en";
 
+/** beta9.34：useLang() 每次 render pass 写入的语言镜像。
+ * 宿主 useLocale() 是 React hook——render pass 外直接调用会抛 React #321
+ * （Invalid hook call）；translate() 在事件回调等非 render 上下文调用，
+ * 旧版 try/catch 吞掉该异常后恒回退 zh → EN 页面所有走模块级 translate()
+ * 的路径（如房间加入失败提示）渲染出中文源文本。镜像零 hook 调用。 */
+let lastLang: Lang = "zh";
+
 export function useLang(): Lang {
   let locale = "";
   try {
@@ -56,7 +63,10 @@ export function useLang(): Lang {
   } catch {
     locale = "";
   }
-  return locale && !locale.toLowerCase().startsWith("zh") ? "en" : "zh";
+  const l: Lang =
+    locale && !locale.toLowerCase().startsWith("zh") ? "en" : "zh";
+  lastLang = l;
+  return l;
 }
 
 /** 翻译函数（hooks 版）。t("发送") → "Send"（en 模式）。
@@ -102,15 +112,9 @@ export function translate(
   text: string,
   vars?: Record<string, string | number>,
 ): string {
-  let lang: Lang = "zh";
-  try {
-    const h = getHost();
-    const locale =
-      h && typeof h.useLocale === "function" ? String(h.useLocale() || "") : "";
-    lang = locale && !locale.toLowerCase().startsWith("zh") ? "en" : "zh";
-  } catch {
-    lang = "zh";
-  }
+  // beta9.34：读 useLang() 在 render pass 写入的镜像（宿主 useLocale() 是
+  // React hook，render pass 外直接调用抛 #321，旧版 catch 后恒回退 zh）。
+  const lang: Lang = lastLang;
   let out = text;
   if (lang === "en" && DICT[text]) out = DICT[text].en;
   else if (lang === "zh" && DICT[text]?.zh) out = DICT[text].zh;

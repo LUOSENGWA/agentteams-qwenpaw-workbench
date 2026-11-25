@@ -8,6 +8,8 @@
  * - people:  list → (selectedHuman + access | perm)
  * - cluster: overview → logs | audit | diagnostics | upgrade（15.36 C 加批量升级；0.5.2-beta4 加运行时诊断）
  * - files:   扁平（#1426 Human Files；仅 selectedFile 跨列选中，无详情层）
+ * - artifacts: 全页域（MFGraph 产物，无详情层——ManagePage 绕过栏 grid
+ *              单栏铺满；全局模式由 Artifacts 组件自取全项目列表）
  * 各域选择互不影响 section 切换（切走再切回保留状态）；back 只降本域。
  *
  * 深链（首页 SGLang 卡 → 集群管理）经 ManagePage 的 sectionRequest
@@ -32,7 +34,8 @@ export type ManageSection =
   | "knowledge"
   | "models"
   | "selfcheck"
-  | "settings";
+  | "settings"
+  | "artifacts";
 export type TeamView = "list" | "topology" | "worker" | "settings";
 export type CrdView = "list" | "human" | "team" | "worker";
 export type PeopleView = "list" | "access" | "perm";
@@ -92,12 +95,14 @@ export interface ManageNav {
   selectFile: (name: string | null) => void;
 }
 
-/** 全页域（知识库/模型/自检/配置）——ManagePage 渲染时绕过栏 grid 单栏铺满。 */
+/** 全页域（知识库/模型/自检/配置/产物管理）——ManagePage 渲染时绕过栏
+ * grid 单栏铺满。 */
 export const FULL_PAGE_SECTIONS: readonly ManageSection[] = [
   "knowledge",
   "models",
   "selfcheck",
   "settings",
+  "artifacts",
 ];
 
 export function useManageNav(initial?: ManageSection): ManageNav {

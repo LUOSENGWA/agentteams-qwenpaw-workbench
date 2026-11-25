@@ -58,6 +58,7 @@ import { ProjectWorkflowPanel } from "./components/ProjectWorkflowPanel";
 import { TeamRoomsPanel } from "./components/TeamRoomsPanel";
 import { resolveTabRoute, type WbManageSection } from "./lib/tabRoute";
 import { normalizeRoomId } from "./lib/projectRooms";
+import { describeJoinFailure, roomServerMismatch } from "./lib/matrixRoomErrors";
 import { useWorkbenchDerived } from "./WorkbenchPageDerived";
 import {
   onPendingNav,
@@ -345,7 +346,24 @@ export default function WorkbenchPage() {
   // 原样抛给行组件显式展示（不吞错、不谎报已加入）。
   const handleJoinRoom = React.useCallback(
     async (roomId: string): Promise<void> => {
-      await acceptInvite(roomId);
+      // beta9.33：预检 = 房间 ID 服务器名 vs 自身 MXID 服务器名。regtest 时代
+      // 旧数据的房间 ID 携带旧服务器名（homeserver 无法路由 → 500
+      // M_UNKNOWN "error sending request"）——本地直接拒绝，不发无谓请求。
+      const remoteServer = roomServerMismatch(
+        roomId,
+        configRef.current?.matrix?.user_id || "",
+      );
+      if (remoteServer) {
+        throw new Error(
+          tr("该房间属于服务器 {s}（非本环境），无法加入", { s: remoteServer }),
+        );
+      }
+      try {
+        await acceptInvite(roomId);
+      } catch (e) {
+        // 403 私有房未邀请 / 401 token 失效等 → 语义化文案（见 lib 头注）。
+        throw new Error(describeJoinFailure(e));
+      }
       const payload = await fetchTeamsSync(true);
       setRooms(payload.rooms || []);
       setInvites(payload.invites || []);
@@ -361,17 +379,9 @@ export default function WorkbenchPage() {
     [refreshMessages, setActiveRoom, setInvites, setRooms, setTab, tr, writeUiState],
   );
 
-  // beta9.30 T1/T2：项目页右栏「工作流」（作用域拓扑面）里的「看板」入口
-  // = 打开任务看板独立页（纯看板；拓扑已在右栏，不再切视图/定位）。
-  const openTaskBoardPage = React.useCallback(() => {
-    setTaskBoardOpen(true);
-    setTab("home");
-    scrollTabIntoView("home");
-    void refreshWorkflow(true);
-    // 旧持久化 wfMem.view（topo）不再对应任何渲染面——归一到看板，避免
-    // 刷新后读回废弃值（WorkflowPageUi 兼容读，写回恒 board）。
-    setWfMem({ view: "board" });
-  }, [refreshWorkflow, scrollTabIntoView, setTab, setWfMem]);
+  // beta9.33：任务看板唯一入口 = 首页快捷操作行 / 命令面板 board key
+  // （navigateToTab route.openTaskBoard 分支）；项目页右栏不再提供看板入口
+  // （beta9.30 T1/T2 的 openTaskBoardPage 已无消费点，删除）。
 
   // 阶段 1「项目→房间」导航：项目页主区选中项目（概览）——持久化（"" = 未选中）；
   // 项目树展开态为会话级（不持久，刷新回收起默认态）。
@@ -995,12 +1005,16 @@ export default function WorkbenchPage() {
   // 与工作流彻底分离（用户指令 2026-11-24：「看板的单独一个，和工作流不是一回事，
   // 不该放一起」）——右栏不再提供任何看板入口（beta9.20 残留的「打开全局看板」
   // 按钮移除）；任务看板唯一入口 = 首页快捷操作行「任务看板」按钮（独立页）。
+  // beta9.33：右栏「工作流」= TopologyView 承载面（项目级图默认）——
+  // 点顶级项目节点 = onOpenProject 下钻切左栏选中项目；任务看板入口
+  // 不在此面板（beta9.21 语义恢复：唯一入口 = 首页快捷操作行）。
   const workflowRailEl = (
     <ProjectWorkflowPanel
       project={selectedProjectEv}
+      events={workflowEvents}
       scopeRoomId={scopeRoom?.id}
       scopeRoomName={scopeRoom?.name}
-      onOpenBoard={openTaskBoardPage}
+      onOpenProject={openProject}
       onGotoRoom={handleGotoRoom}
       onOpenArtifacts={() => {
         setRightTab("artifacts");
@@ -1008,7 +1022,30 @@ export default function WorkbenchPage() {
       }}
     />
   );
-  const artifactsRailEl = <Artifacts rooms={rooms} />;
+  // beta9.33：右栏「产物」= 左栏选中项目作用域（全项目+MFGraph 总面 =
+  // 管理页「产物管理」域；未选项目 = 诚实空态，不再把全局面板塞进窄右栏）。
+  const artifactsRailEl = selectedProjectEv ? (
+    <Artifacts rooms={rooms} project={selectedProjectEv} />
+  ) : (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        height: "100%",
+        minHeight: 160,
+        padding: 16,
+        textAlign: "center",
+        gap: 10,
+      }}
+    >
+      <div style={{ fontSize: 26, opacity: 0.45 }}>📦</div>
+      <antd.Typography.Text style={{ fontSize: 12.5, color: t.textSecondary }}>
+        {tr("选中左侧项目后，这里显示该项目的产物")}
+      </antd.Typography.Text>
+    </div>
+  );
   // beta9.17：看板 = 独立顶层视图（所有项目与任务 = 全局 WorkflowBoard 全宽渲染，
   // 看板/拓扑双视图 + 项目轨；此前塞在项目页右栏的全局板移到这里）。
   const boardTabChildren = (
