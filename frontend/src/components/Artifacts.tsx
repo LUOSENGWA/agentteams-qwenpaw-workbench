@@ -45,6 +45,7 @@ import { useWbViewport } from "../WbViewportContext";
 import { PRIMARY, kindOf, type FileEntry } from "./ArtifactsShared";
 import { FileListBlock } from "./ArtifactsFileList";
 import { useTreeColWidth } from "./ArtifactsTreeCol";
+import { MfGitGraph } from "./MfGitGraph";
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
@@ -114,6 +115,10 @@ function Artifacts(props: ArtifactsProps) {
   const [teamFilter, setTeamFilter] = React.useState<string>("all");
   const [preview, setPreview] = React.useState<PreviewFile | null>(null);
   const [busy, setBusy] = React.useState(false);
+  // beta9.31 T7：产物 tab 内子视图——树（现状）/ 图形（MFGraph git 风格图）。
+  // graphTick = 手动刷新节拍（图形子视图按 pull 模型随刷新重拉事件）。
+  const [subView, setSubView] = React.useState<"tree" | "graph">("tree");
+  const [graphTick, setGraphTick] = React.useState(0);
   const { narrow } = useWbViewport();
   // 窄屏 drill-in——点节点 = 钻进右栏（整宽）+ ← 返回，与聊天同心智。
   const [listOpen, setListOpen] = React.useState(false);
@@ -182,6 +187,7 @@ function Artifacts(props: ArtifactsProps) {
   // 主加载：项目快照 + MFGraph 可用性探测 → 逐项目取树（互不拖垮）
   const refresh = React.useCallback(async (force = false) => {
     if (force) invalidateTags(["projects"]);
+    setGraphTick((n) => n + 1);
     setTreeByProject({});
     setWsFiles({});
     inflight.current.clear();
@@ -866,6 +872,15 @@ function Artifacts(props: ArtifactsProps) {
         <antd.Tag color="orange" style={{ margin: 0 }}>
           MFGraph
         </antd.Tag>
+        <antd.Segmented
+          size="small"
+          value={subView}
+          onChange={(v: unknown) => setSubView(v === "graph" ? "graph" : "tree")}
+          options={[
+            { label: tr("树"), value: "tree" },
+            { label: tr("图形"), value: "graph" },
+          ]}
+        />
         <span style={{ flex: 1 }} />
         {teamOptions.length > 1 ? (
           <antd.Select
@@ -943,7 +958,15 @@ function Artifacts(props: ArtifactsProps) {
         </div>
       ) : null}
 
-      {/* 主体：宽屏两栏（树 + 右栏，可拖拽分栏）；窄屏钻入式 */}
+      {/* 主体：树视图 = 宽屏两栏（树 + 右栏，可拖拽分栏）/ 窄屏钻入式；
+          图形视图 = MFGraph git 风格 lane 图（beta9.31 T7，同一刷新节拍）。 */}
+      {subView === "graph" ? (
+        <MfGitGraph
+          projects={visibleProjects}
+          probe={probe}
+          refreshTick={graphTick}
+        />
+      ) : (
       <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
         {!narrow ? (
           <>
@@ -1060,6 +1083,7 @@ function Artifacts(props: ArtifactsProps) {
           </div>
         )}
       </div>
+      )}
 
       <FilePreview file={preview} onClose={() => setPreview(null)} />
     </div>

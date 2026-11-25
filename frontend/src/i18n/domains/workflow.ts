@@ -564,4 +564,24 @@ export const workflowDict: Record<string, { en: string }> = {
   "已加入，但房间列表尚未同步——请稍后刷新重试": {
     en: "Joined, but the room list has not synced yet — refresh and retry in a moment",
   },
+
+  // ── beta9.31 T7：MFGraph git 风格图（产物 tab「图形」子视图）──
+  "图形": { en: "Graph" },
+  "该项目暂无 MFGraph 事件——模块已接通，等待首个 workspace 提交": {
+    en: "No MFGraph events for this project yet — the module is connected, waiting for the first workspace commit",
+  },
+  "MFGraph 未接通——图形不可用": {
+    en: "MFGraph is not connected — the graph is unavailable",
+  },
+  "MFGraph 事件加载失败": { en: "Failed to load MFGraph events" },
+  "{ev} 个事件 · {ws} 条分支线": {
+    en: "{ev} events · {ws} branch lanes",
+  },
+  "未归属工作区": { en: "Unattributed workspace" },
+  "点击查看快照详情": { en: "Click to view the snapshot detail" },
+  "该事件无快照": { en: "No snapshot for this event" },
+  "快照详情": { en: "Snapshot detail" },
+  "快照详情加载失败": { en: "Failed to load the snapshot detail" },
+  "该快照暂无文件": { en: "This snapshot has no files yet" },
+  "作者": { en: "Author" },
 };

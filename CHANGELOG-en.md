@@ -1,3 +1,23 @@
+## 0.5.2-beta9.31 (1.2.9+ unified line · batch 9.31: MFGraph git-style graph — "Graph" sub-view in the artifacts tab / lane-walk layout / row snapshot detail · 2026-11-25)
+
+> **Trigger**: user directive "MFGraph should also have a Git-like topology (search the web / SC directory for Git visualization source)" — the final T7 UI piece of the topology redesign. Algorithm precedent = GitHub iii-hq/workers `github/ui/src/page/graph-layout.ts` (classic Sourcetree/gitk-style git-log lane walk, pure function without dependencies; fetched and reviewed in full).
+
+### Implementation
+
+- **Placement**: new "Tree / Graph" sub-view inside the project rail's "Artifacts" tab (the beta9.30 expand-to-large-window Drawer renders the same Artifacts instance → same graph structure, zero duplicated implementation).
+- **Pure layout** (frontend/src/lib/mfgraphLaneWalk.ts): MFGraph events → git-style lane graph. The lanes[] slot skeleton is ported from the precedent; lane = data.workspace_id (one workspace per branch line; events without workspace_id go to a placeholder lane); row order = occurred_at desc (ties by eventId desc so refreshes don't reorder rows); 8-color palette cycling; edge semantics = **linear within a lane** (vertical segment between consecutive rows of the same lane) — MFGraph events currently carry no parent pointer (d41 has zero events for every project, so the shape cannot be measured), therefore **no cross-lane merge edges** are drawn; the code comment records the upgrade path once real commit_created.parent data appears (edges array reserved).
+- **Component** (frontend/src/components/MfGitGraph.tsx): project selector + event/lane counts + an SVG lane gutter (branch lines + nodes, double ring for ref tips) + rows (kind badge / subject / ref badge / lazily-loaded workspace display_name / actor / time); clicking a row opens an inline detail = snapshot detail (GET /snapshots/{id}) + snapshot file tree (GET /snapshots/{id}/tree recursively flattened via the existing fetchMfWorkspaceFiles) + file view/download (GET /file raw, reusing FileListBlock/FilePreview); events without a snapshot are annotated honestly.
+- **Empty states**: d41 measured all projects' events empty (module connected, 200 + empty array, not a contract_gap) → honest empty state "No MFGraph events for this project yet — the module is connected, waiting for the first workspace commit"; MFGraph unavailable (probe.available=false) → degraded empty state.
+- **Live refresh**: pull model following the artifacts panel's existing refresh rhythm (parent refresh button → refreshTick refetch; project switches fetch immediately); no SSE/polling.
+- **i18n**: 12 new Chinese keys with English translations (workflow domain).
+
+### Verification
+
+- tsc --noEmit = 0 errors; vite build OK (zero errors/warnings; dist 3,809.57 kB).
+- node scripts/i18n-gate.mjs = DICT=3374 missing=0 duplicate=0 ✓.
+- New tests/mfgraph-lane-walk.vitest.test.ts = 7/7 pass (synthetic fixture: 3 workspaces × multiple events inserted out of order → desc row order / stable lane assignment (shuffled input yields identical layout) / linear same-lane edges / 8-color cycling (9 lanes wrap to 0) / snapshot & subject derivation / same-time tie-break / missing workspace_id placeholder lane / empty input).
+- No deployment in this batch (lead deploys to QW2/QW3 and runs the Playwright cross-instance acceptance; d41 has no MFGraph data, so the graph face will show the honest empty state and the lane visuals need real data).
+
 ## 0.5.2-beta9.30 (1.2.9+ unified line · batch 9.30: topology redesign — board-only task page / scoped topology in the project rail / node detail panel / orientation adaptation / expand-to-large-window / remembered rail width · 2026-11-25)
 
 > **Trigger**: user directive "topology must not have a list; content and scope must follow the project/room opened in the left column; the board keeps its home entry only and topology is reachable by drilling into a project; clicking a node must show details plus a link from artifacts to MFGraph; narrow = vertical, wide = horizontal; workflow/artifacts can be shown in the sidebar or a large window (screen-adaptive); every column on the project page must be resizable and remembered". Design decision = state/r1-2/TOPO-REDESIGN-20261125.md (T1–T6 + T8; T7 MFGraph git graph delegated separately).

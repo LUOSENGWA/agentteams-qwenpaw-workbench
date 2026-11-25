@@ -1,3 +1,23 @@
+## 0.5.2-beta9.31（1.2.9+ 统一线 · 批次 9 子批 31：MFGraph git 风格图——产物 tab「图形」子视图 / lane-walk 布局 / 点行快照详情 · 2026-11-25）
+
+> **起因**：用户指令「MFGraph 也该有像 Git 那样的拓扑（可搜网/SC 目录找 Git 图形化源码）」——拓扑重设计 T7 最后一件 UI。算法先例 = GitHub iii-hq/workers `github/ui/src/page/graph-layout.ts`（Sourcetree/gitk 风格经典 git-log lane walk，纯函数无依赖，已全文拉取核读）。
+
+### 实现面
+
+- **位置**：项目页右栏「产物」tab 内新增子视图「树 / 图形」（beta9.30 的展开大窗口 Drawer 内为同一 Artifacts 实例 → 图形子视图同结构、零重复实现）。
+- **布局纯函数**（frontend/src/lib/mfgraphLaneWalk.ts）：MFGraph events → git 风格 lane 图。lanes[] 槽位移植先例算法骨架；lane = data.workspace_id（一个 workspace 一条分支线，缺 workspace_id 归入占位 lane）；行序 = occurred_at desc（同刻按 eventId 降序稳定，刷新不跳行）；8 色调色板循环；边语义 = **lane 内线性时序**（同 lane 相邻行竖直线段）——MFGraph events 目前无 parent 指针（d41 全项目 events 为空，形状不可实测），故**不画跨 lane 汇合边**，代码注释记录待真实 commit_created.parent 数据出现后的升级路径（接口已预留 edges）。
+- **组件**（frontend/src/components/MfGitGraph.tsx）：项目选择器 + 事件/lane 计数 + SVG lane gutter（分支线+节点，ref 尖端双环）+ 行（kind 徽标 / 标题 / ref 徽标 / workspace display_name 懒加载 / 执行者 / 时间）；点行 → 内联详情 = 快照详情（GET /snapshots/{id}）+ 快照文件树（GET /snapshots/{id}/tree 递归扁平，既有 fetchMfWorkspaceFiles）+ 文件查看/下载（GET /file raw，复用 FileListBlock/FilePreview）；无快照事件诚实行标注。
+- **空态**：d41 实测全部项目 events 为空（模块已接通、200+空数组，非 contract_gap）→ 诚实空态「该项目暂无 MFGraph 事件——模块已接通，等待首个 workspace 提交」；MFGraph 不可用（probe.available=false）→ 降级空态。
+- **活刷新**：pull 模型，跟随产物面板既有刷新节拍（父级刷新按钮 → refreshTick 重拉事件；项目切换即拉），不开 SSE/轮询。
+- **i18n**：新增 12 个中文键 + 英文对照（并入 workflow 域）。
+
+### 验证
+
+- tsc --noEmit = 0 error；vite build OK（零 error/warning；dist 3,809.57 kB）。
+- node scripts/i18n-gate.mjs = DICT=3374 缺=0 重=0 ✓。
+- 新增 tests/mfgraph-lane-walk.vitest.test.ts = 7/7 通过（合成 fixture：3 workspace × 多事件乱序插入 → 行序 desc / lane 分配稳定（乱序重喂同布局）/ 同 lane 线性边 / 8 色循环（9 lane 回 0）/ 快照与标题推导 / 同刻 tie-break / 缺 workspace_id 占位 lane / 空输入）。
+- 本轮不部署（QW2/QW3 由 lead 部署 + Playwright 双端验收；d41 无 MFGraph 数据，图形面验收将落诚实空态，lane 图视觉需真实数据）。
+
 ## 0.5.2-beta9.30（1.2.9+ 统一线 · 批次 9 子批 30：拓扑重设计——看板纯化 / 项目页右栏作用域拓扑 / 节点详情 / 朝向自适应 / 展开大窗口 / 右栏宽度记忆 · 2026-11-25）
 
 > **起因**：用户指令「拓扑不该有列表，据左栏打开的项目/群区分内容与范围；看板只留首页入口、拓扑点进项目才能看；节点点开要有详情 + 产物到 MFGraph 的 link；窄屏纵向宽屏横向；工作流/产物可选侧栏或大窗口（屏幕自适应）；项目页每栏宽度可调整并记忆」。设计裁决 = state/r1-2/TOPO-REDESIGN-20261125.md（T1–T6 + T8；T7 MFGraph git 图另行委托）。
