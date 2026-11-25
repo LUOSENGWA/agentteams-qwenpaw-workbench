@@ -1,3 +1,25 @@
+## 0.5.2-beta9.30（1.2.9+ 统一线 · 批次 9 子批 30：拓扑重设计——看板纯化 / 项目页右栏作用域拓扑 / 节点详情 / 朝向自适应 / 展开大窗口 / 右栏宽度记忆 · 2026-11-25）
+
+> **起因**：用户指令「拓扑不该有列表，据左栏打开的项目/群区分内容与范围；看板只留首页入口、拓扑点进项目才能看；节点点开要有详情 + 产物到 MFGraph 的 link；窄屏纵向宽屏横向；工作流/产物可选侧栏或大窗口（屏幕自适应）；项目页每栏宽度可调整并记忆」。设计裁决 = state/r1-2/TOPO-REDESIGN-20261125.md（T1–T6 + T8；T7 MFGraph git 图另行委托）。
+
+### 修复面
+
+- **T1 任务看板页 = 纯看板**（components/WorkflowBoard.tsx）：移除「看板/拓扑」Segmented 与 view==="topo" 整面（窄屏项目列表 drill-in / 宽屏 master-detail / ProjectRail / topoDetail / 图旁全局事件流）；view 恒看板。保留正源降级横幅、首聚合状态机、排序/刷新工具行、看板列视图、任务巡检 Drawer、meta 编辑。props 契约保留（wfMem.view 兼容读，写回恒 board）。
+- **T2 项目页右栏「工作流」= 作用域拓扑面**（components/ProjectWorkflowPanel.tsx）：未选项目 = 诚实空态；选中项目 = 该项目任务 DAG（状态着色 + executes + depends 边 + 依赖统计条）；打开该项目的任务房 = 房间作用域子图（F4 归属过滤抽为 lib/workflowScope.ts 纯函数，fail-safe 原样保留）；无 nodes（planning 态）= 诚实空态 + 任务行（不画派生图冒充 DAG）；项目头「看板」/任务行点击语义收窄 = 只打开任务看板页。
+- **T3 节点详情面板**（workflowboard/NodeDetailPanel.tsx）：点 DAG 节点 → 图下内联展开（再点/× 收起，选中节点高亮）。四区 = ① 元信息（状态/执行者/任务/房间归属/上游依赖/下游节点）② 事件流（归属任务 TaskDetail.history 状态转换审计，零回源零轮询；空 = 「该节点暂无事件」）③ 产物（spec/结果产物/交付物，复用 ArtifactLines 查看/下载；条目带 mfgraph locator 时显示「在产物中打开」→ 切右栏「产物」tab；无产物不渲染该区）④ 动作（打开房间 / 任务巡检 Drawer / 元数据编辑）。节点↔任务归属、依赖、产物解析抽为 lib/nodeWorkflowDetail.ts 纯函数。
+- **T4 朝向自适应**（components/WorkflowDag.tsx + lib/workflowDagLayout.ts）：分层布局抽纯函数并新增 orientation（horizontal=层行横向排布现状默认；vertical=层轴互换的纵向流），SVG 边控制点随朝向翻转；右栏面板按 ResizeObserver 实测容器宽 <560px 用纵向、否则横向（宽度来源=面板实测宽，右栏可拖宽）。
+- **T5 「展开」大窗口**（components/ProjectWorkspace.tsx）：右栏面板头部新增「展开」钮 → 右侧全高 Drawer（宽 min(960px, 68vw)），内容 = 同一 rail 面板节点（workflow/artifacts 随 rightTab，不复制实现）；大窗口「收起」回侧栏形态，关闭面板仍用既有 X；tier=narrow（右栏已是近全屏 Drawer）不显示展开钮。
+- **T6 右栏宽度拖拽 + 记忆**（WorkbenchPageLayout.tsx / ProjectWorkspace.tsx / lib/railWidth.ts）：右栏左缘 5px col-resize handle（role=separator + ←/→ 键盘调宽，Shift=大步），宽 280–640 默认 320，持久化到 UI_STATE_KEY.railW（与 projSplitW 同一存储），拖动落点写盘一次。
+- **T8 i18n + 单测**：新增 17 个中文键 + 英文对照（并入既有 workflow/creds 域；同时清理 7 个跨域重复键使 i18n 门转绿）；新增 tests/topology-redesign.vitest.test.ts（朝向布局/右栏 clamp/作用域裁剪/节点详情解析 12 用例）。
+
+### 验证
+
+- tsc --noEmit = 0 error；vite build OK（零 error/warning；dist 3,789.29 kB，拓扑面退役后较 beta9.29 减小 ~21 kB）。
+- node scripts/i18n-gate.mjs = DICT=3362 缺=0 重=0 ✓。
+- node scripts/vitest-gate.mjs tests/topology-redesign.vitest.test.ts = 12/12 通过；既有 vitest 通道套件不回归（chat-replace-aggregate 0/3 为 HEAD a8f3b19 基线同样失败，属既有 shim 局限，非本轮回归）。
+- 既有 node --test 套件：node --test（40 文件）仅 2 项基线环境失败（a1b-team-attention 源断言 / files-v3-4 直跑 .tsx 的 Node 扩展名限制，HEAD 基线同失败），其余 99/101 通过；另修掉 new-task-wizard 随机后缀测试的生日碰撞 flake（50 样本容错断言）。
+- 本轮不部署（QW2/QW3 由 lead 部署后做 Playwright 验收）。
+
 ## 0.5.2-beta9.29（1.2.9+ 统一线 · 批次 9 子批 29：发起任务向导 ACL 级别感知——L1 全量可见 / L2 按 accessibleTeams 收窄 / L2 无团队诚实空态 · 2026-11-24）
 
 > **起因**：用户指令「L1/L2 只能选择自己有的团队」「每个用户都有 Accessible teams 字段的吧，你查清楚」。核查内核事实：agentteams-controller/internal/auth/authorizer.go L132-134 `case RoleAdmin, RoleManager: return nil // full access` —— L1（systemAdmin / permissionLevel=1）**设计内绕过团队 ACL**；L2（RoleHuman）= list 按 caller.Teams 过滤 + 写面 requireSameTeam，而 caller.Teams 由 matrix_authenticator.go L125-162 从 Human.spec.accessibleTeams 填入（该字段 omitempty，仅 L2 用户会被填）。beta9.27 向导语义「accessibleTeams 空 = 展示全量」只对 L1 成立；对 accessibleTeams 为空的 L2 = 展示全量但每次派发必 403（假可用）。

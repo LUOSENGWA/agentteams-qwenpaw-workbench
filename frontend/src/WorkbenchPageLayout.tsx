@@ -9,6 +9,7 @@ import { useThemeColors } from "./theme";
 import { useT } from "./i18n";
 import { MenuIcon } from "./components/icons";
 import { CHAT_SPLIT_MIN_CONTAINER_W, isWideLayout } from "./WorkbenchPageShared";
+import { clampRailWidth } from "./lib/railWidth";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -17,7 +18,7 @@ export interface WorkbenchPageLayoutCtx {
   t: ReturnType<typeof useThemeColors>;
   tr: ReturnType<typeof useT>;
   tab: string;
-  readUiState: (key: string) => { tab?: string; roomId?: string; wfView?: string; wfTopo?: string; chatSplitW?: string; chatListHidden?: string; chatForceWide?: string; projSplitW?: string };
+  readUiState: (key: string) => { tab?: string; roomId?: string; wfView?: string; wfTopo?: string; chatSplitW?: string; chatListHidden?: string; chatForceWide?: string; projSplitW?: string; railW?: string };
   mergeUiState: (patch: Record<string, string>) => void;
   UI_STATE_KEY: string;
   setActiveRoom: React.Dispatch<React.SetStateAction<TeamRoom | null>>;
@@ -289,6 +290,42 @@ export function useWorkbenchChatLayout(ctx: WorkbenchPageLayoutCtx) {
     [projSplitW, mergeUiState],
   );
 
+  // beta9.30 T6：项目页右栏（工作流/产物）宽度——默认 320，280–640，
+  // 与 projSplitW 同一 ui-state 持久化；拖拽中每帧 setState，落点写盘一次。
+  const [railW, setRailW] = React.useState<number>(() =>
+    clampRailWidth(Number(readUiState(UI_STATE_KEY).railW)),
+  );
+  const railWRef = React.useRef(railW);
+  railWRef.current = railW;
+  const setRailWPersist = React.useCallback(
+    (next: number) => {
+      const w = clampRailWidth(next);
+      setRailW(w);
+      mergeUiState({ railW: String(w) });
+    },
+    [mergeUiState],
+  );
+  const startRailSplitDrag = React.useCallback(
+    (e: ReactNS.MouseEvent) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startW = railWRef.current;
+      let last = startW;
+      const onMove = (ev: globalThis.MouseEvent) => {
+        last = clampRailWidth(startW + (ev.clientX - startX));
+        setRailW(last);
+      };
+      const onUp = () => {
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+        mergeUiState({ railW: String(last) });
+      };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    },
+    [mergeUiState],
+  );
+
 // // 「☰ 房间列表」按钮不再 absolute 浮在聊天区左上角（与 RoomChat 顶栏
   // ← 返回 键重叠）——有房间时经 headerPrefix 进 RoomChat 顶栏最左
   // （Element 汉堡位）；无房间时（占位页）仍浮在左上角（无顶栏可挂）。
@@ -333,5 +370,8 @@ export function useWorkbenchChatLayout(ctx: WorkbenchPageLayoutCtx) {
     chatListToggleBtn,
     projSplitW,
     startProjSplitDrag,
+    railW,
+    setRailWPersist,
+    startRailSplitDrag,
   };
 }

@@ -99,11 +99,13 @@ test("buildProjectBody：双契约 body（controller 时代 + service 字段并�
   // project_key = service Store.CreateProject 必填（无服务端生成路径）；
   // 格式 proj-<epoch秒>-<4位hex>，随机后缀保证同秒不撞键。
   assert.match(String(body.project_key), /^proj-\d+-[0-9a-f]{4}$/);
+  // 后缀 = 4 位 hex（随机空间 65536）：样本量越大越可能自然撞键（生日问题），
+  // 因此用小样本 + 容错断言验证「随机后缀生效」，避免把概率碰撞误判成缺陷。
   const keys = new Set<string>();
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < 50; i++) {
     keys.add(String(buildProjectBody({ ...initialDraft(), title: "T" }, "!r:hs", "@me:hs").project_key));
   }
-  assert.equal(keys.size, 200, "200 次同秒生成键应互异");
+  assert.ok(keys.size >= 49, "50 次同秒生成键应基本互异（容忍生日碰撞）");
   const noTeam = buildProjectBody({ ...initialDraft(), title: "T" }, "!r:hs", "@me:hs");
   assert.equal("team_id" in noTeam, false);
   assert.equal("owner_team_id" in noTeam, false);

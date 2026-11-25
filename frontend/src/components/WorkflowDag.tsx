@@ -1,5 +1,9 @@
 import type * as ReactNS from "react";
 import { useT } from "../i18n";
+import {
+  layoutProjectDag as layoutDag,
+  type DagOrientation,
+} from "../lib/workflowDagLayout";
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
@@ -172,65 +176,8 @@ export function buildWorkflowDag(nodes: WfNodeInput[]): ProjectDag {
   };
 }
 
-interface DagLayoutOptions {
-  nodeWidth?: number;
-  nodeHeight?: number;
-  gapX?: number;
-  gapY?: number;
-  padding?: number;
-}
-
-interface DagLayout {
-  width: number;
-  height: number;
-  positions: Map<string, { x: number; y: number }>;
-}
-
-/** 自上而下分层布局（与 dashboard layoutProjectDag 同算法）：
- * layer 0 在顶，同层左→右。
- *
- * * ① 层行水平居中——旧版每行从 PAD 左对齐，节点少的行贴左、
- * 整体左重右空（与 mermaid 居中行的观感差距主因）；先扫最大行
- * 宽，各行居中，图整体视觉重心居中。
- * ② 节点默认 190×40 → 200×44（文字更松，subagent 行不挤）。 */
-function layoutProjectDag(
-  dag: ProjectDag,
-  options: DagLayoutOptions = {},
-): DagLayout {
-  const W = options.nodeWidth ?? 200;
-  const H = options.nodeHeight ?? 44;
-  const GX = options.gapX ?? 24;
-  const GY = options.gapY ?? 64;
-  const PAD = options.padding ?? 12;
-
-  const byLayer = new Map<number, DagNode[]>();
-  for (const n of dag.nodes) {
-    const arr = byLayer.get(n.layer) ?? [];
-    arr.push(n);
-    byLayer.set(n.layer, arr);
-  }
-  const layers = Array.from(byLayer.keys()).sort((a, b) => a - b);
-
-  const rowWidths = layers.map((layer) => {
-    const nodes = byLayer.get(layer) ?? [];
-    return nodes.length * W + Math.max(0, nodes.length - 1) * GX;
-  });
-  const maxRowW = rowWidths.length > 0 ? Math.max(...rowWidths) : 0;
-
-  const positions = new Map<string, { x: number; y: number }>();
-  let width = 0;
-  const height = layers.length > 0 ? layers.length * GY + H : H;
-  layers.forEach((layer, i) => {
-    const nodes = byLayer.get(layer) ?? [];
-    let x = PAD + (maxRowW - rowWidths[i]) / 2;
-    for (const n of nodes) {
-      positions.set(n.id, { x, y: i * GY + 8 });
-      x += W + GX;
-    }
-    width = Math.max(width, maxRowW + 2 * PAD);
-  });
-  return { width, height, positions };
-}
+// 分层布局算法已抽到 lib/workflowDagLayout.ts（纯函数可单测；beta9.30 T4
+// 新增 orientation：horizontal=现状层行 / vertical=层列纵向流）。
 
 // ── SVG 渲染（移植 dashboard project-dag-svg：bezier 边 + 箭头 +
 // ready 青虚线框；配色表主题感知，与插件 STATUS_COLOR 同源）──────
@@ -258,10 +205,15 @@ export function WorkflowDagSvg(props: {
   title?: string;
   /** ：缩放（工具条 +/-/复位驱动）。 */
   scale?: number;
-  /** 节点点击 → 任务巡检 Drawer（看板任务卡同款入口）。 */
+  /** 节点点击 → 节点详情（beta9.30 拓扑面；看板任务卡走 Drawer）。 */
   onNodeClick?: (id: string) => void;
   /** 布局内容尺寸就绪/变化（父级窄屏 auto-fit 缩放用；回调须 useCallback 稳定）。 */
   onContentSize?: (w: number, h: number) => void;
+  /** beta9.30 T4：朝向（默认 horizontal=现状层行；vertical=层列纵向流，
+   * 窄面板 <560px 使用）。 */
+  orientation?: DagOrientation;
+  /** beta9.30 T3：当前选中节点（详情面板展开时高亮描边）。 */
+  selectedId?: string;
 }) {
   const {
     dag,
@@ -272,6 +224,8 @@ export function WorkflowDagSvg(props: {
     scale = 1,
     onNodeClick,
     onContentSize,
+    orientation = "horizontal",
+    selectedId,
   } = props;
   const W = nodeWidth;
   const H = nodeHeight;
@@ -286,8 +240,13 @@ export function WorkflowDagSvg(props: {
   // url(#...) 恒指向第一个实例——dashboard 同款注释）。
   const markerId = React.useId();
   const layout = React.useMemo(
-    () => layoutProjectDag(dag, { nodeWidth: W, nodeHeight: H, gapY: GY }),
-    [dag, W, H, GY],
+    () =>
+      layoutDag(
+        dag.nodes,
+        { nodeWidth: W, nodeHeight: H, gapY: GY },
+        orientation,
+      ),
+    [dag.nodes, W, H, GY, orientation],
   );
   const { width, height, positions } = layout;
 
@@ -311,15 +270,22 @@ export function WorkflowDagSvg(props: {
         const a = positions.get(e.source);
         const b = positions.get(e.target);
         if (!a || !b) return null;
-        const x1 = a.x + W / 2;
-        const y1 = a.y + H;
-        const x2 = b.x + W / 2;
-        const y2 = b.y;
+        // 端口随朝向：horizontal = 底→顶（层行向下展开）；
+        // vertical = 右→左（层列向右展开）。
+        const x1 = orientation === "vertical" ? a.x + W : a.x + W / 2;
+        const y1 = orientation === "vertical" ? a.y + H / 2 : a.y + H;
+        const x2 = orientation === "vertical" ? b.x : b.x + W / 2;
+        const y2 = orientation === "vertical" ? b.y + H / 2 : b.y;
+        const mx = (x1 + x2) / 2;
         const my = (y1 + y2) / 2;
         return (
           <path
             key={`edge-${i}`}
-            d={`M ${x1} ${y1} C ${x1} ${my}, ${x2} ${my}, ${x2} ${y2}`}
+            d={
+              orientation === "vertical"
+                ? `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`
+                : `M ${x1} ${y1} C ${x1} ${my}, ${x2} ${my}, ${x2} ${y2}`
+            }
             fill="none"
             stroke="rgba(148,163,184,0.55)"
             strokeWidth={1.2}
@@ -369,8 +335,14 @@ export function WorkflowDagSvg(props: {
               height={H}
               rx={7}
               fill={colors.fill}
-              stroke={n.ready ? "#22d3ee" : colors.stroke}
-              strokeWidth={hovered ? 2 : n.ready ? 1.8 : 1}
+              stroke={
+                selectedId === n.id
+                  ? "#FF7F16"
+                  : n.ready
+                    ? "#22d3ee"
+                    : colors.stroke
+              }
+              strokeWidth={selectedId === n.id ? 2.6 : hovered ? 2 : n.ready ? 1.8 : 1}
               strokeDasharray={n.ready ? "5 3" : undefined}
               style={{
                 transition: "stroke-width .12s",

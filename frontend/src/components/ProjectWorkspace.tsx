@@ -25,8 +25,6 @@ const antd = host.antd;
 
 /** 右栏常驻侧栏的最小窗口宽（UI 规格：1024 以下收为可开合侧板）。 */
 export const RIGHT_RAIL_MIN_WIN = 1024;
-/** 侧栏宽（P1 再做可拖拽）。 */
-const RAIL_WIDTH = 320;
 
 export interface ProjectWorkspaceProps {
   /** 左栏：会话列表（TeamOverview，含搜索/排序/邀请）。 */
@@ -46,6 +44,12 @@ export interface ProjectWorkspaceProps {
    * 本壳只渲染形态；初值语义 = 宽屏开 / 中窄屏关，由父级负责）。 */
   railOpen: boolean;
   onRailOpenChange: (v: boolean) => void;
+  /** beta9.30 T6：右栏宽（持久化于 ui-state.railW；280–640，默认 320）。 */
+  railWidth: number;
+  /** 右栏宽拖拽开始（父级 mousemove/mouseup + 落盘）。 */
+  onStartRailDrag: (e: ReactNS.MouseEvent) => void;
+  /** 右栏宽键盘步进（←/→，Shift=大步）——写回父级并持久化。 */
+  onRailWidthChange: (w: number) => void;
   /** 窄屏 back-stack 中间层：选中项目的群列表（全屏）；null/undefined = 无选中。 */
   selectedProjectNode?: ReactNS.ReactNode | null;
   /** 左栏折叠态（复用聊天 tab 的 chatListHidden 记忆）。 */
@@ -71,6 +75,9 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
     onRightTabChange,
     railOpen,
     onRailOpenChange,
+    railWidth,
+    onStartRailDrag,
+    onRailWidthChange,
     selectedProjectNode,
     leftHidden,
     leftWidth,
@@ -112,6 +119,15 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
   // 右栏开合 = 父级受控（beta9.17 UI 层级改造：初值语义 宽屏开/中窄屏关
   // 由 WorkbenchPage 负责；本壳只按 tier 决定侧栏 vs Drawer 形态）。
   const railVisible = sideRail && railOpen;
+  // beta9.30 T5：右栏面板「展开」大窗口（Drawer 宽 min(960px,68vw)）——
+  // 内容 = 同一面板节点（workflow/artifacts 按 rightTab），不复制实现。
+  // 收起 = 回侧栏/常规 Drawer 形态；关闭面板仍走既有 X。tier=narrow
+  // （右栏本来就是近全屏 Drawer）不显示展开入口。
+  const [railExpanded, setRailExpanded] = React.useState(false);
+  const canExpand = tier !== "narrow";
+  React.useEffect(() => {
+    if (!canExpand || !railOpen) setRailExpanded(false);
+  }, [canExpand, railOpen]);
 
   const railTabBtn = (
     key: WbRightTab,
@@ -159,9 +175,53 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
         {railTabBtn("workflow", tr("工作流"), TopologyIcon)}
         {railTabBtn("artifacts", tr("产物"), BoxIcon)}
         <div style={{ flex: 1 }} />
+        {/* beta9.30 T5：展开大窗口 / 收起回面板（narrow tier 不显示展开—— 
+            右栏已是近全屏 Drawer，无更大形态）。文案各一个字。 */}
+        {canExpand ? (
+          railExpanded ? (
+            <button
+              type="button"
+              onClick={() => setRailExpanded(false)}
+              title={tr("收起")}
+              style={{
+                border: `1px solid ${t.border}`,
+                background: "transparent",
+                cursor: "pointer",
+                color: t.textSecondary,
+                borderRadius: 6,
+                fontSize: 11,
+                padding: "1px 6px",
+                lineHeight: "16px",
+              }}
+            >
+              {tr("收起")}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setRailExpanded(true)}
+              title={tr("展开")}
+              style={{
+                border: `1px solid ${t.border}`,
+                background: "transparent",
+                cursor: "pointer",
+                color: t.textSecondary,
+                borderRadius: 6,
+                fontSize: 11,
+                padding: "1px 6px",
+                lineHeight: "16px",
+              }}
+            >
+              {tr("展开")}
+            </button>
+          )
+        ) : null}
         <button
           type="button"
-          onClick={() => onRailOpenChange(false)}
+          onClick={() => {
+            setRailExpanded(false);
+            onRailOpenChange(false);
+          }}
           aria-label={tr("收起")}
           title={tr("收起")}
           style={{
@@ -187,13 +247,28 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
   // 悬浮按钮，要么顶部加按钮要么做成弹窗」）——开合入口 = 父级 tab 栏右侧的
   // 显式按钮（顶部按钮方案）；本壳不再渲染任何悬浮元素。
 
-  // 非侧栏（<1024 / 窄屏）右栏 = Drawer。
-  const railDrawer = !sideRail ? (
+  // 非侧栏（<1024 / 窄屏）右栏 = Drawer；beta9.30 展开态换大窗口 Drawer。
+  const railDrawer = !sideRail && railOpen && !railExpanded ? (
     <antd.Drawer
       open={railOpen}
       onClose={() => onRailOpenChange(false)}
       placement="right"
       width={Math.min(420, Math.max(280, Math.round(winW * 0.92)))}
+      styles={{ body: { padding: 0, display: "flex", flexDirection: "column" } }}
+      title={null}
+      closable={false}
+    >
+      <div style={{ height: "100%", minHeight: 0 }}>{rail}</div>
+    </antd.Drawer>
+  ) : null;
+  // beta9.30 T5：大窗口 = 右侧全高 Drawer，宽 min(960px, 68vw)；内容 =
+  // 同一个 rail 节点（workflow/artifacts 面板实例），不复制实现。
+  const railBigDrawer = railExpanded && railOpen ? (
+    <antd.Drawer
+      open
+      onClose={() => setRailExpanded(false)}
+      placement="right"
+      width="min(960px, 68vw)"
       styles={{ body: { padding: 0, display: "flex", flexDirection: "column" } }}
       title={null}
       closable={false}
@@ -210,6 +285,7 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
       <div style={{ height: "100%", minHeight: 0, position: "relative" }}>
         {center ?? (selectedProjectNode ?? left)}
         {railDrawer}
+        {railBigDrawer}
       </div>
     );
   }
@@ -266,21 +342,51 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
         ) : null}
         {center ?? placeholder}
       </div>
-      {railVisible ? (
-        <aside
-          style={{
-            width: RAIL_WIDTH,
-            flexShrink: 0,
-            minHeight: 0,
-            borderLeft: `1px solid ${t.border}`,
-            display: "flex",
-            flexDirection: "column",
-          }}
-        >
-          {rail}
-        </aside>
+      {railVisible && !railExpanded ? (
+        <>
+          {/* beta9.30 T6：右栏宽拖拽 handle（rail 左缘 5px；a11y 同左栏
+              分隔条——role=separator + ←/→ 调宽，Shift=大步）。 */}
+          <div
+            onMouseDown={onStartRailDrag}
+            onKeyDown={(e: ReactNS.KeyboardEvent<HTMLDivElement>) => {
+              if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+              e.preventDefault();
+              const step = e.shiftKey ? 40 : 10;
+              onRailWidthChange(
+                railWidth + (e.key === "ArrowRight" ? step : -step),
+              );
+            }}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={tr("拖动调整工作流/产物栏宽度")}
+            aria-valuenow={railWidth}
+            aria-valuemin={280}
+            aria-valuemax={640}
+            tabIndex={0}
+            title={tr("拖动调整工作流/产物栏宽度")}
+            style={{
+              width: 5,
+              flexShrink: 0,
+              cursor: "col-resize",
+              background: "transparent",
+              borderLeft: `1px solid ${t.border}`,
+            }}
+          />
+          <aside
+            style={{
+              width: railWidth,
+              flexShrink: 0,
+              minHeight: 0,
+              display: "flex",
+              flexDirection: "column",
+            }}
+          >
+            {rail}
+          </aside>
+        </>
       ) : null}
       {railDrawer}
+      {railBigDrawer}
     </div>
   );
 }

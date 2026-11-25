@@ -20,7 +20,7 @@ import { MobileQuickBar, useQuickBarVisible } from "./components/MobileQuickBar"
 import { WbViewportProvider } from "./WbViewportContext";
 import { logoUrl as LOGO_URL } from "./lib/logo";
 import HomePage from "./components/HomePage";
-import WorkflowBoard, { WfView } from "./components/WorkflowBoard";
+import WorkflowBoard from "./components/WorkflowBoard";
 import Artifacts from "./components/Artifacts";
 import SettingsTab from "./components/SettingsTab";
 import MessageSearch from "./components/MessageSearch";
@@ -361,24 +361,17 @@ export default function WorkbenchPage() {
     [refreshMessages, setActiveRoom, setInvites, setRooms, setTab, tr, writeUiState],
   );
 
-  // beta9.28：项目页右栏「工作流」行 → 任务看板独立页 + 拓扑视图 + 定位
-  // 该项目（WorkflowBoard highlightRunId 副作用会同步切 topo）。不传 runId
-  // = 打开全局看板视图（右栏空态入口）。此前右栏只有文字、无任何打开入口。
-  const openWorkflowBoard = React.useCallback(
-    (runId?: string) => {
-      if (runId) {
-        setSelectedRunId(runId);
-        setWfMem({ view: "topo", topoRun: runId });
-      } else {
-        setWfMem({ view: "board" });
-      }
-      setTaskBoardOpen(true);
-      setTab("home");
-      scrollTabIntoView("home");
-      void refreshWorkflow(true);
-    },
-    [refreshWorkflow, scrollTabIntoView, setSelectedRunId, setTab, setWfMem],
-  );
+  // beta9.30 T1/T2：项目页右栏「工作流」（作用域拓扑面）里的「看板」入口
+  // = 打开任务看板独立页（纯看板；拓扑已在右栏，不再切视图/定位）。
+  const openTaskBoardPage = React.useCallback(() => {
+    setTaskBoardOpen(true);
+    setTab("home");
+    scrollTabIntoView("home");
+    void refreshWorkflow(true);
+    // 旧持久化 wfMem.view（topo）不再对应任何渲染面——归一到看板，避免
+    // 刷新后读回废弃值（WorkflowPageUi 兼容读，写回恒 board）。
+    setWfMem({ view: "board" });
+  }, [refreshWorkflow, scrollTabIntoView, setTab, setWfMem]);
 
   // 阶段 1「项目→房间」导航：项目页主区选中项目（概览）——持久化（"" = 未选中）；
   // 项目树展开态为会话级（不持久，刷新回收起默认态）。
@@ -626,6 +619,9 @@ export default function WorkbenchPage() {
     chatListToggleBtn,
     projSplitW,
     startProjSplitDrag,
+    railW,
+    setRailWPersist,
+    startRailSplitDrag,
   } = useWorkbenchChatLayout({
     t,
     tr,
@@ -1004,7 +1000,12 @@ export default function WorkbenchPage() {
       project={selectedProjectEv}
       scopeRoomId={scopeRoom?.id}
       scopeRoomName={scopeRoom?.name}
-      onOpenWorkflow={openWorkflowBoard}
+      onOpenBoard={openTaskBoardPage}
+      onGotoRoom={handleGotoRoom}
+      onOpenArtifacts={() => {
+        setRightTab("artifacts");
+        setRailOpen(true);
+      }}
     />
   );
   const artifactsRailEl = <Artifacts rooms={rooms} />;
@@ -1020,7 +1021,7 @@ export default function WorkbenchPage() {
         source={workflowSource}
         failReason={workflowFailReason}
         failDetail={workflowFailDetail}
-        view={wfMem.view as WfView}
+        view="board"
         onViewChange={handleWfViewChange}
         topoRun={wfMem.topoRun}
         onTopoRunChange={handleWfTopoRunChange}
@@ -1128,6 +1129,9 @@ export default function WorkbenchPage() {
       leftHidden={chatListHidden}
       leftWidth={projSplitW}
       onStartLeftDrag={startProjSplitDrag}
+      railWidth={railW}
+      onStartRailDrag={startRailSplitDrag}
+      onRailWidthChange={setRailWPersist}
       leftToggle={chatListToggleBtn}
       onHideLeft={() => setChatListHiddenPersist(true)}
     />

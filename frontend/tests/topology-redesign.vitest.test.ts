@@ -1,0 +1,198 @@
+// beta9.30 拓扑重设计纯函数单测（vitest shim 通道）。
+// 运行：cd frontend && node scripts/vitest-gate.mjs tests/topology-redesign.vitest.test.ts
+// 覆盖 T4 朝向布局（层轴互换/尺寸）、T6 右栏宽 clamp、T2 作用域裁剪（F4 口径）、
+// T3 节点→任务/依赖/历史/产物（含 MFGraph locator）解析。
+import { describe, expect, it } from "vitest";
+
+import {
+  layoutProjectDag,
+  DAG_DEFAULT_OPTIONS,
+} from "../src/lib/workflowDagLayout.ts";
+import { clampRailWidth } from "../src/lib/railWidth.ts";
+import { scopeProjectWorkflow } from "../src/lib/workflowScope.ts";
+import {
+  matchTaskForNode,
+  nodeArtifactEntries,
+  nodeDependencies,
+  nodeHistory,
+} from "../src/lib/nodeWorkflowDetail.ts";
+
+const { nodeWidth: W, nodeHeight: H, gapX: GX, gapY: GY, padding: PAD } =
+  DAG_DEFAULT_OPTIONS;
+
+// 3 节点、2 层：a/b 在 layer0，c 在 layer1（依赖 a/b）。
+const dagNodes = [
+  { id: "a", layer: 0 },
+  { id: "b", layer: 0 },
+  { id: "c", layer: 1 },
+];
+
+describe("T4 layoutProjectDag 朝向", () => {
+  it("horizontal（默认/现状）：层序 → y，同层节点 → x", () => {
+    const l = layoutProjectDag(dagNodes);
+    const a = l.positions.get("a");
+    const b = l.positions.get("b");
+    const c = l.positions.get("c");
+    expect(a.y).toBe(8);
+    expect(b.y).toBe(8); // 同层同一行
+    expect(b.x - a.x).toBe(W + GX);
+    expect(c.y).toBe(GY + 8); // 下一层向下
+    expect(c.x).toBe(PAD + (2 * W + GX - W) / 2); // 单节点层在最大行宽内居中
+    expect(l.width).toBe(2 * W + GX + 2 * PAD);
+    expect(l.height).toBe(2 * GY + H);
+  });
+
+  it("vertical：层轴与层内轴互换（层序 → x，同层节点 → y）", () => {
+    const l = layoutProjectDag(dagNodes, {}, "vertical");
+    const a = l.positions.get("a");
+    const b = l.positions.get("b");
+    const c = l.positions.get("c");
+    expect(a.x).toBe(PAD);
+    expect(b.x).toBe(PAD); // 同层同一列
+    expect(b.y - a.y).toBe(H + GY);
+    expect(c.x).toBe(W + GX + PAD); // 下一层向右
+    expect(c.y).toBe(PAD + (2 * H + GY - H) / 2); // 单节点层在最大列高内居中
+    expect(l.width).toBe(2 * W + GX + 2 * PAD);
+    expect(l.height).toBe(2 * H + GY + 2 * PAD);
+  });
+
+  it("空节点 = 空布局（宽高 0、无坐标）", () => {
+    const l = layoutProjectDag([], {}, "vertical");
+    expect(l.width).toBe(0);
+    expect(l.height).toBe(0);
+    expect(l.positions.size).toBe(0);
+  });
+});
+
+describe("T6 右栏宽 clamp（280–640，默认 320）", () => {
+  it("越界夹到边界、非有限数回默认、整数取整", () => {
+    expect(clampRailWidth(100)).toBe(280);
+    expect(clampRailWidth(9999)).toBe(640);
+    expect(clampRailWidth(NaN)).toBe(320);
+    expect(clampRailWidth(undefined)).toBe(320);
+    expect(clampRailWidth(320.4)).toBe(320);
+    expect(clampRailWidth("410" as unknown as number)).toBe(410);
+  });
+});
+
+describe("T2 scopeProjectWorkflow（F4 房间作用域口径）", () => {
+  const project = {
+    runId: "p1",
+    title: "P1",
+    status: "active",
+    projectRoomId: "!proj:x",
+    room_id: "!source:x",
+    nodes: [
+      { id: "t1", task: "T1", dependsOn: [] },
+      { id: "t2", task: "T2", dependsOn: ["t1"] },
+      { id: "t3", task: "T3", dependsOn: [] },
+    ],
+    taskDetails: [
+      { task_id: "T1", title: "一", room_id: "!room-a:x", history: [] },
+      { task_id: "T2", title: "二", room_id: "!room-b:x", history: [] },
+      { task_id: "T3", title: "三" },
+    ],
+  };
+
+  it("无作用域/项目群房/发起房 = 全项目", () => {
+    expect(scopeProjectWorkflow(project as never).isTaskRoomScope).toBe(false);
+    expect(scopeProjectWorkflow(project as never, "!proj:x").isTaskRoomScope).toBe(false);
+    expect(scopeProjectWorkflow(project as never, "!source:x").isTaskRoomScope).toBe(false);
+    expect(scopeProjectWorkflow(project as never, "!source:x").tasksScoped).toHaveLength(3);
+  });
+
+  it("任务房作用域 = 该房间任务子集 + 可归属节点", () => {
+    const s = scopeProjectWorkflow(project as never, "!room-a:x");
+    expect(s.isTaskRoomScope).toBe(true);
+    expect(s.tasksScoped.map((t) => t.task_id)).toEqual(["T1"]);
+    expect(s.nodesScoped.map((n) => n.id)).toEqual(["t1"]);
+    const s2 = scopeProjectWorkflow(project as never, "!room-b:x");
+    expect(s2.nodesScoped.map((n) => n.id)).toEqual(["t2"]);
+  });
+
+  it("任务房无命中 = 空子集（诚实空态，不回落全量）", () => {
+    const s = scopeProjectWorkflow(project as never, "!room-empty:x");
+    expect(s.isTaskRoomScope).toBe(true);
+    expect(s.tasksScoped).toEqual([]);
+    expect(s.nodesScoped).toEqual([]);
+  });
+
+  it("fail-safe：无 projectRoomId / 无房间归属 = 不装作用域（回退全项目）", () => {
+    const noProjRoom = { ...project, projectRoomId: undefined };
+    expect(scopeProjectWorkflow(noProjRoom as never, "!room-a:x").isTaskRoomScope).toBe(false);
+    const noRooms = {
+      ...project,
+      taskDetails: project.taskDetails.map((t) => ({ ...t, room_id: undefined })),
+    };
+    expect(scopeProjectWorkflow(noRooms as never, "!room-a:x").isTaskRoomScope).toBe(false);
+  });
+});
+
+describe("T3 nodeWorkflowDetail（快照数据面）", () => {
+  const tasks = [
+    {
+      task_id: "T1",
+      title: "任务一",
+      room_id: "!room:x",
+      spec_path: "spec/T1.md",
+      result_path: "results/T1.json",
+      deliverables: [
+        "out/plain.md",
+        { path: "out/linked.md", mfgraph: { wsId: "w1", projectId: "p1", snapshotId: "s1", path: "out/linked.md" } },
+        { file_path: "  " },
+        null,
+      ],
+      history: [
+        { ts: "2026-11-25T00:00:00Z", from: "planned", to: "assigned", action: "dispatch", actor: "@lead:hs" },
+        { seq: 2, ts: "2026-11-25T00:10:00Z", to: "completed", action: "complete", note: "ok" },
+      ],
+    },
+  ];
+
+  it("节点→任务归属：task_id / title / id 兜底", () => {
+    expect(matchTaskForNode({ task: "T1" }, tasks as never)?.task_id).toBe("T1");
+    expect(matchTaskForNode({ task: "任务一" }, tasks as never)?.task_id).toBe("T1");
+    expect(matchTaskForNode({ id: "unknown", name: "任务一" }, tasks as never)?.task_id).toBe("T1");
+    expect(matchTaskForNode({ id: "nope" }, tasks as never)).toBeUndefined();
+  });
+
+  it("依赖上游/下游（按 dependsOn 与反向扫描）", () => {
+    const nodes = [
+      { id: "a", dependsOn: [] },
+      { id: "b", dependsOn: ["a"] },
+      { id: "c", dependsOn: ["b"] },
+    ];
+    expect(nodeDependencies(nodes[1] as never, nodes as never)).toEqual({
+      upstream: ["a"],
+      downstream: ["c"],
+    });
+  });
+
+  it("history 映射（保留 seq/from/actor/note，旧→新原序）", () => {
+    const rows = nodeHistory(tasks[0] as never);
+    expect(rows).toHaveLength(2);
+    expect(rows[0].action).toBe("dispatch");
+    expect(rows[1].seq).toBe(2);
+    expect(rows[1].note).toBe("ok");
+    expect(nodeHistory(undefined)).toEqual([]);
+  });
+
+  it("产物条目：spec/result/交付物；对象条目解析 MFGraph locator，非法条目跳过", () => {
+    const entries = nodeArtifactEntries(tasks[0] as never);
+    expect(entries.map((e) => e.kind)).toEqual([
+      "spec",
+      "result",
+      "deliverable",
+      "deliverable",
+    ]);
+    const linked = entries.find((e) => e.mfgraph);
+    expect(linked?.path).toBe("out/linked.md");
+    expect(linked?.mfgraph).toEqual({
+      wsId: "w1",
+      projectId: "p1",
+      snapshotId: "s1",
+      path: "out/linked.md",
+    });
+    expect(nodeArtifactEntries(undefined)).toEqual([]);
+  });
+});

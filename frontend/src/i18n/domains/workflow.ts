@@ -490,20 +490,17 @@ export const workflowDict: Record<string, { en: string }> = {
   "来源:": { en: "Source:" },
 
   // ── 拓扑三级视图（D+ 派生拓扑，2026-11-24）──
-  "团队": { en: "Team" },
-  "项目": { en: "Project" },
-  "任务": { en: "Task" },
+  // 注：团队/项目/任务/项目群/进行中/阻塞/完成 等通用键在 general/kanban/
+  // chat/admin 域已有唯一定义（i18n 门要求跨域键唯一），此处不重复声明。
   "执行者": { en: "Executor" },
   "项目总图": { en: "Portfolio" },
   "子项目图": { en: "Project graph" },
-  "项目群": { en: "Project groups" },
+  // "项目群" 通用键在 kanban 域已有定义（跨域唯一）。
   "团队范围（ACL）": { en: "Team scope (ACL)" },
   "全部可见（ACL）": { en: "All visible (ACL)" },
   "关系": { en: "links" },
   "归属视图（非依赖关系）": { en: "Affiliation view (not dependencies)" },
-  "进行中": { en: "Running" },
-  "阻塞": { en: "Blocked" },
-  "完成": { en: "Done" },
+  // 进行中/阻塞/完成 通用键在 chat/admin/kanban 域已有定义（跨域唯一）。
   "所属": { en: "Belongs to" },
   "包含": { en: "Contains" },
   "项": { en: "items" },
@@ -540,4 +537,31 @@ export const workflowDict: Record<string, { en: string }> = {
   },
   "看板/拓扑": { en: "Board / topology" },
   "在工作流看板/拓扑中打开": { en: "Open in workflow board / topology" },
+
+  // ── beta9.30 拓扑重设计（T1-T6）：项目页右栏拓扑面 / 节点详情 / 右栏宽度 ──
+  "选中左侧项目后，这里显示该项目的任务拓扑": {
+    en: "Select a project on the left to see its task topology",
+  },
+  "任务看板：全部项目与任务按状态分列；点击任务卡查看巡检与产物": {
+    en: "Task board: all projects and tasks grouped by status; click a task card for inspection and artifacts",
+  },
+  "在产物中打开": { en: "Open in artifacts" },
+  "拖动调整工作流/产物栏宽度": { en: "Drag to resize the workflow/artifacts panel" },
+  "横向": { en: "Horizontal" },
+  "纵向": { en: "Vertical" },
+  "点击节点查看该任务的详情": {
+    en: "Click a node to see the task details",
+  },
+  "元信息": { en: "Metadata" },
+  "上游依赖": { en: "Upstream" },
+  "下游节点": { en: "Downstream" },
+  "房间归属": { en: "Room" },
+  "该节点暂无事件": { en: "No events for this node yet" },
+  "该节点尚未关联任务明细": {
+    en: "No task detail is linked to this node yet",
+  },
+  "打开房间": { en: "Open room" },
+  "已加入，但房间列表尚未同步——请稍后刷新重试": {
+    en: "Joined, but the room list has not synced yet — refresh and retry in a moment",
+  },
 };

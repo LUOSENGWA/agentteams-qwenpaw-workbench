@@ -28,7 +28,6 @@ export interface WorkflowBoardProps {
   l2Scoped?: boolean;
 }
 
-/** 10/26：工作流只留看板/拓扑两视图——list/card 退役；
- * 旧持久化值（list/card/mermaid）由 WorkbenchPageUi 的 wfMem 初始化
- * 兼容回退（list/card→board，mermaid→topo）。 */
+/** beta9.30：任务看板页恒 board（拓扑面已移至项目页右栏，看板页不再切视图）；
+ * "topo" 仅保留类型以兼容旧持久化 wfMem 值与既有 props 契约。 */
 export type WfView = "board" | "topo";

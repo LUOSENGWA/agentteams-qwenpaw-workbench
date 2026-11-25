@@ -263,9 +263,9 @@ export function useWorkbenchUi() {
   }, [tab]);
   // team tab 强制刷新的节流时间戳。
   const lastTeamForceAtRef = React.useRef(0);
-  // 工作流页 tab 记忆（用户「点开过的 tab 加上记忆，参考大
-  // tab」）——与大 tab 同一 ui-state 对象（wfView/wfTopo 字段，合并写），
-  // 不新造 storage key。WorkflowBoard 改受控（view/topoRun 由此下发）。
+  // 工作流页 tab 记忆（与大 tab 同一 ui-state 对象 wfView/wfTopo，合并不新造
+  // key）。beta9.30 起：任务看板页恒 board（拓扑面移至项目页右栏），wfView
+  // 旧持久化值仅兼容读、不再下发渲染；wfTopo 保留字段以兼容既有 props。
   // 「mermaid」视图退役并入拓扑——旧持久化值
   // wfView="mermaid"（13.21 装过 13.21 的用户）迁移到 "topo"（拓扑内可切
   // Mermaid 样式，体验不丢）。
