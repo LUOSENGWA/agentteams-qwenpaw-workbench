@@ -200,6 +200,13 @@ def build_kb_routes(router: APIRouter, ctx: Dict[str, Any]) -> tuple:
                         "name": wn, "container": name,
                         "state": c.get("State") or "", "kind": "worker",
                     }
+        if not found:
+            # Docker 列取成功但零标准命名容器（agentteams-worker-* /
+            # agentteams-manager）= 非标准命名部署（LIVE 实锤：d41 E2E 栈
+            # 容器名 d41-e2e-worker-*，50 个在跑容器零命中）→ 回落
+            # Controller workers API（权威枚举源）；不回落则前端恒误报
+            # 「远端未找到 Worker 容器（Controller 未接入？）」。
+            return await _kb_agents_ctl_fallback(token, base)
         # Controller workers API 补 role/team（失败降级=只有 name）。
         try:
             import httpx as _h

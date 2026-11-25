@@ -1,3 +1,27 @@
+## 0.5.2-beta9.37 (1.2.9+ unified line · batch 9.37: KB-domain wiring root-cause fix = unified Matrix auth migration (retiring the controller_token mandatory gate) · 2026-11-25)
+
+> **Trigger**: user correction (night of 2026-11-25) "controller_token is no longer needed — unified Matrix auth has been in place since 1.2.8" = the earlier report "wiring the KB requires filling in controller_token" was wrong. Root cause re-audit (source + LIVE evidence on both ends, layer by layer):
+
+### Root-cause chain (LIVE-verified)
+
+1. **Plugin-side legacy gate (direct root cause)**: kb_core.py::_kb_require_token() read only the explicit controller_token config field and raised 401 when empty — the legacy auth contract ("reuses the Controller admin token, L1", self-documented in the kb_core.py L31 comment). Every other plugin domain uses controller_auth.preferred_controller_token() = unified auth (L1 = Matrix access token directly admin; L2 = the session's own Matrix token; explicit token only as legacy-Controller fallback). The KB domain was the one domain bypassing the unified strategy.
+2. **Controller side (no problem)**: d41's running controller (night line c5479261f): matrix_authenticator.go:123 = Matrix L1 human -> RoleAdmin (full access); /docker/ proxy = RequireAuthz(ActionGateway) (http.go L708). LIVE: /api/v1/me with Bearer L1 Matrix token = 200 permissionLevel=1; /docker/v1.41/containers/json (port 8090 direct) = 200 + real container-list JSON = the whole KB data path reachable with zero configured credentials.
+3. **Deploy-side address issue (secondary root cause)**: plugin config controller_urls = d41-e2e-controller:8080 = the Higress unified entry (embedded image gatewayHttpPort=8080); Higress has no /docker/ route -> SPA catch-all HTML (fake-200 trap: 200 + HTML). Controller direct port = 8090 (all /api/v1/* + /docker/).
+4. **Service-side Knowledge API (out of this batch)**: the int-line service (night-alpha10.23-9de5add, running on d41) already mounts the W4 Knowledge API's six endpoints (1412-02 §4.2, main.go L430-446 = the 11-17 "not implemented" verdict is stale), but the controller does not forward that route -> workbench probe (via the controller path) = 404 = the honest "Knowledge API not deployed" tag (design-expected state).
+
+### Fix
+
+- kb_core.py::_kb_require_token() -> controller_auth.preferred_controller_token() (unified strategy): L1 = Matrix access token (admin); L2 = own Matrix token (/docker/ = 403 -> existing KB-shape fallback = honest degrade); explicit controller_token only as legacy-Controller fallback. 401 now only when no usable credential at all (no Matrix login + no explicit token), with new-semantics detail.
+- KnowledgeBase.tsx 401 copy + i18n kb.ts = new unified-auth semantics (dropping the "fill in the Controller admin token" guidance).
+- Deploy side: QW2/QW3 plugin config controller_urls -> d41-e2e-controller:8090 (controller direct; same docker-network trust domain, bypasses the Higress no-/docker/-route issue; matrix_homeservers 8080 entry unchanged).
+
+### Verification
+
+- Gates: tsc --noEmit = 0 errors; i18n gate DICT=3381 missing=0 dup=0; topology-redesign vitest = 12/12 PASS; vite build OK (dist/index.js 3,846.56 kB, md5 231728b52f093b3418c942a36b95ee3d).
+- Served-bundle check: QW2 (:8089) / QW3 (:8090) served dist/index.js md5 = 231728b52f093b3418c942a36b95ee3d = identical to the host final build.
+- LIVE (QW2 L1 EN, beta9.37 badge visible): /kb/agents went from pre-fix 401 to 200 + 9 agents (manager + d41/mixed 8 workers, team/role/runtime complete) = unified Matrix auth wired end-to-end; Knowledge page renders the agent selector + detail card + the honest "Knowledge API not deployed" tag; per-agent content reads = honest 404 banner (d41 stack containers are named d41-e2e-*, no agentteams-worker-* containers = deployment reality); zero JS errors, zero KB-401 responses.
+- LIVE (QW3 L2 ZH): /kb/agents = 200 + 3 agents (d41-team scoped: d41-w2/w3 + manager) = L2's own Matrix token -> /docker/ = 403 -> workers API team-scoped list (unified-auth matrix_scoped semantics proven end-to-end); the Manage rail shows no "Knowledge" row = L1 admin-surface design semantics (L1_SECTIONS guard) unchanged.
+
 ## 0.5.2-beta9.36 (1.2.9+ unified line · batch 9.36: drag-lag root-cause fix (DOM-direct) + tree node long-name auto-wrap + project-list custom sort (D-SEL-1) · 2026-11-25)
 
 > **Trigger**: user design-doctrine live audit (night of 2026-11-25) exposed two defects + one gap: "the artifacts-management column-width drag is very laggy" (D-BUG-1); "the list cards also don't auto-wrap" (D-BUG-2); "the left-column project list ... should also support custom sorting" (D-SEL-1). Root-cause audit: state/r1-2/tmp/UI-DESIGN-doctrine-conformance-20261125.md.

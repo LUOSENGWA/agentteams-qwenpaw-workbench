@@ -1,3 +1,27 @@
+## 0.5.2-beta9.37（1.2.9+ 统一线 · 批次 9 子批 37：KB 域接通根因修复 = 统一 Matrix 鉴权迁移（废 controller_token 强制门控）· 2026-11-25）
+
+> **起因**：用户指正（2026-11-25 夜）「controller_token 不需要了啊，统一 Matrix 鉴权，1.2.8 就有了」= 此前报告的「KB 接通需要填 controller_token」是错误结论。根因重审（源码 + LIVE 双端实证，逐层定案）：
+
+### 根因链（LIVE 实证）
+
+1. **插件旧门控（直接根因）**：kb_core.py::_kb_require_token() 只读显式 controller_token 配置字段、空即 401——旧鉴权契约（「复用 Controller 管理员 token，L1」，kb_core.py L31 注释自证）。插件其余全部域走 controller_auth.preferred_controller_token() = 统一鉴权（L1 = Matrix 访问 token 直接管理员；L2 = 自己的 Matrix token；显式 token 仅旧版 Controller 兜底）。KB 域是唯一绕过统一策略的域。
+2. **Controller 侧（无问题）**：d41 现役 controller（night 线 c5479261f）matrix_authenticator.go:123 = Matrix L1 human → RoleAdmin（full access）；/docker/ 代理 = RequireAuthz(ActionGateway)（http.go L708）。LIVE 实测：/api/v1/me Bearer L1 Matrix token = 200 permissionLevel=1；/docker/v1.41/containers/json（8090 直连）= 200 + 真实容器列表 JSON = 全链路零配置凭据可达。
+3. **部署侧地址问题（次根因）**：插件配置 controller_urls = d41-e2e-controller:8080 = Higress 统一入口（embedded 镜像 gatewayHttpPort=8080），Higress 无 /docker/ 路由 → SPA catch-all HTML（假-200 陷阱：200 + HTML）。controller 直连端口 = 8090（全量 /api/v1/* + /docker/）。
+4. **服务侧 Knowledge API（不在本批范围）**：int 线 service（night-alpha10.23-9de5add，d41 现役）已挂载 W4 Knowledge API 六端点（1412-02 §4.2，main.go L430-446 = 11-17「未实现」判断已过时），但 controller 不转发该路由 → workbench 探测（走 controller 路径）= 404 = 「Knowledge API 未部署」诚实标签（设计预期态）。
+
+### 修复
+
+- kb_core.py::_kb_require_token() → controller_auth.preferred_controller_token()（统一鉴权策略）：L1 = Matrix 访问 token（管理员权限）；L2 = 自己的 Matrix token（/docker/ = 403 → 既有 KB 形状兜底路径 = 诚实降级）；显式 controller_token 仅作旧版 Controller 兜底。仅无任何可用凭据（未 Matrix 登录 + 无显式 token）才 401，detail 新语义。
+- KnowledgeBase.tsx 401 文案 + i18n kb.ts = 统一鉴权新语义（废除「填写 Controller 管理员 token」指引）。
+- 部署侧：QW2/QW3 插件配置 controller_urls → d41-e2e-controller:8090（controller 直连；docker 网络内同信任域，绕过 Higress /docker/ 无路由问题；matrix_homeservers 8080 入口不变）。
+
+### 验证
+
+- Gates：tsc --noEmit = 0 error；i18n 门 DICT=3381 缺=0 重=0；topology-redesign vitest = 12/12 PASS；vite build OK（dist/index.js 3,846.56 kB，md5 231728b52f093b3418c942a36b95ee3d）。
+- 交付验证：QW2(:8089) / QW3(:8090) served dist/index.js md5 = 231728b52f093b3418c942a36b95ee3d = 与宿主最终构建一致。
+- LIVE（QW2 L1 EN，beta9.37 badge 实证）：/kb/agents 由修复前 401 → 200 + 9 agents（manager + d41/mixed 8 workers，team/role/runtime 齐全）= 统一 Matrix 鉴权全链路打通；Knowledge 页渲染 agent 选择器 + 详情卡 + 「Knowledge API not deployed」诚实标签；agent 级内容读 = 诚实 404 横幅（d41 栈容器名 d41-e2e-* 非标准命名，无 agentteams-worker-* 容器 = 部署现实）；零 JS 错误、零 KB-401 响应。
+- LIVE（QW3 L2 ZH）：/kb/agents = 200 + 3 agents（d41-team 作用域：d41-w2/w3 + manager）= L2 自身 Matrix token → /docker/ = 403 → workers API 团队作用域清单（统一鉴权 matrix_scoped 语义端到端实证）；管理 rail 无「知识库」行 = L1 管理面设计语义（L1_SECTIONS 守卫）不变。
+
 ## 0.5.2-beta9.36（1.2.9+ 统一线 · 批次 9 子批 36：拖拽卡顿根因修复（DOM 直改）+ 树节点长名自动换行 + 项目列表自定义排序（D-SEL-1）· 2026-11-25）
 
 > **起因**：用户设计教义回归实测（2026-11-25 夜）暴露两缺陷 + 一缺口：「产物管理的栏宽度拖动很卡」（D-BUG-1）；「列表卡片也没有自动换行」（D-BUG-2）；「左栏项目列表……还有可以自定义排序」（D-SEL-1）。根因审计见 state/r1-2/tmp/UI-DESIGN-doctrine-conformance-20261125.md。

@@ -16,7 +16,10 @@ export type MemorySection = "daily" | "digest";
 // 数据通道：插件后端 → Controller Docker API 代理（docker/v1.41/
 // containers/{worker}/archive?path=...，GET 只读恒放行）→ 读 Worker
 // 容器内 .qwenpaw/workspaces/default（MEMORY.md + memory/ + SOUL.md）。
-// 需要 Controller admin token（L1）；无 token → 401 → 组件降级本地。
+// 鉴权（1.2.8+ 统一 Matrix）：插件后端用 controller_auth.preferred_controller_token()
+// 优选会话 Matrix token（L1 = 管理员权限直读；L2 = 自身 token，/docker/ = 403
+// → 插件回落 Controller workers API = 团队作用域清单）。仅无任何可用凭据
+// （未 Matrix 登录 + 无显式 token）才 401 → 组件降级本地。
 // ────────────────────────────────────────────────────────────────────
 
 export interface KbAgent {

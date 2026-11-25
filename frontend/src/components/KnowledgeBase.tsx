@@ -108,7 +108,7 @@ function KnowledgeBase(props: { refreshTick?: number }) {
           message={tr("远端团队知识库不可用")}
           description={
             /401/.test(probeError)
-              ? tr("远端团队知识库需要 L1（管理员）凭据——配置页填写 Controller 管理员 token 后重新进入知识库即可加载。L2 用户没有该 token，此视图不可用（向管理员申请 L1 凭据）。")
+              ? tr("远端团队知识库需要 L1（管理员）身份：请用 Matrix L1 账号登录（1.2.8+ 统一 Matrix 鉴权，无需单独填写管理员 token）。L2 身份没有远端团队知识库的访问权限（L2 使用宿主本地知识库）。")
               : probeError === "no-agents"
                 ? tr("远端未找到 Worker 容器（Controller 未接入？）")
                 : probeError
