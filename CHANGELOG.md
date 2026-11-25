@@ -1,3 +1,21 @@
+## 0.5.2-beta9.35（1.2.9+ 统一线 · 批次 9 子批 35：产物面板双修——项目作用域房间组过滤（F-R1）+ 窄 rail 面板钻入式单栏（F-R2）· 2026-11-25）
+
+> **起因**：beta9.34 双端全方位回归（regress-b934，PASS 14 / FAIL 1）暴露两缺陷（用户 item-3「全部挤在一起了」的剩余面）：FINDING-R1 = 项目作用域模式 MFGraph 树「房间」组仍显示账号全量房间（L1 37 / L2 16），未按当前项目过滤（minor，显示 scope 泄漏，与头注设计声明矛盾）；FINDING-R2 = 默认 320px rail 下工作区汇总表被挤成右缘约 28px 单字符竖排（中等，默认体验核心面板不可读：树列默认 260px flexShrink:0 + 右栏 flex:1 仅剩 28-65px + antd.Table 无 scroll.x + narrow 判定用 viewport 宽度而非面板宽度 → 宽视口 + 窄 rail 不走钻入式）。
+
+### 修复（frontend/src/components/Artifacts.tsx，唯一高改动文件）
+
+- **F-R1 房间组作用域过滤**：treeData 构建时 project-scope 模式（project prop 非空）roomKids = rooms.filter(绑定项目的房间)（project-scope 下 events=[project] → roomToProject 天然只含该项目映射）；无绑定房间 = 不推 K_ROOMS 节点（诚实）。全局模式（管理页产物管理域）= 全量房间组不变。
+- **F-R2 窄面板钻入式 + 表格兜底**：根容器 ref + ResizeObserver 测面板实际宽 panelW；panelW < 460px（= 树列最小 200 + 分隔 20 + 右栏最小 240）→ 钻入式单栏（复用现有 narrow 分支：全宽树 → 点节点 = 全宽详情 + 「返回」）；工作区汇总表 + scroll={{ x: 460 }} + 工作区列 ellipsis（边缘 case 表内横滚兜底）。
+- i18n：零新键（「房间（{n}）」等既有键复用）。
+
+### 验证
+
+- tsc --noEmit = 0 error；vite build OK；i18n 门 = DICT 3381 缺=0 重=0；topology-redesign vitest = 12/12 PASS。
+- QW2（L1 EN）live：种子项目 project-scope 树 = [项目节点] + 房间组仅本项目绑定房（L1 未加入 seed source 房 = 房间组消失 = 诚实空）；默认 rail 320px = 钻入式单栏（点项目 → 全宽工作区表可读）；拖宽 rail 后两栏恢复。
+- QW3（L2 ZH）live：同路径 ZH（「项目作用域」tag + 钻入式 + 工作区表「工作区/子项目/分支/文件数」可读）。
+- 管理页产物管理域（L1）= 全量房间组仍在（全局语义不变）+ 无挤压（整页宽）。
+- 回归报告：state/r1-2/tmp/regress-b934-report.md（PASS/FAIL 矩阵 + DOM 证据 + 源码定位）。
+
 ## 0.5.2-beta9.34（1.2.9+ 统一线 · 批次 9 子批 34：i18n 模块级 translate() EN 页面恒回退中文修复——宿主 useLocale 是 React hook · 2026-11-25）
 
 > **起因**：beta9.33 双端 live 验证发现：EN 页面（QW2/L1）点私有项目 source 房 → 服务端 403 M_FORBIDDEN → 行内错误显示**中文源文本**「Join failed: 该房间为私有且当前账号未被邀请，无法直接加入」——DICT 里有 EN 对照却未生效。根因 = 既有产品 bug（本轮首次暴露）：模块级 translate() 在事件回调（非 render 上下文）直接调用宿主 useLocale()，而它是 React hook → 抛 React #321（Invalid hook call）→ 旧 try/catch 吞掉异常 → lang 恒回退 "zh"。活页面实测证实：页面上下文直接调用 host.useLocale() = THREW #321。

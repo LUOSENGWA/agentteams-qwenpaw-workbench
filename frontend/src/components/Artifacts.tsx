@@ -23,6 +23,11 @@
 //   项目作用域模式（传入 project prop）= 调用方已加载的项目对象直接 seed
 //              events=[project]（零 fetchWorkflowProjects 请求）；探测/取树/
 //              房间映射/图形子视图均自然只覆盖该项目。
+//              beta9.35 F-R1：房间组再过滤 = 本项目权威房间 id（controller
+//              GET /projects/{id}/rooms；端点未部署/未取回落写端字段派生）
+//              ∩ 账号已加入房间（越 scope 房间不再出现在项目作用域树）；
+//              F-R2：面板宽 <460px 钻入式单栏（树列默认 260 + 右栏最小 240
+//              > rail 默认 320 → 两栏必塌陷）。
 import { BoxIcon, WarnIcon } from "./icons";
 import type * as ReactNS from "react";
 
@@ -44,6 +49,8 @@ import {
   type MfWorkspace,
 } from "../api";
 import { invalidateTags } from "../requestCache";
+import { normalizeRoomId } from "../lib/projectRooms";
+import type { ProjectRoomsResponse } from "../api";
 import { useWbViewport } from "../WbViewportContext";
 import { PRIMARY, kindOf, type FileEntry } from "./ArtifactsShared";
 import { FileListBlock } from "./ArtifactsFileList";
@@ -68,6 +75,11 @@ interface ArtifactsProps {
    * 房间映射/图形子视图均只覆盖该项目；undefined/null = 全局模式（全项目
    * 列表 + 团队筛选 + 逐项目树，现状行为）。 */
   project?: WorkflowEvent | null;
+  /** 项目作用域权威房间列表（controller GET /projects/{id}/rooms，与中栏
+   * 「项目房间」同源）。null = 端点未部署 / undefined = 尚未取（两者均回落
+   * 项目对象写端字段派生）；project-scope 模式下过滤房间组 = 项目权威房间
+   * ∩ 账号已加入房间（rooms prop）。 */
+  projectRooms?: ProjectRoomsResponse | null;
 }
 
 // 树节点 key（:: 分隔——项目/工作区 id 可能含 : 与 -，裸 : 切分会歧义）
@@ -105,7 +117,7 @@ type MfTreeNode = {
 function Artifacts(props: ArtifactsProps) {
   const t = useThemeColors();
   const tr = useT();
-  const { rooms = [], onBack, project } = props;
+  const { rooms = [], onBack, project, projectRooms } = props;
 
   const [events, setEvents] = React.useState<WorkflowEvent[] | null>(null);
   const [probe, setProbe] = React.useState<MfgraphProbe | null>(null);
@@ -138,6 +150,22 @@ function Artifacts(props: ArtifactsProps) {
     dragging: treeColDragging,
     onDown: onTreeColDown,
   } = useTreeColWidth();
+  // beta9.35 F-R2：面板实际宽度（非 viewport）决定两栏能否共存——树列最小
+  // 200 + 分隔 20 + 右栏最小 240 = 460px，低于走钻入式单栏（viewport narrow
+  // 判定对「宽视口 + 窄 rail」无效：工作台 rail 面板默认 320px）。
+  const panelRef = React.useRef<HTMLDivElement | null>(null);
+  const [panelW, setPanelW] = React.useState(0);
+  React.useEffect(() => {
+    const el = panelRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver((entries) => {
+      const w = Math.round(entries[0]?.contentRect.width || 0);
+      setPanelW((prev) => (Math.abs(prev - w) > 1 ? w : prev));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const panelNarrow = panelW > 0 && panelW < 460;
 
   // 项目房间映射（房间产物→项目）：source_room_id / project_room_id / 任务房
   const roomToProject = React.useMemo(() => {
@@ -564,8 +592,33 @@ function Artifacts(props: ArtifactsProps) {
           : { key: kProj(ev.runId), title: titleEl, isLeaf: true },
       );
     }
-    // 房间组（房间产物 = 绑定项目的 MFGraph 树）
-    const roomKids: MfTreeNode[] = rooms.map((r) => {
+    // 房间组（房间产物 = 绑定项目的 MFGraph 树）。
+    // beta9.35 F-R1（v2）：项目作用域模式 = 当前项目权威房间 id（controller
+    // GET /projects/{id}/rooms = 中栏「项目房间」同源写端字段）∩ 账号已加入
+    // 房间（rooms prop 已过用户 ACL）。端点未部署（null）或尚未取（undefined）
+    // = 回落项目对象写端字段派生（room_id / projectRoomId /
+    // taskDetails[].room_id）。无交集房间 = 不推 K_ROOMS 节点（诚实：如非成员
+    // 账号未获邀请进 seed source 房 → 房间组缺席而非越 scope 列表）。
+    let scopedRooms = rooms;
+    if (project) {
+      const ids = new Set<string>();
+      const addRid = (id?: string | null) => {
+        const n = normalizeRoomId(id);
+        if (n) ids.add(n);
+      };
+      if (projectRooms && projectRooms.rooms.length > 0) {
+        for (const rm of projectRooms.rooms) addRid(rm.room_id);
+      } else {
+        addRid(project.room_id);
+        addRid(project.projectRoomId);
+        for (const td of project.taskDetails || []) addRid(td.room_id);
+      }
+      scopedRooms =
+        ids.size > 0
+          ? rooms.filter((r) => ids.has(normalizeRoomId(r.room_id)))
+          : [];
+    }
+    const roomKids: MfTreeNode[] = scopedRooms.map((r) => {
       const ev = roomToProject.get(r.room_id);
       return {
         key: kRoom(r.room_id),
@@ -629,7 +682,7 @@ function Artifacts(props: ArtifactsProps) {
         children: nodes,
       },
     ];
-  }, [visibleProjects, treeByProject, rooms, roomToProject, probe, tr]);
+  }, [visibleProjects, treeByProject, rooms, roomToProject, probe, project, projectRooms, tr]);
 
   const onTreeExpand = React.useCallback(
     (keys: ReactNS.Key[]) => {
@@ -779,6 +832,7 @@ function Artifacts(props: ArtifactsProps) {
         rowKey="key"
         size="small"
         pagination={false}
+        scroll={{ x: 460 }}
         dataSource={rightCtx.rows}
         onRow={(row: WsRow) => ({
           onClick: () => {
@@ -795,7 +849,7 @@ function Artifacts(props: ArtifactsProps) {
           style: { cursor: "pointer" },
         })}
         columns={[
-          { title: tr("工作区"), dataIndex: "ws", render: (ws: MfWorkspace) => ws.name },
+          { title: tr("工作区"), dataIndex: "ws", ellipsis: true, render: (ws: MfWorkspace) => ws.name },
           {
             title: tr("子项目"),
             dataIndex: "sp",
@@ -898,6 +952,7 @@ function Artifacts(props: ArtifactsProps) {
     // 高度链容器化（RoomChat 同款）：tabpane 定高 → 本根 flex 列 100%，
     // 内容区 flex:1 内滚（弃 calc(100vh-280px) 魔法值）。
     <div
+      ref={panelRef}
       style={{
         display: "flex",
         flexDirection: "column",
@@ -1028,7 +1083,7 @@ function Artifacts(props: ArtifactsProps) {
         />
       ) : (
       <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
-        {!narrow ? (
+        {!narrow && !panelNarrow ? (
           <>
             <div
               style={{

@@ -1,3 +1,21 @@
+## 0.5.2-beta9.35 (1.2.9+ unified line · batch 9.35: artifacts panel dual fix — project-scope room-group filtering (F-R1) + narrow-rail drill-in single column (F-R2) · 2026-11-25)
+
+> **Trigger**: the beta9.34 dual-instance deep regression (regress-b934, PASS 14 / FAIL 1) exposed two defects (the remainder of user item-3 "everything is crammed together"): FINDING-R1 = in project-scope mode the MFGraph tree "Rooms" group still shows the account's full room list (L1 37 / L2 16) instead of filtering to the current project (minor, display-scope leak, contradicts the header-comment design claim); FINDING-R2 = at the default 320px rail the workspace summary table is squeezed into a ~28px right-edge sliver rendering one character per line (medium, core panel unreadable in the default experience: tree column default 260px flexShrink:0 + right column flex:1 leaves 28-65px + antd.Table without scroll.x + the narrow check uses viewport width instead of panel width -> wide viewport + narrow rail never enters drill-in mode).
+
+### Fix (frontend/src/components/Artifacts.tsx, the only heavily changed file)
+
+- **F-R1 room-group scope filtering**: when building treeData in project-scope mode (project prop set), roomKids = rooms filtered to rooms bound to the current project (in project-scope mode events=[project] -> roomToProject naturally contains only this project's mappings); no bound rooms = the K_ROOMS node is not pushed (honest). Global mode (the admin-page artifacts-management domain) = full room group unchanged.
+- **F-R2 narrow-panel drill-in + table backstop**: root-container ref + ResizeObserver measures the panel's actual width panelW; panelW < 460px (= tree column min 200 + divider 20 + right column min 240) -> drill-in single column (reuses the existing narrow branch: full-width tree -> click a node = full-width detail + "Back"); the workspace summary table gains scroll={{ x: 460 }} + an ellipsis on the workspace column (edge-case backstop: in-table horizontal scroll).
+- i18n: zero new keys (existing "Rooms ({n})" etc. are reused).
+
+### Verification
+
+- tsc --noEmit = 0 errors; vite build OK; i18n gate = DICT 3381 missing=0 dup=0; topology-redesign vitest = 12/12 PASS.
+- QW2 (L1 EN) live: seed-project project-scope tree = [project node] + room group limited to this project's bound rooms (L1 has not joined the seed source room = room group disappears = honest empty); default 320px rail = drill-in single column (click project -> readable full-width workspace table); dragging the rail wider restores the two columns.
+- QW3 (L2 ZH) live: same path in ZH ("项目作用域" tag + drill-in + readable workspace table).
+- Admin-page artifacts-management domain (L1) = full room group still present (global semantics unchanged) + no squeeze (full-page width).
+- Regression report: state/r1-2/tmp/regress-b934-report.md (PASS/FAIL matrix + DOM evidence + source locations).
+
 ## 0.5.2-beta9.34 (1.2.9+ unified line · batch 9.34: i18n module-level translate() always-falls-back-to-Chinese fix on EN pages — host useLocale is a React hook · 2026-11-25)
 
 > **Trigger**: during the beta9.33 live cross-instance verification: on the EN page (QW2/L1) clicking a private project source room -> server 403 M_FORBIDDEN -> the inline error rendered the **Chinese source text** ("Join failed: 该房间为私有且当前账号未被邀请，无法直接加入") even though the DICT holds the EN counterpart. Root cause = a pre-existing product bug (first exposure this round): the module-level translate() calls the host useLocale() from an event callback (non-render context), but useLocale is a React hook -> throws React #321 (Invalid hook call) -> the old try/catch swallowed it -> lang always fell back to "zh". Confirmed empirically on the live page: calling host.useLocale() from page context = THREW #321.

@@ -1024,8 +1024,18 @@ export default function WorkbenchPage() {
   );
   // beta9.33：右栏「产物」= 左栏选中项目作用域（全项目+MFGraph 总面 =
   // 管理页「产物管理」域；未选项目 = 诚实空态，不再把全局面板塞进窄右栏）。
+  // beta9.35 F-R1（v2）：projectRooms = 权威 /rooms 端点响应（选中即取，15s
+  // 缓存）→ Artifacts 房间组 = 项目权威房间 ∩ 账号已加入房间。
   const artifactsRailEl = selectedProjectEv ? (
-    <Artifacts rooms={rooms} project={selectedProjectEv} />
+    <Artifacts
+      rooms={rooms}
+      project={selectedProjectEv}
+      projectRooms={
+        roomsByProject[selectedProjectEv.runId] !== undefined
+          ? roomsByProject[selectedProjectEv.runId]
+          : undefined
+      }
+    />
   ) : (
     <div
       style={{
