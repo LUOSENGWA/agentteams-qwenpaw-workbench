@@ -1,3 +1,26 @@
+## 0.5.2-beta9.32 (1.2.9+ unified line · batch 9.32: Artifacts Tree sub-view selection navigation fix — off-by-one split indices on the consumer side of mf: keys · 2026-11-25)
+
+> **Trigger**: the round-64b cross-instance regression (beta9.31) found in the Artifacts "Tree" sub-view: the tree renders real data (project/workspace nodes fine), but selecting a project leaves the right pane at "No workspaces for this project yet", and selecting a workspace/room cannot load the file list — the whole artifacts-tree navigation chain was broken.
+
+### Root cause
+
+Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs="mf:ws::PID::WID" / kRoom="mf:room::RID", components/Artifacts.tsx L67-71), but every consumer used `split("::")` and read `parts[2]/parts[3]` — one index too high: a project key parsed pid as an empty string → treeByProject[""] undefined → the workspaces table stayed empty; workspace/room selections likewise could not resolve pid/wid. This parsing predates beta9.31 (9.31 only added the Graph sub-view and refresh tick to that file, +26 lines), so it is not a beta9.31 regression.
+
+### Fix (consumer side of Artifacts.tsx only, 6 sites + technical comments)
+
+- ensureWsFiles effect for the selected workspace: parts[2]/parts[3] → parts[1]/parts[2]
+- onTreeExpand lazy file load: parts[2]/parts[3] → parts[1]/parts[2]
+- right pane mf:proj:: : split("::")[2] → [1]
+- right pane mf:sp:: : parts[2]/parts[3] → parts[1]/parts[2]
+- right pane mf:ws:: : parts[2]/parts[3] → parts[1]/parts[2]
+- right pane mf:room:: : split("::")[2] → [1]
+- Each site documents the key format / index mapping (technical facts); key construction untouched.
+
+### Verification
+
+- tsc --noEmit = 0 errors; vite build OK; the existing test-set results are unchanged (see below); the i18n gate has no key changes.
+- Live verification after deploying to both instances (QW2/QW3) with real seed data: Artifacts → Tree → click the "L2 write-path smoke 00:27Z" project row → the right pane lists 2 workspace rows (01M88CY2QY8D… / 01M88CYZSC2M…) → click a workspace row → the file list loads (notes/alpha.md etc.) → click a file → View content; passes on both QW2 EN and QW3 ZH.
+- Screenshots: state/r1-2/tmp/regress65-qw2-s1..s3, regress65-qw3-s4..s6.
 ## 0.5.2-beta9.31 (1.2.9+ unified line · batch 9.31: MFGraph git-style graph — "Graph" sub-view in the artifacts tab / lane-walk layout / row snapshot detail · 2026-11-25)
 
 > **Trigger**: user directive "MFGraph should also have a Git-like topology (search the web / SC directory for Git visualization source)" — the final T7 UI piece of the topology redesign. Algorithm precedent = GitHub iii-hq/workers `github/ui/src/page/graph-layout.ts` (classic Sourcetree/gitk-style git-log lane walk, pure function without dependencies; fetched and reviewed in full).

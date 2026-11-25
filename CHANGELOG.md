@@ -1,3 +1,26 @@
+## 0.5.2-beta9.32（1.2.9+ 统一线 · 批次 9 子批 32：Artifacts Tree 子视图选中导航修复——mf: 键消费侧 split 下标 off-by-one · 2026-11-25）
+
+> **起因**：round-64b 双端回归（beta9.31）在 Artifacts「Tree」子视图发现：树可渲染真实数据（项目/workspace 节点正常），但选中项目右栏恒显示「No workspaces for this project yet / 该项目暂无工作区」，workspace/房间选中同样无法加载文件列表——产物树导航链路整体不可用。
+
+### 根因
+
+树节点 key 构造侧格式正确（kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs="mf:ws::PID::WID" / kRoom="mf:room::RID"，components/Artifacts.tsx L67-71），但消费侧统一用 `split("::")` 后取 `parts[2]/parts[3]`，比正确下标大 1：项目 key 解析出的 pid 恒为空串 → treeByProject[""] 无值 → 工作区表恒空；workspace/room 选中同理无法定位 pid/wid。该解析代码在 beta9.31 之前即存在（9.31 对该文件只新增 Graph 子视图与刷新节拍，+26 行），非 beta9.31 回归。
+
+### 修复（仅 Artifacts.tsx 消费侧 6 处 + 技术注释）
+
+- 选中 workspace 的 ensureWsFiles effect：parts[2]/parts[3] → parts[1]/parts[2]
+- onTreeExpand 展开懒载：parts[2]/parts[3] → parts[1]/parts[2]
+- 右栏 mf:proj:: ：split("::")[2] → [1]
+- 右栏 mf:sp:: ：parts[2]/parts[3] → parts[1]/parts[2]
+- 右栏 mf:ws:: ：parts[2]/parts[3] → parts[1]/parts[2]
+- 右栏 mf:room:: ：split("::")[2] → [1]
+- 每处注释写明键格式与下标对应（技术事实）；键构造侧未改。
+
+### 验证
+
+- tsc --noEmit = 0 error；vite build OK；既有测试集沿用结果见下；i18n 门无新增键改动。
+- 双端部署（QW2/QW3）后 live 目验（真实种子数据）：Artifacts → Tree → 点「L2 write-path smoke 00:27Z」项目行 → 右栏出现 2 条 workspace 行（01M88CY2QY8D… / 01M88CYZSC2M…）→ 点 workspace 行 → 文件列表加载（notes/alpha.md 等）→ 点文件 → View 内容；QW2 EN + QW3 ZH 双端通过。
+- 截图：state/r1-2/tmp/regress65-qw2-s1..s3、regress65-qw3-s4..s6。
 ## 0.5.2-beta9.31（1.2.9+ 统一线 · 批次 9 子批 31：MFGraph git 风格图——产物 tab「图形」子视图 / lane-walk 布局 / 点行快照详情 · 2026-11-25）
 
 > **起因**：用户指令「MFGraph 也该有像 Git 那样的拓扑（可搜网/SC 目录找 Git 图形化源码）」——拓扑重设计 T7 最后一件 UI。算法先例 = GitHub iii-hq/workers `github/ui/src/page/graph-layout.ts`（Sourcetree/gitk 风格经典 git-log lane walk，纯函数无依赖，已全文拉取核读）。

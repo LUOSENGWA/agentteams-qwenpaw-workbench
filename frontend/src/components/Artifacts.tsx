@@ -324,11 +324,13 @@ function Artifacts(props: ArtifactsProps) {
   );
 
   // 选中 workspace → 确保文件已载（窄屏钻入 / 宽屏行点都走这里）
+  // 键格式 mf:ws::PID::WID → split("::") = ["mf:ws", PID, WID]，
+  // 故 parts[1] = PID、parts[2] = WID。
   React.useEffect(() => {
     if (!selectedKey.startsWith("mf:ws::")) return;
     const parts = selectedKey.split("::");
-    const pid = parts[2] || "";
-    const wid = parts[3] || "";
+    const pid = parts[1] || "";
+    const wid = parts[2] || "";
     const ts = treeByProject[pid]?.tree;
     for (const sp of ts?.subprojects || []) {
       const ws = sp.workspaces.find((w) => w.id === wid);
@@ -615,9 +617,10 @@ function Artifacts(props: ArtifactsProps) {
       for (const k of keys) {
         const ks = String(k);
         if (!ks.startsWith("mf:ws::")) continue;
+        // 键格式 mf:ws::PID::WID → parts[1] = PID、parts[2] = WID。
         const parts = ks.split("::");
-        const pid = parts[2] || "";
-        const wid = parts[3] || "";
+        const pid = parts[1] || "";
+        const wid = parts[2] || "";
         const t2 = treeByProject[pid]?.tree;
         for (const sp of t2?.subprojects || []) {
           const ws = sp.workspaces.find((w) => w.id === wid);
@@ -652,7 +655,8 @@ function Artifacts(props: ArtifactsProps) {
       };
     }
     if (selectedKey.startsWith("mf:proj::")) {
-      const pid = selectedKey.split("::")[2] || "";
+      // 键格式 mf:proj::PID → parts[1] = PID。
+      const pid = selectedKey.split("::")[1] || "";
       const ev = (events || []).find((e) => e.runId === pid);
       const ts = treeByProject[pid]?.tree;
       const rows: WsRow[] = [];
@@ -668,9 +672,10 @@ function Artifacts(props: ArtifactsProps) {
       };
     }
     if (selectedKey.startsWith("mf:sp::")) {
+      // 键格式 mf:sp::PID::SID → parts[1] = PID、parts[2] = SID。
       const parts = selectedKey.split("::");
-      const pid = parts[2] || "";
-      const sid = parts[3] || "";
+      const pid = parts[1] || "";
+      const sid = parts[2] || "";
       const ts = treeByProject[pid]?.tree;
       const sp = (ts?.subprojects || []).find((x) => x.id === sid);
       const rows: WsRow[] = (sp?.workspaces || []).map((ws) => ({
@@ -682,9 +687,10 @@ function Artifacts(props: ArtifactsProps) {
       return { kind: "workspaces" as const, title: sp?.title || sid, rows };
     }
     if (selectedKey.startsWith("mf:ws::")) {
+      // 键格式 mf:ws::PID::WID → parts[1] = PID、parts[2] = WID。
       const parts = selectedKey.split("::");
-      const pid = parts[2] || "";
-      const wid = parts[3] || "";
+      const pid = parts[1] || "";
+      const wid = parts[2] || "";
       const st = wsFiles[wid];
       const ev = (events || []).find((e) => e.runId === pid);
       return {
@@ -697,7 +703,8 @@ function Artifacts(props: ArtifactsProps) {
       };
     }
     if (selectedKey.startsWith("mf:room::")) {
-      const rid = selectedKey.split("::")[2] || "";
+      // 键格式 mf:room::RID → parts[1] = RID。
+      const rid = selectedKey.split("::")[1] || "";
       const ev = roomToProject.get(rid);
       if (!ev) {
         return {
