@@ -239,7 +239,11 @@ async def _kb_docker_available(ctx: Dict[str, Any], token: str, base: str, conta
         st, _ = await _kb_docker(
             token, base, f"/containers/{container}/json", timeout=15.0,
         )
-        ok = st not in (401, 403)
+        # beta9.38：404 = 标准命名下容器不存在（d41-e2e-* 命名等部署）→
+        # docker-archive 通道读不到 = 不可用，切 #1208 WSF 兜底（此前
+        # 404 被当作「可用」→ L1 在此类部署上走 docker 路径恒诚实 404，
+        # L2（/docker/ = 403）反而拿到 WSF 数据面 = 权限倒挂）。
+        ok = st not in (401, 403, 404)
     except HTTPException:
         ok = False
     ctx["docker_ok_cache"][container] = (ok, now)

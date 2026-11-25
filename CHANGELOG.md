@@ -1,3 +1,27 @@
+## 0.5.2-beta9.38（1.2.9+ 统一线 · 批次 9 子批 38：L2 KB/KG 管理面开放（团队作用域 workspace-files 只读通道）· 2026-11-25）
+
+> **起因**：用户裁定（2026-11-25）「L2 也应该有 KB/KG 管理啊」「到底有没有查清楚 L1/L2 的分权和各自有什么」→ 系统通读 `1.2.6-1.2.9+/` 索引与权威文档（SCOPE-MODEL-KB-KG §L1/L2 分权表 + 31 台账 D113/D115 + 端点审计 L189-190 + KB-KG-SERVICE-INTERFACE-20261117 §5/§6 用户拍板 + 1412-02 §4.2）并复核代码事实：**后端 L2 通道早已全实现且 LIVE**（kb_workspace.py = #1208 workspace-files 兜底通道；beta9.37 统一鉴权已打通），唯一阻塞 = 前端 2 处 admin 门控 + 1 处过时 401 文案。设计记录 = state/r1-2/L2-KB-SURFACE-20261125.md（文档证据链 + L1/L2 分权速查表 + 与严格 publication 模型的差异说明）。
+
+### 改动
+
+- ManageRail.tsx：知识库行去 `adminOnly` → L2 账号可见「知识库」行（L1 行为不变；L1-only 行 = 模型/CRD/人员/集群/产物管理）。
+- ManagePage.tsx：`L1_SECTIONS` 移除 `"knowledge"`（深链/记忆域误入守卫不再把 L2 弹回团队域）。
+- kb_workspace.py::_kb_docker_available()：404 语义修正 = 标准命名下容器不存在（d41-e2e-* 命名等部署）→ docker-archive 通道读不到 = 不可用 → 切 #1208 WSF 兜底。此前 404 被当作「可用」= d41 上 L1（admin，Docker 可达）走 docker 路径恒诚实 404，而 L2（/docker/ = 403 被正确判为不可用）反而拿到 WSF 数据面 = **权限倒挂**（管理员比 L2 看不到内容）。修后双端对称 = 同走 WSF allowlist 数据面（manager 无 #1208 端点 = 维持 L1-only docker 路径，不变）。
+- KnowledgeBase.tsx + i18n/domains/kb.ts（zh/en）：401 文案重写 = 「未找到可用凭据（未登录或未配置）→ 先 Matrix 登录；L2 身份可见本团队 Agent 的知识库（只读，团队作用域）；L1 可见全部」（旧「L2 身份没有远端团队知识库的访问权限（L2 使用宿主本地知识库）」= beta9.37 前旧设计残留，与现行后端行为矛盾，退役）。
+
+### 不做（文档口径）
+
+- 后端零改动：8 条 `/kb/*` 路由在 L2/WSF 模式已全通（graph 经同一 tree 端点计算 = 自动继承 WSF 数据面；file 读 = allowlist 内 WSF 直读）。
+- 不加写 UI：L2 写 = Human CR `workspaceFileAccess="readwrite"` 显式 opt-in 后控制器侧才放行，UI 无写入口 = 诚实现状。
+- 不动 W4 Knowledge API（service 归属、未实现；UI 已有诚实「未接线/未部署」标签）；不改严格 publication-only 模型（随 W4 落地收口 = 11-18 拍板「旧 KB 面退役，前端换接口」的收口点）。
+
+### 验证
+
+- Gates：tsc --noEmit = 0 error；i18n 门 DICT=3381 缺=0 重=0（删旧键 1 + 增新键 1 = 键数守恒）；topology-redesign vitest = 12/12 PASS；vite build OK（dist/index.js 3,847.92 kB，md5 2aabc1dff7cea97dd527e71a67e4d36a）。
+- 交付验证：QW2(:8089) / QW3(:8090) 经运行时端点 `/api/frontend_plugin/agentteams-qwenpaw-workbench/files/dist/index.js` = 3,848,113 B + md5 2aabc1dff7cea97dd527e71a67e4d36a = 与宿主最终构建一致（插件 JS 由运行时按请求读盘，免重启）；served plugin.json = 0.5.2-beta9.38 双端。
+- LIVE（QW3 L2 ZH，Playwright）：管理 rail = [团队管理, 文件管理, **知识库**, 自检, 配置] = 「知识库」行出现（beta9.37 无）；banner = v0.5.2-beta9.38；KB 页 = 「Knowledge API 未部署」诚实标签 + 团队 Agent（d41-w2 = Leader/d41-team/Running，工作区：(controller #1208)）+ 图谱/知识文件诚实空态（d41-w2 memory//digest/ 当前为空）；网络 `200 /kb/agents` + `200 /kb/d41-w2/tree` + `200 /kb/d41-w2/graph`；manager tree/graph 404 = manager 无 #1208 端点（维持 L1-only docker 路径，不变）；JS 错误 0。截图 state/r1-2/tmp/b938-kb-l2.png。
+- LIVE（QW2 L1 EN，Playwright）：9 行 rail 全在，「Knowledge」行原位置 = L1 回归不变；**修后 `200 /kb/d41-w2/tree` + `200 /kb/d41-w2/graph`（修前 = 404「容器不存在」）+ 卡片「Workspace：(controller #1208)」= 双端对称、权限倒挂解除**。截图 state/r1-2/tmp/b938-kb-l1.png。
+
 ## 0.5.2-beta9.37（1.2.9+ 统一线 · 批次 9 子批 37：KB 域接通根因修复 = 统一 Matrix 鉴权迁移（废 controller_token 强制门控）· 2026-11-25）
 
 > **起因**：用户指正（2026-11-25 夜）「controller_token 不需要了啊，统一 Matrix 鉴权，1.2.8 就有了」= 此前报告的「KB 接通需要填 controller_token」是错误结论。根因重审（源码 + LIVE 双端实证，逐层定案）：

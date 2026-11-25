@@ -1,3 +1,27 @@
+## 0.5.2-beta9.38 (1.2.9+ unified line · batch 9.38: L2 KB/KG management surface opened (team-scoped workspace-files read-only channel) · 2026-11-25)
+
+> **Trigger**: user ruling (2026-11-25) "L2 should have KB/KG management too" + "did you actually figure out L1/L2's authority split and what each has?" -> systematic re-read of the `1.2.6-1.2.9+/` index and authoritative docs (SCOPE-MODEL-KB-KG L1/L2 authority table + 31-ledger D113/D115 + endpoint-audit L189-190 + KB-KG-SERVICE-INTERFACE-20261117 §5/§6 user rulings + 1412-02 §4.2) plus code re-verification: **the L2 backend channel was already fully implemented and LIVE** (kb_workspace.py = the #1208 workspace-files fallback channel; beta9.37 unified auth already wired). The only blockers = 2 frontend admin gates + 1 stale 401 copy string. Design record = state/r1-2/L2-KB-SURFACE-20261125.md (doc evidence chain + L1/L2 quick-reference table + honest note on the gap vs the strict publications-only model).
+
+### Changes
+
+- ManageRail.tsx: knowledge row drops `adminOnly` -> L2 accounts now see the "Knowledge base" row (L1 behavior unchanged; L1-only rows = models/CRD/people/cluster/artifacts).
+- ManagePage.tsx: `L1_SECTIONS` drops "knowledge" (the deep-link/memory-domain guard no longer bounces L2 back to the team domain).
+- kb_workspace.py::_kb_docker_available(): 404 semantics fixed = container absent under standard naming (d41-e2e-* style deployments) -> the docker-archive channel cannot read it = unavailable -> fall back to the #1208 WSF channel. Previously 404 was treated as "available" = on d41, L1 (admin, Docker reachable) took the docker path and always got the honest 404, while L2 (/docker/ = 403, correctly judged unavailable) got the WSF data plane instead = **privilege inversion** (the admin could see less content than L2). After the fix both ends are symmetric on the WSF allowlist data plane (manager has no #1208 endpoint = keeps the L1-only docker path, unchanged).
+- KnowledgeBase.tsx + i18n/domains/kb.ts (zh/en): 401 copy rewritten = "no usable credentials found (not signed in / not configured) -> sign in with Matrix first; L2 identity can view their team's agent KBs (read-only, team-scoped); L1 sees everything" (the old "L2 accounts cannot access the remote team KB (L2 uses the host-local KB)" = leftover of the pre-beta9.37 design, contradicted by current backend behavior, retired).
+
+### Not done (doc-aligned)
+
+- Zero backend changes: all 8 /kb/* routes already work in L2/WSF mode (graph is computed via the same tree endpoint = inherits the WSF data plane automatically; file reads = direct WSF reads within the allowlist).
+- No write UI: L2 writes require the explicit opt-in Human CR field workspaceFileAccess="readwrite" before the controller allows them; the UI has no write entry = honest current state.
+- W4 Knowledge API untouched (service-owned, not implemented; the UI already shows the honest "not wired / not deployed" tag); the strict publications-only model is not changed (converges when W4 lands = the convergence point of the 11-18 ruling "retire the old KB surface, swap the frontend endpoints").
+
+### Verification
+
+- Gates: tsc --noEmit = 0 errors; i18n gate DICT=3381 missing=0 dup=0 (1 old key removed + 1 new key added = count conserved); topology-redesign vitest = 12/12 PASS; vite build OK (dist/index.js 3,847.92 kB, md5 2aabc1dff7cea97dd527e71a67e4d36a).
+- Served-bundle check: QW2 (:8089) / QW3 (:8090) via the runtime endpoint /api/frontend_plugin/agentteams-qwenpaw-workbench/files/dist/index.js = 3,848,113 B + md5 2aabc1dff7cea97dd527e71a67e4d36a = identical to the host final build (plugin JS is read from disk per request by the runtime; no restart needed); served plugin.json = 0.5.2-beta9.38 on both ends.
+- LIVE (QW3 L2 ZH, Playwright): Manage rail = [Team Management, Files, **Knowledge base**, Self-check, Settings] = the "Knowledge base" row now appears (absent in beta9.37); banner = v0.5.2-beta9.38; KB page = honest "Knowledge API not deployed" tag + team agents (d41-w2 = Leader/d41-team/Running, Workspace: (controller #1208)) + honest empty states for graph/files (d41-w2 memory//digest/ currently empty); network = 200 /kb/agents + 200 /kb/d41-w2/tree + 200 /kb/d41-w2/graph; manager tree/graph 404 = manager has no #1208 endpoint (keeps the L1-only docker path, unchanged); zero JS errors. Screenshot state/r1-2/tmp/b938-kb-l2.png.
+- LIVE (QW2 L1 EN, Playwright): all 9 rail rows present, "Knowledge" at its original position = L1 regression unchanged; **after the fix: 200 /kb/d41-w2/tree + 200 /kb/d41-w2/graph (before = 404 "container does not exist") + card shows "Workspace: (controller #1208)" = both ends now symmetric, privilege inversion resolved**. Screenshot state/r1-2/tmp/b938-kb-l1.png.
+
 ## 0.5.2-beta9.37 (1.2.9+ unified line · batch 9.37: KB-domain wiring root-cause fix = unified Matrix auth migration (retiring the controller_token mandatory gate) · 2026-11-25)
 
 > **Trigger**: user correction (night of 2026-11-25) "controller_token is no longer needed — unified Matrix auth has been in place since 1.2.8" = the earlier report "wiring the KB requires filling in controller_token" was wrong. Root cause re-audit (source + LIVE evidence on both ends, layer by layer):

@@ -3,8 +3,10 @@
 export const kbDict: Record<string, { en: string }> = {
   // ── 15.18 增补（知识库纯远端 / 技能中心简化）──
   "远端团队知识库不可用": { en: "Remote team KB unavailable" },
-  "远端团队知识库需要 L1（管理员）身份：请用 Matrix L1 账号登录（1.2.8+ 统一 Matrix 鉴权，无需单独填写管理员 token）。L2 身份没有远端团队知识库的访问权限（L2 使用宿主本地知识库）。": {
-    en: "The remote team KB requires L1 (admin) identity — sign in with a Matrix L1 account (unified Matrix auth since 1.2.8; no separate admin token needed). L2 accounts cannot access the remote team KB (L2 uses the host-local KB).",
+  // beta9.38：401 语义改为「无可用凭据」（统一 Matrix 鉴权后 L2 亦可读本团队 KB，
+  // 旧「L2 无访问权限」文案与后端行为矛盾，退役）。
+  "远端团队知识库不可用：未找到可用凭据（未登录或未配置）。请先用 Matrix 账号登录（1.2.8+ 统一 Matrix 鉴权）。L2 身份可见本团队 Agent 的知识库（只读，团队作用域）；L1 可见全部。": {
+    en: "Remote team KB unavailable: no usable credentials found (not signed in or not configured). Sign in with a Matrix account first (unified Matrix auth since 1.2.8). L2 identity can view their team's agent KBs (read-only, team-scoped); L1 sees everything.",
   },
   "① 技能上传（POST /api/v1/skills）": {
     en: "① Skill Upload (POST /api/v1/skills)",

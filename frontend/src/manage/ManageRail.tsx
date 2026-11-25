@@ -4,8 +4,12 @@
  * P0-B item4 正式并入：团队 / CRD / 人员 / 文件 / 集群（原有五域）+
  * 知识库 / 模型（仅管理员）/ 自检 / 配置（原独立 tab，WorkbenchPage
  * 临时入口行已删，统一走本栏）。
- * L1 分权（0.5.1-beta1.3）：CRD / 人员 / 集群 / 知识库 = L1 管理面，
- * L2 账号整行隐藏（不再渲染「需要 L1」引导）；L1 行为不变。
+ * L1 分权（0.5.1-beta1.3）：CRD / 人员 / 集群 = L1 管理面，L2 账号整行隐藏
+ * （不再渲染「需要 L1」引导）；L1 行为不变。
+ * beta9.38（2026-11-25，用户裁定 L2 也应有 KB/KG 管理）：知识库行开放给 L2
+ * ——L2 数据面 = 控制器 #1208 workspace-files 团队作用域通道（只读、本团队
+ * Agent；跨团队 404 天然隔离），与 dashboard knowledge 区同数据面；严格
+ * publication-only 模型随 W4 Knowledge API（service）落地后收口。
  * 呈现（ManagePage 决定）：wide 内联 200 栏 / 四栏恒内联 160（收起 56
  * icon-only，collapsed=true，16.30）/ medium·narrow 抽屉覆盖。
  * 行高 ≥44 触控命中（.wb-touch 全局档只管 antd 控件，自写 button 在此自保）；
@@ -43,8 +47,9 @@ const RAIL_ITEMS: {
     style?: ReactNS.CSSProperties;
     className?: string;
   }>;
-  /** 仅 L1 管理员可见（isAdmin=false → 整行不渲染；原仅模型门控，
-   *  0.5.1-beta1.3 扩至 CRD/人员/集群/知识库——整域 L1 管理面）。 */
+  /** 仅 L1 管理员可见（isAdmin=false → 整行不渲染；0.5.1-beta1.3 扩至
+   *  CRD/人员/集群/知识库；beta9.38 知识库行解除——L2 经团队作用域
+   *  workspace-files 通道只读本团队 Agent KB）。 */
   adminOnly?: boolean;
 }[] = [
   { key: "team", label: "团队管理", Icon: TeamIcon },
@@ -53,7 +58,7 @@ const RAIL_ITEMS: {
   { key: "files", label: "文件管理", Icon: FolderIcon },
   { key: "artifacts", label: "产物管理", Icon: BoxIcon, adminOnly: true },
   { key: "cluster", label: "集群管理", Icon: WrenchIcon, adminOnly: true },
-  { key: "knowledge", label: "知识库", Icon: DocIcon, adminOnly: true },
+  { key: "knowledge", label: "知识库", Icon: DocIcon },
   { key: "models", label: "模型", Icon: BrainIcon, adminOnly: true },
   { key: "selfcheck", label: "自检", Icon: SearchIcon },
   { key: "settings", label: "配置", Icon: SettingsIcon },
@@ -67,7 +72,7 @@ export default function ManageRail({
 }: {
   section: ManageSection;
   onSelect: (s: ManageSection) => void;
-  /** L1 门控：非 L1（L2）隐藏全部 adminOnly 行（模型/CRD/人员/集群/知识库）。
+  /** L1 门控：非 L1（L2）隐藏全部 adminOnly 行（模型/CRD/人员/集群/产物管理）。
    *  默认 true（内部调用者都是 WorkbenchPage 门控后的上下文；显式传 false 时行级过滤）。 */
   isAdmin?: boolean;
   /** 四栏收起态（16.30）：icon-only，按钮居中（56px 栏），

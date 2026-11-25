@@ -277,8 +277,9 @@ function ManagePage(props: ManagePageProps) {
   // P0-B item4：全页域判定（知识库/模型/自检/配置/产物管理绕过栏 grid 单栏铺满）。
   const isFullPage = (FULL_PAGE_SECTIONS as readonly string[]).includes(section);
   // L1 域守卫（rail 行对 L2 已隐藏；此处守深链/记忆域误入）：
-  // 模型/CRD/人员/集群/知识库/产物管理 = 整域 L1 管理面，L2 一律回团队域。
-  const L1_SECTIONS = ["models", "crd", "people", "cluster", "knowledge", "artifacts"] as const;
+  // 模型/CRD/人员/集群/产物管理 = 整域 L1 管理面，L2 一律回团队域。
+  // beta9.38：知识库对 L2 开放（团队作用域 workspace-files 只读通道），不再守卫。
+  const L1_SECTIONS = ["models", "crd", "people", "cluster", "artifacts"] as const;
   React.useEffect(() => {
     if (!isAdmin && (L1_SECTIONS as readonly string[]).includes(section)) {
       setSection("team");
