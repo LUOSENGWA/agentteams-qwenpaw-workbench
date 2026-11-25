@@ -11,6 +11,7 @@ import {
   classifyProjectCreateError,
   dmNameTemplate,
   initialDraft,
+  mergeProjectRooms,
   newProjectKey,
   projectRoomFor,
   scopeWizardTargets,
@@ -71,6 +72,54 @@ test("projectRoomFor：room_id 优先、source_room_id 兜底（trim）", () => 
   assert.equal(projectRoomFor({ key: "x", title: "x", roomId: " !a ", sourceRoomId: "!b" }), "!a");
   assert.equal(projectRoomFor({ key: "x", title: "x", roomId: "  ", sourceRoomId: "!b" }), "!b");
   assert.equal(projectRoomFor({ key: "x", title: "x" }), "");
+});
+
+// mergeProjectRooms：service 代列表行（projectView）不带房间字段，房间数据
+// 来自专用 rooms 端点（fetchProjectRooms）——组件拉取列表后并行解析写回行
+// 字段；行上已有字段（旧 controller 代）优先不被覆盖。
+test("mergeProjectRooms：kind=project→roomId / kind=source→sourceRoomId", () => {
+  assert.deepEqual(
+    mergeProjectRooms({ key: "p1", title: "P1" }, [
+      { room_id: "!src:hs", kind: "source" },
+      { room_id: "!proj:hs", kind: "project" },
+    ]),
+    { key: "p1", title: "P1", roomId: "!proj:hs", sourceRoomId: "!src:hs" },
+  );
+});
+
+test("mergeProjectRooms：行字段已有（旧 controller 代）优先、不被覆盖", () => {
+  const p = { key: "p2", title: "P2", roomId: "!legacy:hs", sourceRoomId: "!legacy-src:hs" };
+  assert.deepEqual(
+    mergeProjectRooms(p, [{ room_id: "!proj2:hs", kind: "project" }]),
+    { key: "p2", title: "P2", roomId: "!legacy:hs", sourceRoomId: "!legacy-src:hs" },
+  );
+});
+
+test("mergeProjectRooms：kind=task 非 intake 目标不写入", () => {
+  assert.deepEqual(
+    mergeProjectRooms({ key: "p3", title: "P3" }, [{ room_id: "!task:hs", kind: "task" }]),
+    { key: "p3", title: "P3" },
+  );
+});
+
+test("mergeProjectRooms：null/空列表/空白 room_id 的边界", () => {
+  const p4 = { key: "p4", title: "P4" };
+  assert.equal(mergeProjectRooms(p4, null), p4);
+  assert.equal(mergeProjectRooms(p4, []), p4);
+  assert.deepEqual(
+    mergeProjectRooms({ key: "p5", title: "P5" }, [
+      { room_id: "   ", kind: "project" },
+      { room_id: "!ok:hs", kind: "source" },
+    ]),
+    { key: "p5", title: "P5", sourceRoomId: "!ok:hs" },
+  );
+});
+
+test("mergeProjectRooms：补全行与 projectRoomFor 联动通过房间校验", () => {
+  const merged = mergeProjectRooms({ key: "p6", title: "P6" }, [{ room_id: "!s6:hs", kind: "source" }]);
+  assert.equal(projectRoomFor(merged), "!s6:hs");
+  const noRoom = mergeProjectRooms({ key: "p7", title: "P7" }, [{ room_id: "!t7:hs", kind: "task" }]);
+  assert.equal(projectRoomFor(noRoom), "");
 });
 
 test("dmNameTemplate：带/不带 team", () => {

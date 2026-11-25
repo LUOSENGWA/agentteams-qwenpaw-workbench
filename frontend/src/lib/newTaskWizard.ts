@@ -131,6 +131,37 @@ export function projectRoomFor(p: WizardExistingProject): string {
   return (p.roomId || "").trim() || (p.sourceRoomId || "").trim();
 }
 
+/** 既有项目行房间字段补全（11-25 根因修复：service 代列表行 projectView 为轻量
+ * 投影、不带房间字段——agentteams-service handler_projects.go projectView
+ * 8 字段；房间数据由专用端点 GET /projects/{uid}/rooms 提供，workbench 侧
+ * fetchProjectRooms 即该端点的取数函数）。kind=project → roomId（优先，
+ * taskflow 分配的协作房间，旧 room_id 语义），kind=source → sourceRoomId
+ * （兜底，origin 房间 = 旧 source_room_id 语义）；kind=task 为逐任务讨论
+ * 房间、非 intake 目标，不写入。行上已有字段（旧 controller 代列表行直接
+ * 携带 room_id/source_room_id）优先、不被覆盖 → 两代栈同一路径。 */
+export function mergeProjectRooms(
+  p: WizardExistingProject,
+  rooms: Array<{ room_id: string; kind: string }> | null | undefined,
+): WizardExistingProject {
+  if (!rooms || rooms.length === 0) return p;
+  let roomId = (p.roomId || "").trim();
+  let sourceRoomId = (p.sourceRoomId || "").trim();
+  for (const r of rooms) {
+    const id = typeof r.room_id === "string" ? r.room_id.trim() : "";
+    if (!id) continue;
+    if (r.kind === "project" && !roomId) roomId = id;
+    else if (r.kind === "source" && !sourceRoomId) sourceRoomId = id;
+  }
+  if (roomId === (p.roomId || "").trim() && sourceRoomId === (p.sourceRoomId || "").trim()) {
+    return p; // 无变化 → 原引用（不产生多余拷贝）
+  }
+  return {
+    ...p,
+    ...(roomId ? { roomId } : {}),
+    ...(sourceRoomId ? { sourceRoomId } : {}),
+  };
+}
+
 /** DM 房间显示名模板（后端建房写入 m.room.name）——
  * 私聊 · {team} · {name}（无 team 只带 name）。返回 [模板键, 参数]，
  * 组件层 tr 渲染（纯函数不碰 i18n）。 */

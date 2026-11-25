@@ -1,3 +1,32 @@
+## 0.5.2-beta9.39（1.2.9+ 统一线 · 批次 9 子批 39：「发起任务」向导既有项目模式根因修复 = 房间数据改走专用 rooms 端点 · 2026-11-25）
+
+> **起因**：11-25 夜间全量交叉验证（UI 派发 E2E）中，「发起任务」向导新建项目路径实测 PASS（openDm → POST /api/v1/projects 带 source_room_id → intake 入房 → d41-w2 ≈17s 应答「UI通过」），但**既有项目模式对全部项目 100% 死**：选任何项目（含刚创建的）均被「所选项目无关联房间（无法发送需求）」拦截。根因排查（代码 + LIVE 双层实证）定案如下。
+
+### 根因链（代码 + LIVE 实证）
+
+1. **前端读错位置（直接根因）**：向导既有项目校验读列表行字段（HomePageNewTask.tsx L137-138 `r.room_id`/`r.source_room_id` ← fetchProjectSummaries = GET /api/v1/projects 行；newTaskWizard.ts projectRoomFor = roomId || sourceRoomId）。
+2. **service 代列表行故意不带房间字段**：agentteams-service（night tip c5479261f 同源）handler_projects.go L11-30 `projectView` = 8 字段轻量投影（project_uid/project_key/owner_scope/owner_team_id/name/status/version/created_at/updated_at），**无 room_id/source_room_id**；L55 projectColumns 不含 origin_room_id（projects.go L108-112 注释自证「no other project read needs it yet」）。房间数据由**专用端点** GET /projects/{uid}/rooms 提供（handler_projects.go L310-368，4 源合并：metadata_json 残文档 room_id/source_room_id + projects.origin_room_id + project_rooms 绑定 + tasks.origin_room_id；注释「workbench renders both project generations through the same contract」）。
+3. **创建侧无问题（排除写丢弃）**：service createProject（handler_projects.go L190-225）接受 source_room_id → 持久化 projects.origin_room_id（projects.go L58-85，「provenance only」）；LIVE 实证 = 新项目的 rooms 端点返回 `{room_id:"!5BDh…", kind:"source"}`，旧项目（L2 write-path smoke）同样返回 kind=source = **数据已落库、端点可达，仅列表行不暴露**。
+4. **LIVE 面**：d41 stack 全部 8 L2 + 17 L1 项目列表行 = 8 key 零房间字段（Bearer L1/L2 token 实测）⇒ 该 controller/service 版本上向导既有项目模式对所有用户结构性不可用（非数据缺失、非单项目问题）。
+
+### 改动
+
+- lib/newTaskWizard.ts：新增纯函数 `mergeProjectRooms(p, rooms)` —— 从 rooms 端点响应补全行房间字段：kind=project → roomId（优先，taskflow 协作房间 = 旧 room_id 语义），kind=source → sourceRoomId（兜底，origin 房间 = 旧 source_room_id 语义），kind=task（逐任务讨论房间）非 intake 目标不写入；行上已有字段（旧 controller 代列表行直接携带）优先不被覆盖 → 两代栈同一路径；无变化返回原引用。
+- HomePageNewTask.tsx：打开向导拉取项目列表后，**并行**对每行调 `fetchProjectRooms(p.key, p.teamId)`（既有 helper：15s 缓存与项目页同键共享、404 = 旧 controller 未部署端点 → null、跨团队重名带 teamId 防 409）→ mergeProjectRooms 写回行字段 → validateStep/projectRoomFor/confirm 数据源零改动。单行失败隔离 = 该行保持「无关联房间」诚实态，不影响列表其余行。
+- tests/new-task-wizard.test.mts：+5 测（kind 映射 / 行字段优先 / task 不写入 / null-空-空白边界 / 与 projectRoomFor 联动）。
+
+### 不做（文档口径）
+
+- **后端零改动**：service 列表轻量投影 + 专用 rooms 端点是 D1 rooms 设计（16-数据模型 §2.4/§4.1）的有意契约，非缺陷；改 projectView 加房间字段 = 上游 service 契约变更（跨仓库、影响面大），不在本批。前端改为走既有契约端点 = 根因修复方向。
+- 不加批量 rooms 端点（N+1 缓解属 service 侧优化，当前 N ≤ 17 行本地栈 + 15s 共享缓存，成本可接受）。
+- 不新增用户面文案（「所选项目无关联房间」语义不变）→ i18n 键数守恒。
+
+### 验证
+
+- Gates：node --test new-task-wizard = 19/19 PASS（14 旧 + 5 新）；tsc --noEmit = 0 error；i18n 门 DICT=3381 缺=0 重=0（键数守恒）；topology-redesign vitest = 12/12 PASS；vite build OK（dist/index.js md5 = 9d1e7f3d4d8e02b1647ef54e5eb2e75f）。
+- 交付验证：QW2(:8089)/QW3(:8090) served dist/index.js md5 = 9d1e7f3d4d8e02b1647ef54e5eb2e75f = 与宿主构建一致；served plugin.json = 0.5.2-beta9.39 双端（页面 banner 仍显 beta9.38 = manifest 启动快照，应用重启后刷新，纯外观）。
+- LIVE（QW3 L2 ZH，Playwright，2026-11-25 23:2xZ）：打开「发起任务」= **8 并行 GET /projects/{uid}/rooms?team=d41-team**（新代码路径实证；7 项目返回 kind=source 房间 + u43-recon = 诚实空态 rooms=[]）→ 既有项目模式选「UI E2E dispatch probe 11-25 22:5xZ · active」+ 入口 d41-w2 → **step1 房间校验通过**（修前同选择 = 恒被「所选项目无关联房间（无法发送需求）」拦截）→ step3 确认页「模式: 既有项目 | 项目: UI E2E dispatch probe… | 将向所选项目房间发送需求消息」→ 确认发起 = **PUT /rooms/!5BDhncsdmLfGyieRod:…/send/m.room.message**（intake = 【发起任务】【任务标题】既有路径回归探针【需求】…【团队】d41-team / 入口: d41-w2【项目】UI E2E dispatch probe【发起人】@l2-tester = 房间由 mergeProjectRooms 从 rooms 端点补全后解析，与所选项目 source 房间一致）→ 弹窗自动关闭 → d41-w2 应答「处理中...」+ 推理 + skill 调用（teamharness-project-management / filesync）= **既有项目模式全链 PASS**（该路径在 d41 stack 上修前对全部 25 项目 100% 不可用）。截图 state/r1-2/tmp/b939-step1-final.png / b939-step3.png / b939-post-confirm.png。
+
 ## 0.5.2-beta9.38（1.2.9+ 统一线 · 批次 9 子批 38：L2 KB/KG 管理面开放（团队作用域 workspace-files 只读通道）· 2026-11-25）
 
 > **起因**：用户裁定（2026-11-25）「L2 也应该有 KB/KG 管理啊」「到底有没有查清楚 L1/L2 的分权和各自有什么」→ 系统通读 `1.2.6-1.2.9+/` 索引与权威文档（SCOPE-MODEL-KB-KG §L1/L2 分权表 + 31 台账 D113/D115 + 端点审计 L189-190 + KB-KG-SERVICE-INTERFACE-20261117 §5/§6 用户拍板 + 1412-02 §4.2）并复核代码事实：**后端 L2 通道早已全实现且 LIVE**（kb_workspace.py = #1208 workspace-files 兜底通道；beta9.37 统一鉴权已打通），唯一阻塞 = 前端 2 处 admin 门控 + 1 处过时 401 文案。设计记录 = state/r1-2/L2-KB-SURFACE-20261125.md（文档证据链 + L1/L2 分权速查表 + 与严格 publication 模型的差异说明）。
