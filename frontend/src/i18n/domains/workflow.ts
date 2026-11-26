@@ -33,6 +33,7 @@ export const workflowDict: Record<string, { en: string }> = {
   "全部团队": { en: "All teams" },
   "图": { en: "Graph" },
   "团队范围": { en: "Team scope" },
+  "真实 DAG": { en: "Real DAG" },
   "暂无已登记项目——经 projectflow 登记的项目会显示在这里": {
     en: "No registered projects — projects registered via projectflow appear here",
   },

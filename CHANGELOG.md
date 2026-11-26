@@ -1,3 +1,26 @@
+## 0.5.2-beta9.44（1.2.9+ 统一线 · 批次 9 子批 44：TOPOLOGY-GAP spec line 项 8 = P1 面收敛：DagTopo 复活为真实 DAG 路径（nodes>0 自动切正源）+ 孤儿处置定稿 · 2026-11-26）
+
+> **起因**：state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §5 执行顺序项 8（依赖项 3/6 已就绪 ✓）。P1.2 设计 Delta 原文建议「真实 nodes 出现时自动切正源（恢复 beta9.26 的 nodes>0→DagTopo else D+ 判定，TOPOLOGY-VIEW-DESIGN-20261124.md 验收项 5 当时未验证）」。DagTopo（638L，真实 DAG 面：workflowDagLayout + WorkflowDagSvg + 缩放/捏合/滚轮手势 + auto-fit + 外部依赖注记 + 统计条/图例/任务分布详情区）随 beta9.30 看板页 topo 面退役而失联 = 孤儿组件之一；本批复活后两孤儿（NodeDetailPanel beta9.41 已复活 + DagTopo 本批）全部有消费者 = 孤儿处置定稿。
+
+### 改动
+
+1. **P1 面收敛：B 面真实 DAG 路径**（components/ProjectWorkflowPanel.tsx ProjectTopologyBody）：`hasRealDag = scopedProject.nodes.length > 0`（scopedProject = F4 房间作用域已裁剪，任务房 scope 下 nodes 已按房间过滤 = 判定与渲染同源）。真实 nodes 非空 = 渲染 DagTopo（`ev={scopedProject}`，正源 = workflowDagLayout 真实依赖关系，非事件派生归属视图）；nodes 空（D+ 派生代际）= 既有 TopologyView 子项目图（现状不变）。level 维保留（P1.1 TopoSurface 契约 scope+level+orientation）：真实 DAG 面顶部加两态按钮行（真实 DAG / 项目群——后者 = 事件派生 group 级 TopologyView，drill-up 语义与 D+ 路径一致），切项目/切房间作用域 = 回到「真实 DAG」默认态。
+2. **节点点击同一主面**：DagTopo `onNodeClick(nodeId)` = WorkflowDagSvg 回调传真实节点 `n.id` → 同一 `setDetailTaskId(nodeId)` 路径 → NodeDetailPanel（TOPO-Q1 裁定 = 节点点击主面；detailNode memo 按 `n.id`/`n.task` 双路命中真实节点，携带 dependsOn 元信息）。巡检 Drawer = 面板内次级下钻（不变）。
+3. **跨项目残留态修复**（模型收敛防再犯）：切项目（project.runId）/ 切房间作用域（scopeRoomId）= 重置 `detailTaskId` / `inspectTaskId` / `metaTarget` / `dagFace`。修复 = beta9.41 P4 遗留的 detailTaskId 不随项目切换重置问题（旧行为 = B 项目面会按 A 项目的 task id 合成渲染任务面板；detailNode memo 找不到真实节点时回落合成最小节点 = 残留可见）。
+4. **i18n**：workflow 域 +1 键（真实 DAG；「项目群」键已存）→ DICT 3388→3389，缺=0 重=0。
+
+### 不做什么（口径）
+
+- 不把 DagTopo 能力并入 TopologyView（spec P1.1 二选一，取「恢复 DagTopo 消费」= 零复制 638L 手势/布局代码，孤儿直接归位）；
+- 真实 DAG 面不加 orientation 切换（DagTopo 既有 narrow auto-fit + WorkflowDagSvg orientation 参数已在组件内闭环；B 面右栏典型宽 = 组件内判定足够）；
+- spec P1.1 MFGraph lane 图 = 产物时间线独立面，不混入任务拓扑（不动）；
+- spec line 项 9（P5 父边 merge 升级，数据面 parent 指针阻塞）/ 项 10（P7 文案巡检）= 后续批次。
+
+### 验证
+
+gates 全过：tsc 0 / i18n DICT=3389 缺=0 重=0 / vitest topology-redesign 16/16（本批无新增纯函数 = 分支在 JSX 层，无新单测）/ build dist/index.js md5 `371b0806634f076f478076b9995f5e88`。LIVE 双端 = 文件级 docker cp 三件套 + 容器内 .bak-beta9.43 链 + md5 回读一致 + 容器重启（18:34Z）：QW2 :8089 与 QW3 :8090 的 `/api/agentteams-proxy/health` 均返回 `{"ok":true,"version":"0.5.2-beta9.44"}`，双端 backend 注册日志均打 version 0.5.2-beta9.44（18:34:30/18:34:33Z）。真实 DAG 路径实际呈现 = LIVE 项目 nodes 非空时 B 面自动切 DagTopo（交互级确认 = 用户浏览器端验收）。
+
+---
 ## 0.5.2-beta9.43（1.2.9+ 统一线 · 批次 9 子批 43：TOPOLOGY-GAP spec line 项 7 = P8 左栏「群」级 scope + P12 左栏 列表/图 双形态（同一选择器）· 2026-11-26）
 
 > **起因**：state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §5 执行顺序项 7（P8.1 左栏 col1 之上加第三级 scope「群（团队/项目群）」+ P12 左栏「树/图」形态切换；依赖项 5 已就绪 ✓）。数据地基 = workflowEvents.team_id 正源字段（零新端点）；团队列表 = 项目流 team_id 去重（与 topologyModel.teamLabel 团队节点标签同口径）。

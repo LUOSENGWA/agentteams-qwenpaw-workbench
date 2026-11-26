@@ -1,3 +1,26 @@
+## 0.5.2-beta9.44 (1.2.9+ unified line · batch 9.44: TOPOLOGY-GAP spec line item 8 = P1 face convergence: DagTopo revived as the real-DAG path (nodes>0 auto-switches to the source-of-truth) + orphan disposition finalized · 2026-11-26)
+
+> **Trigger**: state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §5 execution order item 8 (dependencies items 3/6 already done ✓). P1.2 design Delta verbatim recommendation: "auto-switch to the source-of-truth when real nodes appear (restore beta9.26's nodes>0→DagTopo else D+ decision; TOPOLOGY-VIEW-DESIGN-20261124.md acceptance item 5 was never verified at the time)". DagTopo (638L, the real-DAG face: workflowDagLayout + WorkflowDagSvg + zoom/pinch/wheel gestures + auto-fit + external-dependency annotations + stats bar / legend / task-distribution detail section) went orphaned when beta9.30 retired the board-page topo face; after this batch both orphans (NodeDetailPanel already revived in beta9.41 + DagTopo now) have consumers = orphan disposition finalized.
+
+### Changes
+
+1. **P1 face convergence: B-face real-DAG path** (components/ProjectWorkflowPanel.tsx, ProjectTopologyBody): `hasRealDag = scopedProject.nodes.length > 0` (scopedProject = F4 room-scope already applied; under a task-room scope the nodes are room-filtered = decision and render share the same source). Non-empty real nodes = render DagTopo (`ev={scopedProject}`; source-of-truth = real dependency relations from workflowDagLayout, not the event-derived attribution view); empty nodes (D+ derived generation) = existing TopologyView project-level graph (unchanged). The level dimension is preserved (P1.1 TopoSurface contract = scope+level+orientation): the real-DAG face gains a two-state button row on top (Real DAG / Project Group — the latter = event-derived group-level TopologyView, same drill-up semantics as the D+ path); switching project / room scope resets to the default "Real DAG" state.
+2. **Node click = same primary face**: DagTopo `onNodeClick(nodeId)` = WorkflowDagSvg callback passing the real node's `n.id` → same `setDetailTaskId(nodeId)` path → NodeDetailPanel (TOPO-Q1 ruling = node-click primary face; the detailNode memo hits the real node by `n.id` or `n.task`, carrying dependsOn metadata). TaskInspectionDrawer remains the secondary drill inside the panel (unchanged).
+3. **Cross-project stale-state fix** (model convergence, preventing recurrence): switching project (project.runId) / room scope (scopeRoomId) resets `detailTaskId` / `inspectTaskId` / `metaTarget` / `dagFace`. Fixes the detailTaskId-not-reset-on-project-switch residue from beta9.41 P4 (old behavior = project B's face could synthesize and render a task panel for project A's task id; the detailNode memo's fallback to a synthetic minimal node when no real node matches made the residue visible).
+4. **i18n**: workflow domain +1 key (Real DAG; the "Project Group" key already existed) → DICT 3388→3389, missing=0 dups=0.
+
+### Out of scope (by design)
+
+- DagTopo's capabilities are not merged into TopologyView (spec P1.1 offers two choices; took "restore DagTopo consumption" = zero duplication of 638L of gesture/layout code, the orphan simply returns to service);
+- No orientation toggle added to the real-DAG face (DagTopo's existing narrow auto-fit + WorkflowDagSvg's orientation parameter are already closed-loop inside the component; the B-face right rail's typical width = the in-component decision suffices);
+- Spec P1.1's MFGraph lane graph = an independent artifact-timeline face, not mixed into the task topology (untouched);
+- Spec line item 9 (P5 parent-edge merge upgrade, blocked on the data-plane parent pointer) / item 10 (P7 wording audit) = later batches.
+
+### Verification
+
+Gates: tsc 0 / i18n DICT=3389 missing=0 dups=0 / vitest topology-redesign 16/16 (no new pure functions this batch = the branch is at the JSX layer, no new unit tests) / build dist/index.js md5 `371b0806634f076f478076b9995f5e88`. LIVE dual-end = file-level docker cp trio + in-container .bak-beta9.43 chain + md5 readback match + container restart (18:34Z): `/api/agentteams-proxy/health` on both QW2 (:8089) and QW3 (:8090) returns `{"ok":true,"version":"0.5.2-beta9.44"}`, and both backend registration log lines print version 0.5.2-beta9.44 (18:34:30/18:34:33Z). The real-DAG path in practice = B-face auto-switches to DagTopo when a LIVE project's nodes are non-empty (interaction-level confirmation = user browser-side acceptance).
+
+---
 ## 0.5.2-beta9.43 (1.2.9+ unified line · batch 9.43: TOPOLOGY-GAP spec line item 7 = P8 left-column team-level scope + P12 left-column list/graph dual form (same selector) · 2026-11-26)
 
 > **Trigger**: state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §5 execution order item 7 (P8.1 third-level scope "group (team / project group)" above left-column col1 + P12 left-column "tree/graph" form toggle; dependency item 5 already done ✓). Data foundation = workflowEvents.team_id source-of-truth field (zero new endpoints); team list = deduplicated team_id from the project stream (same label basis as topologyModel.teamLabel team-node labels).

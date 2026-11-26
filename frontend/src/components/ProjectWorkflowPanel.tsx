@@ -15,6 +15,12 @@
 // 按钮触发；触发源 = TopologyView onSelectTask → detailTaskId）。
 // beta9.43 P8：未选项目 + 团队 scope（teamScopeId）= 该团队「项目群」子图
 //（group 级 TopologyView，events 按 team_id 过滤）；无项目且无 scope = 诚实空态。
+// beta9.44 P1（spec line 项 8）：真实 DAG 路径复活——project.nodes 非空 =
+// 恢复 beta9.26「nodes>0 → DagTopo（真实依赖图，workflowDagLayout 正源）」判定；
+// nodes 空（D+ 派生代际）= TopologyView 子项目图（现状）。DagTopo 节点点击 =
+// 同一 NodeDetailPanel 主面（TOPO-Q1 裁定，n.id 经 detailNode memo 命中真实节点）。
+// 孤儿处置定稿：NodeDetailPanel（beta9.41 复活）+ DagTopo（本批复活）= 两孤儿
+// 全部有消费者，不再有失联组件。
 
 import {
   type WorkflowEvent,
@@ -27,6 +33,7 @@ import { useThemeColors } from "../theme";
 import { statusMeta, fmtTime } from "../workflowboard/helpers";
 import { TopologyView } from "../workflowboard/TopologyView";
 import { NodeDetailPanel } from "../workflowboard/NodeDetailPanel";
+import { DagTopo } from "../workflowboard/DagTopo";
 import { TaskInspectionDrawer } from "../workflowboard/panels";
 import MetaEditorModal from "./MetaEditorModal";
 import { scopeProjectWorkflow } from "../lib/workflowScope";
@@ -145,6 +152,12 @@ function ProjectTopologyBody(
         : project,
     [project, isTaskRoomScope, tasksScoped, nodesScoped],
   );
+  // beta9.44 P1：真实 DAG 判定（恢复 beta9.26「nodes>0 → DagTopo else D+」）。scopedProject
+  // = F4 房间作用域已裁剪（任务房 scope 下 nodes 已过滤 = 该房间真实节点）。
+  const hasRealDag = (scopedProject.nodes || []).length > 0;
+  // 真实 DAG 面的 level 切换（P1.1 TopoSurface 契约的 level 维 = 两态）：
+  // "dag" = DagTopo 真实依赖图（默认）；"group" = 事件派生项目群图（drill-up 同语义）。
+  const [dagFace, setDagFace] = React.useState<"dag" | "group">("dag");
   const meta = statusMeta(project.status || "unknown");
 
   // beta9.41 P4（TOPO-Q1 裁定）：点任务节点 = NodeDetailPanel 内联详情（面板 = 节点
@@ -195,6 +208,15 @@ function ProjectTopologyBody(
     title: string;
   } | null>(null);
   const [metaSupported, setMetaSupported] = React.useState(true);
+
+  // 切项目 / 切作用域房间 = 节点级选中态全部失效（防跨项目残留：旧 beta9.41
+  // 遗留 = detailTaskId 不随项目切换重置，B 项目面会合成渲染 A 项目的任务面板）。
+  React.useEffect(() => {
+    setDetailTaskId(null);
+    setInspectTaskId(null);
+    setMetaTarget(null);
+    setDagFace("dag");
+  }, [project.runId, scopeRoomId]);
 
   const scopeTag = (
     <div
@@ -281,18 +303,60 @@ function ProjectTopologyBody(
       </div>
 
       <div style={{ flex: "1 1 auto", minHeight: 0, overflow: "auto", padding: 8 }}>
-        {/* 项目级拓扑（TopologyView）：初值子项目图；0 任务项目画单项目节点 = 诚实。 */}
-        <TopologyView
-          events={events ?? []}
-          project={scopedProject}
-          initialLevel="project"
-          scope="all"
-          t={t}
-          tr={tr}
-          levels={["project", "group"]}
-          onSelectProject={onOpenProject}
-          onSelectTask={(taskId: string) => setDetailTaskId(taskId)}
-        />
+        {hasRealDag ? (
+          // beta9.44 P1：真实 nodes 非空 = DagTopo 真实依赖图（正源；workflowDagLayout
+          // + WorkflowDagSvg，含缩放/捏合/平移手势与外部依赖注记）。level 行 = 真实
+          // DAG ↔ 项目群（事件派生）两态切换，drill-up 语义与 D+ 路径一致。
+          <>
+            <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
+              <antd.Button
+                size="small"
+                type={dagFace === "dag" ? "primary" : "default"}
+                onClick={() => setDagFace("dag")}
+              >
+                {tr("真实 DAG")}
+              </antd.Button>
+              <antd.Button
+                size="small"
+                type={dagFace === "group" ? "primary" : "default"}
+                onClick={() => setDagFace("group")}
+              >
+                {tr("项目群")}
+              </antd.Button>
+            </div>
+            {dagFace === "dag" ? (
+              <DagTopo
+                ev={scopedProject}
+                t={t}
+                onNodeClick={(nodeId: string) => setDetailTaskId(nodeId)}
+              />
+            ) : (
+              <TopologyView
+                events={events ?? []}
+                initialLevel="group"
+                levels={["group"]}
+                scope="all"
+                t={t}
+                tr={tr}
+                onSelectProject={onOpenProject}
+              />
+            )}
+          </>
+        ) : (
+          /* D+ 派生代际（nodes 空）：项目级拓扑（TopologyView）；0 任务项目画
+             单项目节点 = 诚实。 */
+          <TopologyView
+            events={events ?? []}
+            project={scopedProject}
+            initialLevel="project"
+            scope="all"
+            t={t}
+            tr={tr}
+            levels={["project", "group"]}
+            onSelectProject={onOpenProject}
+            onSelectTask={(taskId: string) => setDetailTaskId(taskId)}
+          />
+        )}
 
         {/* P4：选中任务节点的内联详情（元信息 + 事件流 + 产物→MFGraph + 动作）。 */}
         {detailNode ? (
