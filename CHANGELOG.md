@@ -1,3 +1,24 @@
+## 0.5.2-beta9.40（1.2.9+ 统一线 · 批次 9 子批 40：项目转换事件流接入工作流右栏 = B25/B26 前端消费排期落地 · 2026-11-26）
+
+> **起因**：11-26 凌晨 LIVE 探针定案「d41 工作流/产物面空 = 无真实任务执行（数据面脱节），非 UI 缺陷」；同时证实 service 侧事件 API（project events / F1 / workstream B25）d41 全部 live 且 project events 有真实数据（S8A3·F1A3 各 7 条），但**前端无任何可见面消费该数据**（beta9.30 拓扑重设计退役 WorkflowEventsTimeline 后，事件可见性回归）。本批 = 目标地图 §2.A 未决⑥「B25 前后端联合面补测」/ §2.B「B25 已落盘（前端消费排期）」的落地。
+
+### 改动
+
+1. **ProjectWorkflowPanel 项目级转换事件流**（components/ProjectWorkflowPanel.tsx）：选中项目 → TopologyView 下方新增「转换事件（N）」节 = 服务侧 F1 `GET /projects/{uid}/events`（controller 面 = /api/v1/projects/{id}/events，上游 #1233；B25/B26 双面暴露）拉取，倒序（最新在前），行 = 时间 / action / from→to / actor / note。三态语义：404 = 诚实占位「转换事件读取端点未部署」；空数组 = 诚实空态「暂无转换事件——任务状态变化写入后自动出现」；非空 = 列表。API 层 `fetchProjectTransitionEvents` 既有（workflow.ts L185，barrel 已导出），零新增管道。
+2. **i18n**：workflow 域 +3 键（DICT 3381→3384，缺=0 重=0）。
+
+### 不做什么（口径）
+
+- 不改 TopologyView / NodeDetailPanel（节点级历史 = TaskDetail.history 快照字段，task/v1 代际缺省 = 目标线口径，真 DAG = 1.3 面）；
+- workstream 事件 API（B25 `GET /workstreams/{uid}/{team}/events`）d41 数据面全零 = 消费无可见价值，维持「已落盘待排期」；
+- 不改任何后端（本批纯前端消费既有 live API）。
+
+### 验证
+
+gates 全过：tsc 0 / i18n DICT=3384 缺=0 重=0 / vitest topology-redesign 12/12 / build dist/index.js 3,865.95 kB md5 `61283d5b4419e9f3f3fee0b2efce4abe`。LIVE 双端验证 = 部署后在 S8A3/F1A3 项目页核对事件流渲染（7 条）与诚实空态。
+
+---
+
 ## 0.5.2-beta9.39（1.2.9+ 统一线 · 批次 9 子批 39：「发起任务」向导既有项目模式根因修复 = 房间数据改走专用 rooms 端点 · 2026-11-25）
 
 > **起因**：11-25 夜间全量交叉验证（UI 派发 E2E）中，「发起任务」向导新建项目路径实测 PASS（openDm → POST /api/v1/projects 带 source_room_id → intake 入房 → d41-w2 ≈17s 应答「UI通过」），但**既有项目模式对全部项目 100% 死**：选任何项目（含刚创建的）均被「所选项目无关联房间（无法发送需求）」拦截。根因排查（代码 + LIVE 双层实证）定案如下。

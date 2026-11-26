@@ -13,7 +13,11 @@
 // 任务巡检 Drawer（TaskInspectionDrawer / MetaEditorModal 原样复用，触发源 =
 // TopologyView onSelectTask）。
 
-import { type WorkflowEvent } from "../api";
+import {
+  type WorkflowEvent,
+  type ProjectTransitionEvent,
+  fetchProjectTransitionEvents,
+} from "../api";
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
 import { statusMeta, fmtTime } from "../workflowboard/helpers";
@@ -95,6 +99,30 @@ function ProjectTopologyBody(
     [project, isTaskRoomScope, tasksScoped, nodesScoped],
   );
   const meta = statusMeta(project.status || "unknown");
+
+  // beta9.40 B-4：项目转换事件流 = 服务侧 F1 `GET /projects/{uid}/events`
+  // （B25/B26 双面暴露；controller 面 = /api/v1/projects/{id}/events，上游 #1233）。
+  // NodeDetailPanel 的任务级事件流 = TaskDetail.history（快照字段，task/v1 代际
+  // 缺省）；本节 = 当前栈转换引擎实际写入的项目级事件流（任务状态变化 = 一条）。
+  // 404 = 端点未部署 = 诚实占位；空数组 = 无事件（诚实空态，非错误）。
+  const [transState, setTransState] = React.useState<
+    | { status: "pending" }
+    | { status: "absent" }
+    | { status: "ok"; events: ProjectTransitionEvent[] }
+  >({ status: "pending" });
+  React.useEffect(() => {
+    setTransState({ status: "pending" });
+    let dead = false;
+    void fetchProjectTransitionEvents(project.runId, project.team_id).then((r) => {
+      if (dead) return;
+      setTransState(
+        r === null ? { status: "absent" } : { status: "ok", events: r.events },
+      );
+    });
+    return () => {
+      dead = true;
+    };
+  }, [project.runId, project.team_id]);
 
   // T3 动作：任务巡检 Drawer / 元数据 Modal（既有组件复用；触发源 =
   // TopologyView onSelectTask / MetaEditorModal）。
@@ -201,6 +229,52 @@ function ProjectTopologyBody(
           onSelectProject={onOpenProject}
           onSelectTask={(taskId: string) => setInspectTaskId(taskId)}
         />
+
+        {/* beta9.40 B-4：项目转换事件流（服务侧 F1 API；当前栈唯一有真实数据的
+            事件面——任务状态变化 = 转换引擎写入一条；倒序 = 最新在前）。 */}
+        {transState.status !== "pending" && (
+          <div
+            style={{
+              marginTop: 10,
+              borderTop: `1px solid ${t.border}`,
+              paddingTop: 8,
+            }}
+          >
+            <div style={{ fontSize: 11, color: t.textSecondary, marginBottom: 6 }}>
+              {transState.status === "ok"
+                ? tr("转换事件（{n}）", { n: transState.events.length })
+                : tr("转换事件读取端点未部署")}
+            </div>
+            {transState.status === "ok" && transState.events.length === 0 && (
+              <div style={{ fontSize: 11, color: t.textSecondary }}>
+                {tr("暂无转换事件——任务状态变化写入后自动出现")}
+              </div>
+            )}
+            {transState.status === "ok" &&
+              [...transState.events].reverse().map((ev, i) => (
+                <div
+                  key={`${ev.seq ?? "n"}-${i}`}
+                  style={{ fontSize: 11, lineHeight: "17px" }}
+                >
+                  <span style={{ color: t.textSecondary }}>
+                    {fmtTime(Date.parse(ev.ts) || 0)}
+                  </span>{" "}
+                  <span style={{ fontWeight: 500 }}>{ev.action}</span>{" "}
+                  <span style={{ color: t.textSecondary }}>
+                    {ev.from} → {ev.to}
+                  </span>
+                  {ev.actor ? (
+                    <span style={{ color: t.textSecondary }}> · {ev.actor}</span>
+                  ) : null}
+                  {ev.note ? (
+                    <div style={{ color: t.textSecondary, fontSize: 10.5 }}>
+                      {ev.note}
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+          </div>
+        )}
       </div>
 
       <TaskInspectionDrawer

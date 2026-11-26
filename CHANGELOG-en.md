@@ -1,3 +1,24 @@
+## 0.5.2-beta9.40 (1.2.9+ unified line · batch 9.40: project transition event stream wired into the workflow rail = B25/B26 frontend-consumption backlog item delivered · 2026-11-26)
+
+> **Trigger**: the 11-26 pre-dawn LIVE probe established "d41 workflow/artifacts surfaces are empty = no real task execution exists (data-plane disconnect), not a UI defect"; at the same time it proved the service-side event APIs (project events / F1 / workstream B25) are all live on d41 and project events carry real data (7 each on S8A3/F1A3), while **no visible frontend surface consumed that data** (event visibility regressed when beta9.30's topology redesign retired WorkflowEventsTimeline). This batch delivers goal-map §2.A open item ⑥ ("B25 joint frontend/backend surface") / §2.B ("B25 shipped; frontend consumption scheduled").
+
+### Changes
+
+1. **Project-level transition event stream in ProjectWorkflowPanel** (components/ProjectWorkflowPanel.tsx): selecting a project now renders a "Transition events (N)" section below the TopologyView, fed by the service-side F1 `GET /projects/{uid}/events` (controller face = /api/v1/projects/{id}/events, upstream #1233; dual-face exposure via B25/B26), newest-first, each row = time / action / from→to / actor / note. Three-state semantics: 404 = honest placeholder "read endpoint not deployed"; empty array = honest empty state; non-empty = list. The API-layer `fetchProjectTransitionEvents` already existed (workflow.ts L185, exported via barrel) — zero new plumbing.
+2. **i18n**: +3 keys in the workflow domain (DICT 3381→3384, missing=0 dups=0).
+
+### Out of scope (by design)
+
+- TopologyView / NodeDetailPanel untouched (node-level history = TaskDetail.history snapshot field, absent on task/v1 generation = goal-line behavior; true DAG = 1.3 plane);
+- workstream event API (B25 `GET /workstreams/{uid}/{team}/events`) = zero data on d41 = no visible value to consume = stays "shipped, scheduled";
+- no backend changes (this batch only consumes existing live APIs).
+
+### Verification
+
+Gates: tsc 0 / i18n DICT=3384 missing=0 dups=0 / vitest topology-redesign 12/12 / build dist/index.js 3,865.95 kB md5 `61283d5b4419e9f3f3fee0b2efce4abe`. LIVE dual-end verification = deploy, then confirm event-stream rendering on S8A3/F1A3 project pages (7 events each) plus the honest empty state.
+
+---
+
 ## 0.5.2-beta9.39 (1.2.9+ unified line · batch 9.39: "New Task" wizard existing-project mode root-cause fix = room data now resolved via the dedicated rooms endpoint · 2026-11-25)
 
 > **Trigger**: during the 11-25 night full-surface cross-verification (UI dispatch E2E), the wizard's new-project path PASSED end-to-end (openDm -> POST /api/v1/projects with source_room_id -> intake into the room -> d41-w2 replied "UI passed" in ~17s), but the **existing-project mode was 100% dead for every project**: selecting any project (including the one just created) was blocked by "selected project has no associated room (cannot send the requirement)". Root cause established with code + LIVE evidence:

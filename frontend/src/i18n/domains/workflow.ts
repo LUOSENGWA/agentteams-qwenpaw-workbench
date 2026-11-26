@@ -508,6 +508,15 @@ export const workflowDict: Record<string, { en: string }> = {
   "点击圆点查看该点：状态 / 计数 / 关系": { en: "Tap a dot to see its status, counts and relations" },
   "点击节点卡片查看状态 / 计数 / 关系": { en: "Click a node card to see its status, counts and relations" },
 
+  // ── beta9.40 B-4：项目转换事件流（服务侧 F1 /projects/{uid}/events，B25/B26 双面）──
+  "转换事件（{n}）": { en: "Transition events ({n})" },
+  "转换事件读取端点未部署": {
+    en: "Transition-events read endpoint not deployed on this controller",
+  },
+  "暂无转换事件——任务状态变化写入后自动出现": {
+    en: "No transition events yet — they appear once task state changes are written",
+  },
+
   // ── beta9.28：项目房间可点/可加入 + 房间归属分类 + 工作流右栏动作 ──
   "团队级房间（{n}）": { en: "Team-level rooms ({n})" },
   "未选择项目——先选择左侧项目查看该项目房间（项目群 / 任务房 / 源房 / DM）": {
