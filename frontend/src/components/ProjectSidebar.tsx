@@ -1,5 +1,10 @@
 // 项目页左栏（0.5.1-beta1.5「项目→群」两级结构，布局权威 = 20261117 草图）：
-// col1 = 项目列表（搜索 + 时间|名称排序 + 项目行 + 子任务展开）；
+// col1 = 项目列表（搜索 + 时间|名称|自定义排序 + 项目行 + 子任务展开）；
+//   beta9.43 P8 = 团队 scope Select（「群」级作用域，"" = 全部团队）——选中时
+//   col1 过滤到该团队项目（WorkbenchPage B 面未选项目态渲染该团队「项目群」图）；
+//   beta9.43 P12 =「列表/图」形态 Segmented（与产物面板 树/图形 同构）：「图」形态
+//   = 左栏内 portfolio/group 级缩略 TopologyView，点节点 = 同一 selectedProjectId 选择器。
+//   排序/搜索/自定义排序状态跨形态保留（状态在组件级，形态只换内容区）。
 // col2 = 选中项目的群/会话列表（ProjectRoomsColumn，权威 /rooms 端点数据；
 //   未选中项目时 = 团队级房间列表（TeamRoomsPanel）——beta9.28 起不再摊开
 //   全量会话列表：只展示能归属到团队/项目的房间，来源未知房间过滤不渲染）；
@@ -12,6 +17,7 @@ import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
 import { MessageIcon, SearchIcon } from "./icons";
 import { ProjectRoomsColumn } from "./ProjectRoomsColumn";
+import { TopologyView } from "../workflowboard/TopologyView";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -76,6 +82,11 @@ export interface ProjectSidebarProps {
   onSelectProject: (runId: string) => void;
   /** 取消选中（返回全量会话列表 / 窄屏返回项目列表）。 */
   onClearSelection: () => void;
+  /** beta9.43 P8：团队 scope id = "" 全部团队。驱动 col1 过滤（本组件）+ B 面
+   * 「项目群」图（WorkbenchPage → ProjectWorkflowPanel）。 */
+  selectedTeamId?: string;
+  /** 团队 scope 切换（"" = 全部团队）。 */
+  onSelectTeam?: (teamId: string) => void;
   onOpenRoom: (roomId: string) => void;
   /** beta9.28：未加入项目房间的显式 Join 动作（Matrix join → 打开）。 */
   onJoinRoom: (roomId: string) => Promise<void>;
@@ -104,7 +115,13 @@ export function ProjectSidebar({
   roomsByProject,
   children,
   narrowMode,
+  selectedTeamId,
+  onSelectTeam,
 }: ProjectSidebarProps) {
+  // beta9.43 P12：形态 = 列表（现状）| 图（portfolio/group 缩略 TopologyView）。
+  // 会话级 UI 偏好（不持久化；排序/搜索/自定义顺序状态与本开关同在组件级，
+  // 切形态不丢状态）。
+  const [viewForm, setViewForm] = React.useState<"list" | "graph">("list");
   const t = useThemeColors();
   const tr = useT();
   const [query, setQuery] = React.useState("");
@@ -133,9 +150,29 @@ export function ProjectSidebar({
   }, []);
   const narrow = narrowMode ?? winW < NARROW_WIN;
 
+  // beta9.43 P8：团队列表 = 项目流去重 team_id（展示原样 = 与拓扑图团队节点
+  // teamLabel 同口径）。"" = 未 scope（全部团队）。
+  const teamOptions = React.useMemo(() => {
+    const s: string[] = [];
+    projects.forEach((p) => {
+      const tid = p.team_id || "";
+      if (tid && !s.includes(tid)) s.push(tid);
+    });
+    return s;
+  }, [projects]);
+  const effTeamId = selectedTeamId || "";
+  // 团队 scope 过滤先于搜索/排序（先 scope，再过滤，再排序）。
+  const scopedProjects = React.useMemo(
+    () =>
+      effTeamId
+        ? projects.filter((p) => (p.team_id || "") === effTeamId)
+        : projects,
+    [projects, effTeamId],
+  );
+
   const visible = React.useMemo(() => {
     const q = query.trim().toLowerCase();
-    const arr = projects.filter(
+    const arr = scopedProjects.filter(
       (ev) =>
         !q ||
         (ev.title || "").toLowerCase().includes(q) ||
@@ -158,7 +195,7 @@ export function ProjectSidebar({
         : (b.ts || 0) - (a.ts || 0),
     );
     return arr;
-  }, [projects, query, sort, customOrder]);
+  }, [scopedProjects, query, sort, customOrder]);
 
   // 首次切到自定义排序且无已存顺序 = 按最近时间播种（给用户一个可重排的
   // 起点，而不是空白）。
@@ -194,6 +231,7 @@ export function ProjectSidebar({
           display: "flex",
           alignItems: "center",
           gap: 8,
+          flexWrap: "wrap",
           padding: "10px 10px 4px",
           flexShrink: 0,
         }}
@@ -204,19 +242,65 @@ export function ProjectSidebar({
         <span style={{ fontSize: 11, color: t.textSecondary }}>
           ({visible.length})
         </span>
-        <div style={{ flex: 1 }} />
+        {/* beta9.43 P12：形态切换（与产物面板 树/图形 Segmented 同构）。
+            「图」形态下排序无意义 = 不渲染排序段。 */}
         <antd.Segmented
           size="small"
-          value={sort}
-          onChange={(v: string | number) => setSort(v as "recent" | "name" | "custom")}
+          value={viewForm}
+          onChange={(v: string | number) => setViewForm(v === "graph" ? "graph" : "list")}
           options={[
-            { label: tr("时间 ↓"), value: "recent" },
-            { label: tr("名称 A-Z"), value: "name" },
-            { label: tr("自定义"), value: "custom" },
+            { label: tr("列表"), value: "list" },
+            { label: tr("图"), value: "graph" },
           ]}
         />
+        <div style={{ flex: 1 }} />
+        {teamOptions.length > 1 ? (
+          // beta9.43 P8：团队 scope（"" = 全部团队）——≥2 团队才渲染（单团队无选择意义）。
+          <antd.Select
+            size="small"
+            value={effTeamId}
+            onChange={(v: unknown) => onSelectTeam?.(String(v))}
+            style={{ width: 120 }}
+            options={[
+              { value: "", label: tr("全部团队") },
+              ...teamOptions.map((tid) => ({
+                value: tid,
+                label: tid.slice(0, 12),
+              })),
+            ]}
+          />
+        ) : null}
+        {viewForm === "list" ? (
+          <antd.Segmented
+            size="small"
+            value={sort}
+            onChange={(v: string | number) => setSort(v as "recent" | "name" | "custom")}
+            options={[
+              { label: tr("时间 ↓"), value: "recent" },
+              { label: tr("名称 A-Z"), value: "name" },
+              { label: tr("自定义"), value: "custom" },
+            ]}
+          />
+        ) : null}
       </div>
-      <div style={{ padding: "4px 10px", flexShrink: 0 }}>
+      {viewForm === "graph" ? (
+        // beta9.43 P12：图形态 = 左栏内 portfolio/group 级缩略 TopologyView
+        // （点节点 = 同一 selectedProjectId 选择器）；团队 scope = 该团队子图
+        // （group 级，levels=["group"]），无 scope = portfolio 级全量。
+        <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "2px 6px 8px" }}>
+          <TopologyView
+            events={scopedProjects}
+            initialLevel={effTeamId ? "group" : "portfolio"}
+            levels={effTeamId ? ["group"] : ["portfolio", "group"]}
+            scope={effTeamId ? "team" : "all"}
+            t={t}
+            tr={tr}
+            onSelectProject={(rid) => onSelectProject(rid)}
+          />
+        </div>
+      ) : (
+        <>
+          <div style={{ padding: "4px 10px", flexShrink: 0 }}>
         <antd.Input
           size="small"
           allowClear
@@ -430,6 +514,8 @@ export function ProjectSidebar({
             );
           })}
         </div>
+      )}
+        </>
       )}
     </div>
   );

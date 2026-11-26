@@ -1,3 +1,26 @@
+## 0.5.2-beta9.43（1.2.9+ 统一线 · 批次 9 子批 43：TOPOLOGY-GAP spec line 项 7 = P8 左栏「群」级 scope + P12 左栏 列表/图 双形态（同一选择器）· 2026-11-26）
+
+> **起因**：state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §5 执行顺序项 7（P8.1 左栏 col1 之上加第三级 scope「群（团队/项目群）」+ P12 左栏「树/图」形态切换；依赖项 5 已就绪 ✓）。数据地基 = workflowEvents.team_id 正源字段（零新端点）；团队列表 = 项目流 team_id 去重（与 topologyModel.teamLabel 团队节点标签同口径）。
+
+### 改动
+
+1. **P8：左栏团队 scope（「群」级）**（WorkbenchPage.tsx + WorkbenchPageUi.ts + ProjectSidebar.tsx + ProjectWorkflowPanel.tsx）：WorkbenchPage 新增 `selectedTeamId` 状态（与 selectedProject 同一 ui-state-v2 localStorage 持久化路径，"" = 全部团队，刷新恢复）；左栏 col1 头行加团队 Select（仅 ≥2 团队时渲染，选项 = 「全部团队」+ 去重 team_id）；scope 选中 = col1 过滤到该团队项目（scope 先于搜索/排序）。B 面（项目页右栏工作流）未选项目态 + 团队 scope = 该团队「项目群」子图（group 级 TopologyView，events 按 team_id 过滤，levels=["group"]；组内点项目节点 = 与选中项目同路径下钻 onOpenProject）；该团队无项目 = 过滤后 0 条，走既有诚实空态。
+2. **P12：左栏「列表/图」形态切换**（ProjectSidebar.tsx）：与产物面板 树/图形 Segmented 同构（本列形态是列表而非树 = 诚实措辞用「列表/图」）。「图」形态 = col1 内渲染 portfolio/group 级缩略 TopologyView（团队 scope = 该团队 group 级子图；无 scope = portfolio 级全量），点项目节点 = 同一 selectedProjectId 选择器（onSelectProject 既有路径）；图形态下排序无意义 = 排序段不渲染；搜索/排序/自定义排序状态留组件级 = 切形态不丢状态（同一份状态语义与产物面板一致）。
+3. **i18n**：workflow 域 +2 键（图 / 团队范围；「列表」键已存在于 missing.ts 域，不重复添加 = 重=0）→ DICT 3386→3388，缺=0 重=0。
+
+### 不做什么（口径）
+
+- P8.2「子项目」级标注 = spec 开放问题，不实施（本批只落「群」级 scope + 形态切换两级能力）；
+- 团队列表不另取团队名数据源 = team_id 原样展示（与既有拓扑图团队节点标签同口径）；
+- viewForm 形态偏好 = 会话级不持久化（spec 未要求，不扩大存储面）；
+- 不改右栏「产物」面板的团队 scope（独立 L2 线 = TOPO-Q4 另批）；spec line 项 8–10（P1 DagTopo 复活 / P5 merge 升级 / P7 文案巡检）= 后续批次；
+- 不改任何后端/服务侧端点（本批纯前端消费既有 live 数据面）。
+
+### 验证
+
+gates 全过：tsc 0 / i18n DICT=3388 缺=0 重=0（首跑「列表」跨域重复键红 = 移除 workflow.ts 新增项后绿）/ vitest topology-redesign 16/16（本批无新增纯函数 = 不新增用例）/ build dist/index.js md5 `c3a9544ac54c5c8c85eb0a2899f09587`。LIVE 双端 = 文件级 docker cp 三件套（index.js/index.js.map/plugin.json）+ 容器内 .bak-beta9.42 链 + md5 回读一致 + 容器重启（18:28Z）：QW2 :8089 与 QW3 :8090 的 `/api/agentteams-proxy/health` 均返回 `{"ok":true,"version":"0.5.2-beta9.43"}`，双端 backend 注册日志均打 version 0.5.2-beta9.43（18:28:36/18:28:40Z）。交互级确认（团队 scope 过滤、图形态渲染、B 面项目群图）= 用户浏览器端验收。
+
+---
 ## 0.5.2-beta9.42（1.2.9+ 统一线 · 批次 9 子批 42：TOPOLOGY-GAP spec line 项 6 = P3 布局朝向参数（窄屏纵向流 / 宽屏横向流）· 2026-11-26）
 
 > **起因**：state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §5 执行顺序项 6。设计口径（§4-P3）：宽屏「横向」= 层自左而右流动（TOPO-Q5 用户确认语义）；窄屏 = 自上而下。判定源 = useWbViewport().narrow（viewport <800，既有单一事实源）+ B 面容器宽 <560px（beta9.30 560px 语义恢复）。MfGitGraph 已有 narrow 分支（ROW_H_NARROW），不涉。

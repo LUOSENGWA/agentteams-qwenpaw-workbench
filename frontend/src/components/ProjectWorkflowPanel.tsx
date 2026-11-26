@@ -13,6 +13,8 @@
 // NodeDetailPanel 内联详情（元信息 + 事件流 + 产物→MFGraph 定位 + 动作；
 // TaskInspectionDrawer / MetaEditorModal 原样复用，由面板内「任务巡检」/「元数据」
 // 按钮触发；触发源 = TopologyView onSelectTask → detailTaskId）。
+// beta9.43 P8：未选项目 + 团队 scope（teamScopeId）= 该团队「项目群」子图
+//（group 级 TopologyView，events 按 team_id 过滤）；无项目且无 scope = 诚实空态。
 
 import {
   type WorkflowEvent,
@@ -39,6 +41,8 @@ export interface ProjectWorkflowPanelProps {
   project: WorkflowEvent | null;
   /** 全局工作流事件快照（TopologyView 的 portfolio/group 级需要全量 events）。 */
   events?: WorkflowEvent[];
+  /** beta9.43 P8：团队 scope id（未选项目时渲染该团队「项目群」子图）。 */
+  teamScopeId?: string;
   /** F4 房间作用域 id = 项目页当前打开且属于该项目的房间。 */
   scopeRoomId?: string;
   /** 作用域房间显示名（头部作用域行）。 */
@@ -52,10 +56,50 @@ export interface ProjectWorkflowPanelProps {
 }
 
 export function ProjectWorkflowPanel(props: ProjectWorkflowPanelProps) {
-  const { project } = props;
+  const { project, teamScopeId, events, onOpenProject } = props;
   const t = useThemeColors();
   const tr = useT();
   if (!project) {
+    // beta9.43 P8：团队 scope + 未选项目 = 该团队「项目群」子图（events 按
+    // team_id 过滤；组内点项目节点 = 与选中项目同路径下钻 onOpenProject）。
+    // 该团队无项目（过滤后 0）= 走下方诚实空态。
+    const teamEvents = teamScopeId
+      ? (events || []).filter((e) => (e.team_id || "") === teamScopeId)
+      : [];
+    if (teamScopeId && teamEvents.length > 0) {
+      return (
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            height: "100%",
+            minHeight: 0,
+          }}
+        >
+          <div
+            style={{
+              padding: "10px 12px 4px",
+              fontSize: 11.5,
+              color: t.textSecondary,
+              flexShrink: 0,
+            }}
+          >
+            {tr("团队范围")}：{teamScopeId} · {teamEvents.length} {tr("项目")}
+          </div>
+          <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "0 12px 12px" }}>
+            <TopologyView
+              events={teamEvents}
+              initialLevel="group"
+              levels={["group"]}
+              scope="team"
+              t={t}
+              tr={tr}
+              onSelectProject={onOpenProject}
+            />
+          </div>
+        </div>
+      );
+    }
     return (
       <div
         style={{

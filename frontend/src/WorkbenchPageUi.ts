@@ -52,6 +52,8 @@ export function useWorkbenchUi() {
     manageSection?: string;
     // 阶段 1：项目页选中项目（概览）——"" = 未选中。
     selectedProject?: string;
+    // beta9.43 P8：项目页团队 scope（"群"级）——"" = 全部团队。
+    selectedTeam?: string;
   } => {
     try {
       const raw = window.localStorage.getItem(key);
@@ -97,6 +99,7 @@ export function useWorkbenchUi() {
       rightTab?: string;
       manageSection?: string;
       selectedProject?: string;
+      selectedTeam?: string;
     } | null
   >(null);
   if (initialUi.current === null) {

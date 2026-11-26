@@ -405,6 +405,19 @@ export default function WorkbenchPage() {
     },
     [mergeUiState],
   );
+  // beta9.43 P8：团队 scope（「群」级作用域）= 左栏 col1 过滤到该团队项目 +
+  // B 面未选项目态渲染该团队「项目群」子图（"" = 全部团队）。与 selectedProject
+  // 同一 ui-state-v2 持久化路径。
+  const [selectedTeamId, setSelectedTeamIdState] = React.useState<string>(
+    () => initialUi.current?.selectedTeam || "",
+  );
+  const setSelectedTeam = React.useCallback(
+    (teamId: string) => {
+      setSelectedTeamIdState(teamId);
+      mergeUiState({ selectedTeam: teamId });
+    },
+    [mergeUiState],
+  );
   const [expandedProjects, setExpandedProjects] = React.useState<
     Record<string, boolean>
   >({});
@@ -1026,6 +1039,7 @@ export default function WorkbenchPage() {
       events={workflowEvents}
       scopeRoomId={scopeRoom?.id}
       scopeRoomName={scopeRoom?.name}
+      teamScopeId={selectedTeamId || undefined}
       onOpenProject={openProject}
       onGotoRoom={handleGotoRoom}
       onOpenArtifacts={(locator) => {
@@ -1121,6 +1135,8 @@ export default function WorkbenchPage() {
         setSelProject(rid);
       }}
       onClearSelection={() => setSelProject("")}
+      selectedTeamId={selectedTeamId}
+      onSelectTeam={setSelectedTeam}
       onOpenRoom={(rid) => {
         void openRoom(rid);
       }}

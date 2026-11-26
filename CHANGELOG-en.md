@@ -1,3 +1,26 @@
+## 0.5.2-beta9.43 (1.2.9+ unified line · batch 9.43: TOPOLOGY-GAP spec line item 7 = P8 left-column team-level scope + P12 left-column list/graph dual form (same selector) · 2026-11-26)
+
+> **Trigger**: state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §5 execution order item 7 (P8.1 third-level scope "group (team / project group)" above left-column col1 + P12 left-column "tree/graph" form toggle; dependency item 5 already done ✓). Data foundation = workflowEvents.team_id source-of-truth field (zero new endpoints); team list = deduplicated team_id from the project stream (same label basis as topologyModel.teamLabel team-node labels).
+
+### Changes
+
+1. **P8: left-column team scope ("group" level)** (WorkbenchPage.tsx + WorkbenchPageUi.ts + ProjectSidebar.tsx + ProjectWorkflowPanel.tsx): WorkbenchPage gains a `selectedTeamId` state (same ui-state-v2 localStorage persistence path as selectedProject, "" = all teams, restored across reloads); left-column col1 header gains a team Select (rendered only when ≥2 teams exist; options = "All teams" + deduplicated team_ids); scope selection filters col1 to that team's projects (scope applied before search/sort). B-face (project-page right-rail workflow) in the no-project-selected state + team scope = that team's "project group" subgraph (group-level TopologyView, events filtered by team_id, levels=["group"]; clicking a project node inside = same drill-down path as project selection, onOpenProject); a team with zero projects filters to 0 = falls through to the existing honest empty state.
+2. **P12: left-column "List/Graph" form toggle** (ProjectSidebar.tsx): same construct as the artifacts panel's tree/graph Segmented (this column's form is a list, not a tree = honest wording uses "List/Graph"). The "Graph" form renders a portfolio/group-level thumbnail TopologyView inside col1 (team scope = that team's group-level subgraph; no scope = full portfolio level); clicking a project node = the same selectedProjectId selector (existing onSelectProject path); sorting is meaningless in graph form = the sort segment is not rendered; search/sort/custom-order state stays at component level = switching forms never loses state (same shared-state semantics as the artifacts panel).
+3. **i18n**: workflow domain +2 keys (Graph / Team scope; the "List" key already existed in the missing.ts domain = not re-added, keeping dups=0) → DICT 3386→3388, missing=0 dups=0.
+
+### Out of scope (by design)
+
+- P8.2 "sub-project" level annotation = open question in the spec, not implemented (this batch lands only the "group"-level scope + form toggle);
+- No separate team-name data source for the team list = team_id displayed verbatim (same basis as existing topology team-node labels);
+- viewForm preference = session-level, not persisted (spec does not require it; not expanding the storage surface);
+- The right-rail "Artifacts" panel's team scope is untouched (separate L2 line = TOPO-Q4, later batch); spec line items 8-10 (P1 DagTopo revival / P5 merge upgrade / P7 wording audit) = later batches;
+- No backend/service-side endpoint changes (this batch is pure frontend consuming the existing live data plane).
+
+### Verification
+
+Gates: tsc 0 / i18n DICT=3388 missing=0 dups=0 (first run red on a cross-domain "List" duplicate key = removed the workflow.ts addition, then green) / vitest topology-redesign 16/16 (no new pure functions this batch = no new cases) / build dist/index.js md5 `c3a9544ac54c5c8c85eb0a2899f09587`. LIVE dual-end = file-level docker cp trio (index.js/index.js.map/plugin.json) + in-container .bak-beta9.42 chain + md5 readback match + container restart (18:28Z): `/api/agentteams-proxy/health` on both QW2 (:8089) and QW3 (:8090) returns `{"ok":true,"version":"0.5.2-beta9.43"}`, and both backend registration log lines print version 0.5.2-beta9.43 (18:28:36/18:28:40Z). Interaction-level confirmation (team-scope filtering, graph form rendering, B-face project-group graph) = user browser-side acceptance.
+
+---
 ## 0.5.2-beta9.42 (1.2.9+ unified line · batch 9.42: TOPOLOGY-GAP spec line item 6 = P3 layout orientation parameter (narrow-screen vertical flow / wide-screen horizontal flow) · 2026-11-26)
 
 > **Trigger**: state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §5 execution order item 6. Design ruling (§4-P3): wide-screen "horizontal" = layers flow left-to-right (user-confirmed TOPO-Q5 semantics); narrow-screen = top-to-bottom. Decision source = useWbViewport().narrow (viewport <800, existing single source of truth) + B-face container width <560px (beta9.30 560px semantics restored). MfGitGraph already has a narrow branch (ROW_H_NARROW) = out of scope.
