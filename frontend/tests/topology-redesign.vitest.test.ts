@@ -10,6 +10,7 @@ import {
 } from "../src/lib/workflowDagLayout.ts";
 import { clampRailWidth } from "../src/lib/railWidth.ts";
 import { scopeProjectWorkflow } from "../src/lib/workflowScope.ts";
+import { layoutGraph, type TopoGraph } from "../src/workflowboard/topologyModel.ts";
 import {
   matchTaskForNode,
   nodeArtifactEntries,
@@ -194,5 +195,74 @@ describe("T3 nodeWorkflowDetail（快照数据面）", () => {
       path: "out/linked.md",
     });
     expect(nodeArtifactEntries(undefined)).toEqual([]);
+  });
+});
+
+// P3：layoutGraph（topologyModel，D+ 派生面布局）朝向参数。
+// 3 节点、2 层：a/b 在 layer0，c 依赖 a/b = layer1。
+const topoGraph: TopoGraph = {
+  level: "project",
+  nodes: [
+    { id: "a", kind: "project", label: "A", status: "running" },
+    { id: "b", kind: "project", label: "B", status: "planned" },
+    { id: "c", kind: "task", label: "C", status: "done" },
+  ],
+  edges: [
+    { id: "e1", from: "a", to: "c", kind: "depends" },
+    { id: "e2", from: "b", to: "c", kind: "depends" },
+  ],
+};
+const TM = { nodeW: 100, nodeH: 60, gapX: 20, gapY: 30 };
+
+describe("P3 layoutGraph 朝向（D+ 派生面）", () => {
+  it("vertical-flow（缺省 = 现状）：层序 → y，同层节点 → x", () => {
+    const l = layoutGraph(topoGraph, TM);
+    const a = l.nodes.find((n) => n.id === "a")!;
+    const b = l.nodes.find((n) => n.id === "b")!;
+    const c = l.nodes.find((n) => n.id === "c")!;
+    expect(a.y).toBe(0);
+    expect(b.y).toBe(0); // 同层同一行
+    expect(b.x - a.x).toBe(120); // nodeW + gapX
+    expect(c.y).toBe(90); // 下一层向下（nodeH + gapY）
+    expect(c.x).toBe(60); // 单节点层在最大行宽 (220) 内居中
+    expect(l.width).toBe(220);
+    expect(l.height).toBe(150);
+  });
+
+  it("horizontal-flow：层轴与层内轴互换（层序 → x，同层节点 → y）", () => {
+    const l = layoutGraph(topoGraph, TM, "horizontal-flow");
+    const a = l.nodes.find((n) => n.id === "a")!;
+    const b = l.nodes.find((n) => n.id === "b")!;
+    const c = l.nodes.find((n) => n.id === "c")!;
+    expect(a.x).toBe(0);
+    expect(b.x).toBe(0); // 同层同一列
+    expect(b.y - a.y).toBe(90); // nodeH + gapY
+    expect(c.x).toBe(120); // 下一层向右（nodeW + gapX）
+    expect(c.y).toBe(45); // 单节点层在最大列高 (150) 内居中
+    expect(l.width).toBe(220); // 层方向范围 = mainExtent
+    expect(l.height).toBe(150); // 层内方向范围 = crossExtent
+  });
+
+  it("显式 vertical-flow = 缺省逐点一致（回归）", () => {
+    const l1 = layoutGraph(topoGraph, TM);
+    const l2 = layoutGraph(topoGraph, TM, "vertical-flow");
+    expect(l2.nodes.map((n) => [n.x, n.y])).toEqual(l1.nodes.map((n) => [n.x, n.y]));
+    expect(l2.width).toBe(l1.width);
+    expect(l2.height).toBe(l1.height);
+  });
+
+  it("空节点：BFS 无层 → 主轴范围 0；Math.max(1) 下限语义（运行时不可达，记录现状）", () => {
+    const empty: TopoGraph = { level: "portfolio", nodes: [], edges: [] };
+    const l1 = layoutGraph(empty, TM);
+    const l2 = layoutGraph(empty, TM, "horizontal-flow");
+    // depths = [] → 主轴范围 = 0；Math.max(1, ...[]) = 1 → 副轴范围 =
+    // 1×nodeW（vertical-flow）/ 1×nodeH（horizontal-flow）。
+    // TopologyView L251 对空节点早退（诚实空态），本分支运行时不可达。
+    expect(l1.width).toBe(100);
+    expect(l1.height).toBe(0);
+    expect(l2.width).toBe(0);
+    expect(l2.height).toBe(60);
+    expect(l1.nodes).toEqual([]);
+    expect(l2.nodes).toEqual([]);
   });
 });

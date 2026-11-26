@@ -1,3 +1,25 @@
+## 0.5.2-beta9.42（1.2.9+ 统一线 · 批次 9 子批 42：TOPOLOGY-GAP spec line 项 6 = P3 布局朝向参数（窄屏纵向流 / 宽屏横向流）· 2026-11-26）
+
+> **起因**：state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §5 执行顺序项 6。设计口径（§4-P3）：宽屏「横向」= 层自左而右流动（TOPO-Q5 用户确认语义）；窄屏 = 自上而下。判定源 = useWbViewport().narrow（viewport <800，既有单一事实源）+ B 面容器宽 <560px（beta9.30 560px 语义恢复）。MfGitGraph 已有 narrow 分支（ROW_H_NARROW），不涉。
+
+### 改动
+
+1. **layoutGraph 增加 orientation 参数**（workflowboard/topologyModel.ts）：新 `TopoOrientation = "vertical-flow" | "horizontal-flow"`，以用户语义命名、避开 workflowDagLayout.ts 的命名陷阱（该函数 "horizontal" = 层→y = 视觉自上而下，与直觉相反）。缺省 = "vertical-flow" = 现状行为（层→y、层内→x），既有调用方零影响。horizontal-flow = 层轴与层内轴互换（层→x 自左而右、层内→y 垂直堆叠），width/height = 主轴/副轴范围互换。vertical-flow 分支逐式验证与改动前一致（回归测试锁定）。
+2. **TopologyView 接入**（workflowboard/TopologyView.tsx）：ResizeObserver 实测图容器宽（复用既有 containerRef，原先声明未使用）；判定 = narrow || containerW < 560 → 纵向流，否则横向流（初值 0 = 按纵向流处理 = 首帧零跳变）。边锚点随流向：纵向流 = from 底边中点 → to 顶边中点（现状）；横向流 = from 右边中点 → to 左边中点（三次贝塞尔中点改为水平向）。节点绝对定位/窄屏圆点模式与朝向无关，不改。
+3. **单测**（tests/topology-redesign.vitest.test.ts）：+4 用例（vertical-flow 缺省回归 / horizontal-flow 轴互换 / 显式 vertical-flow = 缺省逐点一致 / 空节点记录 Math.max(1) 下限语义——该分支运行时不可达，TopologyView L251 空态早退）。12/12 → 16/16。
+
+### 不做什么（口径）
+
+- MfGitGraph 不涉（既有 narrow 分支 ROW_H_NARROW，同一判定源语义）；
+- workflowDagLayout.ts（真实 DAG 面）已支持 orientation 且语义陷阱已文档化，不改名（改动 = 无收益的 churn）；
+- spec line 项 7–10（P8 左栏 scope + 双形态 / P1 DagTopo 复活 / P5 merge 升级 / P7 文案巡检）= 后续批次。
+
+### 验证
+
+gates 全过：tsc 0 / i18n DICT=3386 缺=0 重=0 / vitest topology-redesign 16/16 / build dist/index.js md5 `01bc6e9ba30a4d1ff43fad2062f2eff6`。LIVE 双端 = 文件级 docker cp 三件套（index.js/index.js.map/plugin.json）+ 容器内 .bak-beta9.41 链 + md5 回读一致 + 容器重启（18:16Z）：QW2 :8089 与 QW3 :8090 的 `/api/agentteams-proxy/health` 均返回 `{"ok":true,"version":"0.5.2-beta9.42"}`，双端 backend 注册日志均打 version 0.5.2-beta9.42。横向流实际呈现 = 容器 ≥560px 的面（如首页工作流总图面 960px Drawer；项目页右栏典型 280–320px = 恒纵向流 = 现状）；交互级确认 = 用户浏览器端验收。
+
+---
+
 ## 0.5.2-beta9.41（1.2.9+ 统一线 · 批次 9 子批 41：TOPOLOGY-GAP spec line 项 1–5 = 2 个 LIVE bug 止血 + NodeDetailPanel 复活 + P10 总图按钮项目页禁用 + 首页工作流总图面 · 2026-11-26）
 
 > **起因**：state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md（2026-11-26 晨间 12 点拓扑审计 + 用户 Q1–Q5 全部裁决收口）§5 执行顺序项 1–5。项 1/2 = 上午 LIVE 报告的两个 bug（树列拖动无反馈、宽屏长文件名截断不可读）；项 3/5 = spec 点名的核心交互（节点点开 = 详情 + MFGraph link；首页点开工作流 = 总图）；项 4 = 一行契约改动解决 spec 冲突（总图可出现在项目页）。

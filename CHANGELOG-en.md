@@ -1,3 +1,25 @@
+## 0.5.2-beta9.42 (1.2.9+ unified line · batch 9.42: TOPOLOGY-GAP spec line item 6 = P3 layout orientation parameter (narrow-screen vertical flow / wide-screen horizontal flow) · 2026-11-26)
+
+> **Trigger**: state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §5 execution order item 6. Design ruling (§4-P3): wide-screen "horizontal" = layers flow left-to-right (user-confirmed TOPO-Q5 semantics); narrow-screen = top-to-bottom. Decision source = useWbViewport().narrow (viewport <800, existing single source of truth) + B-face container width <560px (beta9.30 560px semantics restored). MfGitGraph already has a narrow branch (ROW_H_NARROW) = out of scope.
+
+### Changes
+
+1. **layoutGraph gains an orientation parameter** (workflowboard/topologyModel.ts): new `TopoOrientation = "vertical-flow" | "horizontal-flow"`, named in user semantics to avoid the naming trap in workflowDagLayout.ts (whose "horizontal" = layer→y = visually top-to-bottom, the opposite of intuition). Default = "vertical-flow" = current behavior (layer→y, within-layer→x); existing callers are unaffected. horizontal-flow swaps the layer axis and the within-layer axis (layer→x left-to-right, within-layer→y vertical stack); width/height swap to main-axis/cross-axis extents. The vertical-flow branch is verified expression-for-expression identical to the pre-change code (locked by a regression test).
+2. **TopologyView wiring** (workflowboard/TopologyView.tsx): a ResizeObserver measures the graph container width (reusing the pre-existing containerRef, previously declared but unused); decision = narrow || containerW < 560 → vertical flow, otherwise horizontal flow (initial value 0 = treated as vertical = zero first-frame jump). Edge anchors follow the flow direction: vertical = from bottom-center → to top-center (current); horizontal = from right-center → to left-center (cubic Bezier midpoint switched to horizontal). Node absolute positioning / narrow dot mode are orientation-agnostic = unchanged.
+3. **Unit tests** (tests/topology-redesign.vitest.test.ts): +4 cases (vertical-flow default regression / horizontal-flow axis swap / explicit vertical-flow = default point-for-point / empty-graph documenting the Math.max(1) floor semantics — runtime-unreachable branch, TopologyView L251 empty-state early return). 12/12 → 16/16.
+
+### Out of scope (by design)
+
+- MfGitGraph untouched (existing narrow branch ROW_H_NARROW, same decision-source semantics);
+- workflowDagLayout.ts (true DAG face) already supports orientation and its semantic trap is documented; not renamed (a change with no benefit = churn);
+- Spec line items 7-10 (P8 left-column scope + dual form / P1 DagTopo revival / P5 merge upgrade / P7 wording audit) = later batches.
+
+### Verification
+
+Gates: tsc 0 / i18n DICT=3386 missing=0 dups=0 / vitest topology-redesign 16/16 / build dist/index.js md5 `01bc6e9ba30a4d1ff43fad2062f2eff6`. LIVE dual-end = file-level docker cp trio (index.js/index.js.map/plugin.json) + in-container .bak-beta9.41 chain + md5 readback match + container restart (18:16Z): `/api/agentteams-proxy/health` on both QW2 (:8089) and QW3 (:8090) returns `{"ok":true,"version":"0.5.2-beta9.42"}`, and both backend registration log lines print version 0.5.2-beta9.42. Interaction-level confirmation (horizontal-flow rendering in the ≥560px faces) = user browser-side acceptance. Horizontal-flow rendering in practice = faces with container ≥560px (e.g. the 960px home workflow overview Drawer; the typical project-page right rail 280-320px = always vertical flow = current behavior).
+
+---
+
 ## 0.5.2-beta9.41 (1.2.9+ unified line · batch 9.41: TOPOLOGY-GAP spec line items 1-5 = 2 LIVE bug fixes + NodeDetailPanel revival + P10 portfolio button disabled on project page + home workflow overview face · 2026-11-26)
 
 > **Trigger**: state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md (morning topology audit + user rulings Q1-Q5 all closed) §5 execution order items 1-5. Items 1/2 = the two bugs from the morning LIVE report (tree-column drag with zero feedback; wide-screen long filenames truncated unreadable). Items 3/5 = the spec-named core interactions (click node = detail + MFGraph link; open workflow from home = overview graph). Item 4 = a one-line contract change resolving a spec conflict (portfolio graph reachable from inside a project page).

@@ -14,6 +14,7 @@ import {
   type TopoGraph,
   type TopoLevel,
   type TopoNode,
+  type TopoOrientation,
 } from "./topologyModel";
 
 const host = window.QwenPaw.host;
@@ -50,6 +51,24 @@ export function TopologyView(props: TopologyViewProps) {
   const [level, setLevel] = React.useState<TopoLevel>(initialLevel ?? "portfolio");
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [hoverId, setHoverId] = React.useState<string | null>(null);
+  const containerRef = React.useRef<HTMLDivElement | null>(null);
+  // P3：朝向判定 = useWbViewport().narrow（viewport <800 = 恒纵向流）+ 本容器宽
+  // <560 → 纵向流（beta9.30 560px 语义恢复）；否则 = 横向流（层自左而右流动，
+  // TOPO-Q5 用户确认）。容器宽由 ResizeObserver 实测 containerRef（初值 0 =
+  // 按纵向流处理 = 与现状零视觉跳变）。
+  const [containerW, setContainerW] = React.useState(0);
+  React.useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      for (const en of entries) setContainerW(Math.round(en.contentRect.width));
+    });
+    ro.observe(el);
+    setContainerW(el.clientWidth);
+    return () => ro.disconnect();
+  }, []);
+  const orientation: TopoOrientation =
+    narrow || containerW < 560 ? "vertical-flow" : "horizontal-flow";
 
   // P10：levels prop 限制本上下文允许层级（按钮只渲染允许项）；缺省 = 全三级。
   const levelDefs: LevelDef[] = React.useMemo(() => {
@@ -75,7 +94,10 @@ export function TopologyView(props: TopologyViewProps) {
   const metrics = narrow
     ? { nodeW: 30, nodeH: 30, gapX: 20, gapY: 52 }
     : { nodeW: 172, nodeH: 80, gapX: 26, gapY: 88 };
-  const layout = React.useMemo(() => layoutGraph(graph, metrics), [graph, narrow]);
+  const layout = React.useMemo(
+    () => layoutGraph(graph, metrics, orientation),
+    [graph, narrow, orientation],
+  );
 
   const byId = React.useMemo(() => {
     const m = new Map<string, TopoNode>();
@@ -103,7 +125,6 @@ export function TopologyView(props: TopologyViewProps) {
   }, [selected, graph, byId]);
 
   const hasDepends = graph.edges.some((e) => e.kind === "depends");
-  const containerRef = React.useRef<HTMLDivElement | null>(null);
 
   const onNodeClick = (n: TopoNode) => {
     setSelectedId(n.id);
@@ -266,17 +287,25 @@ export function TopologyView(props: TopologyViewProps) {
               const a = posById.get(e.from);
               const b = posById.get(e.to);
               if (!a || !b) return null;
-              const x1 = a.x + nodeW / 2;
-              const y1 = a.y + nodeH;
-              const x2 = b.x + nodeW / 2;
-              const y2 = b.y;
+              // P3：边锚点随流向——纵向流 = from 底边中点 → to 顶边中点（现状）；
+              // 横向流 = from 右边中点 → to 左边中点。
+              const horizontalFlow = orientation === "horizontal-flow";
+              const x1 = horizontalFlow ? a.x + nodeW : a.x + nodeW / 2;
+              const y1 = horizontalFlow ? a.y + nodeH / 2 : a.y + nodeH;
+              const x2 = horizontalFlow ? b.x : b.x + nodeW / 2;
+              const y2 = horizontalFlow ? b.y + nodeH / 2 : b.y;
               const hot = activeId && (e.from === activeId || e.to === activeId);
               const stroke = e.kind === "depends" ? "#1677ff" : hot ? t.text : t.border;
+              const midX = (x1 + x2) / 2;
               const midY = (y1 + y2) / 2;
               return (
                 <path
                   key={e.id}
-                  d={"M " + x1 + " " + y1 + " C " + x1 + " " + midY + ", " + x2 + " " + midY + ", " + x2 + " " + y2}
+                  d={
+                    horizontalFlow
+                      ? "M " + x1 + " " + y1 + " C " + midX + " " + y1 + ", " + midX + " " + y2 + ", " + x2 + " " + y2
+                      : "M " + x1 + " " + y1 + " C " + x1 + " " + midY + ", " + x2 + " " + midY + ", " + x2 + " " + y2
+                  }
                   fill="none"
                   stroke={stroke}
                   strokeWidth={hot ? 1.6 : 1}

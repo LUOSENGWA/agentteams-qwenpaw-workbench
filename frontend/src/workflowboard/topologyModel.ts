@@ -174,11 +174,22 @@ export function buildProjectGraph(ev: WorkflowEvent): TopoGraph {
 }
 
 export type LayoutMetrics = { nodeW: number; nodeH: number; gapX: number; gapY: number };
+
+/** P3（TOPO-Q5 用户确认）：布局朝向，以用户语义命名，避开 workflowDagLayout 的命名陷阱
+ *（该函数的 "horizontal" = 层→y = 视觉自上而下，与直觉相反）：
+ * "vertical-flow" = 层→y、自上而下（窄屏语义；缺省 = 现状行为，零影响既有调用方）；
+ * "horizontal-flow" = 层→x、自左而右（宽屏语义）。 */
+export type TopoOrientation = "vertical-flow" | "horizontal-flow";
 export type PositionedNode = TopoNode & { x: number; y: number; layer: number };
 export type TopoLayout = { nodes: PositionedNode[]; edges: TopoEdge[]; width: number; height: number };
 
-/** 分层布局：BFS 深度定层，层内按出现序均分；倒置树 = 根在顶部向下展开。 */
-export function layoutGraph(graph: TopoGraph, m: LayoutMetrics): TopoLayout {
+/** 分层布局：BFS 深度定层，层内按出现序均分。vertical-flow = 根在顶部向下
+ * 展开（现状）；horizontal-flow = 层自左而右流动（P3 宽屏语义）。 */
+export function layoutGraph(
+  graph: TopoGraph,
+  m: LayoutMetrics,
+  orientation: TopoOrientation = "vertical-flow",
+): TopoLayout {
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
   const incoming = new Map<string, number>();
   graph.nodes.forEach((n) => incoming.set(n.id, 0));
@@ -204,21 +215,39 @@ export function layoutGraph(graph: TopoGraph, m: LayoutMetrics): TopoLayout {
   });
   const depths = [...layers.keys()].sort((a, b) => a - b);
   const widest = Math.max(1, ...depths.map((d) => (layers.get(d) || []).length));
-  const width = widest * m.nodeW + (widest - 1) * m.gapX;
+  // 主轴 = 层轴（horizontal-flow → x / vertical-flow → y）；副轴 = 层内轴
+  // （horizontal-flow → y / vertical-flow → x）。vertical-flow 下 width =
+  // widest*nodeW+(widest-1)*gapX、height = 层数*nodeH+…，与改动前逐式一致。
+  const horizontal = orientation === "horizontal-flow";
+  const mainExtent =
+    depths.length * (horizontal ? m.nodeW : m.nodeH) +
+    Math.max(0, depths.length - 1) * (horizontal ? m.gapX : m.gapY);
+  const crossExtent =
+    widest * (horizontal ? m.nodeH : m.nodeW) +
+    (widest - 1) * (horizontal ? m.gapY : m.gapX);
+  const mainStep = horizontal ? m.nodeW + m.gapX : m.nodeH + m.gapY;
+  const crossStep = horizontal ? m.nodeH + m.gapY : m.nodeW + m.gapX;
   const nodes: PositionedNode[] = [];
-  depths.forEach((d, rowIdx) => {
+  depths.forEach((d, layerIdx) => {
     const row = layers.get(d) || [];
-    const rowW = row.length * m.nodeW + (row.length - 1) * m.gapX;
-    const startX = (width - rowW) / 2;
+    const rowLen =
+      row.length * (horizontal ? m.nodeH : m.nodeW) +
+      Math.max(0, row.length - 1) * (horizontal ? m.gapY : m.gapX);
+    const startCross = (crossExtent - rowLen) / 2;
     row.forEach((n, i) => {
-      nodes.push({
-        ...n,
-        layer: rowIdx,
-        x: startX + i * (m.nodeW + m.gapX),
-        y: rowIdx * (m.nodeH + m.gapY),
-      });
+      const mainPos = layerIdx * mainStep;
+      const crossPos = startCross + i * crossStep;
+      nodes.push(
+        horizontal
+          ? { ...n, layer: layerIdx, x: mainPos, y: crossPos }
+          : { ...n, layer: layerIdx, x: crossPos, y: mainPos },
+      );
     });
   });
-  const height = depths.length * m.nodeH + Math.max(0, depths.length - 1) * m.gapY;
-  return { nodes, edges: graph.edges, width, height };
+  return {
+    nodes,
+    edges: graph.edges,
+    width: horizontal ? mainExtent : crossExtent,
+    height: horizontal ? crossExtent : mainExtent,
+  };
 }
