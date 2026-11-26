@@ -62,6 +62,9 @@ interface HomePageProps {
   managers?: ManagerInfo[];
   onOpenRoom: (roomId: string) => void;
   onGotoTab: (tabKey: string) => void;
+  /** beta9.41 P11（TOPO-Q5 裁定）：首页「工作流」= 工作流总图面（全高
+   * Drawer，portfolio 级 TopologyView）；未传 = 回落旧导航（项目页右栏）。 */
+  onWorkflowOverview?: () => void;
   /** SGLang 卡「去集群」入口 → 管理页集群管理域（10/29 运维 tab 下线后
    * 深链改走管理页 section 通道；未传时兜底落管理页团队域）。 */
   onGotoCluster?: () => void;
@@ -101,6 +104,7 @@ function HomePage(props: HomePageProps) {
     isL1 = false,
     onOpenRoom,
     onGotoTab,
+    onWorkflowOverview,
     onGotoCluster,
     onDm,
     treeSource = "",
@@ -436,7 +440,10 @@ function HomePage(props: HomePageProps) {
             icon={<TopologyIcon size={20} />}
             label={tr("工作流")}
             desc={tr("项目进展与任务拓扑")}
-            onClick={() => onGotoTab("workflow")}
+            onClick={() => {
+              if (onWorkflowOverview) onWorkflowOverview();
+              else onGotoTab("workflow");
+            }}
           />
           {/* beta9.20 重构：任务看板 = 首页按钮入口（用户指令 2026-11-24「首页加个
   任务看板按钮」；PROJECT-BOARD-NAV-REDESIGN-20261118 §B.3 路由表：home =

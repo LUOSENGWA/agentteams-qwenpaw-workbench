@@ -93,6 +93,10 @@ interface ArtifactsProps {
    * 项目对象写端字段派生）；project-scope 模式下过滤房间组 = 项目权威房间
    * ∩ 账号已加入房间（rooms prop）。 */
   projectRooms?: ProjectRoomsResponse | null;
+  /** MFGraph 定位聚焦（P4 节点详情产物→MFGraph link）：自动选中 wsId 对应的工作区
+   * 行（与工作区汇总表行点同路径：selectedKey → 既有 effect 懒载文件清单）。
+   * 项目树未载时等树到达后应用；应用一次，后续树更新不再重复应用。 */
+  focus?: { wsId: string; path?: string } | null;
 }
 
 // 树节点 key（:: 分隔——项目/工作区 id 可能含 : 与 -，裸 : 切分会歧义）
@@ -130,7 +134,7 @@ type MfTreeNode = {
 function Artifacts(props: ArtifactsProps) {
   const t = useThemeColors();
   const tr = useT();
-  const { rooms = [], onBack, project, projectRooms } = props;
+  const { rooms = [], onBack, project, projectRooms, focus } = props;
 
   const [events, setEvents] = React.useState<WorkflowEvent[] | null>(null);
   const [probe, setProbe] = React.useState<MfgraphProbe | null>(null);
@@ -161,6 +165,7 @@ function Artifacts(props: ArtifactsProps) {
   const {
     w: treeColW,
     dragging: treeColDragging,
+    ref: treeColRef,
     onDown: onTreeColDown,
   } = useTreeColWidth();
   // beta9.35 F-R2：面板实际宽度（非 viewport）决定两栏能否共存——树列最小
@@ -395,6 +400,27 @@ function Artifacts(props: ArtifactsProps) {
     },
     [wsFiles],
   );
+
+  // P4 focus（产物→MFGraph 定位）= 自动选中对应工作区行（与工作区汇总表行点
+  // 同路径：selectedKey → 下方既有 effect 懒载文件清单）。只应用一次——树
+  // 刷新后重复应用会覆盖用户手动选择。
+  const focusAppliedRef = React.useRef<string>("");
+  React.useEffect(() => {
+    if (!focus || !project) return;
+    const focusKey = focus.wsId + "|" + (focus.path || "");
+    if (focusAppliedRef.current === focusKey) return;
+    const pid = project.runId;
+    const ts = treeByProject[pid]?.tree;
+    if (!ts) return;
+    for (const sp of ts.subprojects || []) {
+      const ws = sp.workspaces.find((w) => w.id === focus.wsId);
+      if (!ws) continue;
+      focusAppliedRef.current = focusKey;
+      setSelectedKey(kWs(pid, ws.id));
+      setListOpen(true);
+      return;
+    }
+  }, [focus, project, treeByProject]);
 
   // 选中 workspace → 确保文件已载（窄屏钻入 / 宽屏行点都走这里）
   // 键格式 mf:ws::PID::WID → split("::") = ["mf:ws", PID, WID]，
@@ -854,11 +880,10 @@ function Artifacts(props: ArtifactsProps) {
           style: { cursor: "pointer" },
         })}
         columns={[
-          { title: tr("工作区"), dataIndex: "ws", ellipsis: true, render: (ws: MfWorkspace) => ws.name },
+          { title: tr("工作区"), dataIndex: "ws", render: (ws: MfWorkspace) => ws.name },
           {
             title: tr("子项目"),
             dataIndex: "sp",
-            ellipsis: true,
             render: (v: string) => v || "—",
           },
           {
@@ -1094,6 +1119,7 @@ function Artifacts(props: ArtifactsProps) {
         {!narrow && !panelNarrow ? (
           <>
             <div
+              ref={treeColRef}
               style={{
                 width: treeColW,
                 flexShrink: 0,

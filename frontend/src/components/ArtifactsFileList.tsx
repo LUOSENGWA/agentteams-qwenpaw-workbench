@@ -86,8 +86,8 @@ export function FileListBlock({
                   </div>
                   <WbTooltip title={f.name} tap={false} >
                     <a
-                      // 窄屏自动换行（不横滚/不截断），宽屏保持单行 ellipsis。
-                      style={{ overflow: narrow ? "visible" : "hidden", textOverflow: narrow ? "clip" : "ellipsis", whiteSpace: narrow ? "normal" : "nowrap", wordBreak: narrow ? "break-word" : undefined, maxWidth: narrow ? "none" : 300 }}
+                      // 窄/宽屏均自动换行（beta9.41 LIVE bug 修复：宽屏单行 ellipsis + maxWidth 截断导致长文件名不可读）。
+                      style={{ whiteSpace: "normal", wordBreak: "break-word", maxWidth: narrow ? "none" : 320 }}
                       onClick={(e) => {
                         e.preventDefault();
                         void onOpen(f);
@@ -122,7 +122,6 @@ export function FileListBlock({
                     title: tr("来源"),
                     dataIndex: "source",
                     width: 170,
-                    ellipsis: true,
                   },
                 ]),
             {

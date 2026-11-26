@@ -1,3 +1,29 @@
+## 0.5.2-beta9.41（1.2.9+ 统一线 · 批次 9 子批 41：TOPOLOGY-GAP spec line 项 1–5 = 2 个 LIVE bug 止血 + NodeDetailPanel 复活 + P10 总图按钮项目页禁用 + 首页工作流总图面 · 2026-11-26）
+
+> **起因**：state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md（2026-11-26 晨间 12 点拓扑审计 + 用户 Q1–Q5 全部裁决收口）§5 执行顺序项 1–5。项 1/2 = 上午 LIVE 报告的两个 bug（树列拖动无反馈、宽屏长文件名截断不可读）；项 3/5 = spec 点名的核心交互（节点点开 = 详情 + MFGraph link；首页点开工作流 = 总图）；项 4 = 一行契约改动解决 spec 冲突（总图可出现在项目页）。
+
+### 改动
+
+1. **P12-LIVE bug1：产物树列拖动 ref 未挂载**（components/Artifacts.tsx）：根因 = `useTreeColWidth()`（ArtifactsTreeCol.tsx L8-57）返回 `ref: treeColRef`，mousemove 期间直接写 DOM 宽度（clamp 200–480，localStorage 持久），但树列 div 从未接收 `ref={treeColRef}` → L28 宽度写入全程 no-op = 拖动零反馈。修复 = 2 行（解构补 `ref: treeColRef` + 列 div 挂 ref）。
+2. **P12-LIVE bug2：宽屏文件名/工作区表截断**（components/ArtifactsFileList.tsx + Artifacts.tsx）：根因 = 文件名链接宽屏 `nowrap + ellipsis + maxWidth:300`（长名截断不可读）+ 3 处 `ellipsis: true`（来源列 / workspaceTable 工作区列 / 子项目列）。修复 = 窄/宽屏均自动换行（`whiteSpace:normal; wordBreak:break-word; maxWidth: narrow?"none":320`）+ 移除全部 3 处 ellipsis。MfGitGraph 行标题 = git-graph 单行 label 约定，不改。
+3. **P4：NodeDetailPanel 复活为节点点击主面**（TOPO-Q1 裁定；ProjectWorkflowPanel.tsx + workflowboard/NodeDetailPanel.tsx 零改动接线）：B 面任务节点点击 = 面板内联详情（元信息网格 + 事件流 = TaskDetail.history 快照纯函数 nodeHistory，TOPO-Q2 裁定数据源，task/v1 代际缺省 = 诚实空态「该节点暂无事件」= P2 节点级事件流最小版 + 产物区仅条目存在时渲染、逐条「在产物中打开」MFGraph 定位 + 动作区）。节点输入优先取 project.nodes 快照真实节点（DAG 代际，携带 dependsOn），nodes 空（D+ 派生代际）= 由 task_id 合成最小节点（matchTaskForNode 按 node.task 精确匹配）。TaskInspectionDrawer 降为面板内「任务巡检」按钮的次级下钻（执行诊断语义不稀释）。
+4. **产物→MFGraph link 全链路打通**（WorkbenchPage.tsx + Artifacts.tsx）：NodeDetailPanel「在产物中打开」携带 MfgraphLocator（wsId/projectId/snapshotId/path）→ WorkbenchPage 切 artifacts tab + 展开右栏 + 传新 `focus` prop → Artifacts 自动选中对应工作区行（selectedKey → 既有 effect 懒载文件清单，与工作区汇总表行点同路径）；focus 一次性应用（focusAppliedRef 去重），树未载时等树到达后应用，树刷新不覆盖用户手动选择。文件级路径选中跳过 = FileListBlock 无行选择机制（诚实最小 = 工作区行粒度）。
+5. **P10：项目页禁用总图按钮**（workflowboard/TopologyView.tsx 新增 `levels?: TopoLevel[]` prop）：按钮只渲染允许项；B 面传 `["project","group"]` = 「项目总图」按钮在项目页不出现，drill-down 单向约束落地。契约防御 = 当前 level 不在允许列表时回落首个允许项。总图面（三级全开）保留在首页总图面 = 反向导航唯一发起处（P11.3）。
+6. **P11：首页「工作流」= 工作流总图面**（TOPO-Q5 裁定 = 全高 Drawer；新 components/WorkflowOverviewDrawer.tsx + HomePage.tsx + WorkbenchPage.tsx）：HomePage「工作流」按钮改开全高 Drawer（P7 同款契约 min(960px,68vw) 右侧全高）= TopologyView portfolio 级（三级全开）；点项目节点 = 关 Drawer + openProject(runId) 跳项目页（既有路径）；点任务节点 = 巡检 Drawer（ev 从全局快照按 task_id 反查）+ 任务 meta 编辑共享弹窗。数据 = 全局快照 workflowEvents，零新增请求；空快照 = TopologyView 自带诚实空态。HomePage 未传新 prop 的调用方回落旧导航（诚实降级）。
+7. **i18n**：workflow 域 +2 键（DICT 3384→3386，缺=0 重=0）。
+
+### 不做什么（口径）
+
+- spec line 项 6–10 不在本批：P3 orientation 参数（layoutGraph 加朝向，项 6）、P8 左栏「群」级 scope + tree/graph 双形态（项 7）、P1 DagTopo 复活（项 8）、P5 父边 merge 升级（项 9，数据面 parent 指针阻塞）、P7 文案巡检（项 10）——按 §5 依赖链逐批推进；
+- TOPO-Q3（clone git-graph-svg 进 SC/）= 独立操作（用户已批，另行执行）；TOPO-Q4（ManagePage 产物 L1+L2）= 独立批次（beta9.41+ 排期）；
+- 不改任何后端/服务侧端点（本批纯前端消费既有 live 数据面）。
+
+### 验证
+
+gates 全过：tsc 0 / i18n DICT=3386 缺=0 重=0 / vitest topology-redesign 12/12 / build dist/index.js 3,878.49 kB md5 `e7c14f6f687bce5566c229e3f1f062c9`。LIVE 双端 = 文件级 docker cp 三件套（index.js/index.js.map/plugin.json）+ 容器内 .bak-beta9.40 链 + md5 回读一致 + 容器重启：QW2 :8089 与 QW3 :8090 的 `/api/agentteams-proxy/health` 均返回 `{"ok":true,"version":"0.5.2-beta9.41"}`，双端 backend 注册日志均打 version 0.5.2-beta9.41。交互级确认（拖动/换行/节点详情面板/总图面渲染）= 用户浏览器端验收。
+
+---
+
 ## 0.5.2-beta9.40（1.2.9+ 统一线 · 批次 9 子批 40：项目转换事件流接入工作流右栏 = B25/B26 前端消费排期落地 · 2026-11-26）
 
 > **起因**：11-26 凌晨 LIVE 探针定案「d41 工作流/产物面空 = 无真实任务执行（数据面脱节），非 UI 缺陷」；同时证实 service 侧事件 API（project events / F1 / workstream B25）d41 全部 live 且 project events 有真实数据（S8A3·F1A3 各 7 条），但**前端无任何可见面消费该数据**（beta9.30 拓扑重设计退役 WorkflowEventsTimeline 后，事件可见性回归）。本批 = 目标地图 §2.A 未决⑥「B25 前后端联合面补测」/ §2.B「B25 已落盘（前端消费排期）」的落地。

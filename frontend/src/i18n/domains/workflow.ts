@@ -610,4 +610,9 @@ export const workflowDict: Record<string, { en: string }> = {
     en: "Select a project in the left column to show its artifacts here",
   },
   "项目作用域": { en: "Project scope" },
+  // beta9.41 P11：首页工作流总图面（全高 Drawer，TOPO-Q5 裁定）。
+  "工作流总图": { en: "Workflow overview" },
+  "点项目节点进入项目页，点任务节点巡检": {
+    en: "Click a project node to open its page; click a task node to inspect",
+  },
 };

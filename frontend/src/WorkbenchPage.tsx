@@ -55,6 +55,7 @@ import { ProjectOverview } from "./components/ProjectOverview";
 import { ProjectSidebar } from "./components/ProjectSidebar";
 import { ProjectRoomsColumn } from "./components/ProjectRoomsColumn";
 import { ProjectWorkflowPanel } from "./components/ProjectWorkflowPanel";
+import { WorkflowOverviewDrawer } from "./components/WorkflowOverviewDrawer";
 import { TeamRoomsPanel } from "./components/TeamRoomsPanel";
 import { resolveTabRoute, type WbManageSection } from "./lib/tabRoute";
 import { normalizeRoomId } from "./lib/projectRooms";
@@ -194,6 +195,15 @@ export default function WorkbenchPage() {
   // 「任务看板」卡/旧 board 入口 resolveTabRoute("board") → home + openTaskBoard。
   // 非持久化（每次进工作台默认不弹看板，与顶层 tab 记忆解耦）。
   const [taskBoardOpen, setTaskBoardOpen] = React.useState(false);
+  // beta9.41 P4：产物→MFGraph 定位（NodeDetailPanel「在产物中打开」→ 切产物 tab +
+  // Artifacts 自动选中对应工作区行）。
+  const [artifactsFocus, setArtifactsFocus] = React.useState<{
+    wsId: string;
+    path?: string;
+  } | null>(null);
+  // beta9.41 P11（TOPO-Q5 裁定）：首页「工作流」= 工作流总图面（全高 Drawer，
+  // portfolio 级 TopologyView；项目节点点击 = 跳项目页）。
+  const [wfOverviewOpen, setWfOverviewOpen] = React.useState(false);
 
   const [projectFilesRoom, setProjectFilesRoom] = React.useState<TeamRoom | null>(null);
   const openProjectFiles = React.useCallback(
@@ -1018,7 +1028,8 @@ export default function WorkbenchPage() {
       scopeRoomName={scopeRoom?.name}
       onOpenProject={openProject}
       onGotoRoom={handleGotoRoom}
-      onOpenArtifacts={() => {
+      onOpenArtifacts={(locator) => {
+        setArtifactsFocus({ wsId: locator.wsId, path: locator.path });
         setRightTab("artifacts");
         setRailOpen(true);
       }}
@@ -1032,6 +1043,7 @@ export default function WorkbenchPage() {
     <Artifacts
       rooms={rooms}
       project={selectedProjectEv}
+      focus={artifactsFocus}
       projectRooms={
         roomsByProject[selectedProjectEv.runId] !== undefined
           ? roomsByProject[selectedProjectEv.runId]
@@ -1787,6 +1799,7 @@ export default function WorkbenchPage() {
                 // 回调 prop 稳定化引用。
                 onOpenRoom={handleHomeOpenRoom}
                 onGotoTab={handleGotoTab}
+                onWorkflowOverview={() => setWfOverviewOpen(true)}
                 onGotoCluster={() => requestManageSection("cluster")}
                 managers={adminData?.managers}
                 onDm={handleDmStable}
@@ -1854,6 +1867,12 @@ export default function WorkbenchPage() {
         onGotoTab={handleGotoTab}
         onOpenManage={requestManageSection}
         onOpenProject={openProject}
+      />
+      <WorkflowOverviewDrawer
+        open={wfOverviewOpen}
+        onClose={() => setWfOverviewOpen(false)}
+        events={workflowEvents}
+        onOpenProject={(runId) => openProject(runId)}
       />
       <antd.Drawer
         title={

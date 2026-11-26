@@ -29,6 +29,9 @@ export type TopologyViewProps = {
   tr: (key: string) => string;
   onSelectProject?: (runId: string) => void;
   onSelectTask?: (taskId: string) => void;
+  /** P10：本上下文允许的层级（按钮只渲染允许项；项目页 B 面传 ["project","group"]
+   * = 「项目总图」按钮不出现，反向导航只允许从总图面发起）。缺省 = 全三级。 */
+  levels?: TopoLevel[];
 };
 
 type LevelDef = { id: TopoLevel; label: string };
@@ -41,14 +44,28 @@ function kindLabel(kind: TopoNode["kind"], tr: (k: string) => string): string {
 }
 
 export function TopologyView(props: TopologyViewProps) {
-  const { events, project, scope, t, tr, initialLevel, onSelectProject, onSelectTask } = props;
+  const { events, project, scope, t, tr, initialLevel, onSelectProject, onSelectTask, levels } = props;
   const { narrow } = useWbViewport();
   // 初值取 initialLevel（useState 仅首次渲染读取）；未传 = "portfolio"，行为不变。
   const [level, setLevel] = React.useState<TopoLevel>(initialLevel ?? "portfolio");
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [hoverId, setHoverId] = React.useState<string | null>(null);
 
-  const effLevel: TopoLevel = level === "project" && !project ? "portfolio" : level;
+  // P10：levels prop 限制本上下文允许层级（按钮只渲染允许项）；缺省 = 全三级。
+  const levelDefs: LevelDef[] = React.useMemo(() => {
+    const all: LevelDef[] = [
+      { id: "portfolio", label: tr("项目总图") },
+      { id: "project", label: tr("子项目图") },
+      { id: "group", label: tr("项目群") },
+    ];
+    return levels ? all.filter((x) => levels.includes(x.id)) : all;
+  }, [levels, tr]);
+
+  // 当前 level 不在允许列表（levels prop 限制）时回落首个允许项（契约防御）。
+  const effLevel: TopoLevel = (() => {
+    const base: TopoLevel = level === "project" && !project ? "portfolio" : level;
+    return levelDefs.some((l) => l.id === base) ? base : (levelDefs[0]?.id ?? base);
+  })();
   const graph: TopoGraph = React.useMemo(() => {
     if (effLevel === "project" && project) return buildProjectGraph(project);
     if (effLevel === "group") return buildGroupGraph(events);
@@ -84,12 +101,6 @@ export function TopologyView(props: TopologyViewProps) {
     });
     return { parents, children };
   }, [selected, graph, byId]);
-
-  const levels: LevelDef[] = [
-    { id: "portfolio", label: tr("项目总图") },
-    { id: "project", label: tr("子项目图") },
-    { id: "group", label: tr("项目群") },
-  ];
 
   const hasDepends = graph.edges.some((e) => e.kind === "depends");
   const containerRef = React.useRef<HTMLDivElement | null>(null);
@@ -179,7 +190,7 @@ export function TopologyView(props: TopologyViewProps) {
   const header = (
     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
       <div style={{ display: "inline-flex", border: "1px solid " + t.border, borderRadius: 8, overflow: "hidden" }}>
-        {levels.map((lv) => {
+        {levelDefs.map((lv) => {
           const active = effLevel === lv.id;
           const disabled = lv.id === "project" && !project;
           return (
