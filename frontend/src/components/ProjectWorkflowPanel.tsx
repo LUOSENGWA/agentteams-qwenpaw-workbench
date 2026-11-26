@@ -91,7 +91,7 @@ export function ProjectWorkflowPanel(props: ProjectWorkflowPanelProps) {
               flexShrink: 0,
             }}
           >
-            {tr("团队范围")}：{teamScopeId} · {teamEvents.length} {tr("项目")}
+            {tr("团队范围")}：{teamScopeId} · {tr("项目 {n} 个", { n: teamEvents.length })}
           </div>
           <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "0 12px 12px" }}>
             <TopologyView

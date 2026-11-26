@@ -1,3 +1,31 @@
+## 0.5.2-beta9.45 (1.2.9+ unified line · batch 9.45: TOPOLOGY-GAP spec line item 10 = P7 wording audit (Expand button / Drawer titles / empty-state wording; 2 micro fixes, no new features) · 2026-11-26)
+
+> **Trigger**: state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §5 execution order item 10 (the single P7 Delta line: one round of wording audit per the spec's "wording must not be written carelessly, keep it concise" (Expand button, Drawer titles, empty-state wording); no new features). Full audit record = state/r1-2/P7-WORDAUDIT-20261126.md (gitignored state dir, landing = done).
+
+### Changes
+
+1. **X close button de-collided** (components/ProjectWorkspace.tsx L231-232): the right-rail X button's `aria-label`/`title` was tr("收起"), colliding with the adjacent expand/collapse toggle's "收起" (toggle "收起" = unexpand the big window only, rail stays; X = close the whole rail) → X = tr("关闭") (key already in i18n/domains/worker.ts L341, cross-domain reuse, zero new keys).
+2. **B-face team-scope header word-order aligned with codebase convention** (components/ProjectWorkflowPanel.tsx, the beta9.43 line): "团队范围：{id} · N 项目" → "团队范围：{id} · 项目 {n} 个" (same word order as the same file's "任务 {n} 个"; workflow domain +1 key "项目 {n} 个", en = "{n} project(s)").
+3. **i18n**: DICT 3389→3390, missing=0 dups=0.
+
+### Audit conclusion (summary; full text in P7-WORDAUDIT-20261126.md)
+
+- Expand button = "展开"/"收起", one character each (intentional minimalism, self-documented in the header comment) ✓ unchanged;
+- Drawer titles (task inspection / workflow overview / project files / cancel-move confirmations / big-window Drawer title=null) ✓ all pass;
+- Empty-state wording (topology / node detail / transition events / MFGraph / artifacts / left column, 14 strings total) = honest + concise + actionable ✓ all pass; 2 long strings (panels.tsx L309/L433) give actionable two-cause explanations = honesty first, kept;
+- "Carelessly written"-level issues (misleading / wrong / fabricated semantics) = 0; fixes = 2 micro (this batch).
+
+### Out of scope (by design)
+
+- No new features (spec P7 Delta verbatim constraint);
+- The worker-panel face (Worker* component group) = a separate domain, outside P7's object, not audited;
+- All 12-point spec line items are now executed (items 1-10; item 9 = research-only per spec, prestudy landed at state/r1-2/MFGRAPH-PARENT-EDGE-PRESTUDY-20261126.md, waiting on the data-plane parent pointer).
+
+### Verification
+
+Gates: tsc 0 / i18n DICT=3390 missing=0 dups=0 / vitest topology-redesign 16/16 (no pure-function changes) / build dist/index.js md5 `9c8cc16ea0c5e025e811b2d698cc48ed`. LIVE dual-end = file-level docker cp trio + in-container .bak-beta9.44 chain + md5 readback match + container restart (18:40Z): `/api/agentteams-proxy/health` on both QW2 (:8089) and QW3 (:8090) returns `{"ok":true,"version":"0.5.2-beta9.45"}`, and both backend registration log lines print version 0.5.2-beta9.45 (18:40:25/18:40:28Z).
+
+---
 ## 0.5.2-beta9.44 (1.2.9+ unified line · batch 9.44: TOPOLOGY-GAP spec line item 8 = P1 face convergence: DagTopo revived as the real-DAG path (nodes>0 auto-switches to the source-of-truth) + orphan disposition finalized · 2026-11-26)
 
 > **Trigger**: state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §5 execution order item 8 (dependencies items 3/6 already done ✓). P1.2 design Delta verbatim recommendation: "auto-switch to the source-of-truth when real nodes appear (restore beta9.26's nodes>0→DagTopo else D+ decision; TOPOLOGY-VIEW-DESIGN-20261124.md acceptance item 5 was never verified at the time)". DagTopo (638L, the real-DAG face: workflowDagLayout + WorkflowDagSvg + zoom/pinch/wheel gestures + auto-fit + external-dependency annotations + stats bar / legend / task-distribution detail section) went orphaned when beta9.30 retired the board-page topo face; after this batch both orphans (NodeDetailPanel already revived in beta9.41 + DagTopo now) have consumers = orphan disposition finalized.

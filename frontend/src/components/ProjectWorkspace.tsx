@@ -228,8 +228,8 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
             setRailExpanded(false);
             onRailOpenChange(false);
           }}
-          aria-label={tr("收起")}
-          title={tr("收起")}
+          aria-label={tr("关闭")}
+          title={tr("关闭")}
           style={{
             border: "none",
             background: "transparent",

@@ -1,3 +1,31 @@
+## 0.5.2-beta9.45（1.2.9+ 统一线 · 批次 9 子批 45：TOPOLOGY-GAP spec line 项 10 = P7 文案巡检（Expand 按钮 / Drawer 标题 / 空态文案；2 处 micro 修复，不新增功能）· 2026-11-26）
+
+> **起因**：state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §5 执行顺序项 10（P7 Delta 唯一一条：按 spec「文案不要乱写，要简洁」做一轮文案巡检（Expand 按钮、Drawer 标题、空态文案），不新增功能）。巡检记录全文 = state/r1-2/P7-WORDAUDIT-20261126.md（落盘即完成）。
+
+### 改动
+
+1. **X 关闭钮去撞名**（components/ProjectWorkspace.tsx L231-232）：右栏 X 钮 `aria-label`/`title` 原 = tr("收起")，与相邻展开/收起切换钮「收起」撞名（切换钮「收起」= 只退出大窗口展开态、右栏保留；X = 关闭整个右栏）→ X = tr("关闭")（键已存 i18n/domains/worker.ts L341，跨域复用，零新键）。
+2. **B 面团队 scope 头行字序对齐代码库约定**（components/ProjectWorkflowPanel.tsx beta9.43 新增行）：「团队范围：{id} · N 项目」→ 「团队范围：{id} · 项目 {n} 个」（与同文件「任务 {n} 个」字序一致；workflow 域 +1 键「项目 {n} 个」en = "{n} project(s)"）。
+3. **i18n**：DICT 3389→3390，缺=0 重=0。
+
+### 巡检结论（摘要，全文见 P7-WORDAUDIT-20261126.md）
+
+- Expand 按钮 = 「展开」「收起」各一个字（有意极简，头注自述）✓ 不改；
+- Drawer 标题（任务巡检 / 工作流总图 / 项目文件 / 取消/移出确认框 / 大窗口 Drawer title=null）✓ 全合格；
+- 空态文案（拓扑 / 节点详情 / 转换事件 / MFGraph / 产物 / 左栏共 14 条）= 诚实 + 简洁 + 可行动提示 ✓ 全合格；长文案 2 处（panels.tsx L309/L433）= 给出可行动两因解释 = 诚实优先，保留；
+- 「乱写」级问题（误导/错误/编造语义）= 0；修 = 2 处 micro（本批）。
+
+### 不做什么（口径）
+
+- 不新增功能（spec P7 Delta 原文约束）；
+- Worker 面板面（Worker* 组件群）= 独立域，不属 P7 对象，未纳入巡检；
+- spec line 12 点项全部执行完毕（项 1–10：项 9 = 只预研不实施，预研落盘 state/r1-2/MFGRAPH-PARENT-EDGE-PRESTUDY-20261126.md，等数据面 parent 指针）。
+
+### 验证
+
+gates 全过：tsc 0 / i18n DICT=3390 缺=0 重=0 / vitest topology-redesign 16/16（无纯函数改动）/ build dist/index.js md5 `9c8cc16ea0c5e025e811b2d698cc48ed`。LIVE 双端 = 文件级 docker cp 三件套 + 容器内 .bak-beta9.44 链 + md5 回读一致 + 容器重启（18:40Z）：QW2 :8089 与 QW3 :8090 的 `/api/agentteams-proxy/health` 均返回 `{"ok":true,"version":"0.5.2-beta9.45"}`，双端 backend 注册日志均打 version 0.5.2-beta9.45（18:40:25/18:40:28Z）。
+
+---
 ## 0.5.2-beta9.44（1.2.9+ 统一线 · 批次 9 子批 44：TOPOLOGY-GAP spec line 项 8 = P1 面收敛：DagTopo 复活为真实 DAG 路径（nodes>0 自动切正源）+ 孤儿处置定稿 · 2026-11-26）
 
 > **起因**：state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §5 执行顺序项 8（依赖项 3/6 已就绪 ✓）。P1.2 设计 Delta 原文建议「真实 nodes 出现时自动切正源（恢复 beta9.26 的 nodes>0→DagTopo else D+ 判定，TOPOLOGY-VIEW-DESIGN-20261124.md 验收项 5 当时未验证）」。DagTopo（638L，真实 DAG 面：workflowDagLayout + WorkflowDagSvg + 缩放/捏合/滚轮手势 + auto-fit + 外部依赖注记 + 统计条/图例/任务分布详情区）随 beta9.30 看板页 topo 面退役而失联 = 孤儿组件之一；本批复活后两孤儿（NodeDetailPanel beta9.41 已复活 + DagTopo 本批）全部有消费者 = 孤儿处置定稿。
