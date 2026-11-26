@@ -1,3 +1,22 @@
+## 0.5.2-beta9.47（1.2.9+ 统一线 · 批次 9 子批 47：产物管理 L2 团队 scope 谓词抽纯函数 + fail-closed 单测（零行为变更）· 2026-11-26）
+
+> **起因**：beta9.46 TOPO-Q4 落地后，「暂无可见产物项目」诚实空态的 scope 过滤语义（fail-closed）仅由 tsc 语义面 + 双端实机数据面回归覆盖，无机器级逻辑单测（state/r1-2/REGRESSION-BETA9.46-DUAL-END-20261126.md 未覆盖诚实口径第 1 项）。本批把 Artifacts.tsx 内联的 L2 团队 scope 谓词抽成纯函数（项目既有测试惯例 = 纯函数 + vitest，零 React 渲染依赖），语义不变、行为逐条一致。
+
+### 改动
+
+1. **新模块**（src/lib/artifactScope.ts）：`filterByTeamScope(events, visibleTeamIds)` + `teamScopeOptions(events, visibleTeamIds)`，谓词逻辑与 Artifacts.tsx 原内联实现逐条一致（undefined = L1 不限制 / 列表 = L2 收窄 / [] = 全不可见 / 无 team_id 条目 L2 下恒不可见 = fail-closed）。
+2. **Artifacts**（components/Artifacts.tsx）：`visibleProjects` memo 的 scope 过滤段 + `teamOptions` memo 整体改调纯谓词（渲染行为零变化）。
+3. **新测试**（tests/artifact-scope.vitest.test.ts）：10 用例覆盖 undefined/命中/无归属/空 scope/多团队并集/null 输入/不可变 + 选项收窄三面。
+
+### 不做什么（口径）
+
+- 零行为变更（dist 字节变化仅来自谓词抽取的重构，渲染语义与 beta9.46 一致）；后端零改动；无新端点、无新 i18n 键（DICT 保持 3391）。
+
+### 验证
+
+gates 全过：tsc 0 / i18n DICT=3391 缺=0 重=0 / vitest artifact-scope **10/10 PASS**（fail-closed 语义机器验证补齐）+ topology-redesign 16/16 / build dist/index.js md5 `66d1a34a4632e77b31b25e37e2fa8d58`。LIVE 双端待部署验证（见下）。
+
+---
 ## 0.5.2-beta9.46（1.2.9+ 统一线 · 批次 9 子批 46：TOPO-Q4 = 管理页产物管理开放 L1+L2（L2 = 团队 scope accessibleTeams，fail-closed）· 2026-11-26）
 
 > **起因**：state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §6 用户裁决 TOPO-Q4（「不行，L1/L2 都是用户」——L1/L2 权限与可视范围三源交叉验证：L1 = SA/admin token RoleAdmin 全访问；L2 = Human CRD permissionLevel=2 + Matrix token RoleHuman 只读 + 同团队写，L2 可视范围 = accessibleTeams ∪ humanMembers）。实施 = spec L280：ManagePage L1_SECTIONS 去 "artifacts" + ManageRail artifacts 行去 adminOnly（= beta9.38 knowledge 行同款处理先例）+ Artifacts 全局模式增团队 scope 数据过滤。

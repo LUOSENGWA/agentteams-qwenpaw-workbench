@@ -59,6 +59,7 @@ import { PRIMARY, kindOf, type FileEntry } from "./ArtifactsShared";
 import { FileListBlock } from "./ArtifactsFileList";
 import { useTreeColWidth } from "./ArtifactsTreeCol";
 import { MfGitGraph } from "./MfGitGraph";
+import { filterByTeamScope, teamScopeOptions } from "../lib/artifactScope";
 
 // 自定义排序（用户教义 D-SEL-1「同一个选择器 + 可自定义排序」）：与
 // ProjectSidebar 左栏「自定义」共用同一 localStorage key = 一端拖出的
@@ -216,12 +217,9 @@ function Artifacts(props: ArtifactsProps) {
   // 仅该项目（单一项目，团队筛选/项目排序控件不渲染）。
   const visibleProjects = React.useMemo(() => {
     if (project) return [project];
-    let list = [...(events || [])];
-    // beta9.46 TOPO-Q4：L2 团队 scope（fail-closed：无团队归属项目不可见）。
-    if (visibleTeamIds)
-      list = list.filter(
-        (e) => e.team_id && visibleTeamIds.indexOf(e.team_id) >= 0,
-      );
+    // beta9.46 TOPO-Q4：L2 团队 scope（fail-closed 语义见 src/lib/artifactScope.ts；
+    // beta9.47 抽纯谓词供单测）。
+    let list = filterByTeamScope(events, visibleTeamIds);
     if (teamFilter !== "all")
       list = list.filter((e) => e.team_id === teamFilter);
     if (projSort === "custom") {
@@ -243,18 +241,12 @@ function Artifacts(props: ArtifactsProps) {
     return list;
   }, [events, projSort, teamFilter, project, visibleTeamIds]);
 
-  const teamOptions = React.useMemo(() => {
-    const s = new Set<string>();
-    for (const e of events || [])
-      // beta9.46 TOPO-Q4：L2 团队 scope = 团队选项同样收窄到可见集合（不出现
-      // 「看得到选不了」）。
-      if (
-        e.team_id &&
-        (!visibleTeamIds || visibleTeamIds.indexOf(e.team_id) >= 0)
-      )
-        s.add(e.team_id);
-    return Array.from(s);
-  }, [events, visibleTeamIds]);
+  // beta9.46 TOPO-Q4：L2 团队 scope = 团队选项同样收窄到可见集合（不出现
+  // 「看得到选不了」；谓词 = src/lib/artifactScope.ts，beta9.47 抽纯函数）。
+  const teamOptions = React.useMemo(
+    () => teamScopeOptions(events, visibleTeamIds),
+    [events, visibleTeamIds],
+  );
 
   const loadTree = React.useCallback((pid: string, title?: string) => {
     setTreeByProject((m) => ({ ...m, [pid]: { loading: true } }));

@@ -1,3 +1,22 @@
+## 0.5.2-beta9.47 (1.2.9+ unified line · batch 9.47: Artifacts L2 team-scope predicate extracted to a pure function + fail-closed unit tests (zero behavior change) · 2026-11-26)
+
+> **Trigger**: after beta9.46 landed TOPO-Q4, the scope-filter semantics behind the honest empty state ("暂无可见产物项目") were covered only by the tsc semantics level plus dual-end live data-plane regression — no machine-level logic unit test (REGRESSION-BETA9.46-DUAL-END-20261126.md "not covered" item 1). This batch extracts the L2 team-scope predicate inlined in Artifacts.tsx into pure functions (project's established test idiom = pure functions + vitest, zero React-rendering dependencies); semantics unchanged, behavior line-for-line identical.
+
+### Changes
+
+1. **New module** (src/lib/artifactScope.ts): `filterByTeamScope(events, visibleTeamIds)` + `teamScopeOptions(events, visibleTeamIds)`; predicate logic identical line-for-line to the former inline implementation in Artifacts.tsx (undefined = L1 unrestricted / list = L2 narrowed / [] = nothing visible / items without team_id = never visible under L2 scope = fail-closed).
+2. **Artifacts** (components/Artifacts.tsx): the scope-filter segment of the `visibleProjects` memo + the whole `teamOptions` memo now call the pure predicates (rendered behavior unchanged).
+3. **New tests** (tests/artifact-scope.vitest.test.ts): 10 cases covering undefined scope / scope hit / no-attribution item / empty scope / multi-team union / null inputs / non-mutation + the options-narrowing face.
+
+### Out of scope (by design)
+
+- Zero behavior change (the dist byte delta comes solely from the predicate-extraction refactor; rendering semantics identical to beta9.46); zero backend changes; no new endpoints, no new i18n keys (DICT stays at 3391).
+
+### Verification
+
+Gates all green: tsc 0 / i18n DICT=3391 missing=0 dups=0 / vitest artifact-scope **10/10 PASS** (fail-closed semantics now machine-verified) + topology-redesign 16/16 / build dist/index.js md5 `66d1a34a4632e77b31b25e37e2fa8d58`. Dual-end LIVE pending deploy verification (below).
+
+---
 ## 0.5.2-beta9.46 (1.2.9+ unified line · batch 9.46: TOPO-Q4 = ManagePage artifacts opened to L1+L2 (L2 = team scope via accessibleTeams, fail-closed) · 2026-11-26)
 
 > **Trigger**: state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §6 user ruling TOPO-Q4 ("No — L1/L2 are both users": L1/L2 permission & visibility cross-validated against three sources: L1 = SA/admin token RoleAdmin full access; L2 = Human CRD permissionLevel=2 + Matrix token RoleHuman read-only + same-team write; L2 visible range = accessibleTeams ∪ humanMembers). Implementation per spec L280: ManagePage L1_SECTIONS drops "artifacts" + ManageRail artifacts row drops adminOnly (same treatment precedent as the beta9.38 knowledge row) + Artifacts global mode gains team-scope data filtering.
