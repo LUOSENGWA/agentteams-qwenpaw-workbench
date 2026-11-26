@@ -1,6 +1,6 @@
 # AgentTeams QwenPaw Workbench
 
-**Version**: 0.5.2-beta9.46 ｜ **Author**: LUOSENGWA
+**Version**: 0.5.2-beta9.47 ｜ **Author**: LUOSENGWA
 **Requirements**: QwenPaw 2.0 – 2.2 (`qwenpaw_version: >=2.0.0, <3.0.0` — 2.1+ unlocks host-skill details / knowledge graph / reindex; on 2.0 those features auto-degrade) + AgentTeams Controller (HiClaw cluster)
 
 > 中文版本: [README.md](README.md)
@@ -21,7 +21,7 @@ Four top-level tabs: Home / Projects / Manage / Notifications (since beta9.19 �
 | Manage | Ten rail domains (row-level gating): Team Management / CRD Management / People / Files / Artifact Management / Cluster / Knowledge Base / Models (L1 admins only) / Self-check / Config (the last four render as full-page domains). Artifact Management = global artifact-project list (L2 = team-scope filter via the controller /me accessibleTeams, fail-closed honest empty state, beta9.46); Team Management = team list (including Manager rows) + team topology + Worker/Manager detail + team settings (including the team-skill "Skill Center" section: skill catalog / Worker × skill matrix / MCP matrix); Cluster = cluster overview (status/version + SGLang load) + container logs / audit / runtime batch upgrade; Models = model gateway config page (Higress Console session passthrough / Controller read-only route catalog, dual source; read-only v1, L1 only, hidden on older controllers via 404, v0.5.0-beta.12.5); Knowledge Base = remote worker KB and local memory browsing/preview/download + 2D/3D knowledge graph (click a node to preview the file directly, v0.5.0-beta.12); Self-check = L0-L3 layered self-check (L0 local environment / L1 connectivity / L2 auth & API / L3 per-room live test); Config = **single entry** (one AgentTeams entry URL + one L1 admin account; Controller/Matrix/model addresses derived from it; legacy multi-address config under the collapsed Advanced/compatibility section) + Matrix login + dark theme + start-page toggle. For L2 accounts the admin-only rows (CRD / People / Cluster / Models) are hidden entirely (Knowledge Base is L2-visible since beta9.38; Artifact Management is L2-visible with team scope since beta9.46) |
 | Notifications | Notification center (aggregated inbox of `@mentions` / task progress; click to jump to the room and locate the message) + proactive new-room-invite notifications (desktop toast + notification-center entry; jump to the team overview to accept/reject) + proactive Worker tool-approval-request notifications (desktop toast + one-click approve/deny in the notification center, v0.5.0-beta.12) |
 
-(IA aligned to 0.5.2-beta9.46, 2026-11-26)
+(IA aligned to 0.5.2-beta9.47, 2026-11-26)
 
 ## Documentation
 
@@ -34,20 +34,20 @@ Product-grade feature docs (bilingual, one page per feature): [docs/](./docs/REA
 **Option 1: Console UI (recommended)**
 
 1. Open the QwenPaw console → **Settings → Plugin Manager**
-2. Click **Install** and select the ZIP file (`agentteams-qwenpaw-workbench-v0.5.2-beta9.46.zip`, available in [Releases](https://github.com/LUOSENGWA/agentteams-qwenpaw-workbench/releases))
+2. Click **Install** and select the ZIP file (`agentteams-qwenpaw-workbench-v0.5.2-beta9.47.zip`, available in [Releases](https://github.com/LUOSENGWA/agentteams-qwenpaw-workbench/releases))
 3. Refresh the console after install — **AgentTeams QwenPaw Workbench** (with the AgentTeams logo icon) appears in the sidebar
 
 **Option 2: CLI**
 
 ```bash
 # stop QwenPaw first, then install from a local path
-qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.2-beta9.46.zip
+qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.2-beta9.47.zip
 
 # install from a URL (ZIP supported)
-qwenpaw plugin install https://example.com/agentteams-qwenpaw-workbench-v0.5.2-beta9.46.zip
+qwenpaw plugin install https://example.com/agentteams-qwenpaw-workbench-v0.5.2-beta9.47.zip
 
 # force reinstall (in-place upgrade)
-qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.2-beta9.46.zip --force
+qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.2-beta9.47.zip --force
 ```
 
 **Option 3: GitHub Release URL**

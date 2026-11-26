@@ -1,6 +1,6 @@
 # AgentTeams QwenPaw Workbench（AgentTeams 团队工作台）
 
-**版本 Version**：0.5.2-beta9.46 ｜ **作者 Author**：LUOSENGWA
+**版本 Version**：0.5.2-beta9.47 ｜ **作者 Author**：LUOSENGWA
 **依赖要求 Requirements**：QwenPaw 2.0–2.2（`qwenpaw_version: >=2.0.0, <3.0.0`，2.1+ 解锁宿主技能详情/知识图谱/重索引；2.0 下对应功能自动降级）+ AgentTeams Controller（HiClaw 集群）
 
 > 英文版: [README-en.md](README-en.md) ｜ 更新日志: [CHANGELOG.md](CHANGELOG.md)（[en](CHANGELOG-en.md)）
@@ -23,7 +23,7 @@ A team workbench for AgentTeams (HiClaw) clusters through QwenPaw: manage teams,
 | 管理 | 左栏十域（行级门控）：团队管理 / CRD 管理 / 人员管理 / 文件管理 / 产物管理 / 集群管理 / 知识库 / 模型（仅 L1 管理员）/ 自检 / 配置（后四项=全页域）。产物管理=产物项目全局列表（L2 = controller /me accessibleTeams 团队 scope 过滤，fail-closed 诚实空态「暂无可见产物项目」，beta9.46）；团队管理=团队列表（含 Manager 行）+ 团队拓扑 + Worker/Manager 详情 + 团队设置（含团队技能「技能中心」节：技能目录 / Worker×技能矩阵 / MCP 矩阵）；集群管理=集群概览（状态/版本 + SGLang 负载）+ 容器日志 / 审计 / 运行时批量升级；模型=模型网关配置页（Higress Console 会话透传 / Controller 只读路由目录双源，只读 v1，L1 only，旧 Controller 404 隐藏，v0.5.0-beta.12.5）；知识库=远端 Worker KB 与本地记忆浏览/预览/下载 + 2D/3D 知识图谱（点节点直接预览对应文件，v0.5.0-beta.12）；自检=L0-L3 分层自检（L0 本地环境 / L1 连通性 / L2 认证与 API / L3 房间实测）；配置=**单一入口**（一个 AgentTeams 入口地址 + 一个 L1 管理员账号，Controller/Matrix/模型地址由入口派生；旧多地址配置收进高级兼容区）+ Matrix 登录 + 深色主题 + 启动页开关。L2 账号整行隐藏仅管理员域（CRD / 人员 / 集群 / 模型；知识库 beta9.38 起 L2 可见、产物管理 beta9.46 起 L2 团队 scope 可见） |
 | 通知 | 通知中心（@提及/任务进展聚合收件箱，点击跳房间并定位消息）+ 新房间邀请主动通知（桌面 toast + 通知中心入口，跳团队概览接受/拒绝）+ Worker 工具审批请求主动通知（桌面 toast + 通知中心一键批准/拒绝，v0.5.0-beta.12） |
 
-（IA 对齐至 0.5.2-beta9.46，2026-11-26）
+（IA 对齐至 0.5.2-beta9.47，2026-11-26）
 
 ## 文档 Documentation
 
@@ -37,20 +37,20 @@ A team workbench for AgentTeams (HiClaw) clusters through QwenPaw: manage teams,
 **方式一：控制台界面（推荐）** / **Option 1: Console UI (recommended)**
 
 1. 打开 QwenPaw 控制台 → **设置 → 插件管理**（Settings → Plugin Manager）
-2. 点击 **安装**（Install），选择本 ZIP 文件（`agentteams-qwenpaw-workbench-v0.5.2-beta9.46.zip`）
+2. 点击 **安装**（Install），选择本 ZIP 文件（`agentteams-qwenpaw-workbench-v0.5.2-beta9.47.zip`）
 3. 安装完成后刷新控制台，侧边栏出现 **AgentTeams QwenPaw Workbench**（AgentTeams logo 图标）
 
 **方式二：CLI** / **Option 2: CLI**
 
 ```bash
 # 从本地安装（先停 QwenPaw）/ install from local path (stop QwenPaw first)
-qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.2-beta9.46.zip
+qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.2-beta9.47.zip
 
 # 从 URL 安装（支持 ZIP）/ install from URL (ZIP supported)
-qwenpaw plugin install https://example.com/agentteams-qwenpaw-workbench-v0.5.2-beta9.46.zip
+qwenpaw plugin install https://example.com/agentteams-qwenpaw-workbench-v0.5.2-beta9.47.zip
 
 # 强制重新安装（覆盖升级）/ force reinstall (upgrade in place)
-qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.2-beta9.46.zip --force
+qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.2-beta9.47.zip --force
 ```
 
 **方式三：GitHub Release URL** / **Option 3: GitHub Release URL**
