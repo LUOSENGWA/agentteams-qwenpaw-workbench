@@ -1,3 +1,30 @@
+## 0.5.2-beta9.46（1.2.9+ 统一线 · 批次 9 子批 46：TOPO-Q4 = 管理页产物管理开放 L1+L2（L2 = 团队 scope accessibleTeams，fail-closed）· 2026-11-26）
+
+> **起因**：state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §6 用户裁决 TOPO-Q4（「不行，L1/L2 都是用户」——L1/L2 权限与可视范围三源交叉验证：L1 = SA/admin token RoleAdmin 全访问；L2 = Human CRD permissionLevel=2 + Matrix token RoleHuman 只读 + 同团队写，L2 可视范围 = accessibleTeams ∪ humanMembers）。实施 = spec L280：ManagePage L1_SECTIONS 去 "artifacts" + ManageRail artifacts 行去 adminOnly（= beta9.38 knowledge 行同款处理先例）+ Artifacts 全局模式增团队 scope 数据过滤。
+
+### 改动
+
+1. **实施时实证（裁决 L280 要求「过滤字段实现时以 MFGraph events API 的团队维度为准」）**：MFGraph events API **无团队维度**（project_uid-scoped；事件信封 = event_id/event_kind/project_id/occurred_at/actor_type/actor_id/created_at/data，data = workspace/snapshot/ref 字段，无 team_id；见 api/domains/mfgraph.ts L8-14/L163-173）→ 团队过滤只能落在**项目清单层**（WorkflowEvent.team_id ← 项目 owner_team_id = controller 团队 id 命名空间，与 controllerAuth.accessibleTeams 同源 = 与 beta9.29 向导 ACL 收窄同款 join）。
+2. **ManagePage**（manage/ManagePage.tsx）：L1_SECTIONS 去 "artifacts"（= ["models","crd","people","cluster"]，L2 不再被域守卫弹回团队域）；新 prop `controllerAuth?: ControllerAuthStatus | null`；L2 scope memo `l2VisibleTeams` = isAdmin → undefined（L1 全局）/ state==="matrix_scoped" → accessibleTeams（L2 团队 scope）/ 其余（非 admin 且无有效 L2 身份）→ []（**fail-closed**：空 scope = 诚实空态，绝不泄露全局清单）。
+3. **Artifacts**（components/Artifacts.tsx）：新 prop `visibleTeamIds?: string[]`（undefined = 无限制 = L1 现状）；全局模式项目清单 `visibleProjects` + 团队选项 `teamOptions` 双过滤在该集合内（无团队归属项目 = fail-closed 排除）；scope 过滤后为空 = 诚实空态「暂无可见产物项目」（workflow 域 +1 键，DICT 3390→3391）；项目作用域模式不受影响（调用方上下文已定项目）。
+4. **ManageRail**（manage/ManageRail.tsx）：artifacts 行去 adminOnly（L2 可见「产物管理」行；adminOnly 集 = 模型/CRD/人员/集群）+ 注释同步（beta9.38 知识库 / beta9.46 产物管理两解除行入注释事实）。
+5. **WorkbenchPage**：ManagePage 传 `controllerAuth`（controller-auth 端点 30s 缓存态，与首页向导 beta9.29 同源）。
+
+### 不做什么（口径）
+
+- 后端零改动（L2 scope 完全前端过滤 = 项目清单层；数据面「L2 请求携带 Matrix token → 数据面过滤」经实证不可行 = MFGraph API 无团队维度，裁决的「实施时实证」结果如实记录于此）；
+- L2 进产物管理后逐项目树/快照/文件取数 = MFGraph 端点按 project_uid 鉴权（controller 既有 per-project ACL），越权项目 L2 取数 = controller 404/403 既有行为，本批不新增端点；
+- TOPO-Q3（SC clone git-graph-svg）= 独立任务已另行完成（SC/RepositoryGraph @ c8f9bc4 + SC/REF-NOTES.md 参考用途注）。
+
+### 验证
+
+gates 全过：tsc 0 / i18n DICT=3391 缺=0 重=0 / vitest topology-redesign 16/16（无纯函数改动）/ build dist/index.js md5 `88a06225355a1e70fc34a5949a9ef661`。LIVE 双端 = 文件级 docker cp 三件套 + 容器内 .bak-beta9.45 链 + md5 回读一致 + 容器重启（18:50Z）：QW2 :8089 与 QW3 :8090 的 `/api/agentteams-proxy/health` 均返回 `{"ok":true,"version":"0.5.2-beta9.46"}`，双端 backend 注册日志均打 version 0.5.2-beta9.46（18:50:41/18:50:44Z）。L1（admin）回归 = visibleTeamIds=undefined → 过滤代码路径不激活 = 现状行为（tsc 语义面已核；L2 面 = 待 L2 账号实机回归，见下节）。
+
+### 待实机回归（L2 面）
+
+L2（Matrix 登录路径）账号实机验证：管理页「产物管理」行出现 → 全局模式只见 accessibleTeams 内团队项目（跨团队项目不可见）→ accessibleTeams 空 = 诚实空态「暂无可见产物项目」。当前 d41/LIVE 环境 = L1 视角（admin token），L2 面回归随用户排期（与 frontend+backend deep regression 同批）。
+
+---
 ## 0.5.2-beta9.45（1.2.9+ 统一线 · 批次 9 子批 45：TOPOLOGY-GAP spec line 项 10 = P7 文案巡检（Expand 按钮 / Drawer 标题 / 空态文案；2 处 micro 修复，不新增功能）· 2026-11-26）
 
 > **起因**：state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §5 执行顺序项 10（P7 Delta 唯一一条：按 spec「文案不要乱写，要简洁」做一轮文案巡检（Expand 按钮、Drawer 标题、空态文案），不新增功能）。巡检记录全文 = state/r1-2/P7-WORDAUDIT-20261126.md（落盘即完成）。

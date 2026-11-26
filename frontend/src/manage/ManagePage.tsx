@@ -46,6 +46,7 @@ import PeopleSection from "./PeopleSection";
 import FilesSection from "./FilesSection";
 import ClusterSection from "./ClusterSection";
 import Artifacts from "../components/Artifacts";
+import type { ControllerAuthStatus } from "../api/domains/settings";
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
@@ -64,8 +65,12 @@ export interface ManagePageProps extends ManageData {
   /** P0-B item4：域变更上抛（WorkbenchPage 持久化/刷新副作用/admin 守门）。 */
   onSectionChange?: (s: ManageSection) => void;
   /** L1 门控（P0-B item4 起；0.5.1-beta1.3 扩展）：ManageRail 隐藏全部
-   *  adminOnly 行（模型/CRD/人员/集群/知识库）+ 域守卫（深链/记忆域误入重定向）。 */
+   *  adminOnly 行（模型/CRD/人员/集群；beta9.38 知识库行解除、beta9.46 产物
+   *  管理行解除）+ 域守卫（深链/记忆域误入重定向）。 */
   isAdmin?: boolean;
+  /** beta9.46 TOPO-Q4：controller 双认证态（L2 团队 scope 数据源 =
+   *  accessibleTeams，controller /me 语义；只被产物管理全页域消费）。 */
+  controllerAuth?: ControllerAuthStatus | null;
   /** P0-B item4：全页域渲染（原独立 tab 组件，WorkbenchPage 注入）。 */
   renderKnowledge?: () => ReactNS.ReactNode;
   renderModels?: () => ReactNS.ReactNode;
@@ -118,7 +123,7 @@ const SECTION_TITLE: Record<ManageSection, string> = {
 function ManagePage(props: ManagePageProps) {
   const t = useThemeColors();
   const tr = useT();
-  const { initialSection, onSectionChange, isAdmin } = props;
+  const { initialSection, onSectionChange, isAdmin, controllerAuth } = props;
   const nav = useManageNav(initialSection);
   // 域变更统一走 tracked（内部 state + 上抛 WorkbenchPage 持久化）。
   const { setSection: navSetSection } = nav;
@@ -277,9 +282,11 @@ function ManagePage(props: ManagePageProps) {
   // P0-B item4：全页域判定（知识库/模型/自检/配置/产物管理绕过栏 grid 单栏铺满）。
   const isFullPage = (FULL_PAGE_SECTIONS as readonly string[]).includes(section);
   // L1 域守卫（rail 行对 L2 已隐藏；此处守深链/记忆域误入）：
-  // 模型/CRD/人员/集群/产物管理 = 整域 L1 管理面，L2 一律回团队域。
+  // 模型/CRD/人员/集群 = 整域 L1 管理面，L2 一律回团队域。
   // beta9.38：知识库对 L2 开放（团队作用域 workspace-files 只读通道），不再守卫。
-  const L1_SECTIONS = ["models", "crd", "people", "cluster", "artifacts"] as const;
+  // beta9.46 TOPO-Q4：产物管理对 L1+L2 开放（L2 = 团队 scope，见下方
+  // l2VisibleTeams），不再入 L1_SECTIONS 守卫。
+  const L1_SECTIONS = ["models", "crd", "people", "cluster"] as const;
   React.useEffect(() => {
     if (!isAdmin && (L1_SECTIONS as readonly string[]).includes(section)) {
       setSection("team");
@@ -287,12 +294,25 @@ function ManagePage(props: ManagePageProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section, isAdmin]);
 
+  // beta9.46 TOPO-Q4：L2（Matrix 登录路径）产物管理 = 团队 scope
+  // （accessibleTeams = L2 可视团队正源，controller /me 语义）；L1 = 全局
+  // scope（undefined = 不过滤）。fail-closed：非 admin 且无有效 L2 身份
+  // （controllerAuth 缺失 / state 非 matrix_scoped）= 空 scope（诚实空态），
+  // 绝不泄露全局清单。
+  const l2VisibleTeams = React.useMemo(() => {
+    if (isAdmin) return undefined;
+    if (controllerAuth && controllerAuth.state === "matrix_scoped")
+      return controllerAuth.accessibleTeams || [];
+    return [];
+  }, [isAdmin, controllerAuth]);
+
   const renderFullPage = () =>
     section === "artifacts" ? (
       // 产物管理 = Artifacts 全局模式（不传 project prop = 全项目列表 +
-      // 团队筛选 + 逐项目树；项目作用域模式由 WorkbenchPage 项目页右栏
-      // artifactsRailEl 传 project 消费，与本全页域互不干涉）。
-      <Artifacts />
+      // 团队筛选 + 逐项目树；L2 = visibleTeamIds 团队 scope；项目作用域模式
+      // 由 WorkbenchPage 项目页右栏 artifactsRailEl 传 project 消费，与本全页域
+      // 互不干涉）。
+      <Artifacts visibleTeamIds={l2VisibleTeams} />
     ) : section === "knowledge"
       ? renderKnowledge?.()
       : section === "models"

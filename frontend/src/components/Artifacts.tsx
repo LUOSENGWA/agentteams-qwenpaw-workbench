@@ -28,6 +28,9 @@
 //              ∩ 账号已加入房间（越 scope 房间不再出现在项目作用域树）；
 //              F-R2：面板宽 <460px 钻入式单栏（树列默认 260 + 右栏最小 240
 //              > rail 默认 320 → 两栏必塌陷）。
+// beta9.46 TOPO-Q4：L2 团队 scope（visibleTeamIds prop）= 全局模式项目清单
+//              + 团队选项按 accessibleTeams 过滤（无团队归属项目 fail-closed
+//              排除；MFGraph events 无团队维度 → 过滤只落在项目清单层）。
 import { BoxIcon, WarnIcon } from "./icons";
 import type * as ReactNS from "react";
 
@@ -97,6 +100,14 @@ interface ArtifactsProps {
    * 行（与工作区汇总表行点同路径：selectedKey → 既有 effect 懒载文件清单）。
    * 项目树未载时等树到达后应用；应用一次，后续树更新不再重复应用。 */
   focus?: { wsId: string; path?: string } | null;
+  /** beta9.46 TOPO-Q4：L2（Matrix 登录路径）团队 scope = accessibleTeams 团队
+   * id 集合（controller /me 语义；命名空间 = controller 团队 id，与
+   * WorkflowEvent.team_id ← 项目 owner_team_id 同源）。undefined = 无限制
+   * （L1 全局 scope）。defined = 全局模式项目列表 + 团队选项只过滤在该集合内
+   * （无团队归属项目 = fail-closed 排除）；项目作用域模式调用方上下文已定项目，
+   * 不受影响。MFGraph events API 无团队维度（project_uid-scoped，实施时实证）
+   * → 团队过滤只能落在项目清单层。 */
+  visibleTeamIds?: string[];
 }
 
 // 树节点 key（:: 分隔——项目/工作区 id 可能含 : 与 -，裸 : 切分会歧义）
@@ -134,7 +145,7 @@ type MfTreeNode = {
 function Artifacts(props: ArtifactsProps) {
   const t = useThemeColors();
   const tr = useT();
-  const { rooms = [], onBack, project, projectRooms, focus } = props;
+  const { rooms = [], onBack, project, projectRooms, focus, visibleTeamIds } = props;
 
   const [events, setEvents] = React.useState<WorkflowEvent[] | null>(null);
   const [probe, setProbe] = React.useState<MfgraphProbe | null>(null);
@@ -206,6 +217,11 @@ function Artifacts(props: ArtifactsProps) {
   const visibleProjects = React.useMemo(() => {
     if (project) return [project];
     let list = [...(events || [])];
+    // beta9.46 TOPO-Q4：L2 团队 scope（fail-closed：无团队归属项目不可见）。
+    if (visibleTeamIds)
+      list = list.filter(
+        (e) => e.team_id && visibleTeamIds.indexOf(e.team_id) >= 0,
+      );
     if (teamFilter !== "all")
       list = list.filter((e) => e.team_id === teamFilter);
     if (projSort === "custom") {
@@ -225,13 +241,20 @@ function Artifacts(props: ArtifactsProps) {
         : (b.ts || 0) - (a.ts || 0),
     );
     return list;
-  }, [events, projSort, teamFilter, project]);
+  }, [events, projSort, teamFilter, project, visibleTeamIds]);
 
   const teamOptions = React.useMemo(() => {
     const s = new Set<string>();
-    for (const e of events || []) if (e.team_id) s.add(e.team_id);
+    for (const e of events || [])
+      // beta9.46 TOPO-Q4：L2 团队 scope = 团队选项同样收窄到可见集合（不出现
+      // 「看得到选不了」）。
+      if (
+        e.team_id &&
+        (!visibleTeamIds || visibleTeamIds.indexOf(e.team_id) >= 0)
+      )
+        s.add(e.team_id);
     return Array.from(s);
-  }, [events]);
+  }, [events, visibleTeamIds]);
 
   const loadTree = React.useCallback((pid: string, title?: string) => {
     setTreeByProject((m) => ({ ...m, [pid]: { loading: true } }));
@@ -1128,6 +1151,13 @@ function Artifacts(props: ArtifactsProps) {
               }}
             >
               {scopeTag}
+              {/* beta9.46 TOPO-Q4：L2 团队 scope 过滤后为空 = 诚实空态提示
+                  （无提示的空树会被误读为故障）。 */}
+              {!project && probe && probe.available && visibleProjects.length === 0 ? (
+                <div style={{ padding: 12, fontSize: 12, color: t.textSecondary }}>
+                  {tr("暂无可见产物项目")}
+                </div>
+              ) : null}
               <antd.Tree
                 blockNode
                 treeData={treeData}

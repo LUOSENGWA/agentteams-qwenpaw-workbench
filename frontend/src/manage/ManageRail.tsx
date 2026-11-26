@@ -49,14 +49,19 @@ const RAIL_ITEMS: {
   }>;
   /** 仅 L1 管理员可见（isAdmin=false → 整行不渲染；0.5.1-beta1.3 扩至
    *  CRD/人员/集群/知识库；beta9.38 知识库行解除——L2 经团队作用域
-   *  workspace-files 通道只读本团队 Agent KB）。 */
+   *  workspace-files 通道只读本团队 Agent KB；beta9.46 TOPO-Q4 产物管理行
+   *  解除——L2 见本团队 scope 产物（Artifacts visibleTeamIds，fail-closed））。
+   * */
   adminOnly?: boolean;
 }[] = [
   { key: "team", label: "团队管理", Icon: TeamIcon },
   { key: "crd", label: "CRD 管理", Icon: NotesIcon, adminOnly: true },
   { key: "people", label: "人员管理", Icon: UsersIcon, adminOnly: true },
   { key: "files", label: "文件管理", Icon: FolderIcon },
-  { key: "artifacts", label: "产物管理", Icon: BoxIcon, adminOnly: true },
+  // beta9.46 TOPO-Q4：产物管理对 L1+L2 开放（L2 = 团队 scope，数据过滤在
+  // Artifacts visibleTeamIds；L1/L2 权限范围三源交叉验证见 state/r1-2
+  // TOPOLOGY-GAP-AND-DELTA-20261126.md TOPO-Q4 裁决）。
+  { key: "artifacts", label: "产物管理", Icon: BoxIcon },
   { key: "cluster", label: "集群管理", Icon: WrenchIcon, adminOnly: true },
   { key: "knowledge", label: "知识库", Icon: DocIcon },
   { key: "models", label: "模型", Icon: BrainIcon, adminOnly: true },
@@ -72,7 +77,7 @@ export default function ManageRail({
 }: {
   section: ManageSection;
   onSelect: (s: ManageSection) => void;
-  /** L1 门控：非 L1（L2）隐藏全部 adminOnly 行（模型/CRD/人员/集群/产物管理）。
+  /** L1 门控：非 L1（L2）隐藏全部 adminOnly 行（模型/CRD/人员/集群）。
    *  默认 true（内部调用者都是 WorkbenchPage 门控后的上下文；显式传 false 时行级过滤）。 */
   isAdmin?: boolean;
   /** 四栏收起态（16.30）：icon-only，按钮居中（56px 栏），

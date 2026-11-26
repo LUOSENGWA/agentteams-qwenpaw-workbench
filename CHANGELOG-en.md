@@ -1,3 +1,30 @@
+## 0.5.2-beta9.46 (1.2.9+ unified line · batch 9.46: TOPO-Q4 = ManagePage artifacts opened to L1+L2 (L2 = team scope via accessibleTeams, fail-closed) · 2026-11-26)
+
+> **Trigger**: state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §6 user ruling TOPO-Q4 ("No — L1/L2 are both users": L1/L2 permission & visibility cross-validated against three sources: L1 = SA/admin token RoleAdmin full access; L2 = Human CRD permissionLevel=2 + Matrix token RoleHuman read-only + same-team write; L2 visible range = accessibleTeams ∪ humanMembers). Implementation per spec L280: ManagePage L1_SECTIONS drops "artifacts" + ManageRail artifacts row drops adminOnly (same treatment precedent as the beta9.38 knowledge row) + Artifacts global mode gains team-scope data filtering.
+
+### Changes
+
+1. **Implementation-time empirical finding (ruling L280 required "the filter field to be validated against the team dimension of the MFGraph events API at implementation time")**: the MFGraph events API has **no team dimension** (project_uid-scoped; event envelope = event_id/event_kind/project_id/occurred_at/actor_type/actor_id/created_at/data, where data carries workspace/snapshot/ref fields and no team_id; see api/domains/mfgraph.ts L8-14/L163-173) → team filtering can only happen at the **project-list level** (WorkflowEvent.team_id ← project owner_team_id = controller team-id namespace, same source as controllerAuth.accessibleTeams = same join as the beta9.29 wizard ACL scoping).
+2. **ManagePage** (manage/ManagePage.tsx): L1_SECTIONS drops "artifacts" (= ["models","crd","people","cluster"], L2 no longer bounced back to the team domain by the section guard); new prop `controllerAuth?: ControllerAuthStatus | null`; L2 scope memo `l2VisibleTeams` = isAdmin → undefined (L1 global) / state==="matrix_scoped" → accessibleTeams (L2 team scope) / otherwise (non-admin without valid L2 identity) → [] (**fail-closed**: empty scope = honest empty state, never leaks the global list).
+3. **Artifacts** (components/Artifacts.tsx): new prop `visibleTeamIds?: string[]` (undefined = unrestricted = L1 current behavior); global-mode project list `visibleProjects` + team options `teamOptions` both filtered to the set (projects without team attribution = fail-closed exclusion); empty after scope filtering = honest empty state "暂无可见产物项目" (workflow domain +1 key, DICT 3390→3391); project-scope mode unaffected (caller context already fixes the project).
+4. **ManageRail** (manage/ManageRail.tsx): artifacts row drops adminOnly (L2 sees the "产物管理" row; adminOnly set = models/CRD/people/cluster) + comments synced (both the beta9.38 knowledge and beta9.46 artifacts unrestrictions recorded as comment facts).
+5. **WorkbenchPage**: ManagePage receives `controllerAuth` (controller-auth endpoint 30s-cached state, same source as the beta9.29 home-page wizard).
+
+### Out of scope (by design)
+
+- Zero backend changes (L2 scope is entirely frontend filtering at the project-list level; the ruling's "L2 request carries Matrix token → data plane filters" is infeasible per the empirical finding = the MFGraph API has no team dimension, recorded here as the implementation-time validation result);
+- After an L2 user enters artifacts management, per-project tree/snapshot/file fetches = MFGraph endpoints authorized per project_uid (controller's existing per-project ACL); out-of-scope project fetches by L2 = controller's existing 404/403 behavior, no new endpoints in this batch;
+- TOPO-Q3 (SC clone of git-graph-svg) = separate task, already completed independently (SC/RepositoryGraph @ c8f9bc4 + SC/REF-NOTES.md reference-purpose note).
+
+### Verification
+
+Gates: tsc 0 / i18n DICT=3391 missing=0 dups=0 / vitest topology-redesign 16/16 (no pure-function changes) / build dist/index.js md5 `88a06225355a1e70fc34a5949a9ef661`. LIVE dual-end = file-level docker cp trio + in-container .bak-beta9.45 chain + md5 readback match + container restart (18:50Z): `/api/agentteams-proxy/health` on both QW2 (:8089) and QW3 (:8090) returns `{"ok":true,"version":"0.5.2-beta9.46"}`, and both backend registration log lines print version 0.5.2-beta9.46 (18:50:41/18:50:44Z). L1 (admin) regression = visibleTeamIds=undefined → filter code path inactive = current behavior (verified at the tsc semantics level; L2 face pending live-account regression, see below).
+
+### Pending live regression (L2 face)
+
+Live verification with an L2 (Matrix login path) account: the "产物管理" rail row appears → global mode shows only projects of teams in accessibleTeams (cross-team projects invisible) → empty accessibleTeams = honest empty state "暂无可见产物项目". The current d41/LIVE environment is L1-view (admin token); L2-face regression is scheduled with the user (same batch as the frontend+backend deep regression).
+
+---
 ## 0.5.2-beta9.45 (1.2.9+ unified line · batch 9.45: TOPOLOGY-GAP spec line item 10 = P7 wording audit (Expand button / Drawer titles / empty-state wording; 2 micro fixes, no new features) · 2026-11-26)
 
 > **Trigger**: state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §5 execution order item 10 (the single P7 Delta line: one round of wording audit per the spec's "wording must not be written carelessly, keep it concise" (Expand button, Drawer titles, empty-state wording); no new features). Full audit record = state/r1-2/P7-WORDAUDIT-20261126.md (gitignored state dir, landing = done).
