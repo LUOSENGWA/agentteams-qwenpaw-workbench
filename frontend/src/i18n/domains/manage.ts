@@ -750,8 +750,8 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
 
   // ── 工作区文件（知识库）卡 + 拉起就绪（11/7 接入 workspace-files / ready 端点）──
   "工作区文件": { en: "Workspace files" },
-  "MEMORY / memory / digest · 文本可编辑": {
-    en: "MEMORY / memory / digest · editable text",
+  "memory / digest · 文本可编辑": {
+    en: "memory / digest · editable text",
   },
   "根目录": { en: "Root" },
   "保存中…": { en: "Saving…" },

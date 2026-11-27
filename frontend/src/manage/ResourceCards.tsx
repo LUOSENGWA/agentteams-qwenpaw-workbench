@@ -65,8 +65,11 @@ const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
 const antd = host.antd;
 
-/** L1 管理面卡（0.5.1-beta1.3）：L2（!hasToken）整卡不渲染。 */
-const L1_ONLY_CARD_IDS = new Set(["cfg", "llm", "upgrade"]);
+/** L1 管理面卡（0.5.1-beta1.3）：L2（!hasToken）整卡不渲染。
+ * env = runtime-env 端点 L1-only（服务端对 L2 身份 403/502 显式拒绝），且 L2 的
+ * worker 对象走 slim 列表投影（envEditable 恒 undefined，`envEditable !== false`
+ * 门永不命中）→ 必须入此集合整卡隐藏，否则 L2 展开即 502。 */
+const L1_ONLY_CARD_IDS = new Set(["cfg", "llm", "upgrade", "env"]);
 
 interface ResourceCardDef {
   id: string;
@@ -237,7 +240,7 @@ export default function ResourceCards({
       list.push({
         id: "wfiles",
         title: tr("工作区文件"),
-        desc: tr("MEMORY / memory / digest · 文本可编辑"),
+        desc: tr("memory / digest · 文本可编辑"),
         icon: BoxIcon,
         width: 720,
         qwenpawOnly: true,

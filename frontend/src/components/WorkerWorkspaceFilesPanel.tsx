@@ -73,8 +73,9 @@ export default function WorkerWorkspaceFilesPanel({
 }) {
   const tr = useT();
   const t = useThemeColors();
-  // 当前目录（"" = 根：MEMORY.md / memory/ / digest/）。
-  const [dir, setDir] = React.useState("");
+  // 当前目录（controller 契约：无根列表，仅 memory / digest 两个根目录，
+  // 见 validateKbPath；空 path / 其他根一律 400）。
+  const [dir, setDir] = React.useState("memory");
   const [entries, setEntries] = React.useState<WorkspaceFileEntry[]>([]);
   const [hasMore, setHasMore] = React.useState(false);
   const [cursor, setCursor] = React.useState<string | null>(null);
@@ -104,7 +105,7 @@ export default function WorkerWorkspaceFilesPanel({
   const [ownerName, setOwnerName] = React.useState(worker.name);
   if (ownerName !== worker.name) {
     setOwnerName(worker.name);
-    setDir("");
+    setDir("memory");
     setSelected(null);
     setFileError("");
     setMsg(null);
@@ -148,7 +149,7 @@ export default function WorkerWorkspaceFilesPanel({
     [worker.name, cursor, tr],
   );
 
-  // 目录加载：切 worker（dir 已渲染期复位为 ""）/ 切目录时重拉。
+  // 目录加载：切 worker（dir 已渲染期复位为 "memory"）/ 切目录时重拉。
   // loadDir 不入 deps（其 identity 随 cursor 变，入列会导致追加页后重拉）。
   React.useEffect(() => {
     void loadDir(dir);
@@ -264,21 +265,28 @@ export default function WorkerWorkspaceFilesPanel({
 
   return (
     <div style={{ display: "grid", gap: 10, minWidth: 0 }}>
-      {/* 面包屑 + 刷新 */}
+      {/* 根切换（controller 契约：无根列表，仅 memory / digest 两根）+ 面包屑 + 刷新 */}
       <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
         <button
           type="button"
-          onClick={() => setDir("")}
-          style={{ ...rowStyle, width: "auto", padding: "2px 8px" }}
+          onClick={() => setDir("memory")}
+          style={{ ...rowStyle, width: "auto", padding: "2px 8px", ...(dir === "memory" || dir.startsWith("memory/") ? { background: t.hoverBg, fontWeight: 600 } : {}) }}
         >
-          {tr("根目录")}
+          memory
         </button>
-        {crumbs.map((c, i) => (
-          <React.Fragment key={crumbs.slice(0, i + 1).join("/")}>
+        <button
+          type="button"
+          onClick={() => setDir("digest")}
+          style={{ ...rowStyle, width: "auto", padding: "2px 8px", ...(dir === "digest" || dir.startsWith("digest/") ? { background: t.hoverBg, fontWeight: 600 } : {}) }}
+        >
+          digest
+        </button>
+        {crumbs.slice(1).map((c, i) => (
+          <React.Fragment key={crumbs.slice(0, i + 2).join("/")}>
             <span style={{ color: t.textSecondary, fontSize: 11 }}>/</span>
             <button
               type="button"
-              onClick={() => setDir(crumbs.slice(0, i + 1).join("/"))}
+              onClick={() => setDir(crumbs.slice(0, i + 2).join("/"))}
               style={{ ...rowStyle, width: "auto", padding: "2px 8px" }}
             >
               {c}
