@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   mergeServiceTaskRows,
+  normalizeMatrixHandle,
   type ServiceTaskRow,
   type TaskDetail,
 } from "../src/api/domains/workflow.ts";
@@ -114,6 +115,75 @@ describe("mergeServiceTaskRows", () => {
     const out = mergeServiceTaskRows(legacy, []);
     expect(out).toHaveLength(1);
     expect(out[0].task_id).toBe("a");
+  });
+});
+
+// 指派身份回退（契约缺口 G1，LIVE 2026-11-27 实测）：服务行顶层 assignee_id
+// 不存在（公开序列化器不投影），真实指派在 metadata_json.assigned_to，两形态
+// 并存（主行 = MXID、execution/子任务行 = 纯名）。顶层缺时回退 + 归一；
+// 顶层值存在（legacy 形态）= 原样保留（零行为变化）。
+describe("指派身份回退（G1）", () => {
+  it("顶层 assignee_id 缺 + metadata_json.assigned_to = MXID → 归一纯名", () => {
+    const rows: ServiceTaskRow[] = [
+      {
+        id: "main-g1",
+        status: "assigned",
+        metadata_json: {
+          assigned_to: "@d41-w2:matrix-local.agentteams.io:18080",
+          spec: "do it",
+        },
+      },
+    ];
+    const out = mergeServiceTaskRows([], rows);
+    expect(out[0].assigned_to).toBe("d41-w2");
+    expect(out[0].spec).toBe("do it");
+  });
+
+  it("metadata_json.assigned_to = 纯名（JSON 字符串形态）→ 幂等透传", () => {
+    const rows: ServiceTaskRow[] = [
+      {
+        id: "exec-g1",
+        status: "assigned",
+        main_task_id: "main-g1",
+        metadata_json: JSON.stringify({ assigned_to: "d41-w3" }),
+      },
+    ];
+    const out = mergeServiceTaskRows([], rows);
+    expect(out[0].assigned_to).toBe("d41-w3");
+    expect(out[0].main_task_id).toBe("main-g1");
+  });
+
+  it("顶层 assignee_id 存在 = 原样保留（不回退、不归一）", () => {
+    const rows: ServiceTaskRow[] = [
+      {
+        id: "legacy-g1",
+        status: "assigned",
+        assignee_id: "@raw-legacy:should-stay",
+        metadata_json: { assigned_to: "other" },
+      },
+    ];
+    const out = mergeServiceTaskRows([], rows);
+    expect(out[0].assigned_to).toBe("@raw-legacy:should-stay");
+  });
+
+  it("坏形 metadata_json（非 JSON 串）= 不炸、无 assigned_to", () => {
+    const rows: ServiceTaskRow[] = [
+      { id: "bad-g1", metadata_json: "not-json{{" },
+    ];
+    const out = mergeServiceTaskRows([], rows);
+    expect(out[0].assigned_to).toBeUndefined();
+  });
+});
+
+describe("normalizeMatrixHandle", () => {
+  it("MXID（带/不带端口 domain）→ 纯名", () => {
+    expect(normalizeMatrixHandle("@d41-w2:matrix-local.agentteams.io:18080")).toBe("d41-w2");
+    expect(normalizeMatrixHandle("@d41-w2:d41.example")).toBe("d41-w2");
+  });
+  it("纯名 / 空串 = 幂等", () => {
+    expect(normalizeMatrixHandle("d41-w2")).toBe("d41-w2");
+    expect(normalizeMatrixHandle("")).toBe("");
+    expect(normalizeMatrixHandle("  @x:dom  ")).toBe("x");
   });
 });
 

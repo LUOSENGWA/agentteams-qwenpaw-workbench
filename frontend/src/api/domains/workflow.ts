@@ -639,6 +639,18 @@ function extractTaskRoomFromMeta(meta: Record<string, unknown>): string | undefi
   return undefined;
 }
 
+/** Matrix handle 归一化（MXID → 纯名）："@d41-w2:matrix-local.agentteams.io:18080" → "d41-w2"；
+ * 纯名（无 @ 前缀 / 无 domain 段）幂等不变。domain 可带端口（matrix-local.agentteams.io:18080）
+ * = 恒按 @ 后**第一个**冒号截断（非最后一个）。LIVE 服务行 metadata_json.assigned_to 两形态并存
+ *（主行 = MXID、execution/子任务行 = 纯名，2026-11-27 实测）= 展示层统一纯名。 */
+export function normalizeMatrixHandle(value: string): string {
+  let v = (value || "").trim();
+  if (v.startsWith("@")) v = v.slice(1);
+  const idx = v.indexOf(":");
+  if (idx > 0) v = v.slice(0, idx);
+  return v;
+}
+
 /** metadata_json 防御解析（JSON 字符串或对象；非法 = 空对象）。 */
 function parseTaskMetadata(meta: unknown): Record<string, unknown> {
   if (meta && typeof meta === "object") return meta as Record<string, unknown>;
@@ -692,12 +704,23 @@ export function mergeServiceTaskRows(
         ? authRoom.title.trim()
         : undefined;
     const specText = typeof meta.spec === "string" ? meta.spec : undefined;
+    // 执行人身份回退（契约缺口 G1，LIVE 2026-11-27 实测）：服务行顶层 assignee_id 不存在，
+    // 真实指派在 metadata_json.assigned_to（主行 = MXID 形态、execution/子任务行 = 纯名形态）
+    // → 顶层缺时回退 metadata_json + MXID→纯名归一（展示层统一纯名）。
+    // 顶层值存在（legacy 形态）= 原样保留，零行为变化。
+    const metaAssigned =
+      typeof meta.assigned_to === "string" && meta.assigned_to.trim()
+        ? meta.assigned_to
+        : undefined;
+    const assignedTo =
+      row.assignee_id ||
+      (metaAssigned ? normalizeMatrixHandle(metaAssigned) : undefined);
     const merged: TaskDetail = {
       task_id: row.id,
       ...(row.project_uid ? { project_id: row.project_uid } : {}),
       ...(row.title ? { title: row.title } : {}),
       ...(row.status ? { status: row.status } : {}),
-      ...(row.assignee_id ? { assigned_to: row.assignee_id } : {}),
+      ...(assignedTo ? { assigned_to: assignedTo } : {}),
       ...(row.creator_id ? { creator_id: row.creator_id } : {}),
       ...(row.description ? { summary: row.description } : {}),
       ...(row.cancel_reason ? { cancel_reason: row.cancel_reason } : {}),

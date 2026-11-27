@@ -25,6 +25,7 @@ mapProjectWorkflow 等）仍在前端（零移植漂移）。
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from typing import Any, Dict, Optional
@@ -81,10 +82,26 @@ def _normalize_project(p: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
+def _normalize_matrix_handle(value: str) -> str:
+    """Matrix handle 归一化（MXID → 纯名）："@d41-w2:domain[:port]" → "d41-w2"；
+    纯名幂等不变。LIVE 服务行 metadata_json.assigned_to 两形态并存（主行 = MXID、
+    execution/子任务行 = 纯名，2026-11-27 实测）= 展示层统一纯名。"""
+    v = (value or "").strip()
+    if v.startswith("@"):
+        v = v[1:]
+    idx = v.find(":")
+    if idx > 0:
+        v = v[:idx]
+    return v
+
+
 def _task_v1_to_detail(t: Dict[str, Any]) -> Dict[str, Any]:
     """task/v1 任务对象 → 旧 tasks_detail 条目（前端 TaskDetail 契约 +
     title 扩展键）。新面只有任务状态协议：status/指派/取消原因/描述；
-    spec/产物/历史/房间号不在该面 → 缺省（前端按缺省渲染）。"""
+    spec/产物/历史/房间号不在该面 → 缺省（前端按缺省渲染）。
+    指派身份回退（契约缺口 G1，LIVE 2026-11-27 实测）：顶层 assignee_id
+    在服务行不存在，真实指派在 metadata_json.assigned_to → 顶层缺时回退
+    + MXID→纯名归一；顶层值存在（legacy 形态）= 原样保留。"""
     d: Dict[str, Any] = {
         "task_id": str(t.get("id") or ""),
         "project_id": str(t.get("project_uid") or ""),
@@ -98,6 +115,17 @@ def _task_v1_to_detail(t: Dict[str, Any]) -> Dict[str, Any]:
         v = t.get(src)
         if isinstance(v, str) and v:
             d[dst] = v
+    if not d.get("assigned_to"):
+        meta = t.get("metadata_json")
+        if isinstance(meta, str):
+            try:
+                meta = json.loads(meta)
+            except (TypeError, ValueError):
+                meta = None
+        if isinstance(meta, dict):
+            v = meta.get("assigned_to")
+            if isinstance(v, str) and v.strip():
+                d["assigned_to"] = _normalize_matrix_handle(v)
     title = t.get("title")
     if isinstance(title, str) and title:
         d["title"] = title

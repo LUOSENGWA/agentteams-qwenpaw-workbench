@@ -190,3 +190,65 @@ def test_sweep_taskv1_enum_fail_fallback_keep_old(monkeypatch):
     assert pw._snap["workflows"]["uid-a"] == {"nodes": []}
     assert "uid-b" not in pw._snap["workflows"]
     assert pw._snap["projects_status"] == 200  # 名单本身成功
+
+
+# ── 指派身份回退（契约缺口 G1，LIVE 2026-11-27 实测）───────────────────
+#
+# 服务行顶层 assignee_id 不存在（公开序列化器不投影），真实指派在
+# metadata_json.assigned_to，两形态并存：主行 = MXID（@d41-w2:domain[:port]）、
+# execution/子任务行 = 纯名。顶层缺时回退 + MXID→纯名归一；顶层值存在
+# （legacy 形态）= 原样保留（零行为变化）。
+
+
+def test_taskv1_assignee_fallback_metadata_mxid():
+    """4) 顶层 assignee_id 缺 + metadata_json.assigned_to = MXID（对象形态）
+    → 回退 + 归一为纯名（domain 带端口 = 按第一个冒号截断）。"""
+    row = {
+        "id": "t-main",
+        "project_uid": "uid-a",
+        "status": "assigned",
+        "title": "主任务",
+        "metadata_json": {"assigned_to": "@d41-w2:matrix-local.agentteams.io:18080"},
+    }
+    d = pw._task_v1_to_detail(row)
+    assert d["assigned_to"] == "d41-w2"
+
+
+def test_taskv1_assignee_fallback_metadata_plain_and_string():
+    """5) metadata_json.assigned_to = 纯名（幂等）；metadata_json 为 JSON 串
+    形态同样回退（两代际兼容）。"""
+    d1 = pw._task_v1_to_detail(
+        {"id": "t-exec", "project_uid": "uid-a", "status": "assigned",
+         "metadata_json": {"assigned_to": "d41-w3"}}
+    )
+    assert d1["assigned_to"] == "d41-w3"
+    d2 = pw._task_v1_to_detail(
+        {"id": "t-exec2", "project_uid": "uid-a", "status": "assigned",
+         "metadata_json": json.dumps({"assigned_to": "@d41-w3:matrix-local.agentteams.io:18080"})}
+    )
+    assert d2["assigned_to"] == "d41-w3"
+
+
+def test_taskv1_assignee_top_level_wins_and_bad_meta_ignored():
+    """6) 顶层 assignee_id 存在 = 原样保留（不回退、不归一 = legacy 零行为变化）；
+    坏形 metadata_json（非 JSON 串）= 静默忽略不炸。"""
+    d1 = pw._task_v1_to_detail(
+        {"id": "t-legacy", "project_uid": "uid-a", "status": "assigned",
+         "assignee_id": "@raw-legacy:should-stay",
+         "metadata_json": {"assigned_to": "other"}}
+    )
+    assert d1["assigned_to"] == "@raw-legacy:should-stay"
+    d2 = pw._task_v1_to_detail(
+        {"id": "t-bad", "project_uid": "uid-a", "status": "assigned",
+         "metadata_json": "not-a-json{{"}
+    )
+    assert d2.get("assigned_to") is None
+
+
+def test_normalize_matrix_handle_pure():
+    """7) 归一化纯函数语义：MXID（带/不带端口）→ 纯名；纯名/空 = 幂等。"""
+    assert pw._normalize_matrix_handle("@d41-w2:matrix-local.agentteams.io:18080") == "d41-w2"
+    assert pw._normalize_matrix_handle("@d41-w2:d41.example") == "d41-w2"
+    assert pw._normalize_matrix_handle("d41-w2") == "d41-w2"
+    assert pw._normalize_matrix_handle("") == ""
+    assert pw._normalize_matrix_handle("  @x:dom  ") == "x"
