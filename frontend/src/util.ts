@@ -1,10 +1,15 @@
 /** 共享工具（无 DOM 依赖的纯函数）。 */
 
 /** 聊天时间格式化：0/空 → ""，今天 → HH:mm，跨天 → MM-DD HH:mm（本地时间）。
- * 聊天 tab 房间列表「最后消息时间」列。 */
+ * 聊天 tab 房间列表「最后消息时间」列。
+ * 单位自动归一（联合回归 OBS-1 = 缺陷）：qwenpaw console inbox 事件
+ * created_at = Unix 秒（浮点），Matrix last_ts/origin_server_ts = 毫秒；
+ * 1e12（≈2001-09-09）以下按毫秒是不合理日期，必为秒 → ×1000。
+ * 旧版把秒当毫秒 → host notifications 渲染成 1970-01-21「01-21 19:49」。 */
 export function formatChatTime(ts?: number): string {
   if (!ts) return "";
-  const d = new Date(ts);
+  const ms = ts < 1e12 ? ts * 1000 : ts;
+  const d = new Date(ms);
   const now = new Date();
   const hh = String(d.getHours()).padStart(2, "0");
   const mm = String(d.getMinutes()).padStart(2, "0");
