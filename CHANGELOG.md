@@ -1,3 +1,17 @@
+## 0.5.2-beta9.53（1.2.9+ 统一线 · 批次 9 子批 53：dist 交付物同步 = beta9.50–9.52 修复物化 · 2026-11-27）
+
+> **起因**：repo 惯例 `dist/index.js` 是交付物保留提交（仅 `dist/*.map` 忽略），但近三个 commit beta9.50（cc74c2d）/ beta9.51（a5f8958）/ beta9.52（780879a）均为 source-only，dist 交付物停留在 beta9.49（6398cda）构建 = 容器部署态与 repo tip 三版脱节。本 commit = `vite build` 重建（782 模块）+ 版本 bump，无新增功能变更。
+
+### 改动
+
+1. **交付物重建**（`dist/index.js`，md5 `0612c167bf1fbbc6e444b30a1a3f95d9`，3,951,129 B）：现含 beta9.50 测试通道修复（无 UI 行为变更）+ beta9.51 G1 指派身份契约缺口修复（`normalizeMatrixHandle` + `mergeServiceTaskRows` metadata_json.assigned_to 回退）+ beta9.52 OBS-1 `formatChatTime` 单位自动归一（`ts < 1e12 ? ts * 1000 : ts`，修复 host notifications 渲染成 1970-01-21）。
+2. **版本 bump**（`plugin.json` + `frontend/package.json`）：0.5.2-beta9.52 → 0.5.2-beta9.53（无语义变更 = 可部署交付物状态标记）。
+
+### 验证
+
+- bundle 标记核验：`1e12` 字面量计数 1 → 2（OBS-1 修复物化）+ `assigned_to`/`metadata_json` 读取面计数 5/6 → 25/9（G1 回退物化）；
+- 构建 = vite 5.4.21 / 782 模块 / 零错误，vite.config.ts 构建守卫通过（全量 minify）。
+
 ## 0.5.2-beta9.49（1.2.9+ 统一线 · 批次 9 子批 49：任务图房间归属（D1 rooms join）+ F4 数据面复活 · 2026-11-27）
 
 > **起因**：用户五点裁决②「房间问题仍未解」根因定案（ROOM-ROOT-CAUSE-20261127.md）：服务域 task↔room 机制与数据模型完整且 LIVE（tasks.origin_room_id 列 + D1 rooms endpoint + controller 公开代理 + workbench /rooms 取数全部在位，LIVE 实证 Room-Association Proof 2 task rooms 绑定到具体任务行），但「房间问题」真身 = **前端任务图面从未消费已取到的 task 级房间数据**（projectRooms kind=task 条目悬置未 join）+ 公开任务行序列化器不透出 room 字段。Layer A = 纯插件侧、零后端改动：join 权威 /rooms 端点任务房绑定（服务域 tasks.origin_room_id 列的唯一透出读路径）→ 房间归属上图面 + NodeDetailPanel「打开任务房」按钮自动点亮 + F4 房间作用域自动复活（数据驱动，机制零改动）。

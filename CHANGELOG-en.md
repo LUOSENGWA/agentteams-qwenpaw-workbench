@@ -1,3 +1,17 @@
+## 0.5.2-beta9.53 (1.2.9+ unified line · batch 9.53: dist artifact sync = materializing beta9.50–9.52 fixes · 2026-11-27)
+
+> **Trigger**: repo convention keeps `dist/index.js` as a committed deliverable (only `dist/*.map` is gitignored), but the last three commits — beta9.50 (cc74c2d) / beta9.51 (a5f8958) / beta9.52 (780879a) — were source-only, leaving the last dist build at beta9.49 (6398cda) = deployed state and repo tip three versions apart. This commit = a `vite build` rebuild (782 modules) + version bump, with no new functional changes.
+
+### Changes
+
+1. **Deliverable rebuild** (`dist/index.js`, md5 `0612c167bf1fbbc6e444b30a1a3f95d9`, 3,951,129 B): now carries the beta9.50 test-channel fixes (no UI behavior changes) + the beta9.51 G1 assignee-identity contract fix (`normalizeMatrixHandle` + the `metadata_json.assigned_to` fallback in `mergeServiceTaskRows`) + the beta9.52 OBS-1 `formatChatTime` unit auto-normalization (`ts < 1e12 ? ts * 1000 : ts`, fixing host notifications rendering as 1970-01-21).
+2. **Version bump** (`plugin.json` + `frontend/package.json`): 0.5.2-beta9.52 → 0.5.2-beta9.53 (no semantic change = marker of the deployable artifact state).
+
+### Verification
+
+- Bundle marker check: `1e12` literal count 1 → 2 (OBS-1 fix materialized) + `assigned_to`/`metadata_json` read-face counts 5/6 → 25/9 (G1 fallback materialized);
+- Build = vite 5.4.21 / 782 modules / zero errors, passing the vite.config.ts build guards (full minify).
+
 ## 0.5.2-beta9.49 (1.2.9+ unified line · batch 9.49: task-graph room attribution (D1 rooms join) + F4 data-plane revival · 2026-11-27)
 
 > **Trigger**: user's five-point ruling item ② "the room issue is still unresolved" — root cause adjudicated (ROOM-ROOT-CAUSE-20261127.md): the service-plane task↔room machinery and data model are complete and LIVE (tasks.origin_room_id column + D1 rooms endpoint + controller public proxy + workbench /rooms fetch all in place; live-verified Room-Association Proof carries 2 task rooms bound to concrete task rows), but the true "room issue" = **the frontend task-graph face never consumes the task-level room data it already fetches** (projectRooms kind=task entries fetched but never joined) + the public task-row serializer does not expose the room field. Layer A = pure plugin-side, zero backend changes: join the authoritative /rooms endpoint task-room bindings (the only read path that surfaces the service-plane tasks.origin_room_id column) → room attribution lands on the graph face + NodeDetailPanel "Open task room" button lights up on its own + F4 room scope revives automatically (data-driven, mechanism untouched).
