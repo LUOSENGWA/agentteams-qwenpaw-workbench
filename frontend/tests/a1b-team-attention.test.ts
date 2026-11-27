@@ -249,10 +249,19 @@ try {
     assert.match(ncSrc, /当前控制器不支持团队视角（需 #1503）/, "404 黄条");
     assert.match(ncSrc, /聚合视图/, "降级时聚合内容标注");
     assert.match(ncSrc, /tr\("全部（聚合）"\)/, "范围选择默认项");
+    // 本地时间唯一合法用途 = D8（beta9.13，commit 6489bec）陈旧通知清理
+    // cutoff（Date.now()/1000 - 3*86400，用户主动触发的 >3 天批量删除）；
+    // attention/overdue 语义必须服务端透传——钉死「恰好一行且是 D8 行」，
+    // 未来任何新增本地时间派生（含 attention overdue）都会打挂本测。
     assert.equal(
-      ncSrc.includes("Date.now()"),
-      false,
-      "NotificationCenter 无本地时间派生",
+      (ncSrc.match(/Date\.now\(\)/g) ?? []).length,
+      1,
+      "NotificationCenter 本地时间用途仅限 D8 陈旧清理 cutoff",
+    );
+    assert.match(
+      ncSrc,
+      /Date\.now\(\) \/ 1000 - 3 \* 86400/,
+      "该行必须是 D8 陈旧清理 cutoff",
     );
     assert.equal(
       ncSrc.includes("timeoutAt"),

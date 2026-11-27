@@ -6,6 +6,14 @@
 // 纯对象导出（不 import vitest/config——npx 缓存环境下该说明符
 // 解析不到；对象形态与 defineConfig 等价）。
 export default {
+  // 测试管线走 vite dev server：WorkbenchPage.tsx 合法 import 仓库根的
+  // CHANGELOG.md?raw（../../CHANGELOG.md，frontend/ 上一级）——vite ≥6 的
+  // fs.allow 默认只放行项目根，vitest（npx 拉新 = vite 8 系）下该 import
+  // 报 "Denied ID ...CHANGELOG.md?raw" 整套件 load 失败。显式放行仓库根
+  // （".."），生产 vite build 不走 fs.allow，零影响。
+  server: {
+    fs: { allow: [".."] },
+  },
   test: {
     include: ["tests/**/*.vitest.test.ts"],
     // model-provider-follow 是 gate 通道测试（主通道 node scripts/vitest-gate.mjs，

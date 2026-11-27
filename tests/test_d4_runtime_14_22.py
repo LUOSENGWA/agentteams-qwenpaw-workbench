@@ -252,11 +252,14 @@ def test_a5_disk_cache_hit_payload_passthrough(client):
 
 
 def test_a6_missing_controller_token_401(client_no_token):
-    """A6：Controller token 未配 → 401（文案以 _kb_require_token 真实行为为准）。"""
+    """A6：无任何凭据 → 401（文案以 _kb_require_token 真实行为为准 =
+    1.2.8+ 统一 Matrix 鉴权：L1/L2 身份模型取代旧「必须显式管理员 token」门控）。"""
     r = client_no_token.get("/kb/agents")
     assert r.status_code == 401
     assert r.json()["detail"] == (
-        "远端团队知识库需要 Controller 管理员 token（配置页填写后刷新）")
+        "远端团队知识库需要 L1（管理员）身份：请用 Matrix L1 账号"
+        "登录（1.2.8+ 统一 Matrix 鉴权，无需单独填写管理员 token）；"
+        "L2 身份无远端团队知识库权限（走宿主本地知识库）。")
 
 
 def test_a7_beyond_spec_docker_403_fallback_runtime_fields(client):
