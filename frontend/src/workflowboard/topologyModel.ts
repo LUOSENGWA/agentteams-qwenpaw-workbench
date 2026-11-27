@@ -24,6 +24,12 @@ export type TopoNode = {
   teamId?: string;
   projectId?: string;
   taskId?: string;
+  /** beta9.48 T3（D2，LangGraph runtime-aware 最小对应）：执行中任务
+   * （assigned/running/active/executing）= 激活态描边「执行当前在哪」。 */
+  active?: boolean;
+  /** beta9.48 T3（D2，dashboard 卡住节点原义）：blocked/failed 或
+   * assigned + 租约已过期 = 红点徽标。 */
+  stuck?: boolean;
 };
 
 export type TopoEdge = {
@@ -50,6 +56,27 @@ export function classifyStatus(status?: string): keyof Omit<TopoStatusCounts, "t
 
 function emptyCounts(): TopoStatusCounts {
   return { running: 0, blocked: 0, done: 0, planned: 0, total: 0 };
+}
+
+/** beta9.48 T3（D2）：卡住判定 = blocked/failed 关键词，或 assigned/running
+ * + 租约已过期。Go zero time（0001-01-01T00:00:00Z = lease_until 未设）
+ * 按「无租约」处理——2000-01-01 之前的时间戳视为未设，防误判全栈过期。 */
+const EPOCH_2000_MS = 946684800000;
+export function isStuckTask(
+  tk: { status?: string; lease_until?: string },
+): boolean {
+  const s = (tk.status || "").toLowerCase();
+  if (s.indexOf("block") >= 0 || s.indexOf("fail") >= 0) return true;
+  const lu = tk.lease_until || "";
+  const ts = Date.parse(lu);
+  if (
+    Number.isFinite(ts) &&
+    ts > EPOCH_2000_MS &&
+    ts < Date.now() &&
+    (s === "assigned" || s === "running" || s === "in_progress")
+  )
+    return true;
+  return false;
 }
 
 export function countsOfTasks(tasks: Array<{ status?: string }> | undefined): TopoStatusCounts {
@@ -143,6 +170,9 @@ export function buildProjectGraph(ev: WorkflowEvent): TopoGraph {
       status: tk.status || "planned",
       taskId: tk.task_id,
       projectId: ev.runId,
+      // beta9.48 T3（D2）：执行高亮 + 卡住标记（纯数据面，渲染在 TopologyView）。
+      active: classifyStatus(tk.status) === "running",
+      stuck: isStuckTask(tk),
     });
     edges.push({ id: rootId + "->" + taskNodeId, from: rootId, to: taskNodeId, kind: "belongs" });
     const who = tk.assigned_to || "";
@@ -154,6 +184,20 @@ export function buildProjectGraph(ev: WorkflowEvent): TopoGraph {
         nodes.push(en);
       }
       edges.push({ id: taskNodeId + "->" + eid, from: taskNodeId, to: eid, kind: "executes" });
+    }
+  });
+  // beta9.48 T3（D2）：任务→任务依赖边 = execution→main 任务正源（服务域
+  // main_task_id；exec 节点依赖 main 节点，方向与 DAG 语义一致）。孤儿边
+  // 直接丢弃（与上方 depends_on 分支同一纪律：两端节点都在图内才留边）。
+  const taskNodeIds = new Set(tasks.map((tk) => "task:" + tk.task_id));
+  tasks.forEach((tk) => {
+    const parentId = typeof tk.main_task_id === "string" ? tk.main_task_id.trim() : "";
+    if (parentId && parentId !== tk.task_id) {
+      const fromId = "task:" + parentId;
+      const toId = "task:" + tk.task_id;
+      if (taskNodeIds.has(fromId) && taskNodeIds.has(toId)) {
+        edges.push({ id: fromId + "=>" + toId, from: fromId, to: toId, kind: "depends" });
+      }
     }
   });
   (ev.nodes || []).forEach((n) => {

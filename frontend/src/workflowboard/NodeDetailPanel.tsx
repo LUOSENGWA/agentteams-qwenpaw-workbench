@@ -203,6 +203,30 @@ export function NodeDetailPanel(props: NodeDetailPanelProps) {
         </div>
       )}
 
+      {/* ②.5 beta9.48 T5（D3）：任务规格正文（服务域 metadata_json.spec；
+          旧代际行无 spec = 不渲染该区，不编造）。 */}
+      {task && typeof task.spec === "string" && task.spec.trim() ? (
+        <>
+          <div style={secStyle}>{tr("规格")}</div>
+          <div
+            style={{
+              fontSize: 11,
+              color: t.text,
+              whiteSpace: "pre-wrap",
+              wordBreak: "break-word",
+              maxHeight: 140,
+              overflow: "auto",
+              background: t.popoverBg,
+              border: "1px solid " + t.border,
+              borderRadius: 6,
+              padding: "6px 8px",
+            }}
+          >
+            {task.spec}
+          </div>
+        </>
+      ) : null}
+
       {/* ③ 产物（无产物不渲染该区） */}
       {artifacts.length > 0 ? (
         <>

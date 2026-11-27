@@ -125,6 +125,9 @@ export function TopologyView(props: TopologyViewProps) {
   }, [selected, graph, byId]);
 
   const hasDepends = graph.edges.some((e) => e.kind === "depends");
+  // beta9.48 T4（D2）：真实边型存在（依赖或执行）才渲染图例。
+  const hasRealEdgeTypes =
+    hasDepends || graph.edges.some((e) => e.kind === "executes");
 
   const onNodeClick = (n: TopoNode) => {
     setSelectedId(n.id);
@@ -245,6 +248,24 @@ export function TopologyView(props: TopologyViewProps) {
           {tr("归属视图（非依赖关系）")}
         </span>
       ) : null}
+      {/* beta9.48 T4（D2）：图例 = 边三型 + 卡住红点（仅在依赖/执行边真实存在时
+          渲染，纯归属视图不挂图例 = 不误导）。 */}
+      {hasRealEdgeTypes ? (
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 10, fontSize: 11, color: t.textSecondary }}>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+            <span style={{ width: 14, borderTop: "2px solid #1677ff", display: "inline-block" }} />{tr("依赖")}
+          </span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+            <span style={{ width: 14, borderTop: "2px solid var(--app-accent, #FF7F16)", display: "inline-block" }} />{tr("执行")}
+          </span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+            <span style={{ width: 14, borderTop: "2px dashed " + t.border, display: "inline-block" }} />{tr("归属")}
+          </span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+            <span style={{ width: 7, height: 7, borderRadius: 999, background: "#ff4d4f", display: "inline-block" }} />{tr("卡住")}
+          </span>
+        </span>
+      ) : null}
     </div>
   );
 
@@ -252,6 +273,24 @@ export function TopologyView(props: TopologyViewProps) {
     return (
       <div style={{ color: t.textSecondary, fontSize: 12, padding: "12px 2px" }}>
         {tr("暂无拓扑数据——项目/任务登记后自动出现")}
+      </div>
+    );
+  }
+
+  // beta9.48 T4（D6）：0 任务项目 = 明确空态（图标 + 指引），不再是旧的
+  // 「1 个孤点 / 1 条线」（用户原话「这么小一条给谁看啊」= 本空态的靶子）。
+  const onlyProjectRoot =
+    graph.nodes.length === 1 &&
+    graph.nodes[0].kind === "project" &&
+    graph.edges.length === 0;
+  if (onlyProjectRoot) {
+    return (
+      <div style={{ color: t.textSecondary, fontSize: 12, padding: "16px 2px", textAlign: "center" }}>
+        <div style={{ fontSize: 22, opacity: 0.45, marginBottom: 6 }}>⛓</div>
+        {tr("该项目还没有任务")}
+        <div style={{ fontSize: 11, marginTop: 4 }}>
+          {tr("服务域任务行 / DAG 节点登记后自动出现")}
+        </div>
       </div>
     );
   }
@@ -295,7 +334,19 @@ export function TopologyView(props: TopologyViewProps) {
               const x2 = horizontalFlow ? b.x : b.x + nodeW / 2;
               const y2 = horizontalFlow ? b.y + nodeH / 2 : b.y;
               const hot = activeId && (e.from === activeId || e.to === activeId);
-              const stroke = e.kind === "depends" ? "#1677ff" : hot ? t.text : t.border;
+              // beta9.48 T4（D2）：边三型（LangGraph Edge.conditional 三分对应）=
+              // depends 实线蓝（依赖）/ executes 实线主色（任务→执行者）/
+              // belongs 灰虚线（归属）；hover 高亮语义不变。
+              const stroke =
+                e.kind === "depends"
+                  ? "#1677ff"
+                  : e.kind === "executes"
+                    ? hot
+                      ? t.text
+                      : "var(--app-accent, #FF7F16)"
+                    : hot
+                      ? t.text
+                      : t.border;
               const midX = (x1 + x2) / 2;
               const midY = (y1 + y2) / 2;
               return (
@@ -308,8 +359,8 @@ export function TopologyView(props: TopologyViewProps) {
                   }
                   fill="none"
                   stroke={stroke}
-                  strokeWidth={hot ? 1.6 : 1}
-                  strokeDasharray={e.kind === "depends" ? "0" : "4 4"}
+                  strokeWidth={e.kind === "depends" || e.kind === "executes" ? (hot ? 1.8 : 1.4) : hot ? 1.6 : 1}
+                  strokeDasharray={e.kind === "belongs" ? "4 4" : "0"}
                   opacity={hot ? 1 : 0.6}
                 />
               );
@@ -321,6 +372,8 @@ export function TopologyView(props: TopologyViewProps) {
             const isHot = activeId === n.id;
             if (narrow) {
               const d = 18;
+              // beta9.48 T4（D2）：激活态 = 主色描边（执行当前在哪）；卡住 =
+              // 红色光环（dashboard 卡住节点原义）；选中态优先于两者。
               return (
                 <button
                   key={n.id}
@@ -328,7 +381,7 @@ export function TopologyView(props: TopologyViewProps) {
                   onClick={() => onNodeClick(n)}
                   onMouseEnter={() => setHoverId(n.id)}
                   onMouseLeave={() => setHoverId((v) => (v === n.id ? null : v))}
-                  title={n.label}
+                  title={n.label + (n.stuck ? ("（" + tr("卡住") + "）") : "") + (n.active ? ("（" + tr("执行中") + "）") : "")}
                   style={{
                     position: "absolute",
                     left: n.x + (nodeW - d) / 2,
@@ -337,8 +390,8 @@ export function TopologyView(props: TopologyViewProps) {
                     height: d,
                     borderRadius: 999,
                     background: sm.color,
-                    border: isSel ? "2px solid " + t.text : isHot ? "2px solid " + t.textSecondary : "2px solid transparent",
-                    boxShadow: isSel ? "0 0 0 4px " + t.accentBg : "none",
+                    border: isSel ? "2px solid " + t.text : n.active ? "2px solid var(--app-accent, #FF7F16)" : isHot ? "2px solid " + t.textSecondary : "2px solid transparent",
+                    boxShadow: isSel ? "0 0 0 4px " + t.accentBg : n.stuck ? "0 0 0 3px rgba(255,77,79,0.4)" : "none",
                     padding: 0,
                     cursor: "pointer",
                   }}
@@ -361,7 +414,7 @@ export function TopologyView(props: TopologyViewProps) {
                   textAlign: "left",
                   padding: "8px 10px",
                   borderRadius: 10,
-                  border: "1px solid " + (isSel ? sm.color : t.border),
+                  border: "1px solid " + (isSel ? sm.color : n.active ? "var(--app-accent, #FF7F16)" : t.border),
                   borderLeft: "3px solid " + sm.color,
                   background: isSel ? t.accentBg : t.popoverBg,
                   color: t.text,
@@ -369,6 +422,22 @@ export function TopologyView(props: TopologyViewProps) {
                   boxShadow: isHot || isSel ? "0 2px 8px rgba(0,0,0,0.10)" : "none",
                 }}
               >
+                {/* beta9.48 T4（D2）：卡住节点红点徽标（dashboard 原义）。 */}
+                {n.stuck ? (
+                  <span
+                    title={tr("卡住")}
+                    style={{
+                      position: "absolute",
+                      top: 6,
+                      right: 6,
+                      width: 8,
+                      height: 8,
+                      borderRadius: 999,
+                      background: "#ff4d4f",
+                      border: "1px solid " + t.cardBg,
+                    }}
+                  />
+                ) : null}
                 <div style={{ fontSize: 11, color: t.textSecondary }}>{kindLabel(n.kind, tr)}</div>
                 <div style={{ fontSize: 12, fontWeight: 600, lineHeight: "16px", maxHeight: 32, overflow: "hidden" }}>{n.label}</div>
                 {n.counts && n.counts.total > 0 ? (

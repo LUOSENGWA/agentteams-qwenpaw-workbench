@@ -1,3 +1,25 @@
+## 0.5.2-beta9.48（1.2.9+ 统一线 · 批次 9 子批 48：工作流图谱双源合并 + 参考语义恢复（d41 数据面饿死根治，前端面）· 2026-11-27）
+
+> **起因**：用户五点裁决（WORKFLOW-GRAV-REDESIGN-20261127.md §0）——「工作流图谱需要大优化（现在渲染这么小一条给谁看啊）」+「房间问题还是没解决」+「还差很多意思」。LIVE 探针定根因：d41 全部 17 项目 /workflow = nodes:[]/edges:[]/tasks_detail:0（旧代际 controller 的 buildWorkflow 只读 legacy meta.json），而服务域 /api/v1/tasks 行持有全部真相（status/room_id/history/spec/main_task_id/assignee）——**服务优先读取面（Issue A 同构）未迁移到工作流面**。前端面修法 = 面板级双源合并（仅选中项目一次往返，30s 缓存，未选项目零请求）+ 参考语义恢复（agentteams-dashboard/LangGraph 原义）。
+
+### 改动
+
+1. **取数面**（src/api/domains/workflow.ts）：TaskDetail 增服务域字段（main_task_id/task_kind/creator_id/spec/lease_until，全可选）；新 `ServiceTaskRow` + `fetchProjectServiceTasks(projectUid)`（/api/v1/tasks?project_uid=P，30s 缓存）；纯函数 `mergeServiceTaskRows(legacy, rows)` = 服务域优先（冲突取服务值、legacy 独有字段保留、未命中新增），metadata_json 双形防御解析（对象/JSON 字符串/非法 = 空）。
+2. **合并注入**（src/components/ProjectWorkflowPanel.tsx）：ProjectTopologyBody 选中项目时拉服务行 → `baseProject` = 下游单一数据源（F4 作用域 / TopologyView / NodeDetailPanel / TaskInspectionDrawer）；失败/空 = 静默回退 legacy（诚实，不造数据）。**房间问题 = D1 自动受益**：room_id 进 tasks_detail 后 F4 任务-房作用域自动复活（workflowScope.ts 零改动）。
+3. **图谱语义**（src/workflowboard/topologyModel.ts）：TopoNode 增 active/stuck 标记；`isStuckTask`（blocked/failed 或 assigned+租约过期；Go zero-time 0001-01-01 按未设防误判）；main_task_id = 任务→任务 depends 边（孤儿边按既有纪律丢弃）。
+4. **渲染语义**（src/workflowboard/TopologyView.tsx）：边三型（依赖实蓝/执行实主色/归属灰虚线）+ 激活态主色描边 + 卡住红点徽标 + 图例行（仅真实边型存在时渲染）+ 0 任务项目明确空态（「该项目还没有任务」，替代旧「1 个孤点 1 条线」= 用户原话靶子）。
+5. **节点详情**（src/workflowboard/NodeDetailPanel.tsx）：spec 规格正文区（服务域 metadata_json.spec；无 spec 不渲染 = 不编造）。
+6. **i18n**（i18n/domains/workflow.ts）：卡住/执行/归属/规格/空态引导 6 条 EN+ZH。
+7. **单测**（tests/beta9.48-service-merge.vitest.test.ts）：13 用例 = merge 六面 + isStuckTask 三面 + buildProjectGraph 四面（含孤儿边纪律回归）。
+
+### 不做什么（口径）
+
+- **不动 controller Go**（buildWorkflow service-first = D7 下一线，用户门控；需镜像重建+重部署）。
+- 不改 workflowScope.ts / 不改 TOPO-Q3-9 朝向宽度交互（beta9.30-9.47 已定稿）。
+- 不 port MFGraph git-graph（SC 参照语义只取「点卡住节点开房间」已内置于 NodeDetailPanel）。
+- 团队 scope 任务（project_uid=""）不出现在任何项目视图 = 诚实语义（文档已述），不绕。
+- 所有 push 仍 HOLD（A2）。
+
 ## 0.5.2-beta9.47（1.2.9+ 统一线 · 批次 9 子批 47：产物管理 L2 团队 scope 谓词抽纯函数 + fail-closed 单测（零行为变更）· 2026-11-26）
 
 > **起因**：beta9.46 TOPO-Q4 落地后，「暂无可见产物项目」诚实空态的 scope 过滤语义（fail-closed）仅由 tsc 语义面 + 双端实机数据面回归覆盖，无机器级逻辑单测（state/r1-2/REGRESSION-BETA9.46-DUAL-END-20261126.md 未覆盖诚实口径第 1 项）。本批把 Artifacts.tsx 内联的 L2 团队 scope 谓词抽成纯函数（项目既有测试惯例 = 纯函数 + vitest，零 React 渲染依赖），语义不变、行为逐条一致。

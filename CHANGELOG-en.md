@@ -1,3 +1,25 @@
+## 0.5.2-beta9.48 (1.2.9+ unified line · batch 9.48: workflow graph dual-source merge + reference-semantics restore (d41 data-plane starvation fix, frontend plane) · 2026-11-27)
+
+> **Trigger**: user's five-point ruling (WORKFLOW-GRAV-REDESIGN-20261127.md §0) — "the workflow graph needs MAJOR optimization (it renders this tiny strip — who is it for?)" + "the room issue is still unresolved" + "much of the meaning is still lost". Live probes fixed the root cause: on d41, ALL 17 projects return nodes:[]/edges:[]/tasks_detail:0 from /workflow (old-gen controller's buildWorkflow reads legacy meta.json only), while the service-plane /api/v1/tasks rows hold the full truth (status/room_id/history/spec/main_task_id/assignee) — **the service-first read plane (same architecture as Issue A) was never migrated to the workflow plane**. Frontend fix = panel-level dual-source merge (one round-trip per SELECTED project only, 30s cache, zero extra requests for unselected projects) + reference-semantics restore (agentteams-dashboard / LangGraph original semantics).
+
+### Changes
+
+1. **Fetch plane** (src/api/domains/workflow.ts): TaskDetail gains service-plane fields (main_task_id/task_kind/creator_id/spec/lease_until, all optional); new `ServiceTaskRow` + `fetchProjectServiceTasks(projectUid)` (/api/v1/tasks?project_uid=P, 30s cache); pure `mergeServiceTaskRows(legacy, rows)` = service-first (conflicts take the service value, legacy-only fields preserved, unmatched rows appended), metadata_json dual-shape defensive parse (object / JSON string / malformed = {}).
+2. **Merge injection** (src/components/ProjectWorkflowPanel.tsx): ProjectTopologyBody fetches service rows for the selected project → `baseProject` = single downstream data source (F4 scope / TopologyView / NodeDetailPanel / TaskInspectionDrawer); failure/empty = silent fallback to legacy (honest, no fabricated data). **Room issue = auto-benefit of D1**: once room_id lands in tasks_detail, the F4 task-room scope revives on its own (workflowScope.ts untouched).
+3. **Graph semantics** (src/workflowboard/topologyModel.ts): TopoNode gains active/stuck markers; `isStuckTask` (blocked/failed, or assigned + lease expired; Go zero-time 0001-01-01 treated as "no lease" to avoid false positives); main_task_id = task→task depends edge (orphan edges dropped per existing discipline).
+4. **Render semantics** (src/workflowboard/TopologyView.tsx): three edge types (dependency solid blue / executes solid accent / affiliation gray dashed) + active-state accent outline + stuck red-dot badge + legend row (rendered only when real edge types exist) + explicit 0-task empty state ("This project has no tasks yet", replacing the old "one lonely dot + one line" = the user's literal target).
+5. **Node detail** (src/workflowboard/NodeDetailPanel.tsx): spec body section (service-plane metadata_json.spec; no spec = section not rendered = no fabrication).
+6. **i18n** (i18n/domains/workflow.ts): 6 new EN+ZH entries (stuck/executes/affiliation/spec/empty-state guidance).
+7. **Unit tests** (tests/beta9.48-service-merge.vitest.test.ts): 13 cases = merge six faces + isStuckTask three faces + buildProjectGraph four faces (incl. orphan-edge discipline regression).
+
+### Non-goals (rulings)
+
+- **Controller Go untouched** (buildWorkflow service-first = D7, next line, user-gated; needs image rebuild + redeploy).
+- workflowScope.ts / TOPO-Q3–9 orientation & width interactions unchanged (finalized in beta9.30–9.47).
+- No MFGraph git-graph port (the dashboard reference semantic "click stuck node → open its room" is already built into NodeDetailPanel).
+- Team-scoped tasks (project_uid="") never appear in any project view = honest semantics (documented), not worked around.
+- All pushes still HOLD (A2).
+
 ## 0.5.2-beta9.47 (1.2.9+ unified line · batch 9.47: Artifacts L2 team-scope predicate extracted to a pure function + fail-closed unit tests (zero behavior change) · 2026-11-26)
 
 > **Trigger**: after beta9.46 landed TOPO-Q4, the scope-filter semantics behind the honest empty state ("暂无可见产物项目") were covered only by the tsc semantics level plus dual-end live data-plane regression — no machine-level logic unit test (REGRESSION-BETA9.46-DUAL-END-20261126.md "not covered" item 1). This batch extracts the L2 team-scope predicate inlined in Artifacts.tsx into pure functions (project's established test idiom = pure functions + vitest, zero React-rendering dependencies); semantics unchanged, behavior line-for-line identical.

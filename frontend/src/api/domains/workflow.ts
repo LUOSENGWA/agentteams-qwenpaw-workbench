@@ -66,6 +66,17 @@ export interface TaskDetail {
   cancel_reason?: string;
   submission_id?: string;
   history?: TaskTransition[];
+  /** ===== beta9.48 T1：服务域任务行合并字段（mergeServiceTaskRows 注入，全可选） ===== */
+  /** 父任务 id（execution→main 任务；任务→任务依赖边正源）。 */
+  main_task_id?: string;
+  /** 任务类型（main | execution，服务域行字段）。 */
+  task_kind?: string;
+  /** 创建者（服务域 creator_id；责任 Agent 来源之一）。 */
+  creator_id?: string;
+  /** 任务规格正文（服务域 metadata_json.spec；节点详情区）。 */
+  spec?: string;
+  /** 租约截止（服务域 lease_until；assigned + 已过期 = 卡住标记）。 */
+  lease_until?: string;
 }
 
 export interface WorkflowEvent {
@@ -520,6 +531,151 @@ export async function fetchProjectWorkflow(
       ...(opts?.strong ? { force: true } : {}),
     },
   );
+}
+
+/** 服务域任务行原始形状（GET /api/v1/tasks?project_uid=P 的 tasks[] 条目；
+ * 字段集以 LIVE 探针 2026-11-27 实测为准，全部防御性读取）。 */
+export interface ServiceTaskRow {
+  id: string;
+  project_uid?: string;
+  team_id?: string;
+  task_kind?: string;
+  title?: string;
+  status?: string;
+  creator_type?: string;
+  creator_id?: string;
+  assignee_id?: string;
+  description?: string;
+  cancel_reason?: string;
+  /** execution→main 任务指向（任务→任务依赖边正源）。 */
+  main_task_id?: string;
+  lease_until?: string;
+  version?: number;
+  created_at?: string;
+  updated_at?: string;
+  /** metadata_json = JSON 字符串或对象（两代际兼容，防御解析）。 */
+  metadata_json?: unknown;
+}
+
+/** 项目服务域任务行（30s 缓存；仅选中项目面板级调用——未选项目零请求，
+ * beta9.48 T1 双源合并的取数面；与 fetchProjectWorkflow 的 task/v1 回落
+ * 同源同端点，此处独立函数 = 面板合并与 404 回落互不干扰）。 */
+export async function fetchProjectServiceTasks(
+  projectUid: string,
+): Promise<ServiceTaskRow[]> {
+  const raw = (await requestJson(
+    `/agentteams-proxy/controller/api/v1/tasks?project_uid=${encodeURIComponent(projectUid)}`,
+  )) as { tasks?: unknown[] };
+  const list = Array.isArray(raw.tasks) ? raw.tasks : [];
+  return list
+    .filter((t): t is Record<string, unknown> => !!t && typeof t === "object")
+    .map((o) => ({
+      id: String(o.id || ""),
+      ...(typeof o.project_uid === "string" && o.project_uid
+        ? { project_uid: o.project_uid }
+        : {}),
+      ...(typeof o.team_id === "string" && o.team_id ? { team_id: o.team_id } : {}),
+      ...(typeof o.task_kind === "string" && o.task_kind ? { task_kind: o.task_kind } : {}),
+      ...(typeof o.title === "string" && o.title ? { title: o.title } : {}),
+      ...(typeof o.status === "string" && o.status ? { status: o.status } : {}),
+      ...(typeof o.creator_type === "string" && o.creator_type
+        ? { creator_type: o.creator_type }
+        : {}),
+      ...(typeof o.creator_id === "string" && o.creator_id
+        ? { creator_id: o.creator_id }
+        : {}),
+      ...(typeof o.assignee_id === "string" && o.assignee_id
+        ? { assignee_id: o.assignee_id }
+        : {}),
+      ...(typeof o.description === "string" && o.description
+        ? { description: o.description }
+        : {}),
+      ...(typeof o.cancel_reason === "string" && o.cancel_reason
+        ? { cancel_reason: o.cancel_reason }
+        : {}),
+      ...(typeof o.main_task_id === "string" && o.main_task_id
+        ? { main_task_id: o.main_task_id }
+        : {}),
+      ...(typeof o.lease_until === "string" && o.lease_until
+        ? { lease_until: o.lease_until }
+        : {}),
+      ...(typeof o.version === "number" ? { version: o.version } : {}),
+      ...(typeof o.created_at === "string" ? { created_at: o.created_at } : {}),
+      ...(typeof o.updated_at === "string" ? { updated_at: o.updated_at } : {}),
+      ...(o.metadata_json !== undefined ? { metadata_json: o.metadata_json } : {}),
+    }))
+    .filter((r) => r.id !== "");
+}
+
+/** metadata_json 防御解析（JSON 字符串或对象；非法 = 空对象）。 */
+function parseTaskMetadata(meta: unknown): Record<string, unknown> {
+  if (meta && typeof meta === "object") return meta as Record<string, unknown>;
+  if (typeof meta === "string" && meta.trim()) {
+    try {
+      const o = JSON.parse(meta) as unknown;
+      return o && typeof o === "object" ? (o as Record<string, unknown>) : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
+/** beta9.48 T1 双源合并（纯函数，node --test / vitest 直接加载）：
+ * 服务域任务行（LIVE 正源）× legacy tasks_detail（/workflow 投影 / task/v1
+ * 回落装配）= 服务域优先（Issue A service-first 原则一致）：
+ * - 服务行命中既有 TaskDetail（按 task_id）→ 服务行字段覆盖同名冲突字段，
+ *   legacy 独有字段（result_status/deliverables/spec_path 等）保留；
+ * - 服务行未命中 → 新增条目（d41 旧代际场景 = 全部新增）。
+ * 无服务行（空/未取）= 原样返回 legacy（零行为变化）。 */
+export function mergeServiceTaskRows(
+  legacy: TaskDetail[] | undefined,
+  rows: ServiceTaskRow[] | undefined,
+): TaskDetail[] {
+  const base: TaskDetail[] = (legacy || []).map((td) => ({ ...td }));
+  const list = rows || [];
+  if (list.length === 0) return base;
+  const byId = new Map<string, TaskDetail>();
+  base.forEach((td) => {
+    if (td.task_id) byId.set(td.task_id, td);
+  });
+  for (const row of list) {
+    const meta = parseTaskMetadata(row.metadata_json);
+    const histRaw = meta.history;
+    const history: TaskDetail["history"] = Array.isArray(histRaw)
+      ? (histRaw as TaskDetail["history"])
+      : undefined;
+    const roomId = typeof meta.room_id === "string" ? meta.room_id : undefined;
+    const specText = typeof meta.spec === "string" ? meta.spec : undefined;
+    const merged: TaskDetail = {
+      task_id: row.id,
+      ...(row.project_uid ? { project_id: row.project_uid } : {}),
+      ...(row.title ? { title: row.title } : {}),
+      ...(row.status ? { status: row.status } : {}),
+      ...(row.assignee_id ? { assigned_to: row.assignee_id } : {}),
+      ...(row.creator_id ? { creator_id: row.creator_id } : {}),
+      ...(row.description ? { summary: row.description } : {}),
+      ...(row.cancel_reason ? { cancel_reason: row.cancel_reason } : {}),
+      ...(row.task_kind ? { task_kind: row.task_kind } : {}),
+      ...(row.main_task_id ? { main_task_id: row.main_task_id } : {}),
+      ...(row.lease_until ? { lease_until: row.lease_until } : {}),
+      ...(roomId ? { room_id: roomId } : {}),
+      ...(specText ? { spec: specText } : {}),
+      ...(history ? { history } : {}),
+    };
+    const existing = byId.get(row.id);
+    if (existing) {
+      // 服务域优先：服务行实有字段覆盖；legacy 独有字段保留（Object.assign
+      // 前以 legacy 为底再写入服务值 = 冲突取服务域）。缺失字段不抹除。
+      for (const [k, v] of Object.entries(merged)) {
+        if (v !== undefined) (existing as unknown as Record<string, unknown>)[k] = v;
+      }
+    } else {
+      base.push(merged);
+      byId.set(row.id, merged);
+    }
+  }
+  return base;
 }
 
 /** 对外缓存包装（workflow/projects，30s）。

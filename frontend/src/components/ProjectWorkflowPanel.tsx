@@ -26,7 +26,10 @@ import {
   type WorkflowEvent,
   type WorkflowNode,
   type ProjectTransitionEvent,
+  type ServiceTaskRow,
   fetchProjectTransitionEvents,
+  fetchProjectServiceTasks,
+  mergeServiceTaskRows,
 } from "../api";
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
@@ -138,19 +141,52 @@ function ProjectTopologyBody(
   const t = useThemeColors();
   const tr = useT();
 
+  // beta9.48 T1（双源合并，WORKFLOW-GRAV-REDESIGN D1）：服务域任务行 = 旧代际
+  // controller 下任务数据面的正源（/workflow 回 nodes:0/tasks_detail:0，服务行
+  // 携带 status/room_id/history/spec/main_task_id）。面板级取数 = 仅选中项目
+  // 一次往返（fetchProjectServiceTasks 30s 缓存），未选项目零额外请求；失败/空
+  // = 静默回退 legacy 投影（诚实，不造数据）。baseProject = 下游全部消费方
+  // （F4 作用域 / TopologyView / NodeDetailPanel / TaskInspectionDrawer）的
+  // 单一数据源 = room_id 进 tasks_detail 后 F4 房间作用域自动复活（D4）。
+  const [serviceRows, setServiceRows] = React.useState<ServiceTaskRow[] | null>(null);
+  React.useEffect(() => {
+    let dead = false;
+    setServiceRows(null);
+    void fetchProjectServiceTasks(project.runId)
+      .then((rows) => {
+        if (!dead) setServiceRows(rows);
+      })
+      .catch(() => {
+        if (!dead) setServiceRows(null);
+      });
+    return () => {
+      dead = true;
+    };
+  }, [project.runId]);
+  const baseProject = React.useMemo<WorkflowEvent>(
+    () =>
+      serviceRows && serviceRows.length > 0
+        ? {
+            ...project,
+            taskDetails: mergeServiceTaskRows(project.taskDetails, serviceRows),
+          }
+        : project,
+    [project, serviceRows],
+  );
+
   // F4 作用域裁剪（纯函数，未选/房间/全项目三态语义在 lib 内固化）。
   const scoped = React.useMemo(
-    () => scopeProjectWorkflow(project, scopeRoomId),
-    [project, scopeRoomId],
+    () => scopeProjectWorkflow(baseProject, scopeRoomId),
+    [baseProject, scopeRoomId],
   );
   const { tasksScoped, nodesScoped, isTaskRoomScope } = scoped;
   // 任务房作用域 → 给 TopologyView 传裁剪子集（项目级图只画该房间任务/节点）。
   const scopedProject = React.useMemo(
     () =>
       isTaskRoomScope
-        ? { ...project, taskDetails: tasksScoped, nodes: nodesScoped }
-        : project,
-    [project, isTaskRoomScope, tasksScoped, nodesScoped],
+        ? { ...baseProject, taskDetails: tasksScoped, nodes: nodesScoped }
+        : baseProject,
+    [baseProject, isTaskRoomScope, tasksScoped, nodesScoped],
   );
   // beta9.44 P1：真实 DAG 判定（恢复 beta9.26「nodes>0 → DagTopo else D+」）。scopedProject
   // = F4 房间作用域已裁剪（任务房 scope 下 nodes 已过滤 = 该房间真实节点）。
@@ -419,7 +455,7 @@ function ProjectTopologyBody(
       </div>
 
       <TaskInspectionDrawer
-        ev={project}
+        ev={baseProject}
         taskId={inspectTaskId}
         onClose={() => setInspectTaskId(null)}
         metaSupported={metaSupported}

@@ -620,4 +620,13 @@ export const workflowDict: Record<string, { en: string }> = {
   "点项目节点进入项目页，点任务节点巡检": {
     en: "Click a project node to open its page; click a task node to inspect",
   },
+  // beta9.48（WORKFLOW-GRAV-REDESIGN D2/D3/D6）：拓扑边三型图例 + 卡住/空态/规格。
+  "卡住": { en: "Stuck" },
+  "执行": { en: "Executes" },
+  "归属": { en: "Affiliation" },
+  "规格": { en: "Spec" },
+  "该项目还没有任务": { en: "This project has no tasks yet" },
+  "服务域任务行 / DAG 节点登记后自动出现": {
+    en: "Service task rows / DAG nodes will appear automatically once registered",
+  },
 };
