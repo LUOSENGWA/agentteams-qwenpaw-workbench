@@ -388,7 +388,9 @@ export default function ResourceCards({
               onChanged={() => invalidateTags(["admin", "teams"])}
             />
           ) : (
-            <SkillCenter onlyWorker={worker.name} sections={["catalog", "matrix"]} />
+            // L2 会话（无 admin token）→ SkillCenter L2 模式（?team=本团队目录）；
+            // 缺 l2 时 L2 用户走无 team 调用 → Controller 400 "team scope required"。
+            <SkillCenter l2={!hasToken} onlyWorker={worker.name} sections={["catalog", "matrix"]} />
           );
           // 技能装载/启用异常（1.2.8 运行时自报）：有值才渲染 Alert（零噪音）。
           const swarns = worker.skillWarnings;
