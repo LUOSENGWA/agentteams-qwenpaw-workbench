@@ -77,6 +77,9 @@ export interface TaskDetail {
   spec?: string;
   /** 租约截止（服务域 lease_until；assigned + 已过期 = 卡住标记）。 */
   lease_until?: string;
+  /** beta9.49：任务房显示名（权威 /rooms 端点 title；join 命中才有）。
+   * room_id 仍存 Matrix 原始房间 id（寻址/比较正源），title 仅展示。 */
+  room_title?: string;
 }
 
 export interface WorkflowEvent {
@@ -607,6 +610,35 @@ export async function fetchProjectServiceTasks(
     .filter((r) => r.id !== "");
 }
 
+/** beta9.49：权威任务房绑定（/api/v1/projects/{id}/rooms 响应 kind="task"
+ * 条目；task_id = 服务域任务行 id = 服务行 id 同空间，LIVE 交叉验证通过）。
+ * room_id = 服务域 tasks.origin_room_id 列（创建路径一次性写入，origin-family
+ * 不可变）——唯一透出该列的读路径就是本端点（公开任务行序列化器不含该字段，
+ * 见 ROOM-ROOT-CAUSE-20261127.md §1.3）。 */
+export interface TaskRoomBinding {
+  room_id: string;
+  title?: string;
+}
+
+/** beta9.49：从服务行 metadata_json 提取任务房（S4 残留文档 fallback 形态），
+ * 三源优先级镜像服务域 resolveTaskOriginRoom（handler_projects.go @ 9de5add）：
+ * ① meta.room_id（legacy task meta 直接键，16-数据模型 §1.3 形态）
+ * ② meta.source_room_id（controller handoff meta document）
+ * ③ meta.task_origin.room_id（同文档嵌套形态）。
+ * 均缺 = undefined（诚实无标注；权威 origin_room_id 列走 TaskRoomBinding 通道）。 */
+function extractTaskRoomFromMeta(meta: Record<string, unknown>): string | undefined {
+  const direct = meta.room_id;
+  if (typeof direct === "string" && direct.trim()) return direct.trim();
+  const src = meta.source_room_id;
+  if (typeof src === "string" && src.trim()) return src.trim();
+  const origin = meta.task_origin;
+  if (origin && typeof origin === "object") {
+    const nested = (origin as Record<string, unknown>).room_id;
+    if (typeof nested === "string" && nested.trim()) return nested.trim();
+  }
+  return undefined;
+}
+
 /** metadata_json 防御解析（JSON 字符串或对象；非法 = 空对象）。 */
 function parseTaskMetadata(meta: unknown): Record<string, unknown> {
   if (meta && typeof meta === "object") return meta as Record<string, unknown>;
@@ -627,10 +659,15 @@ function parseTaskMetadata(meta: unknown): Record<string, unknown> {
  * - 服务行命中既有 TaskDetail（按 task_id）→ 服务行字段覆盖同名冲突字段，
  *   legacy 独有字段（result_status/deliverables/spec_path 等）保留；
  * - 服务行未命中 → 新增条目（d41 旧代际场景 = 全部新增）。
- * 无服务行（空/未取）= 原样返回 legacy（零行为变化）。 */
+ * 无服务行（空/未取）= 原样返回 legacy（零行为变化）。
+ * beta9.49：第三参 taskRooms = 权威任务房绑定（/rooms 端点 kind="task" 条目，
+ * 服务域 tasks.origin_room_id 列的唯一透出读路径）。room_id 优先级 =
+ * 权威端点绑定 > metadata_json 三源 fallback（extractTaskRoomFromMeta）；
+ * 两者皆缺 = 不注入（诚实无标注）。room_title 仅权威绑定携带（端点 title）。 */
 export function mergeServiceTaskRows(
   legacy: TaskDetail[] | undefined,
   rows: ServiceTaskRow[] | undefined,
+  taskRooms?: Map<string, TaskRoomBinding>,
 ): TaskDetail[] {
   const base: TaskDetail[] = (legacy || []).map((td) => ({ ...td }));
   const list = rows || [];
@@ -645,7 +682,15 @@ export function mergeServiceTaskRows(
     const history: TaskDetail["history"] = Array.isArray(histRaw)
       ? (histRaw as TaskDetail["history"])
       : undefined;
-    const roomId = typeof meta.room_id === "string" ? meta.room_id : undefined;
+    // beta9.49：权威绑定优先；缺权威时退回 metadata_json 三源 fallback。
+    const authRoom = taskRooms ? taskRooms.get(row.id) : undefined;
+    const roomId = authRoom
+      ? authRoom.room_id
+      : extractTaskRoomFromMeta(meta);
+    const roomTitle =
+      authRoom && typeof authRoom.title === "string" && authRoom.title.trim()
+        ? authRoom.title.trim()
+        : undefined;
     const specText = typeof meta.spec === "string" ? meta.spec : undefined;
     const merged: TaskDetail = {
       task_id: row.id,
@@ -660,6 +705,7 @@ export function mergeServiceTaskRows(
       ...(row.main_task_id ? { main_task_id: row.main_task_id } : {}),
       ...(row.lease_until ? { lease_until: row.lease_until } : {}),
       ...(roomId ? { room_id: roomId } : {}),
+      ...(roomTitle ? { room_title: roomTitle } : {}),
       ...(specText ? { spec: specText } : {}),
       ...(history ? { history } : {}),
     };

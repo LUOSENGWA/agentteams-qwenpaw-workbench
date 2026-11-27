@@ -44,6 +44,16 @@ function kindLabel(kind: TopoNode["kind"], tr: (k: string) => string): string {
   return tr("执行者");
 }
 
+/** beta9.49：Matrix 房间 id → 本地部分（`!room-name:server` → `room-name`；
+ * 无前缀/无冒号 = 原样）。仅展示用（卡片房间行），寻址仍用原始值。 */
+function roomLocalName(roomId: string): string {
+  let s = roomId.trim();
+  if (s.startsWith("!")) s = s.slice(1);
+  const colon = s.indexOf(":");
+  if (colon >= 0) s = s.slice(0, colon);
+  return s || roomId;
+}
+
 export function TopologyView(props: TopologyViewProps) {
   const { events, project, scope, t, tr, initialLevel, onSelectProject, onSelectTask, levels } = props;
   const { narrow } = useWbViewport();
@@ -446,6 +456,18 @@ export function TopologyView(props: TopologyViewProps) {
                   </div>
                 ) : n.sub ? (
                   <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{n.sub}</div>
+                ) : null}
+                {/* beta9.49（指令②房间归属上图面）：任务房归属行——仅
+                    kind="task" 且 mergeServiceTaskRows 注入了 room_id
+                    （权威 /rooms 绑定 > metadata_json fallback）时渲染；
+                    无数据 = 零变化（诚实空态语义同现有 sub 行）。 */}
+                {n.kind === "task" && n.roomId ? (
+                  <div
+                    title={"⌂ " + (n.roomTitle || n.roomId)}
+                    style={{ fontSize: 10.5, color: t.textSecondary, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
+                  >
+                    ⌂ {n.roomTitle || roomLocalName(n.roomId)}
+                  </div>
                 ) : null}
               </button>
             );

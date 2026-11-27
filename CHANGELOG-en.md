@@ -1,3 +1,29 @@
+## 0.5.2-beta9.49 (1.2.9+ unified line · batch 9.49: task-graph room attribution (D1 rooms join) + F4 data-plane revival · 2026-11-27)
+
+> **Trigger**: user's five-point ruling item ② "the room issue is still unresolved" — root cause adjudicated (ROOM-ROOT-CAUSE-20261127.md): the service-plane task↔room machinery and data model are complete and LIVE (tasks.origin_room_id column + D1 rooms endpoint + controller public proxy + workbench /rooms fetch all in place; live-verified Room-Association Proof carries 2 task rooms bound to concrete task rows), but the true "room issue" = **the frontend task-graph face never consumes the task-level room data it already fetches** (projectRooms kind=task entries fetched but never joined) + the public task-row serializer does not expose the room field. Layer A = pure plugin-side, zero backend changes: join the authoritative /rooms endpoint task-room bindings (the only read path that surfaces the service-plane tasks.origin_room_id column) → room attribution lands on the graph face + NodeDetailPanel "Open task room" button lights up on its own + F4 room scope revives automatically (data-driven, mechanism untouched).
+
+### Changes
+
+1. **Data-plane extension** (src/api/domains/workflow.ts): TaskDetail gains room_title (display name only, from the authoritative endpoint's title); new exported TaskRoomBinding = { room_id, title? } (the /rooms endpoint's kind="task" entry shape); mergeServiceTaskRows(legacy, rows, taskRooms?) gains an optional third argument = authoritative task-room bindings (room_id precedence = authoritative endpoint binding > metadata_json three-source fallback); new extractTaskRoomFromMeta mirrors the service-side resolveTaskOriginRoom precedence (① meta.room_id direct key ② meta.source_room_id ③ meta.task_origin.room_id) = the fallback when the authoritative binding is absent.
+2. **Panel injection** (src/components/ProjectWorkflowPanel.tsx): new prop projectRooms?: ProjectRoomsResponse | null (WorkbenchPage's existing roomsByProject fetch-on-select + 15 s cache = zero extra requests); taskRoomMap = kind="task" entries → Map(task_id → binding) (join key = service-row id = same space as the endpoint's task_id, cross-verified against LIVE); the merge's third argument engages only when non-empty; null (endpoint not deployed) / undefined (not fetched yet) = empty map = fall back to the metadata_json sources (honest degradation, no fabricated data).
+3. **Data flow** (src/WorkbenchPage.tsx): ProjectWorkflowPanel += projectRooms pass-through (one line).
+4. **Graph-face render** (src/workflowboard/topologyModel.ts + TopologyView.tsx): TopoNode gains roomId/roomTitle; buildProjectGraph copies TaskDetail.room_id/room_title onto task nodes; TopologyView task node cards gain a room-attribution line "⌂ {room title | room local name}" (rendered only for kind="task" nodes with an injected room_id = honest-empty semantics; the full room id lands in the title attribute).
+5. **Node detail** (src/workflowboard/NodeDetailPanel.tsx): **zero changes** — the existing "Room" meta row + "Open task room" button light up on their own once task.room_id is injected.
+6. **F4 room scope**: workflowScope.ts **zero changes** — once room_id lands in tasks_detail, hasRoomAttribution = tasks.some(td => !!td.room_id) flips to true = opening a task room auto-cuts to that room's task subset (data-driven revival, consistent with the design doc's "F4 machinery preserved as-is").
+7. **Unit tests** (frontend/tests/beta9.49-room-attribution.vitest.test.ts): 11 cases = authoritative binding / three-source precedence matrix / honest empty / dual-shape defensive parse / node pass-through / F4 revival chain both sides. All green; beta9.48 regression 13/13; tsc --noEmit zero errors; i18n gate missing=0 duplicates=0 (zero new dictionary entries — reuses the existing "Task room" / "Room" / "Open task room").
+
+### d41 LIVE acceptance
+
+- Room-Association Proof project graph face = 2 task nodes show task-room attribution lines (!proof-task-room / !proof-metaroom, corresponding to "proof task explicit room" / "proof task meta-doc room");
+- F1A3 / S8A3 / flow24 = no room data → no room line (honest empty state, zero JS errors);
+- F4: opening a task room on the proof project page auto-cuts the workflow rail to that room's task subset.
+
+### Known boundaries (honest notes)
+
+- d41's existing task rows (20 rows, 7 project-bound) carry no room context = Layer D does not backfill (legacy meta.json history is not in the service-plane DB = nothing to fill from);
+- real-flow task room context (the coordinator's start_task create path passing room_id) = Layer C = post-ruling item (same batch as the Issue A agent-layer protocol-deadlock fix direction);
+- public task-row serializer exposing origin_room_id = Layer B (small controller Go change + image rebuild) = user-ruling item (D7 class).
+
 ## 0.5.2-beta9.48 (1.2.9+ unified line · batch 9.48: workflow graph dual-source merge + reference-semantics restore (d41 data-plane starvation fix, frontend plane) · 2026-11-27)
 
 > **Trigger**: user's five-point ruling (WORKFLOW-GRAV-REDESIGN-20261127.md §0) — "the workflow graph needs MAJOR optimization (it renders this tiny strip — who is it for?)" + "the room issue is still unresolved" + "much of the meaning is still lost". Live probes fixed the root cause: on d41, ALL 17 projects return nodes:[]/edges:[]/tasks_detail:0 from /workflow (old-gen controller's buildWorkflow reads legacy meta.json only), while the service-plane /api/v1/tasks rows hold the full truth (status/room_id/history/spec/main_task_id/assignee) — **the service-first read plane (same architecture as Issue A) was never migrated to the workflow plane**. Frontend fix = panel-level dual-source merge (one round-trip per SELECTED project only, 30s cache, zero extra requests for unselected projects) + reference-semantics restore (agentteams-dashboard / LangGraph original semantics).

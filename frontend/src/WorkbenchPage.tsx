@@ -1040,6 +1040,9 @@ export default function WorkbenchPage() {
       scopeRoomId={scopeRoom?.id}
       scopeRoomName={scopeRoom?.name}
       teamScopeId={selectedTeamId || undefined}
+      projectRooms={
+        selectedProjectEv ? roomsByProject[selectedProjectEv.runId] : undefined
+      }
       onOpenProject={openProject}
       onGotoRoom={handleGotoRoom}
       onOpenArtifacts={(locator) => {

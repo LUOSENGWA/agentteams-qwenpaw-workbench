@@ -1,3 +1,29 @@
+## 0.5.2-beta9.49（1.2.9+ 统一线 · 批次 9 子批 49：任务图房间归属（D1 rooms join）+ F4 数据面复活 · 2026-11-27）
+
+> **起因**：用户五点裁决②「房间问题仍未解」根因定案（ROOM-ROOT-CAUSE-20261127.md）：服务域 task↔room 机制与数据模型完整且 LIVE（tasks.origin_room_id 列 + D1 rooms endpoint + controller 公开代理 + workbench /rooms 取数全部在位，LIVE 实证 Room-Association Proof 2 task rooms 绑定到具体任务行），但「房间问题」真身 = **前端任务图面从未消费已取到的 task 级房间数据**（projectRooms kind=task 条目悬置未 join）+ 公开任务行序列化器不透出 room 字段。Layer A = 纯插件侧、零后端改动：join 权威 /rooms 端点任务房绑定（服务域 tasks.origin_room_id 列的唯一透出读路径）→ 房间归属上图面 + NodeDetailPanel「打开任务房」按钮自动点亮 + F4 房间作用域自动复活（数据驱动，机制零改动）。
+
+### 改动
+
+1. **数据面扩展**（src/api/domains/workflow.ts）：TaskDetail += room_title（仅显示名，权威端点 title）；新 export TaskRoomBinding = { room_id, title? }（/rooms 端点 kind="task" 条目形状）；mergeServiceTaskRows(legacy, rows, taskRooms?) 第三参 = 权威任务房绑定（room_id 优先级 = 权威端点绑定 > metadata_json 三源 fallback）；新 extractTaskRoomFromMeta 镜像服务域 resolveTaskOriginRoom 优先级（① meta.room_id 直接键 ② meta.source_room_id ③ meta.task_origin.room_id）= 权威缺时 fallback。
+2. **面板注入**（src/components/ProjectWorkflowPanel.tsx）：新 prop projectRooms?: ProjectRoomsResponse | null（WorkbenchPage 既有 roomsByProject 选中即取 + 15s 缓存 = 零额外请求）；taskRoomMap = kind="task" 条目 → Map(task_id → binding)（join key = 服务行 id = 端点 task_id 同空间，LIVE 交叉验证通过）；merge 第三参仅非空生效；null（端点未部署）/ undefined（尚未取）= 空表 = 退回 metadata_json fallback（诚实降级，不造数据）。
+3. **数据流**（src/WorkbenchPage.tsx）：ProjectWorkflowPanel += projectRooms 传参（1 行）。
+4. **图面渲染**（src/workflowboard/topologyModel.ts + TopologyView.tsx）：TopoNode += roomId/roomTitle；buildProjectGraph 透传 TaskDetail.room_id/room_title 到任务节点；TopologyView 任务节点卡 += 房间归属行「⌂ {房间标题 | 房间本地名}」（仅 kind="task" 且 room_id 注入时渲染 = 诚实空态语义；房间 id 全文进 title 属性）。
+5. **节点详情**（src/workflowboard/NodeDetailPanel.tsx）：**零改动**——既有「房间归属」meta 行 + 「打开任务房」按钮在 task.room_id 注入后自动点亮。
+6. **F4 房间作用域**：workflowScope.ts **零改动**——room_id 进 tasks_detail 后 hasRoomAttribution = tasks.some(td => !!td.room_id) 翻 true = 打开任务房自动裁剪该房间任务子集（数据驱动复活，设计文档 L206「F4 机制原样保留」一致）。
+7. **单测**（frontend/tests/beta9.49-room-attribution.vitest.test.ts）：11 用例 = 权威绑定 / 三源优先级矩阵 / 诚实空态 / 双形防御解析 / 节点透传 / F4 复活链两面。全绿；beta9.48 回归 13/13；tsc --noEmit 零错误；i18n 门 missing=0 duplicates=0（零新增字典项，复用既有「任务房」/「房间归属」/「打开任务房」）。
+
+### d41 LIVE 验收
+
+- Room-Association Proof 项目图面 = 2 任务节点显示任务房归属行（!proof-task-room / !proof-metaroom，对应「proof task explicit room」/「proof task meta-doc room」）；
+- F1A3 / S8A3 / flow24 = 无房间数据 → 无房间行（诚实空态，JS 零错误）；
+- F4：proof 项目页打开任务房时工作流右栏自动切到该房间任务子集。
+
+### 已知边界（诚实标注）
+
+- d41 存量任务行（20 行，7 项目绑定）无 room 上下文 = Layer D 不回填（legacy meta.json 历史不在服务域 DB = 无米可填）；
+- 真实流程任务 room 上下文（coordinator start_task 创建路径传 room_id）= Layer C = 后裁决项（与 Issue A agent 层协议死锁修复方向同批）；
+- 公开任务行序列化器 origin_room_id 透出 = Layer B（controller Go 小改 + 镜像重编）= 用户裁决项（D7 类）。
+
 ## 0.5.2-beta9.48（1.2.9+ 统一线 · 批次 9 子批 48：工作流图谱双源合并 + 参考语义恢复（d41 数据面饿死根治，前端面）· 2026-11-27）
 
 > **起因**：用户五点裁决（WORKFLOW-GRAV-REDESIGN-20261127.md §0）——「工作流图谱需要大优化（现在渲染这么小一条给谁看啊）」+「房间问题还是没解决」+「还差很多意思」。LIVE 探针定根因：d41 全部 17 项目 /workflow = nodes:[]/edges:[]/tasks_detail:0（旧代际 controller 的 buildWorkflow 只读 legacy meta.json），而服务域 /api/v1/tasks 行持有全部真相（status/room_id/history/spec/main_task_id/assignee）——**服务优先读取面（Issue A 同构）未迁移到工作流面**。前端面修法 = 面板级双源合并（仅选中项目一次往返，30s 缓存，未选项目零请求）+ 参考语义恢复（agentteams-dashboard/LangGraph 原义）。

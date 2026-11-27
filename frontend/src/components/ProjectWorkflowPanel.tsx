@@ -27,6 +27,8 @@ import {
   type WorkflowNode,
   type ProjectTransitionEvent,
   type ServiceTaskRow,
+  type ProjectRoomsResponse,
+  type TaskRoomBinding,
   fetchProjectTransitionEvents,
   fetchProjectServiceTasks,
   mergeServiceTaskRows,
@@ -57,6 +59,12 @@ export interface ProjectWorkflowPanelProps {
   scopeRoomId?: string;
   /** 作用域房间显示名（头部作用域行）。 */
   scopeRoomName?: string;
+  /** beta9.49：项目权威房间列表（/api/v1/projects/{id}/rooms；WorkbenchPage
+   * 选中即取 + 15s 缓存 = roomsByProject 同一数据源）。null = 端点未部署
+   *（诚实无房间数据）；undefined = 尚未取（同样按无数据处理，不造数据）。
+   * kind="task" 条目 = 服务域 tasks.origin_room_id 列的透出（任务房归属
+   * join 键 task_id = 服务行 id），进 mergeServiceTaskRows 第三参。 */
+  projectRooms?: ProjectRoomsResponse | null;
   /** 拓扑项目节点点击 = 下钻切换左栏选中项目。 */
   onOpenProject?: (runId: string) => void;
   /** 节点详情动作：打开任务房。 */
@@ -137,7 +145,7 @@ export function ProjectWorkflowPanel(props: ProjectWorkflowPanelProps) {
 function ProjectTopologyBody(
   props: ProjectWorkflowPanelProps & { project: WorkflowEvent },
 ) {
-  const { project, events, scopeRoomId, scopeRoomName, onOpenProject, onGotoRoom, onOpenArtifacts } = props;
+  const { project, events, scopeRoomId, scopeRoomName, projectRooms, onOpenProject, onGotoRoom, onOpenArtifacts } = props;
   const t = useThemeColors();
   const tr = useT();
 
@@ -163,15 +171,28 @@ function ProjectTopologyBody(
       dead = true;
     };
   }, [project.runId]);
+  // beta9.49：权威任务房绑定表（/rooms 端点 kind="task" 条目；join key =
+  // task_id = 服务行 id 同空间）。null（端点未部署）与 undefined（尚未取）
+  // 均 = 空表 = merge 退回 metadata_json 三源 fallback（诚实降级，不造数据）。
+  const taskRoomMap = React.useMemo<Map<string, TaskRoomBinding> | undefined>(() => {
+    const rooms = (projectRooms && Array.isArray(projectRooms.rooms)) ? projectRooms.rooms : [];
+    const m = new Map<string, TaskRoomBinding>();
+    rooms.forEach((r) => {
+      if (r.kind === "task" && r.task_id && r.room_id) {
+        m.set(r.task_id, r.title ? { room_id: r.room_id, title: r.title } : { room_id: r.room_id });
+      }
+    });
+    return m.size > 0 ? m : undefined;
+  }, [projectRooms]);
   const baseProject = React.useMemo<WorkflowEvent>(
     () =>
       serviceRows && serviceRows.length > 0
         ? {
             ...project,
-            taskDetails: mergeServiceTaskRows(project.taskDetails, serviceRows),
+            taskDetails: mergeServiceTaskRows(project.taskDetails, serviceRows, taskRoomMap),
           }
         : project,
-    [project, serviceRows],
+    [project, serviceRows, taskRoomMap],
   );
 
   // F4 作用域裁剪（纯函数，未选/房间/全项目三态语义在 lib 内固化）。

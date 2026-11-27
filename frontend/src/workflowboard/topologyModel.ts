@@ -30,6 +30,11 @@ export type TopoNode = {
   /** beta9.48 T3（D2，dashboard 卡住节点原义）：blocked/failed 或
    * assigned + 租约已过期 = 红点徽标。 */
   stuck?: boolean;
+  /** beta9.49（指令②房间归属上图面）：任务房 Matrix 房间 id（TaskDetail.room_id
+   * 正源 = 权威 /rooms 端点绑定 > metadata_json 三源 fallback；无 = 不渲染）。 */
+  roomId?: string;
+  /** beta9.49：任务房显示名（权威端点 title；缺 = 用房间 id 本地部分）。 */
+  roomTitle?: string;
 };
 
 export type TopoEdge = {
@@ -173,6 +178,10 @@ export function buildProjectGraph(ev: WorkflowEvent): TopoGraph {
       // beta9.48 T3（D2）：执行高亮 + 卡住标记（纯数据面，渲染在 TopologyView）。
       active: classifyStatus(tk.status) === "running",
       stuck: isStuckTask(tk),
+      // beta9.49（指令②房间归属上图面）：任务房归属（mergeServiceTaskRows
+      // 注入的 TaskDetail.room_id/room_title；无 = undefined = 渲染零变化）。
+      roomId: tk.room_id || undefined,
+      roomTitle: tk.room_title || undefined,
     });
     edges.push({ id: rootId + "->" + taskNodeId, from: rootId, to: taskNodeId, kind: "belongs" });
     const who = tk.assigned_to || "";
