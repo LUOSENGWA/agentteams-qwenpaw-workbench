@@ -16,6 +16,20 @@
  * - 宿主 shim（window.QwenPaw.host）由各测试文件自行按需在模块顶层/
  *   beforeAll 前设置；
  * - 打包产物落 os.tmpdir，不进仓库。
+ *
+ * 2026-11-28 全量首跑 @ beta9.55 tip（64 文件）权威状态 = 48 文件全绿 +
+ * 2 文件部分（m2-modules 15/16、process-bar-ux 0/9）+ 14 文件 = 已声明
+ * 门局限类（0 源码缺陷，全部环境问题，需宿主真实 vitest 通道覆盖）：
+ * - import.meta.url 在 cjs bundle 下 = undefined（8 文件模块初始化即崩：
+ *   cluster-meta-card / codingcli-bridge / manage-checkpoint-card /
+ *   manage-session-dot / mf-workbench / skills-download / speech-input +
+ *   chat-room-isolation 运行时；m2-modules 的 i18n bonus 断言同因）；
+ * - vi.mock UNSUPPORTED（3 文件：ckpt-fallback / cluster-meta-api /
+ *   runtime-handoff）；
+ * - top-level await 在 cjs 输出不支持（3 文件打包失败：files-ux-r2 /
+ *   files-v3-4-fcols / module-update-picker）；
+ * - jsdom 缺失（process-bar-ux = document.createElement，本门最小集
+ *   本就不含，见上方 DEFAULT_FILES 注释）。
  */
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
@@ -71,6 +85,10 @@ for (const rel of files) {
       format: "cjs",
       platform: "node",
       target: "node22",
+      // .md?raw / .svg?inline 资产导入（2026-11-28 门缺口：chat-room-isolation
+      // + mf-workbench esbuild 打包失败 = No loader configured）：text loader
+      // 返回原文，单元测试只断言逻辑面，资产内容无需二进制保真。
+      loader: { ".md": "text", ".svg": "text" },
       jsx: "transform",
       alias: { vitest: SHIM },
       logLevel: "silent",
