@@ -1,3 +1,35 @@
+## 0.5.2-beta9.55（1.2.9+ 统一线 · 批次 9 子批 55：L2 env 卡 502 收口 + 工作区文件契约根修复 · 2026-11-27）
+
+> **起因**：worker 详情面板末轮 L1/L2 双账号表面全测发现两处 UI 缺陷。
+
+### 改动
+
+1. **L2 环境变量与网关卡展开 502** = `L1_ONLY_CARD_IDS` 漏 "env" = runtime-env 端点 L1-only（服务端对 L2 身份 403/502 显式拒绝），而 L2 的 worker 对象走 slim 列表投影（R1/#179 spec+status 投影，envEditable 恒 undefined），ResourceCards 的 envEditable !== false 门对 L2 永不命中 → 卡恒渲染 → 展开即 502。env 入 L1_ONLY_CARD_IDS 整卡隐藏（与 cfg/llm/upgrade 同语义）；L1 会话不受影响（envEditable=true 照常出卡）。
+2. **工作区文件卡展开必 400** = UI 假设 "" = 根列表，controller validateKbPath 契约 = 无根列表（path=="" → 400 "path is required (memory/ or digest/)"，仅 memory / digest 两个根目录）。修 = 默认 dir="memory" + memory/digest 双根切换按钮（替代不存在的"根目录"按钮），desc 同步为 "memory / digest · 文本可编辑"（EN 词典条目同步更新为 "memory / digest · editable text"，旧条目替换不残留）。
+
+### 验证
+
+- L2（QW3 l2-tester ZH）= env 卡消失 + 工作区文件 memory 根 tree?path=memory 200 + >=400 回数回 baseline 7（原 7 + tree?path= 400 + runtime-env 502 = 9 → 7）；
+- L1（QW2 admin EN）= env 卡保留 + 工作区文件 memory 根 200 + EN desc 正确 + 无新 >=400；双端 banner = beta9.55。
+
+### 文件
+
+ResourceCards.tsx（L1_ONLY_CARD_IDS + env，desc）/ WorkerWorkspaceFilesPanel.tsx（默认根 + 根切换 + 注释）/ i18n/domains/manage.ts（desc 词典条目替换）/ plugin.json + frontend/package.json + dist。
+
+## 0.5.2-beta9.54（1.2.9+ 统一线 · 批次 9 子批 54：L2 worker 详情「技能」区 400 修复 · 2026-11-27）
+
+> **起因**：L2 账号 worker 详情面板「技能」区目录层空白 = GET /api/v1/skills 400 "team scope required"。
+
+### 改动
+
+1. **L2 技能区 400** = 根因 = ResourceCards case "skills" qwenpaw-runtime 分支未传 l2 标志（组件默认 l2=false）= L2 用户走 L1 路径无 team 参数调用 → Controller 400 → L2 技能区目录层空白。修复 = `l2={!hasToken}`（hasToken = isAdmin 同源取反）；L2 模式 = ?team=本团队目录 + L2 scoped 矩阵（仅 skills 可写）；L1 行为零变更。
+
+### 验证
+
+- QW3 L2 `/api/v1/skills?team=d41-team` 200 + 技能区 L2 渲染全量；
+- QW2 L1 无 team 200 = 双账号回归干净；
+- dist = vite build 782 模块。
+
 ## 0.5.2-beta9.53（1.2.9+ 统一线 · 批次 9 子批 53：dist 交付物同步 = beta9.50–9.52 修复物化 · 2026-11-27）
 
 > **起因**：repo 惯例 `dist/index.js` 是交付物保留提交（仅 `dist/*.map` 忽略），但近三个 commit beta9.50（cc74c2d）/ beta9.51（a5f8958）/ beta9.52（780879a）均为 source-only，dist 交付物停留在 beta9.49（6398cda）构建 = 容器部署态与 repo tip 三版脱节。本 commit = `vite build` 重建（782 模块）+ 版本 bump，无新增功能变更。
