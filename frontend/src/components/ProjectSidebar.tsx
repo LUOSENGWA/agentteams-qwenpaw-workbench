@@ -13,7 +13,8 @@
 // 点项目行 = 选中（col2 过滤到该项目房间）；再点 = 取消选中（返回全量）。
 import type * as ReactNS from "react";
 import { type ProjectRoomsResponse, type TeamRoom, type WorkflowEvent } from "../api";
-import { useT } from "../i18n";
+import { useT, translate } from "../i18n";
+import { TASK_STATUS_LABEL } from "../kanban/types";
 import { useThemeColors } from "../theme";
 import { MessageIcon, SearchIcon } from "./icons";
 import { ProjectRoomsColumn } from "./ProjectRoomsColumn";
@@ -497,7 +498,7 @@ export function ProjectSidebar({
                             flexShrink: 0,
                           }}
                         >
-                          {td.status || "—"}
+                          {td.status ? translate(TASK_STATUS_LABEL[td.status] || td.status) : "—"}
                         </antd.Tag>
                         {td.room_id ? (
                           <MessageIcon

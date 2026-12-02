@@ -1,3 +1,25 @@
+## 0.5.2-beta9.88（1.2.9+ 统一线 · 批次 9 子批 88：Projects 页任务行状态 Tag locale 化（缺陷 #22）· 2026-12-02）
+
+> **起因**：Round-19 QW3 zh 面 Home/Projects/Inbox 反向 parity sweep（补双端×双locale矩阵对称面）= Projects 页任务行状态 Tag「active」= 后端任务状态枚举值直接透出（zh 模式应显中文）。根因 = ProjectSidebar.tsx L500 `{td.status || "—"}` = 枚举值原样渲染。
+
+### 改动
+
+1. **kanban/types.ts + TASK_STATUS_LABEL 导出表**（10 任务状态枚举值 → zh 标签键：pending→待办 / assigned→已派发 / in_progress→进行中 / submitted→待验收 / completed→已完成 / revision→需修订 / failed→失败 / blocked→阻塞 / cancelled→已取消 / unknown→未知，与 KANBAN_COLUMNS zh 同源）。
+2. **ProjectSidebar.tsx L500 任务行状态 Tag locale 化**：`{td.status ? translate(TASK_STATUS_LABEL[td.status] || td.status) : "—"}`（未知状态回退原值 = 数据面观察项：ev.status 事件流状态域 = 非 workbench 枚举域，不翻译，登记观察）。
+3. **i18n/domains/workflow.ts +1 条目**（「阻塞」→ "Blocked"；其余 9 态键 = 既有条目跨域复用：待办/已派发/失败/未知/进行中/已完成/需修订/待验收/已取消）。
+4. **版本文件** = plugin.json + frontend/package.json → 0.5.2-beta9.88。
+
+### 验证
+
+- tsc 0 错（首次 build 前发现 workflow.ts L416「需修订」重复属性 = 既有键跨域已登记 = 删去新增重复条目后 TSC 0）+ dist 重建 + bundle 验证（Blocked ×3 / Assigned ×3 / To Do ×1）。
+- QW2/QW3 双机部署 + supervisorctl restart app + Projects 页任务行状态 Tag 复验。
+
+### 文件
+
+`frontend/src/kanban/types.ts`（+TASK_STATUS_LABEL）/ `frontend/src/components/ProjectSidebar.tsx`（import + L500）/ `frontend/src/i18n/domains/workflow.ts`（+「阻塞」）/ `plugin.json` / `frontend/package.json` / `dist/index.js`（重建）。
+
+> **状态** = 未提交（「推」batch 语义 = 待用户口令；do-not-push 红线不变）。
+
 ## 0.5.2-beta9.87（1.2.9+ 统一线 · 批次 9 子批 87：Worker/Manager lifecycle phase 标签 locale 化（缺陷 #21）· 2026-12-02）
 
 > **起因**：Round-18 QW3 zh 面 L2 可见域深测 = 团队详情 worker 行状态标签「Running」= 后端 lifecycle phase 枚举值直接透出（zh 模式应显中文）。根因 = WorkerManageShared.tsx phaseMeta() L56 `label: phase || "?"` = 枚举值原样返回不翻译。

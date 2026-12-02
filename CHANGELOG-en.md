@@ -1,3 +1,25 @@
+## 0.5.2-beta9.88 (1.2.9+ unified line · batch 9.88: Projects task-row status Tag localized (defect #22) · 2026-12-02)
+
+> **Trigger**: Round-19 QW3 zh-face Home/Projects/Inbox reverse parity sweep (completing the dual-end × dual-locale matrix symmetry face) found the Projects page task-row status Tag "active" = raw backend task-status enum leaking into zh mode. Root cause = ProjectSidebar.tsx L500 `{td.status || "—"}` rendered the enum value as-is.
+
+### Changes
+
+1. **kanban/types.ts + TASK_STATUS_LABEL export** (10 task-status enums → zh label keys: pending→待办 / assigned→已派发 / in_progress→进行中 / submitted→待验收 / completed→已完成 / revision→需修订 / failed→失败 / blocked→阻塞 / cancelled→已取消 / unknown→未知, same source as KANBAN_COLUMNS zh).
+2. **ProjectSidebar.tsx L500 task-row status Tag localized**: `{td.status ? translate(TASK_STATUS_LABEL[td.status] || td.status) : "—"}` (unknown statuses fall back to raw value = data-plane observation: ev.status event-stream status domain = not a workbench enum domain, left untranslated, registered as observation).
+3. **i18n/domains/workflow.ts +1 entry** (「阻塞」→ "Blocked"; the other 9 status keys = cross-domain reuse of existing entries: 待办/已派发/失败/未知/进行中/已完成/需修订/待验收/已取消).
+4. **Version files** = plugin.json + frontend/package.json → 0.5.2-beta9.88.
+
+### Verification
+
+- tsc 0 errors (first build attempt surfaced a duplicate property at workflow.ts L416「需修订」= existing key already registered cross-domain = removed my duplicate entry, then TSC 0) + dist rebuilt + bundle verified (Blocked ×3 / Assigned ×3 / To Do ×1).
+- QW2/QW3 dual deploy + supervisorctl restart app + Projects task-row status Tag re-check.
+
+### Files
+
+`frontend/src/kanban/types.ts` (+TASK_STATUS_LABEL) / `frontend/src/components/ProjectSidebar.tsx` (import + L500) / `frontend/src/i18n/domains/workflow.ts` (+「阻塞」) / `plugin.json` / `frontend/package.json` / `dist/index.js` (rebuilt).
+
+> **Status** = uncommitted ("push" batch semantics = awaiting user command; do-not-push red line unchanged).
+
 ## 0.5.2-beta9.87 (1.2.9+ unified line · batch 9.87: Worker/Manager lifecycle phase labels localized (defect #21) · 2026-12-02)
 
 > **Trigger**: Round-18 QW3 zh-face L2 visible-domain deep test found the team-detail worker row status label "Running" = raw backend lifecycle phase enum leaking into zh mode. Root cause = WorkerManageShared.tsx phaseMeta() L56 `label: phase || "?"` returned the enum value untranslated.

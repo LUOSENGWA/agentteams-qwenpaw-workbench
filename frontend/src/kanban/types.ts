@@ -143,6 +143,21 @@ export const KANBAN_COLUMNS: KanbanColumnDef[] = [
   { key: "unknown", zh: "未知", color: "#8c8c8c", description: "状态未知" },
 ];
 
+/** 任务状态 → 标签文案（与 KANBAN_COLUMNS zh 同源；ProjectSidebar 任务行状态 Tag
+ * 显示面用——此前 td.status 原样透出后端英文枚举值）。未知状态回退原值。 */
+export const TASK_STATUS_LABEL: Record<string, string> = {
+  pending: "待办",
+  assigned: "已派发",
+  in_progress: "进行中",
+  submitted: "待验收",
+  completed: "已完成",
+  revision: "需修订",
+  failed: "失败",
+  blocked: "阻塞",
+  cancelled: "已取消",
+  unknown: "未知",
+};
+
 /** 两行分组（dashboard 版式：「任务流程」= 正向生命周期五列；「需要关注」=
  * 异常/等待列——unknown 仅非空时显示，与 dashboard 一致；cancelled 归关注行）。 */
 export const KANBAN_COLUMN_GROUPS: Array<{ zh: string; keys: TaskStatus[] }> = [

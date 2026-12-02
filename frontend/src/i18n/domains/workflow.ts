@@ -171,6 +171,9 @@ export const workflowDict: Record<string, { en: string }> = {
   "已派发": { en: "Assigned" },
   "失败": { en: "Failed" },
   "未知": { en: "Unknown" },
+  // 任务状态标签补全（ProjectSidebar 任务行状态 Tag 显示面；TASK_STATUS_LABEL 消费；
+  // 其余 8 态键 = 既有条目跨域复用）。
+  "阻塞": { en: "Blocked" },
   "依赖 {n} 项": { en: "Depends on {n}" },
   "暂无看板数据——Agent 以 DAG 模式（workflow_run nodes）执行任务后这里会显示任务看板": {
     en: "No board data yet — shown once agents run tasks in DAG mode (workflow_run nodes)",
