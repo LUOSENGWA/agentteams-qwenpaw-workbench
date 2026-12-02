@@ -229,7 +229,7 @@ function WorkflowBoard(props: WorkflowBoardProps) {
       {/* 工具行：项目数 + ⓘ + 排序 + 刷新（看板唯一视图，无视图切换）。 */}
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
         <span style={{ fontSize: 12.5, color: t.textSecondary, flexShrink: 0 }}>
-          {tr("项目")}（{events.length}）
+          {tr("项目 {n} 个", { n: events.length })}
         </span>
         <WbTooltip
           title={tr(

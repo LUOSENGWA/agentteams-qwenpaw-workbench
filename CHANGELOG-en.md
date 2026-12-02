@@ -1,3 +1,21 @@
+## 0.5.2-beta9.91 (1.2.9+ unified line · batch 9.91: Task Board toolbar "Projects（n）" fullwidth-paren closure (defect #24) · 2026-12-02)
+
+> **Trigger**: Round-21 QW2 EN-face Task Board drawer LIVE check = toolbar "Projects（1）" = EN word + hardcoded fullwidth parens = same family as defect #20 (Projects page room-category pill fullwidth parens). Root cause = WorkflowBoard.tsx L232 `{tr("项目")}（{events.length}）` = parens live in the JSX literal (outside the tr() key) = in EN mode tr("项目")="Projects" but the parens stay fullwidth.
+
+### Changes
+
+1. **WorkflowBoard.tsx L232 parens moved into the tr() key**: `{tr("项目")}（{events.length}）` → `{tr("项目 {n} 个", { n: events.length })}` (reuses the existing DICT key workflow.ts L37「项目 {n} 个」→ en: "{n} project(s)" = zero new DICT entries).
+
+### Verification
+
+- tsc 0 + QW2 EN-face Task Board toolbar = "1 project(s)" halfwidth ✓.
+
+### Files
+
+`frontend/src/components/WorkflowBoard.tsx` (L232) / `plugin.json` / `frontend/package.json` / `dist/index.js` (rebuilt).
+
+> **Status** = uncommitted ("push" batch semantics = awaiting user command; do-not-push red line unchanged).
+
 ## 0.5.2-beta9.90 (1.2.9+ unified line · batch 9.90: Changelog Modal default-collapse fix (defect #23) · 2026-12-02)
 
 > **Trigger**: after beta9.89 deploy, QW2 EN-face Changelog Modal LIVE check = content defaulted to 416 chars + "Show full text (604 KB)" expand button = EN CHANGELOG-en.md had grown to 617K chars > `maxLength={100000}` = MdText isLong collapse semantics triggered (zh CHANGELOG.md ~319K also over). Root cause = the beta7.4-era "maxLength released, no-collapse" comment's 100000 threshold is insufficient for the current EN document.

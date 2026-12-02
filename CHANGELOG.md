@@ -1,3 +1,21 @@
+## 0.5.2-beta9.91（1.2.9+ 统一线 · 批次 9 子批 91：Task Board 工具行「项目（n）」全角括号收口（缺陷 #24）· 2026-12-02）
+
+> **起因**：Round-21 QW2 EN 面 Task Board（任务看板）drawer LIVE 验证 = 工具行「Projects（1）」= EN 词 + 全角括号硬编码 = 缺陷 #20（Projects 页房间分类 pill 全角括号）同族。根因 = WorkflowBoard.tsx L232 `{tr("项目")}（{events.length}）` = 括号在 JSX 字面量（tr() 键外）= EN 模式下 tr("项目")="Projects" 但括号保持全角。
+
+### 改动
+
+1. **WorkflowBoard.tsx L232 括号收进 tr() 键**：`{tr("项目")}（{events.length}）` → `{tr("项目 {n} 个", { n: events.length })}`（复用既有 DICT 键 workflow.ts L37「项目 {n} 个」→ en: "{n} project(s)" = 零 DICT 新增）。
+
+### 验证
+
+- tsc 0 + QW2 EN 面 Task Board 工具行 = 「1 project(s)」半角 ✓。
+
+### 文件
+
+`frontend/src/components/WorkflowBoard.tsx`（L232）/ `plugin.json` / `frontend/package.json` / `dist/index.js`（重建）。
+
+> **状态** = 未提交（「推」batch 语义 = 待用户口令；do-not-push 红线不变）。
+
 ## 0.5.2-beta9.90（1.2.9+ 统一线 · 批次 9 子批 90：Changelog Modal 默认折叠修复（缺陷 #23）· 2026-12-02）
 
 > **起因**：beta9.89 部署后 QW2 EN 面 Changelog Modal LIVE 验证 = 内容默认仅显 416 字符 + 「Show full text (604 KB)」展开按钮 = EN CHANGELOG-en.md 已增长至 617K 字符 > `maxLength={100000}` = MdText isLong 折叠语义触发（zh CHANGELOG.md ~319K 同超）。根因 = beta7.4 时代「maxLength 放开禁折叠」注释对应的 100000 阈值对当前 EN 文档不足。
