@@ -1,3 +1,12 @@
+## 0.5.2-beta9.94 (1.2.9+ unified line · batch 9.94: New Task wizard Entry line "label（team）" fullwidth-paren locale fix (defect #27) · 2026-12-02)
+
+> **Trigger**: Round-24 fullwidth-paren sweep continued = QW2 EN-face Home → New Task wizard step3 Confirm LIVE check = "Entry: mixed-a-lead（mixed-a）" = EN word + fullwidth parens = same family as #20/#24/#25/#26. Root cause = HomePageNewTask.tsx L545 `selTarget.label + (selTarget.team ? "（" + selTarget.team + "）" : "")` = parens hardcoded in data string (not through tr()).
+
+### Changes
+
+1. **HomePageNewTask.tsx new fmtEntry(label, team)** = EN-face halfwidth parens + space "label (team)" / zh-face fullwidth "label（team）"; L545 uses it.
+2. **HomePageNewTask.tsx imports getLang** (i18n.ts, added in beta9.93).
+
 ## 0.5.2-beta9.93 (1.2.9+ unified line · batch 9.93: Model gateway upstream weight line "provider（n%）" fullwidth-paren locale fix (defect #26) · 2026-12-02)
 
 > **Trigger**: post-Round-23 systematic fullwidth-paren sweep = QW2 EN-face Manage → Model domain LIVE check = "openai-compat（100%）" = EN word + fullwidth parens = same family as defect #20/#24/#25. Root cause = ModelsTab.tsx L60 (console-source routeRowOf) and L230 (controller catalog source) `${u.provider}（${u.weight}%）` = parens hardcoded in data strings (never pass through tr()/render translation).

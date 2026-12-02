@@ -38,12 +38,20 @@ import {
   type WizardTarget,
 } from "../lib/newTaskWizard";
 import { useThemeColors } from "../theme";
-import { useT } from "../i18n";
+import { useT, getLang } from "../i18n";
 import { PRIMARY } from "./HomePageShared";
 
 const host = window.QwenPaw.host;
 const React = host.React;
 const antd = host.antd;
+
+// Entry line locale-aware: EN = "label (team)" / zh = "label（team）".
+const fmtEntry = (label: string, team?: string): string =>
+  team
+    ? getLang() === "en"
+      ? label + " (" + team + ")"
+      : label + "\uFF08" + team + "\uFF09"
+    : label;
 
 function rowSelected(isSel: boolean, border: string): ReactNS.CSSProperties {
   return {
@@ -542,7 +550,7 @@ export function NewTaskWizard({
               <div>
                 <span style={{ color: t.textSecondary }}>{tr("入口")}: </span>
                 <span style={{ color: t.text }}>
-                  {selTarget.label + (selTarget.team ? "（" + selTarget.team + "）" : "")}
+                  {fmtEntry(selTarget.label, selTarget.team)}
                 </span>
               </div>
             ) : null}

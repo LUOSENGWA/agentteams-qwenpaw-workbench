@@ -1,3 +1,12 @@
+## 0.5.2-beta9.94（1.2.9+ 统一线 · 批次 9 子批 94：新建任务向导 Entry 行「label（team）」全角括号 locale 修复（缺陷 #27）· 2026-12-02）
+
+> **起因**：Round-24 全角括号 sweep 续 = QW2 EN 面 Home → New Task 向导 step3 Confirm 页 LIVE 实测「Entry: mixed-a-lead（mixed-a）」= EN 词 + 全角括号 = 缺陷 #20/#24/#25/#26 同族。根因 = HomePageNewTask.tsx L545 `selTarget.label + (selTarget.team ? "（" + selTarget.team + "）" : "")` = 括号硬编码在数据串（不经 tr()）。
+
+### 改动
+
+1. **HomePageNewTask.tsx 新增 fmtEntry(label, team)** = EN 面半角括号 + 空格「label (team)」/ zh 面全角「label（team）」；L545 改用。
+2. **HomePageNewTask.tsx import getLang**（i18n.ts beta9.93 已新增）。
+
 ## 0.5.2-beta9.93（1.2.9+ 统一线 · 批次 9 子批 93：Model 网关 upstream 权重行「provider（n%）」全角括号 locale 修复（缺陷 #26）· 2026-12-02）
 
 > **起因**：Round-23 后全角括号系统性 sweep = QW2 EN 面 Manage → Model 域 LIVE 实测「openai-compat（100%）」= EN 词 + 全角括号 = 缺陷 #20/#24/#25 同族。根因 = ModelsTab.tsx L60（console 源 routeRowOf）与 L230（controller 目录源）`${u.provider}（${u.weight}%）` = 括号硬编码在数据串（不经 tr()/render 翻译）。
