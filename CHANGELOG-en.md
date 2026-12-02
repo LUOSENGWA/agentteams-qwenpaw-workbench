@@ -1,3 +1,85 @@
+## 0.5.2-beta9.86 (1.2.9+ unified line · batch 9.86: Projects room-category pill fullwidth-paren cosmetic fix (defect #20) · 2026-12-02)
+
+> **Trigger**: Round-17 Home/Projects/Inbox non-Manage-domain EN parity sweep found "All（1）" / "DMs（0）" fullwidth parens mixed into EN text on the Projects page ("Groups (1)" was correct). Root cause = ProjectRoomsColumn.tsx L230/L232 hard-coded the count parens outside tr() (`tr("全部") + "（" + n + "）"`), so the parens never localized; L231's "群聊（{n}）" (parens inside the key) is the correct pattern.
+
+### Changes
+
+1. **ProjectRoomsColumn.tsx L230/L232 = parens moved into the tr() key**: `tr("全部（{n}）", { n })` / `tr("私聊（{n}）", { n })` (same pattern as L231).
+2. **i18n/domains/workflow.ts +2 entries** (same domain as "群聊（{n}）"): `"全部（{n}）": { en: "All ({n})" }` + `"私聊（{n}）": { en: "DMs ({n})" }`.
+3. **Version files** = plugin.json + frontend/package.json → 0.5.2-beta9.86.
+
+### Verification
+
+- tsc 0 errors + dist rebuilt (both entries grep-verified in bundle);
+- Deploy = QW2/QW3 container plugin dir replace + supervisorctl restart app + LIVE pill text re-check (expect "All (1)" / "Groups (1)" / "DMs (0)" all halfwidth-paren EN).
+
+### Files
+
+`frontend/src/components/ProjectRoomsColumn.tsx` (L230/L232 two lines) / `frontend/src/i18n/domains/workflow.ts` (+2 entries) / `plugin.json` / `frontend/package.json` / `dist/index.js` (rebuilt).
+
+> **Status** = uncommitted ("push" batch semantics = awaiting user command; do-not-push red line unchanged).
+
+## 0.5.2-beta9.80 (1.2.9+ unified line · batch 9.80: #1681 Phase 1 "external managed-agent join code" plugin side full set + OBS-WB-ATTN-1 attention API dual-domain aggregation rewrite · 2026-12-01)
+
+> **Trigger**: #1681 Phase 1 "external managed-agent join code" controller side d41 LIVE all-pass (C-1~C-7 + negative paths, R240 window) = plugin-side build in scope = backend + admin-page UI + LIVE closed loop. Also lands the OBS-WB-ATTN-1 read-side fix (registered R215 window, adjudicated R218 window). **Note** = beta9.56–9.78 = repo convention pure file-only b-bumps (no functional change, no per-version entries per convention); this entry = the full functional delta since beta9.55.
+
+### Changes
+
+1. **Phase 1 "external managed-agent join code" plugin side = backend + UI + slash all-pass**:
+   - backend new `agentteams_connector/routers/join_api.py` = join exchange / join status / binding revoke routes + binding.json atomic write + startup binding-check hook (wired in plugin.py);
+   - `/join` slash command (plugin.py) = external agent self-service join entry;
+   - API domain client new `frontend/src/api/domains/externalAgent.ts`;
+   - admin page "External Agent" full-page section new `frontend/src/manage/ExternalSection.tsx` + ManagePage/ManageRail/useManageNav wiring (L1 admin rail exclusive section = L2 rail correctly hidden = R246 window permission-domain data-plane evidence on record);
+   - UI contract anchors = C-1 create form / C-2 one-time plaintext issuance / C-3 status badge list (list carries no plaintext) / C-7 unbind + local-binding-state banner (no_local_binding state display) = R246 window render PASS with all anchors visible.
+2. **OBS-WB-ATTN-1 attention API dual-domain aggregation rewrite** (`attention_api.py` 577L→668L) = Pass1 TaskForge domain `GET /api/v1/tasks` → per-task `GET /api/v1/tasks/{id}/attention` (service contract: no record = 200 empty array; 404 = task not in this domain → skip) + Pass2 legacy domain per-project attention (404 JSON body = project not in MinIO domain = normal skip; 404 plain text = endpoint not deployed = short-circuit); deployed = false only when both domains' endpoints absent; `/projects` 403 no longer early-returns (errors[] records cause + Pass1 items returned as usual); cross-domain dedup key = task_id:kind:attempt; field mapping requested_at←created_at / project_id←task.project_uid / task_title+task_status fill-in. Known scope boundary (documented, not part of this fix) = TaskForge tasks have no Matrix room ⇒ workbench answer-side (Matrix DECISION row) for TaskForge items = honest 502 room not identified; service-side API resolution exists (POST /tasks/{id}/attention/resolve) = not covered by workbench.
+3. **Version files** = plugin.json + frontend/package.json → 0.5.2-beta9.80.
+
+### Verification
+
+- tsc 0 errors + dist build materialized (working-tree dist/index.js = current build, deployed to QW2/QW3 containers, both-end banner = beta9.80);
+- R240 window = seven-route QW2/QW3 LIVE closed loop all-pass (code create → issue → exchange → bind → status → unbind full chain + negative paths) + 5 wiring points;
+- R244 window = front+back regression both instances all PASS (API face 19 endpoints all 200 + UI SPA/assets 200 both-end same build hash; two suspicious items adjudicated non-defects = /events SSE stream design + /workflow/events first-query full-sync slow path, 0.1s after cache-hot; L1/L2 permission-domain scoping = correct contract behavior);
+- R246 window = UI deep tour both instances all PASS (L1 EN 4 tabs + task board + admin sections + code-management page render PASS / L2 CN all sections + identity row + L1/L2 permission-domain data-plane proof Teams 27 vs 53 / Worker 1L1W0C vs 3L5W0C / rail 6 vs 9 sections / badge 36 vs 93 + both-end JS pageerror = 0 console error = 0 + second-pass data/chat face + attention-face live-update proof);
+- attention suite = 17/17 (incl. 4 new dual-domain regression cases, R218 window on record); whole-repo suite baseline comparison = attention-related failures = 0.
+
+### Files
+
+`agentteams_connector/routers/join_api.py` (new) / `agentteams_connector/attention_api.py` (dual-domain aggregation rewrite) / `agentteams_connector/ctl_client.py` / `agentteams_connector/router.py` / `plugin.py` (/join slash + startup hook + version) / `frontend/src/api/domains/externalAgent.ts` (new) / `frontend/src/manage/ExternalSection.tsx` (new) / `frontend/src/manage/ManagePage.tsx` / `ManageRail.tsx` / `useManageNav.ts` / `frontend/src/api.ts` / `frontend/src/lib/tabRoute.ts` / `tests/test_attention_api.py` / `tests/test_single_entry_config.py` / plugin.json + frontend/package.json + dist.
+
+> **Status** = uncommitted ("push" batch semantics = awaiting user command; do-not-push red line unchanged).
+
+## 0.5.2-beta9.55 (1.2.9+ unified line · batch 9.55: L2 env card 502 closure + workspace-files contract root fix · 2026-11-27)
+
+> **Trigger**: Final L1/L2 dual-account surface test of the worker detail panel found two UI defects.
+
+### Changes
+
+1. **L2 env-and-network card expansion 502** = "env" missing from L1_ONLY_CARD_IDS = runtime-env endpoint is L1-only (server explicitly rejects L2 identity with 403/502), and L2 worker objects use the slim list projection (R1/#179 spec+status projection, envEditable always undefined), so ResourceCards' envEditable !== false gate never hits for L2 → card always renders → expansion = 502. Adding env to L1_ONLY_CARD_IDS hides the whole card (same semantics as cfg/llm/upgrade); L1 sessions unaffected (envEditable=true still shows the card).
+2. **Workspace files card expansion always 400** = UI assumed "" = root listing, but controller validateKbPath contract = no root listing (path=="" → 400 "path is required (memory/ or digest/)", only memory / digest root directories). Fix = default dir="memory" + memory/digest dual-root toggle buttons (replacing the non-existent "root directory" button), desc updated to "memory / digest · editable text" (EN dictionary entry updated in place; old entry replaced with no residue).
+
+### Verification
+
+- L2 (QW3 l2-tester ZH) = env card gone + workspace files memory root tree?path=memory 200 + >=400 count back to baseline 7 (was 7 + tree?path= 400 + runtime-env 502 = 9 → 7);
+- L1 (QW2 admin EN) = env card retained + workspace files memory root 200 + EN desc correct + no new >=400; both-end banner = beta9.55.
+
+### Files
+
+ResourceCards.tsx (L1_ONLY_CARD_IDS + env, desc) / WorkerWorkspaceFilesPanel.tsx (default root + root toggle + comment) / i18n/domains/manage.ts (desc dictionary entry replacement) / plugin.json + frontend/package.json + dist.
+
+## 0.5.2-beta9.54 (1.2.9+ unified line · batch 9.54: L2 worker detail "skills" section 400 fix · 2026-11-27)
+
+> **Trigger**: L2 account worker detail panel "skills" section directory layer empty = GET /api/v1/skills 400 "team scope required".
+
+### Changes
+
+1. **L2 skills section 400** = root cause = ResourceCards case "skills" qwenpaw-runtime branch did not pass the l2 flag (component default l2=false) = L2 user goes L1 path without team parameter → Controller 400 → L2 skills section directory layer empty. Fix = `l2={!hasToken}` (hasToken = negation of same-source isAdmin); L2 mode = ?team=own-team directory + L2 scoped matrix (only skills writable); L1 behavior zero-change.
+
+### Verification
+
+- QW3 L2 `/api/v1/skills?team=d41-team` 200 + skills section L2 rendering full;
+- QW2 L1 no-team 200 = dual-account regression clean;
+- dist = vite build 782 modules.
+
 ## 0.5.2-beta9.53 (1.2.9+ unified line · batch 9.53: dist artifact sync = materializing beta9.50–9.52 fixes · 2026-11-27)
 
 > **Trigger**: repo convention keeps `dist/index.js` as a committed deliverable (only `dist/*.map` is gitignored), but the last three commits — beta9.50 (cc74c2d) / beta9.51 (a5f8958) / beta9.52 (780879a) — were source-only, leaving the last dist build at beta9.49 (6398cda) = deployed state and repo tip three versions apart. This commit = a `vite build` rebuild (782 modules) + version bump, with no new functional changes.

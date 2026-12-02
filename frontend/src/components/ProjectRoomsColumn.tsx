@@ -227,9 +227,9 @@ export function ProjectRoomsColumn({
         rowGap: 2,
       }}
     >
-      {catBtn("all", tr("全部") + "（" + catCounts.all + "）")}
+      {catBtn("all", tr("全部（{n}）", { n: catCounts.all }))}
       {catBtn("group", tr("群聊（{n}）", { n: catCounts.group }))}
-      {catBtn("dm", tr("私聊") + "（" + catCounts.dm + "）")}
+      {catBtn("dm", tr("私聊（{n}）", { n: catCounts.dm }))}
       <div style={{ flex: 1 }} />
       <antd.Segmented
         size="small"

@@ -1,3 +1,53 @@
+## 0.5.2-beta9.86（1.2.9+ 统一线 · 批次 9 子批 86：Projects 页房间分类 pill 全角括号收口（缺陷 #20）· 2026-12-02）
+
+> **起因**：Round-17 Home/Projects/Inbox 非 Manage 域 EN parity sweep = Projects 页 "All（1）" / "DMs（0）" 全角括号混入 EN 文本（"Groups (1)" 正常）。根因 = ProjectRoomsColumn.tsx L230/L232 把计数括号硬编码在 tr() 之外（`tr("全部") + "（" + n + "）"`），括号不随 locale 翻译；L231 "群聊（{n}）" 为正确模式（括号在键内）对照。
+
+### 改动
+
+1. **ProjectRoomsColumn.tsx L230/L232 = 括号并入 tr() 键**：`tr("全部（{n}）", { n })` / `tr("私聊（{n}）", { n })`（与 L231 "群聊（{n}）" 同模式）。
+2. **i18n/domains/workflow.ts 新增两条目**（与 "群聊（{n}）" 同域）：`"全部（{n}）": { en: "All ({n})" }` + `"私聊（{n}）": { en: "DMs ({n})" }`。
+3. **版本文件** = plugin.json + frontend/package.json → 0.5.2-beta9.86。
+
+### 验证
+
+- tsc 0 错 + dist 重建物化（双条目入 bundle 已 grep 验证）；
+- 部署面 = QW2/QW3 容器插件目录替换 + supervisorctl restart app + LIVE pill 文本复验（预期 "All (1)" / "Groups (1)" / "DMs (0)" 全半角括号 EN）。
+
+### 文件
+
+`frontend/src/components/ProjectRoomsColumn.tsx`（L230/L232 两行）/ `frontend/src/i18n/domains/workflow.ts`（+2 条目）/ `plugin.json` / `frontend/package.json` / `dist/index.js`（重建）。
+
+> **状态** = 未提交（「推」batch 语义 = 待用户口令；do-not-push 红线不变）。
+
+## 0.5.2-beta9.80（1.2.9+ 统一线 · 批次 9 子批 80：#1681 Phase 1「外部纳管 Agent 接入码」插件侧全量 + OBS-WB-ATTN-1 attention API 双域聚合重写 · 2026-12-01）
+
+> **起因**：#1681 Phase 1「外部纳管 Agent 接入码」controller 侧 d41 LIVE 全通（C-1~C-7 + 负路径，R240 窗）= 插件侧施工在范围 = backend + 管理页 UI + LIVE 闭环。同时落 OBS-WB-ATTN-1 读侧修复（R215 窗登记、R218 窗 adjudicate）。**注** = beta9.56–9.78 = repo 惯例纯 file-only b-bump（无功能变更，按惯例不逐条立条目），本条目 = beta9.55 以来的全量功能 delta。
+
+### 改动
+
+1. **Phase 1「外部纳管 Agent 接入码」插件侧 = backend + UI + slash 全过**：
+   - backend 新增 `agentteams_connector/routers/join_api.py` = join exchange / join status / binding revoke 三路由 + binding.json 原子写 + 启动绑定检查 hook（plugin.py 接线）；
+   - `/join` slash 命令（plugin.py）= 外部 Agent 自助 join 入口；
+   - API 域客户端新增 `frontend/src/api/domains/externalAgent.ts`；
+   - 管理页「外部 Agent」整页 section 新增 `frontend/src/manage/ExternalSection.tsx` + ManagePage/ManageRail/useManageNav 接线（L1 admin rail 专属节 = L2 rail 正确隐藏 = R246 窗权限域数据面实证在案）；
+   - UI 契约锚点 = C-1 创建表单 / C-2 一次性明文签发 / C-3 状态徽章列表（列表不含明文）/ C-7 解绑 + 本机绑定态 banner（no_local_binding 态显示）= R246 窗渲染 PASS 全锚点可见。
+2. **OBS-WB-ATTN-1 attention API 双域聚合重写**（`attention_api.py` 577L→668L）= Pass1 TaskForge 域 `GET /api/v1/tasks` → 逐 task `GET /api/v1/tasks/{id}/attention`（service 契约：无记录 = 200 空数组；404 = task 不在此域 → 跳过）+ Pass2 legacy 域逐项目 attention（404 JSON 体 = 项目不在 MinIO 域 = 正常跳过；404 纯文本 = 端点未部署 = 短路）；deployed = 两域端点均缺席才 false；`/projects` 403 不再早返（errors[] 记因 + Pass1 项照常返回）；跨域去重 key = task_id:kind:attempt；字段映射 requested_at←created_at / project_id←task.project_uid / task_title+task_status 补全。已知范围边界（文档化，非本次修复）= TaskForge task 无 Matrix 房间 ⇒ 工作台答端（Matrix DECISION 行）对 TaskForge 项 = 诚实 502 room not identified；service 侧 API 解法存在（POST /tasks/{id}/attention/resolve）= workbench 未覆盖。
+3. **版本文件** = plugin.json + frontend/package.json → 0.5.2-beta9.80。
+
+### 验证
+
+- tsc 0 错 + dist 构建物化（工作树 dist/index.js = 当前构建，已部署 QW2/QW3 容器，双端 banner = beta9.80）；
+- R240 窗 = 七路由 QW2/QW3 LIVE 闭环全过（码创建 → 签发 → exchange → 绑定 → 状态 → 解绑全链 + 负路径）+ 5 处接线；
+- R244 窗 = 前后端回归双实例全 PASS（API 面 19 端点全 200 + UI SPA/资产 200 双端同构建哈希；疑点两项查清非缺陷 = /events SSE 流设计 + /workflow/events 首查全量 sync 慢路径缓存热后 0.1s；L1/L2 权限域 scoping = 契约行为正确）；
+- R246 窗 = UI 深度 tour 双实例全 PASS（L1 EN 4 tab + 任务看板 + 管理节 + 码管理页渲染 PASS / L2 CN 全节 + 身份行 + L1/L2 权限域数据面实证 Teams 27 vs 53 / Worker 1L1W0C vs 3L5W0C / rail 6 vs 9 节 / badge 36 vs 93 + 双端 JS pageerror = 0 console error = 0 + 第二 pass 数据面/聊天面 + attention 面 live-update 实证）；
+- attention suite = 17/17（含 4 新增双域回归用例，R218 窗在案）；全仓 suite 基线对比 = attention 相关失败 = 0。
+
+### 文件
+
+`agentteams_connector/routers/join_api.py`（新）/ `agentteams_connector/attention_api.py`（双域聚合重写）/ `agentteams_connector/ctl_client.py` / `agentteams_connector/router.py` / `plugin.py`（/join slash + 启动 hook + 版本）/ `frontend/src/api/domains/externalAgent.ts`（新）/ `frontend/src/manage/ExternalSection.tsx`（新）/ `frontend/src/manage/ManagePage.tsx` / `ManageRail.tsx` / `useManageNav.ts` / `frontend/src/api.ts` / `frontend/src/lib/tabRoute.ts` / `tests/test_attention_api.py` / `tests/test_single_entry_config.py` / plugin.json + frontend/package.json + dist。
+
+> **状态** = 未提交（「推」batch 语义 = 待用户口令；do-not-push 红线不变）。
+
 ## 0.5.2-beta9.55（1.2.9+ 统一线 · 批次 9 子批 55：L2 env 卡 502 收口 + 工作区文件契约根修复 · 2026-11-27）
 
 > **起因**：worker 详情面板末轮 L1/L2 双账号表面全测发现两处 UI 缺陷。

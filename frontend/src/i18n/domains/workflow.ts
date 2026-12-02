@@ -545,6 +545,8 @@ export const workflowDict: Record<string, { en: string }> = {
   "DM（群）": { en: "DM (group)" },
   "DM（私聊）": { en: "DM (direct)" },
   "群聊（{n}）": { en: "Groups ({n})" },
+  "全部（{n}）": { en: "All ({n})" },
+  "私聊（{n}）": { en: "DMs ({n})" },
   "打开任务看板": { en: "Open task board" },
   "打开该项目的工作流看板/拓扑": {
     en: "Open this project's workflow board / topology",
