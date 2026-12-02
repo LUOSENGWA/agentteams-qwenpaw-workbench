@@ -1,3 +1,21 @@
+## 0.5.2-beta9.90（1.2.9+ 统一线 · 批次 9 子批 90：Changelog Modal 默认折叠修复（缺陷 #23）· 2026-12-02）
+
+> **起因**：beta9.89 部署后 QW2 EN 面 Changelog Modal LIVE 验证 = 内容默认仅显 416 字符 + 「Show full text (604 KB)」展开按钮 = EN CHANGELOG-en.md 已增长至 617K 字符 > `maxLength={100000}` = MdText isLong 折叠语义触发（zh CHANGELOG.md ~319K 同超）。根因 = beta7.4 时代「maxLength 放开禁折叠」注释对应的 100000 阈值对当前 EN 文档不足。
+
+### 改动
+
+1. **WorkbenchPage.tsx L1399 MdText maxLength 100000 → 600000**（当前双文档均 < 600K = 不折叠 = 恢复「禁折叠」语义）。
+
+### 验证
+
+- QW2 EN 面 Changelog Modal = 默认展开全文（9.81-9.89 条目全可见 = stage-60 展开全文面已验证内容完整）+ banner beta9.90。
+
+### 文件
+
+`frontend/src/WorkbenchPage.tsx`（L1399）/ `plugin.json` / `frontend/package.json` / `dist/index.js`（重建）。
+
+> **状态** = 未提交（「推」batch 语义 = 待用户口令；do-not-push 红线不变）。
+
 ## 0.5.2-beta9.89（1.2.9+ 统一线 · 批次 9 子批 89：CHANGELOG beta9.81–9.85 条目补齐物化（既知缺口收口）· 2026-12-02）
 
 > **起因**：CHANGELOG.md / CHANGELOG-en.md 的 beta9.81–9.85 条目从未写入（最新原条目 = beta9.80）= 既知缺口登记项 = 「文档不能屎山」directive 收口。9.85 = 缺陷 #19（locale 感知 Changelog Modal 选文档，commit 0397c19）+ dist materialize（25bdbf2）；9.84 = i18n audit EN parity 修复物化（e321d02）；9.83/9.82/9.81 = WIP 增量物化（9.81 线含 kb SWR probe hook 测试修复 568b620）。

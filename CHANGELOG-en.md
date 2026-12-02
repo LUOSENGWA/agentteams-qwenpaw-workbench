@@ -1,3 +1,21 @@
+## 0.5.2-beta9.90 (1.2.9+ unified line · batch 9.90: Changelog Modal default-collapse fix (defect #23) · 2026-12-02)
+
+> **Trigger**: after beta9.89 deploy, QW2 EN-face Changelog Modal LIVE check = content defaulted to 416 chars + "Show full text (604 KB)" expand button = EN CHANGELOG-en.md had grown to 617K chars > `maxLength={100000}` = MdText isLong collapse semantics triggered (zh CHANGELOG.md ~319K also over). Root cause = the beta7.4-era "maxLength released, no-collapse" comment's 100000 threshold is insufficient for the current EN document.
+
+### Changes
+
+1. **WorkbenchPage.tsx L1399 MdText maxLength 100000 → 600000** (both documents now < 600K = no collapse = restores the "no-collapse" semantics).
+
+### Verification
+
+- QW2 EN-face Changelog Modal = full text shown by default (9.81-9.89 entries all visible = stage-60 expanded face already verified content completeness) + banner beta9.90.
+
+### Files
+
+`frontend/src/WorkbenchPage.tsx` (L1399) / `plugin.json` / `frontend/package.json` / `dist/index.js` (rebuilt).
+
+> **Status** = uncommitted ("push" batch semantics = awaiting user command; do-not-push red line unchanged).
+
 ## 0.5.2-beta9.89 (1.2.9+ unified line · batch 9.89: CHANGELOG beta9.81-9.85 entry backfill materialized (known-gap closure) · 2026-12-02)
 
 > **Trigger**: CHANGELOG.md / CHANGELOG-en.md entries for beta9.81-9.85 were never written (latest original entry = beta9.80) = registered known gap = "docs must not be a shit-mountain" directive closure. 9.85 = defect #19 (locale-aware Changelog Modal document selection, commit 0397c19) + dist materialize (25bdbf2); 9.84 = i18n audit EN-parity fixes materialized (e321d02); 9.83/9.82/9.81 = WIP increment materialization (9.81 line includes kb SWR probe hook test fix 568b620).

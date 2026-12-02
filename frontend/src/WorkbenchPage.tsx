@@ -1396,7 +1396,7 @@ export default function WorkbenchPage() {
           onCancel={() => setChangelogOpen(false)}
         >
           <div style={{ maxHeight: "62vh", overflowY: "auto", paddingRight: 8 }}>
-            <MdText text={lang === "en" ? changelogEnRaw : changelogRaw} maxLength={100000} />
+            <MdText text={lang === "en" ? changelogEnRaw : changelogRaw} maxLength={600000} />
           </div>
         </antd.Modal>
         <div style={{ flex: 1 }} />
