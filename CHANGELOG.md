@@ -1,3 +1,24 @@
+## 0.5.2-beta9.89（1.2.9+ 统一线 · 批次 9 子批 89：CHANGELOG beta9.81–9.85 条目补齐物化（既知缺口收口）· 2026-12-02）
+
+> **起因**：CHANGELOG.md / CHANGELOG-en.md 的 beta9.81–9.85 条目从未写入（最新原条目 = beta9.80）= 既知缺口登记项 = 「文档不能屎山」directive 收口。9.85 = 缺陷 #19（locale 感知 Changelog Modal 选文档，commit 0397c19）+ dist materialize（25bdbf2）；9.84 = i18n audit EN parity 修复物化（e321d02）；9.83/9.82/9.81 = WIP 增量物化（9.81 线含 kb SWR probe hook 测试修复 568b620）。
+
+### 改动
+
+1. **CHANGELOG.md + 5 条目**（9.85→9.81 降序插入 beta9.80 前，基于 commit 证据诚实描述）。
+2. **CHANGELOG-en.md + 5 条目**（EN 对称）。
+3. **dist 重建**（?raw 构建期内联 = Changelog Modal 现含完整 9.81–9.88 版本历史）+ 版本文件 → 0.5.2-beta9.89。
+
+### 验证
+
+- dist bundle 验证（beta9.85/beta9.81 条目 ASCII 值面各 ×1 + "SWR probe hook after build_router" ×2 + beta9.89 ×2）。
+- QW2/QW3 双机部署 + supervisorctl restart app + Changelog Modal 版本历史完整性检查。
+
+### 文件
+
+`CHANGELOG.md` / `CHANGELOG-en.md` / `plugin.json` / `frontend/package.json` / `dist/index.js`（重建）。
+
+> **状态** = 未提交（「推」batch 语义 = 待用户口令；do-not-push 红线不变）。
+
 ## 0.5.2-beta9.88（1.2.9+ 统一线 · 批次 9 子批 88：Projects 页任务行状态 Tag locale 化（缺陷 #22）· 2026-12-02）
 
 > **起因**：Round-19 QW3 zh 面 Home/Projects/Inbox 反向 parity sweep（补双端×双locale矩阵对称面）= Projects 页任务行状态 Tag「active」= 后端任务状态枚举值直接透出（zh 模式应显中文）。根因 = ProjectSidebar.tsx L500 `{td.status || "—"}` = 枚举值原样渲染。
@@ -61,6 +82,55 @@
 `frontend/src/components/ProjectRoomsColumn.tsx`（L230/L232 两行）/ `frontend/src/i18n/domains/workflow.ts`（+2 条目）/ `plugin.json` / `frontend/package.json` / `dist/index.js`（重建）。
 
 > **状态** = 未提交（「推」batch 语义 = 待用户口令；do-not-push 红线不变）。
+
+## 0.5.2-beta9.85（1.2.9+ 统一线 · 批次 9 子批 85：缺陷 #19 修复 = workbench Changelog Modal locale 感知选文档 · 2026-12-02）
+
+> **起因**：workbench 页 Changelog Modal 恒显中文 CHANGELOG.md = EN 模式下用户看到的版本历史是中文（locale 不感知）。
+
+### 改动
+
+1. **WorkbenchPage.tsx = Changelog Modal 内容按 locale 选文档**（commit 0397c19）：+`import changelogEnRaw from "../../CHANGELOG-en.md?raw"` + `useLang()` hook + Modal 内容改 `lang === "en" ? changelogEnRaw : changelogRaw`（zh = CHANGELOG.md / en = CHANGELOG-en.md）。
+2. **dist materialize**（commit 25bdbf2）+ 版本文件 → 0.5.2-beta9.85。
+
+### 验证
+
+- 双机部署后 EN 模式 Changelog Modal = 英文文档 / zh 模式 = 中文文档（Round-11~14 窗内闭环）。
+
+### 文件
+
+`frontend/src/WorkbenchPage.tsx`（+changelogEnRaw import + useLang + L1396 条件渲染）/ `plugin.json` / `frontend/package.json` / `dist/index.js`（重建）。
+
+## 0.5.2-beta9.84（1.2.9+ 统一线 · 批次 9 子批 84：i18n audit EN parity 修复物化 · 2026-12-02）
+
+> **内容** = 前窗 i18n 审计批（render-site tr() 收口 + DICT 条目补齐 = audit 三分类口径：render-site / generation-site / 变量参数先 tr()）的 WIP 增量物化进 dist（commit e321d02「rebuild dist artifact to materialize beta9.84 (audit EN parity fixes in dist)」）。
+
+### 文件
+
+`dist/index.js`（重建 = 含 audit 修复面）/ `plugin.json` / `frontend/package.json`。
+
+## 0.5.2-beta9.83（1.2.9+ 统一线 · 批次 9 子批 83：WIP 增量物化 · 2026-12-02）
+
+> **内容** = i18n audit 修复线 WIP 增量物化进 dist（commit c63b004；本版本无独立功能 commit = 版本推进 + dist 同步）。
+
+### 文件
+
+`dist/index.js`（重建）/ `plugin.json` / `frontend/package.json`。
+
+## 0.5.2-beta9.82（1.2.9+ 统一线 · 批次 9 子批 82：WIP 增量物化 · 2026-12-02）
+
+> **内容** = i18n audit 修复线 WIP 增量物化进 dist（commit ea62fe0；本版本无独立功能 commit = 版本推进 + dist 同步）。
+
+### 文件
+
+`dist/index.js`（重建）/ `plugin.json` / `frontend/package.json`。
+
+## 0.5.2-beta9.81（1.2.9+ 统一线 · 批次 9 子批 81：WIP 增量物化 + kb SWR probe hook 测试修复 · 2026-12-02）
+
+> **内容** = i18n audit 修复线 WIP 增量物化进 dist（commit a4c8e0f）+ 知识域 SWR probe hook 测试注册修复（commit 568b620「test(kb): register fake SWR probe hook after build_router」= 测试基线恢复）。
+
+### 文件
+
+`dist/index.js`（重建）/ kb 测试面（SWR probe hook 注册时序）/ `plugin.json` / `frontend/package.json`。
 
 ## 0.5.2-beta9.80（1.2.9+ 统一线 · 批次 9 子批 80：#1681 Phase 1「外部纳管 Agent 接入码」插件侧全量 + OBS-WB-ATTN-1 attention API 双域聚合重写 · 2026-12-01）
 

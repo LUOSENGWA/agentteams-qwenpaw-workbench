@@ -1,3 +1,24 @@
+## 0.5.2-beta9.89 (1.2.9+ unified line · batch 9.89: CHANGELOG beta9.81-9.85 entry backfill materialized (known-gap closure) · 2026-12-02)
+
+> **Trigger**: CHANGELOG.md / CHANGELOG-en.md entries for beta9.81-9.85 were never written (latest original entry = beta9.80) = registered known gap = "docs must not be a shit-mountain" directive closure. 9.85 = defect #19 (locale-aware Changelog Modal document selection, commit 0397c19) + dist materialize (25bdbf2); 9.84 = i18n audit EN-parity fixes materialized (e321d02); 9.83/9.82/9.81 = WIP increment materialization (9.81 line includes kb SWR probe hook test fix 568b620).
+
+### Changes
+
+1. **CHANGELOG.md +5 entries** (9.85→9.81 descending, inserted before beta9.80, honestly described from commit evidence).
+2. **CHANGELOG-en.md +5 entries** (EN symmetric).
+3. **dist rebuilt** (?raw build-time inlining = Changelog Modal now contains the full 9.81-9.88 version history) + version files → 0.5.2-beta9.89.
+
+### Verification
+
+- dist bundle verified (beta9.85/beta9.81 entry ASCII value-face ×1 each + "SWR probe hook after build_router" ×2 + beta9.89 ×2).
+- QW2/QW3 dual deploy + supervisorctl restart app + Changelog Modal version-history completeness check.
+
+### Files
+
+`CHANGELOG.md` / `CHANGELOG-en.md` / `plugin.json` / `frontend/package.json` / `dist/index.js` (rebuilt).
+
+> **Status** = uncommitted ("push" batch semantics = awaiting user command; do-not-push red line unchanged).
+
 ## 0.5.2-beta9.88 (1.2.9+ unified line · batch 9.88: Projects task-row status Tag localized (defect #22) · 2026-12-02)
 
 > **Trigger**: Round-19 QW3 zh-face Home/Projects/Inbox reverse parity sweep (completing the dual-end × dual-locale matrix symmetry face) found the Projects page task-row status Tag "active" = raw backend task-status enum leaking into zh mode. Root cause = ProjectSidebar.tsx L500 `{td.status || "—"}` rendered the enum value as-is.
@@ -61,6 +82,55 @@
 `frontend/src/components/ProjectRoomsColumn.tsx` (L230/L232 two lines) / `frontend/src/i18n/domains/workflow.ts` (+2 entries) / `plugin.json` / `frontend/package.json` / `dist/index.js` (rebuilt).
 
 > **Status** = uncommitted ("push" batch semantics = awaiting user command; do-not-push red line unchanged).
+
+## 0.5.2-beta9.85 (1.2.9+ unified line · batch 9.85: defect #19 fix = locale-aware Changelog Modal document selection · 2026-12-02)
+
+> **Trigger**: the workbench Changelog Modal always showed the Chinese CHANGELOG.md = EN-mode users saw the version history in Chinese (locale-unaware).
+
+### Changes
+
+1. **WorkbenchPage.tsx = Changelog Modal content picks document by locale** (commit 0397c19): +`import changelogEnRaw from "../../CHANGELOG-en.md?raw"` + `useLang()` hook + Modal content changed to `lang === "en" ? changelogEnRaw : changelogRaw` (zh = CHANGELOG.md / en = CHANGELOG-en.md).
+2. **dist materialized** (commit 25bdbf2) + version files → 0.5.2-beta9.85.
+
+### Verification
+
+- After dual deploy, EN-mode Changelog Modal = English document / zh-mode = Chinese document (closed within Round-11..14 windows).
+
+### Files
+
+`frontend/src/WorkbenchPage.tsx` (+changelogEnRaw import + useLang + L1396 conditional render) / `plugin.json` / `frontend/package.json` / `dist/index.js` (rebuilt).
+
+## 0.5.2-beta9.84 (1.2.9+ unified line · batch 9.84: i18n audit EN-parity fixes materialized · 2026-12-02)
+
+> **Content** = the previous window i18n-audit batch (render-site tr() closures + DICT entry backfill = audit three-classification caliber: render-site / generation-site / variable-arg tr()-first) WIP increments materialized into dist (commit e321d02 "rebuild dist artifact to materialize beta9.84 (audit EN parity fixes in dist)").
+
+### Files
+
+`dist/index.js` (rebuilt = includes audit fixes) / `plugin.json` / `frontend/package.json`.
+
+## 0.5.2-beta9.83 (1.2.9+ unified line · batch 9.83: WIP increment materialization · 2026-12-02)
+
+> **Content** = i18n-audit fix line WIP increments materialized into dist (commit c63b004; no standalone feature commit this version = version advance + dist sync).
+
+### Files
+
+`dist/index.js` (rebuilt) / `plugin.json` / `frontend/package.json`.
+
+## 0.5.2-beta9.82 (1.2.9+ unified line · batch 9.82: WIP increment materialization · 2026-12-02)
+
+> **Content** = i18n-audit fix line WIP increments materialized into dist (commit ea62fe0; no standalone feature commit this version = version advance + dist sync).
+
+### Files
+
+`dist/index.js` (rebuilt) / `plugin.json` / `frontend/package.json`.
+
+## 0.5.2-beta9.81 (1.2.9+ unified line · batch 9.81: WIP increment materialization + kb SWR probe hook test fix · 2026-12-02)
+
+> **Content** = i18n-audit fix line WIP increments materialized into dist (commit a4c8e0f) + knowledge-domain SWR probe hook test registration fix (commit 568b620 "test(kb): register fake SWR probe hook after build_router" = test baseline restored).
+
+### Files
+
+`dist/index.js` (rebuilt) / kb test surface (SWR probe hook registration ordering) / `plugin.json` / `frontend/package.json`.
 
 ## 0.5.2-beta9.80 (1.2.9+ unified line · batch 9.80: #1681 Phase 1 "external managed-agent join code" plugin side full set + OBS-WB-ATTN-1 attention API dual-domain aggregation rewrite · 2026-12-01)
 
