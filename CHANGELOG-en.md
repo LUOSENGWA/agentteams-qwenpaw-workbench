@@ -1,3 +1,24 @@
+## 0.5.2-beta9.87 (1.2.9+ unified line · batch 9.87: Worker/Manager lifecycle phase labels localized (defect #21) · 2026-12-02)
+
+> **Trigger**: Round-18 QW3 zh-face L2 visible-domain deep test found the team-detail worker row status label "Running" = raw backend lifecycle phase enum leaking into zh mode. Root cause = WorkerManageShared.tsx phaseMeta() L56 `label: phase || "?"` returned the enum value untranslated.
+
+### Changes
+
+1. **WorkerManageShared.tsx = phaseMeta localized**: new PHASE_LABELS map (9 backend phase enums → zh label keys: Active→活跃 / Running→运行中 / Ready→就绪 / Pending→等待中 / Starting→启动中 / Failed→失败 / Error→错误 / Stopped→已停止 / Sleeping→休眠中) + phaseMeta() label now goes through `translate()` (non-hook translation entry reading the lastLang module mirror; unknown phase values fall back to the raw value); value-side (PHASE_COLOR / === comparisons) still uses raw enums = zero behavior change.
+2. **i18n/domains/manage.ts +9 entries** (phase labels zh→EN).
+3. **Version files** = plugin.json + frontend/package.json → 0.5.2-beta9.87.
+
+### Verification
+
+- tsc 0 errors + dist rebuilt (「运行中」ASCII-escaped ×19 / 「活跃」×24 grep-verified in bundle);
+- QW2/QW3 dual deploy + supervisorctl restart app + L2 team-detail worker row status label re-check (expect zh「运行中」/ en "Running").
+
+### Files
+
+`frontend/src/components/WorkerManageShared.tsx` (+translate import + PHASE_LABELS + phaseMeta) / `frontend/src/i18n/domains/manage.ts` (+9 entries) / `plugin.json` / `frontend/package.json` / `dist/index.js` (rebuilt).
+
+> **Status** = uncommitted ("push" batch semantics = awaiting user command; do-not-push red line unchanged).
+
 ## 0.5.2-beta9.86 (1.2.9+ unified line · batch 9.86: Projects room-category pill fullwidth-paren cosmetic fix (defect #20) · 2026-12-02)
 
 > **Trigger**: Round-17 Home/Projects/Inbox non-Manage-domain EN parity sweep found "All（1）" / "DMs（0）" fullwidth parens mixed into EN text on the Projects page ("Groups (1)" was correct). Root cause = ProjectRoomsColumn.tsx L230/L232 hard-coded the count parens outside tr() (`tr("全部") + "（" + n + "）"`), so the parens never localized; L231's "群聊（{n}）" (parens inside the key) is the correct pattern.

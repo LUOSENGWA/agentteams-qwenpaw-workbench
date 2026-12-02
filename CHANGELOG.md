@@ -1,3 +1,24 @@
+## 0.5.2-beta9.87（1.2.9+ 统一线 · 批次 9 子批 87：Worker/Manager lifecycle phase 标签 locale 化（缺陷 #21）· 2026-12-02）
+
+> **起因**：Round-18 QW3 zh 面 L2 可见域深测 = 团队详情 worker 行状态标签「Running」= 后端 lifecycle phase 枚举值直接透出（zh 模式应显中文）。根因 = WorkerManageShared.tsx phaseMeta() L56 `label: phase || "?"` = 枚举值原样返回不翻译。
+
+### 改动
+
+1. **WorkerManageShared.tsx = phaseMeta locale 化**：新增 PHASE_LABELS 映射表（9 个后端 phase 枚举值 → 中文标签键：Active→活跃 / Running→运行中 / Ready→就绪 / Pending→等待中 / Starting→启动中 / Failed→失败 / Error→错误 / Stopped→已停止 / Sleeping→休眠中）+ phaseMeta() label 面改走 `translate()`（非 hook 翻译入口 = 读 lastLang 模块镜像；未知 phase 值回退原值）；值面（颜色表 PHASE_COLOR / === 比较）仍用原始枚举 = 零行为变化。
+2. **i18n/domains/manage.ts +9 条目**（phase 标签 zh→EN）。
+3. **版本文件** = plugin.json + frontend/package.json → 0.5.2-beta9.87。
+
+### 验证
+
+- tsc 0 错 + dist 重建（「运行中」ASCII 转义形态 ×19 / 「活跃」×24 入 bundle 验证）；
+- QW2/QW3 双机部署 + supervisorctl restart app + L2 团队详情 worker 行状态标签复验（预期 zh 显「运行中」/ en 显「Running」）。
+
+### 文件
+
+`frontend/src/components/WorkerManageShared.tsx`（+translate import + PHASE_LABELS + phaseMeta）/ `frontend/src/i18n/domains/manage.ts`（+9 条目）/ `plugin.json` / `frontend/package.json` / `dist/index.js`（重建）。
+
+> **状态** = 未提交（「推」batch 语义 = 待用户口令；do-not-push 红线不变）。
+
 ## 0.5.2-beta9.86（1.2.9+ 统一线 · 批次 9 子批 86：Projects 页房间分类 pill 全角括号收口（缺陷 #20）· 2026-12-02）
 
 > **起因**：Round-17 Home/Projects/Inbox 非 Manage 域 EN parity sweep = Projects 页 "All（1）" / "DMs（0）" 全角括号混入 EN 文本（"Groups (1)" 正常）。根因 = ProjectRoomsColumn.tsx L230/L232 把计数括号硬编码在 tr() 之外（`tr("全部") + "（" + n + "）"`），括号不随 locale 翻译；L231 "群聊（{n}）" 为正确模式（括号在键内）对照。
