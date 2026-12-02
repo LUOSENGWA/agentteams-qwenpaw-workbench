@@ -4,7 +4,7 @@
 
 ### 改动
 
-1. **WorkbenchPage.tsx L1399 MdText maxLength 100000 → 600000**（当前双文档均 < 600K = 不折叠 = 恢复「禁折叠」语义）。
+1. **WorkbenchPage.tsx L1399 MdText maxLength 100000 → 700000**（EN CHANGELOG-en.md = 617K 字符 > 600K 初设值仍折叠 = 700K 阈值 > 双文档现长 = 不折叠 = 恢复「禁折叠」语义）。
 
 ### 验证
 

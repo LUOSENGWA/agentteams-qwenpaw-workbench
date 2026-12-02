@@ -4,7 +4,7 @@
 
 ### Changes
 
-1. **WorkbenchPage.tsx L1399 MdText maxLength 100000 → 600000** (both documents now < 600K = no collapse = restores the "no-collapse" semantics).
+1. **WorkbenchPage.tsx L1399 MdText maxLength 100000 → 700000** (EN CHANGELOG-en.md = 617K chars > the initial 600K threshold still collapsed = 700K threshold > both documents current length = no collapse = restores the "no-collapse" semantics).
 
 ### Verification
 
