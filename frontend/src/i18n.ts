@@ -108,6 +108,12 @@ export function useT(): (text: string, vars?: Record<string, string | number>) =
  * 与 useT 同一 DICT/语义（en 缺省回退中文，zh 专名回 zh 字段）。
  * 已知限制：宿主菜单/路由没有 locale 变更事件——切换语言后已注册的字符串
  * 需页面重载才更新（与 audit §8 建议口径一致）。 */
+/** Non-hook lang reader (reads the lastLang mirror written during useLang's render pass;
+ * used for locale-aware formatting in module-level / non-hook contexts). */
+export function getLang(): Lang {
+  return lastLang;
+}
+
 export function translate(
   text: string,
   vars?: Record<string, string | number>,

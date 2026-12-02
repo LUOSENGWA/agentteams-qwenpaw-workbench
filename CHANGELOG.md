@@ -1,3 +1,22 @@
+## 0.5.2-beta9.93（1.2.9+ 统一线 · 批次 9 子批 93：Model 网关 upstream 权重行「provider（n%）」全角括号 locale 修复（缺陷 #26）· 2026-12-02）
+
+> **起因**：Round-23 后全角括号系统性 sweep = QW2 EN 面 Manage → Model 域 LIVE 实测「openai-compat（100%）」= EN 词 + 全角括号 = 缺陷 #20/#24/#25 同族。根因 = ModelsTab.tsx L60（console 源 routeRowOf）与 L230（controller 目录源）`${u.provider}（${u.weight}%）` = 括号硬编码在数据串（不经 tr()/render 翻译）。
+
+### 改动
+
+1. **i18n.ts 新增 getLang()** = 非 hook lang 读者（读 lastLang 渲染镜像），供模块级/locale-aware 格式化场景。
+2. **ModelsTab.tsx 新增 fmtUpstream(u)** = EN 面半角括号 + 空格「provider (n%)」/ zh 面全角「provider（n%）」；L60 + L230 两处改用。
+
+### 验证
+
+- tsc 0 + QW2 EN 面 Model 域 AI routes 表 upstreams 列 = 「openai-compat (100%)」半角 ✓。
+
+### 文件
+
+`frontend/src/i18n.ts` / `frontend/src/ModelsTab.tsx` / `plugin.json` / `frontend/package.json` / `dist/index.js`（重建）。
+
+> **状态** = 未提交（「推」batch 语义 = 待用户口令；do-not-push 红线不变）。
+
 ## 0.5.2-beta9.92（1.2.9+ 统一线 · 批次 9 子批 92：项目页房间分级段头「任务房（n）」全角括号收口（缺陷 #25）· 2026-12-02）
 
 > **起因**：Round-22 QW2 EN 面项目详情房间列表 LIVE 深测 = 段头「Task room（1）」= EN 词 + 全角括号硬编码 = 缺陷 #20（房间分类 pill）/#24（Task Board 工具行）同族。根因 = ProjectRoomsColumn.tsx L269 `{kindLabel(sec.kind)}（{sec.rooms.length}）` = 括号在 JSX 字面量（tr() 键外）= #20 修复只收了「全部/群聊/私聊」3 个 catBtn，段头分级 label（项目群/任务房/来源房）漏网。

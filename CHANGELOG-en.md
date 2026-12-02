@@ -1,3 +1,22 @@
+## 0.5.2-beta9.93 (1.2.9+ unified line · batch 9.93: Model gateway upstream weight line "provider（n%）" fullwidth-paren locale fix (defect #26) · 2026-12-02)
+
+> **Trigger**: post-Round-23 systematic fullwidth-paren sweep = QW2 EN-face Manage → Model domain LIVE check = "openai-compat（100%）" = EN word + fullwidth parens = same family as defect #20/#24/#25. Root cause = ModelsTab.tsx L60 (console-source routeRowOf) and L230 (controller catalog source) `${u.provider}（${u.weight}%）` = parens hardcoded in data strings (never pass through tr()/render translation).
+
+### Changes
+
+1. **i18n.ts new getLang()** = non-hook lang reader (reads the lastLang render-pass mirror) for module-level / locale-aware formatting.
+2. **ModelsTab.tsx new fmtUpstream(u)** = EN halfwidth parens + space "provider (n%)" / zh fullwidth "provider（n%）"; both L60 + L230 use it.
+
+### Verification
+
+- tsc 0 + QW2 EN-face Model domain AI routes table upstreams column = "openai-compat (100%)" halfwidth ✓.
+
+### Files
+
+`frontend/src/i18n.ts` / `frontend/src/ModelsTab.tsx` / `plugin.json` / `frontend/package.json` / `dist/index.js` (rebuilt).
+
+> **Status** = uncommitted ("push" batch semantics = awaiting user command; do-not-push red line unchanged).
+
 ## 0.5.2-beta9.92 (1.2.9+ unified line · batch 9.92: project page room-section head "Task room（n）" fullwidth-paren closure (defect #25) · 2026-12-02)
 
 > **Trigger**: Round-22 QW2 EN-face project detail room list LIVE deep check = section head "Task room（1）" = EN word + hardcoded fullwidth parens = same family as defect #20 (room-category pills) / #24 (Task Board toolbar). Root cause = ProjectRoomsColumn.tsx L269 `{kindLabel(sec.kind)}（{sec.rooms.length}）` = parens in the JSX literal (outside the tr() key) = the #20 fix only collected the "all/group/dm" catBtns; the section-head classification labels (project room / task room / source room) were left behind.

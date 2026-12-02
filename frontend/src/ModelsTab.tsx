@@ -25,7 +25,7 @@ import {
 import { extractGatewayLists } from "./modelUnion";
 import type { AiRouteLite, LlmProviderLite } from "./modelCatalog";
 import { useThemeColors } from "./theme";
-import { useT, translate } from "./i18n";
+import { useT, translate, getLang } from "./i18n";
 import {
   ProviderCreateModal,
   RouteCreateModal,
@@ -55,9 +55,18 @@ interface RouteRow {
 // 必须同串——抽常量防止两端漂移。展示走 tr() 翻译（见列 render）。
 const ROUTE_MATCH_MARK = "（按路由匹配）";
 
+// Upstream provider weight line: EN face uses halfwidth parens + space, zh face uses fullwidth parens
+// (defect #26: hardcoded fullwidth parens inside JSX/data strings leaking onto the EN face).
+const fmtUpstream = (u: { provider: string; weight?: number | null }): string =>
+  u.weight != null
+    ? getLang() === "en"
+      ? `${u.provider} (${u.weight}%)`
+      : `${u.provider}（${u.weight}%）`
+    : u.provider;
+
 function routeRowOf(r: AiRouteLite): RouteRow {
   const ups = (r.upstreams || [])
-    .map((u) => (u.weight != null ? `${u.provider}（${u.weight}%）` : u.provider))
+    .map((u) => fmtUpstream(u))
     .join("、");
  // （P7）：preds 原先是 join("、") 后的字符串，下面
   // [...preds] spread 字符串 = 逐字符拆开（"d、e、p、s、k、-"）。
@@ -226,9 +235,7 @@ function ModelsTab() {
       : (catalog?.routes || []).map((r) => ({
           name: r.name,
           upstreams: (r.upstreams || [])
-            .map((u) =>
-              u.weight != null ? `${u.provider}（${u.weight}%）` : u.provider,
-            )
+            .map((u) => fmtUpstream(u))
             .join("、") || "—",
           // controller 源（#1242 目录）无 predicate/modelMapping → alias 不可知。
           aliases: "—（目录源无 alias 数据）",
