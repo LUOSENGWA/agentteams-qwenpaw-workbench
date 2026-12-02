@@ -96,6 +96,16 @@ def client(monkeypatch):
     )
     app = FastAPI()
     app.include_router(router_mod.build_router())
+    # SWR 后台刷新探针钩子 = 假（本测契约「零真实网络拨号」）。必须在
+    # build_router() 之后注册：build_router 会经 _KB_PROBE_HOOKS.update()
+    # 注册真探针，先写会被覆盖。真探针 _kb_probe_signature 会拨 cfg 里
+    # 配置的 controller 地址——无 WAN 的容器环境中 DNS 对保留 TLD .test
+    # 黑洞化 → 探针永不返回 → 刷新任务到不了 compute。返回 None = 探针
+    # 失败语义（与开发机 NXDOMAIN 快失败走同一条 compute 深扫路径）。
+    async def _no_probe(_agent):
+        return None
+
+    monkeypatch.setitem(router_mod._KB_PROBE_HOOKS, "probe", _no_probe)
     with TestClient(app) as tc:
         yield tc
 
