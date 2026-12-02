@@ -144,8 +144,12 @@ export function ProjectRoomsColumn({
     [visible],
   );
 
-  const kindLabel = (kind: string): string =>
-    kind === "project" ? tr("项目群") : kind === "source" ? tr("来源房") : tr("任务房");
+  const kindCountLabel = (kind: string, n: number): string =>
+    kind === "project"
+      ? tr("项目群（{n}）", { n })
+      : kind === "source"
+        ? tr("来源房（{n}）", { n })
+        : tr("任务房（{n}）", { n });
 
   const header = (
     <div
@@ -266,7 +270,7 @@ export function ProjectRoomsColumn({
           <div key={sec.kind} style={{ marginTop: i > 0 ? 8 : 0 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 4, padding: "2px 6px 4px" }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: t.textSecondary }}>
-                {kindLabel(sec.kind)}（{sec.rooms.length}）
+                {kindCountLabel(sec.kind, sec.rooms.length)}
               </span>
             </div>
             {sec.rooms.map((r) => {

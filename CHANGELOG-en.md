@@ -1,3 +1,22 @@
+## 0.5.2-beta9.92 (1.2.9+ unified line · batch 9.92: project page room-section head "Task room（n）" fullwidth-paren closure (defect #25) · 2026-12-02)
+
+> **Trigger**: Round-22 QW2 EN-face project detail room list LIVE deep check = section head "Task room（1）" = EN word + hardcoded fullwidth parens = same family as defect #20 (room-category pills) / #24 (Task Board toolbar). Root cause = ProjectRoomsColumn.tsx L269 `{kindLabel(sec.kind)}（{sec.rooms.length}）` = parens in the JSX literal (outside the tr() key) = the #20 fix only collected the "all/group/dm" catBtns; the section-head classification labels (project room / task room / source room) were left behind.
+
+### Changes
+
+1. **ProjectRoomsColumn.tsx new kindCountLabel(kind, n)** = three-state keys「项目群（{n}）/来源房（{n}）/任务房（{n}）」rendered through tr() with counts; L269 section head now uses it (the old pure-label kindLabel is unused = deleted).
+2. **workflow.ts DICT +3 entries**：「项目群（{n}）」→ "Project rooms ({n})" / 「来源房（{n}）」→ "Source rooms ({n})" / 「任务房（{n}）」→ "Task rooms ({n})" (EN halfwidth parens; consistent with the #20 fix's "All ({n})/DMs ({n})" style).
+
+### Verification
+
+- tsc 0 + QW2 EN-face room section head = "Task rooms (1)" halfwidth ✓.
+
+### Files
+
+`frontend/src/components/ProjectRoomsColumn.tsx` / `frontend/src/i18n/domains/workflow.ts` / `plugin.json` / `frontend/package.json` / `dist/index.js` (rebuilt).
+
+> **Status** = uncommitted ("push" batch semantics = awaiting user command; do-not-push red line unchanged).
+
 ## 0.5.2-beta9.91 (1.2.9+ unified line · batch 9.91: Task Board toolbar "Projects（n）" fullwidth-paren closure (defect #24) · 2026-12-02)
 
 > **Trigger**: Round-21 QW2 EN-face Task Board drawer LIVE check = toolbar "Projects（1）" = EN word + hardcoded fullwidth parens = same family as defect #20 (Projects page room-category pill fullwidth parens). Root cause = WorkflowBoard.tsx L232 `{tr("项目")}（{events.length}）` = parens live in the JSX literal (outside the tr() key) = in EN mode tr("项目")="Projects" but the parens stay fullwidth.

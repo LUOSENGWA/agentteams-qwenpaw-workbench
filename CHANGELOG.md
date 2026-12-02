@@ -1,3 +1,22 @@
+## 0.5.2-beta9.92（1.2.9+ 统一线 · 批次 9 子批 92：项目页房间分级段头「任务房（n）」全角括号收口（缺陷 #25）· 2026-12-02）
+
+> **起因**：Round-22 QW2 EN 面项目详情房间列表 LIVE 深测 = 段头「Task room（1）」= EN 词 + 全角括号硬编码 = 缺陷 #20（房间分类 pill）/#24（Task Board 工具行）同族。根因 = ProjectRoomsColumn.tsx L269 `{kindLabel(sec.kind)}（{sec.rooms.length}）` = 括号在 JSX 字面量（tr() 键外）= #20 修复只收了「全部/群聊/私聊」3 个 catBtn，段头分级 label（项目群/任务房/来源房）漏网。
+
+### 改动
+
+1. **ProjectRoomsColumn.tsx 新增 kindCountLabel(kind, n)** = 三态键「项目群（{n}）/来源房（{n}）/任务房（{n}）」经 tr() 计数渲染；L269 段头改用之（原 kindLabel 纯标签函数不再使用 = 删除）。
+2. **workflow.ts DICT +3 条**：「项目群（{n}）」→ "Project rooms ({n})" / 「来源房（{n}）」→ "Source rooms ({n})" / 「任务房（{n}）」→ "Task rooms ({n})"（EN 半角括号；与 #20 修复的「All ({n})/DMs ({n})」口径一致）。
+
+### 验证
+
+- tsc 0 + QW2 EN 面房间段头 = 「Task rooms (1)」半角 ✓。
+
+### 文件
+
+`frontend/src/components/ProjectRoomsColumn.tsx` / `frontend/src/i18n/domains/workflow.ts` / `plugin.json` / `frontend/package.json` / `dist/index.js`（重建）。
+
+> **状态** = 未提交（「推」batch 语义 = 待用户口令；do-not-push 红线不变）。
+
 ## 0.5.2-beta9.91（1.2.9+ 统一线 · 批次 9 子批 91：Task Board 工具行「项目（n）」全角括号收口（缺陷 #24）· 2026-12-02）
 
 > **起因**：Round-21 QW2 EN 面 Task Board（任务看板）drawer LIVE 验证 = 工具行「Projects（1）」= EN 词 + 全角括号硬编码 = 缺陷 #20（Projects 页房间分类 pill 全角括号）同族。根因 = WorkflowBoard.tsx L232 `{tr("项目")}（{events.length}）` = 括号在 JSX 字面量（tr() 键外）= EN 模式下 tr("项目")="Projects" 但括号保持全角。
