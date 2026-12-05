@@ -1,3 +1,27 @@
+## 0.5.2-beta9.99 (1.2.9+ unified line · batch 9.99: the L2 data leg no longer dials L1-only endpoints (two guaranteed 403 console entries per load) · 2026-12-05)
+
+> **Trigger**: every load of the workbench on an L2 (matrix_scoped) instance logged two fixed
+> 403 (Forbidden) console entries: GET /api/v1/humans and GET /api/v1/managers. Both are L1-only
+> management surfaces (the controller always denies L2); fetchL2AdminData() wrapped the legs in
+> fetchListSafe so the UI was correct (empty lists), but the browser network log for the 4xx
+> responses cannot be suppressed from JS - two entries per session that hid real errors.
+
+### Fix
+
+1. api/domains/crd.ts fetchL2AdminData(): the L2 leg no longer dials /humans or /managers and
+   returns empty lists directly - the rendered surface is identical to the old behaviour
+   (403 -> []), minus the guaranteed-failing requests. The comment records why, so a later
+   "restore the four legs" change cannot silently reintroduce it.
+2. plugin.json + frontend/package.json bumped to 0.5.2-beta9.99; this entry mirrored in CHANGELOG.md.
+
+### Verification
+
+- QP003 (L2 @l2-tester) headless probe: 14s load + all four tabs clicked, 4xx responses 0
+  (previously exactly 2);
+- QP002 (L1 @admin) control: fetchAdminData keeps all four legs, humans/managers still 200 via the
+  proxy, People/Managers surfaces unchanged;
+- L2 rendering identical to before (humans/managers were already empty via the 403 fallback).
+
 ## 0.5.2-beta9.94 (1.2.9+ unified line · batch 9.94: New Task wizard Entry line "label（team）" fullwidth-paren locale fix (defect #27) · 2026-12-02)
 
 > **Trigger**: Round-24 fullwidth-paren sweep continued = QW2 EN-face Home → New Task wizard step3 Confirm LIVE check = "Entry: mixed-a-lead（mixed-a）" = EN word + fullwidth parens = same family as #20/#24/#25/#26. Root cause = HomePageNewTask.tsx L545 `selTarget.label + (selTarget.team ? "（" + selTarget.team + "）" : "")` = parens hardcoded in data string (not through tr()).

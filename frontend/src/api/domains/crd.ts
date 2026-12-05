@@ -7,6 +7,7 @@ import {
   recordConsistencyRead,
   requestJsonConditional,
 } from "../shared";
+import { translate } from "../../i18n";
 import {
   cachedFetch,
   cachedRequest,
@@ -630,7 +631,7 @@ export async function listWorkerSummaries(
       strongOpts,
     );
     if (statusPayload === NOT_MODIFIED) {
-      throw new Error("status 视图返回 304（契约恒 200）——请重新读取");
+      throw new Error(translate("status 视图返回 304（契约恒 200）——请重新读取"));
     }
     const statusRows = normalizeRows(statusPayload);
     // ③ 按 name 合并（status 覆盖同名字段 + membership + 顺序）
@@ -742,8 +743,9 @@ function fetchListSafe(
 
 /** （L2 双模式，调研 P0 + 上游 l2-worker-scoped-write.md
  * / team-skills.md 已合 main）：L2 身份（Matrix token，无 admin token）取数。
- * 与 fetchAdminData 的区别：humans/managers 是 L1 管理面（L2 无权限或无意义）
- * → 失败置空不炸；workers/teams 是 L2 技能中心正源（Controller 按
+ * 与 fetchAdminData 的区别：humans/managers 是 L1 管理面（L2 无权限）→
+ * 不拨端点、直接置空（0.5.2-beta9.99 起，此前为「拨了置空」= 每次加载两条
+ * 必然 403 的控制台噪声）；workers/teams 是 L2 技能中心正源（Controller 按
  * accessibleTeams 自动 scope——standalone worker 隐藏，防探测）。 */
 /** cachedFetch 包裹（admin/l2，TTL 30s + SWR 30s，tags
  * ["admin"]）——L2 身份取数，与 admin/data 同标签（写失效一起清）。 */
@@ -752,20 +754,22 @@ export async function fetchL2AdminData(): Promise<AdminData> {
     "admin/l2",
     30000,
     async () => {
-      const [workers, teams, humans, managers] = await Promise.all([
+      // humans/managers 是 L1 管理面：controller 对 L2 恒 403，调用只会
+      // 在浏览器 network 面板留下必然失败的请求（fetchListSafe 能吞错误，
+      // 吞不掉浏览器自己的 console 记录）。因此 L2 腿不再拨这两个端点，
+      // 直接给空列表——展示面与 403 回落时完全一致（上一版 = 403 -> []）。
+      const [workers, teams] = await Promise.all([
         // R1（回灌 dashboard #179，同 fetchAdminData）：slim parallel polling
         // （spec 条件复验 + status 恒重新读 + 按 name 合并）；L2 技能中心正源
         // 同样投影瘦身，400 回退完整列表。
         listWorkerSummaries(),
         fetchControllerJson<unknown>("/teams").then(normalizeList),
-        fetchListSafe("/humans"),
-        fetchListSafe("/managers"),
       ]);
       return {
         workers: workers as WorkerInfo[],
         teams: teams as TeamInfo[],
-        humans: humans as HumanInfo[],
-        managers: managers as ManagerInfo[],
+        humans: [] as HumanInfo[],
+        managers: [] as ManagerInfo[],
       };
     },
     { tags: ["admin"], swrMs: 30000 },

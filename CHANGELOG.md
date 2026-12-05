@@ -1,3 +1,63 @@
+## 0.5.2-beta9.99（1.2.9+ 统一线 · 批次 9 子批 99：L2 取数不再拨 L1 专属端点（每次加载两条 403 控制台噪声）· 2026-12-05）
+
+> **起因**：L2（matrix_scoped）实例每次加载工作台，浏览器 console 固定出现两条 403 (Forbidden)：
+> GET /api/v1/humans 与 GET /api/v1/managers。两段为 L1 管理面，controller 对 L2 恒 403；
+> fetchL2AdminData() 用 fetchListSafe 兜住响应错误（页面表现正确 = 空列表），但浏览器对 4xx
+> 响应自身的网络日志无法由 JS 抑制 ⇒ 每会话两条噪声，掩盖真实错误。
+
+### 修复
+
+1. api/domains/crd.ts fetchL2AdminData()：L2 腿不再拨 /humans、/managers，直接返回空列表
+   ——展示面与旧行为（403 -> []）逐字节一致，只是不再产生必然失败的请求；注释写明原因，防止后续
+   「补全四腿」式回退。
+2. plugin.json + frontend/package.json 版本 -> 0.5.2-beta9.99；本条目同步 CHANGELOG-en.md。
+
+### 验证
+
+- QP003（L2 @l2-tester）headless 探针：加载 14s + 四 tab 点击，4xx 响应 0 条（修复前固定 2 条）；
+- QP002（L1 @admin）对照：fetchAdminData 四腿不变，humans/managers 经 proxy 仍 200，People/Managers 数据面零回归；
+- L2 页面渲染与修复前一致（humans/managers 原本即因 403 为空）。
+
+## 0.5.2-beta9.95（1.2.9+ 统一线 · 批次 9 子批 95：新建任务向导 New project 模式 task 注册失败根因修复（"task source or Leader route unavailable"）· 2026-12-02）
+
+> **起因**：向导 New project 模式核心承诺 = 需求提交 → Leader 注册 task。LIVE 恒失败：`GET /api/v1/taskforge/tasks` = []（零注册任务）。根因链（5 环全 LIVE 实证）：
+> 1. controller `ProvisionTeamRooms` 建 Leader DM 房间（is_direct=true，房间名 `{Team}助手`）但**从不写 admin 的 `m.direct`**（grep internal/ 零命中 + LIVE admin m.direct = M_NOT_FOUND）；
+> 2. workbench `create_dm`（matrix_client.py L228）先读**调用者自己**的 m.direct 发现复用注册房间 → 落空 → 新建 ad-hoc DM 房间（`POST /createRoom`，零 controller/Team CR 注册）；
+> 3. 向导 intake 消息 → ad-hoc 房间 + `createProject(source_room_id=ad-hoc 房间)`（service 侧 provenance only）；
+> 4. Leader 调 `teamharness__task create` → controller `resolve()`（coordination_handler.go L253）守卫 `route.room != room`（route.room = team.Status.LeaderDMRoomID ≠ ad-hoc 房间）→ **403 "task source or Leader route unavailable"**；
+> 5. task 从未注册（tasks=[]）= 向导核心承诺结构性失败。定性 = workbench 侧违反 controller 契约（intake 仅限注册房间 = 有意安全设计），非 controller 缺陷。先例：beta9.39（11-25）「New project 路径实测 PASS」= Leader 对话应答（非 task 注册）= 该潜在缺陷一直存在。
+
+### 修复（根因修复 = Fix A'，workbench 侧；controller 侧 Fix D = m.direct merge，源码先做、部署 gated）
+
+1. **`agentteams_connector/routers/teams_api.py` teams/structure**：teams 腿（/api/v1/teams）的 `leaderDMRoomID` 透传进 tree 行（`leader_dm_room_id`，此前被丢弃）。
+2. **前端类型链**：`WorkerTreeTeam.leader_dm_room_id`（teams.ts）+ `NewTaskTarget.leaderDmRoomId`（HomePageShared.tsx）+ `WizardTarget.leaderDmRoomId`（newTaskWizard.ts）+ `HomePage.tsx` 装配。
+3. **`lib/newTaskWizard.ts` 新增 `resolveRegisteredIntakeRoom(tgt, isL1)` 纯函数**：L1（team-admin 面）+ 注册房间（`!` 前缀校验，畸形值当缺失）→ 注册房间 ID；L2 / 未注册 / Manager 入口 → `""`（调用方回落 openDm 旧路径 = chat 派发语义，零回归）。
+4. **`HomePageNewTask.tsx` confirm()**：New project 模式 ① 解析 intake 房间 = 注册房间优先、openDm 兜底（向导不另建房间）；多 Leader 循环同语义。
+5. **i18n 文案面**（workflow.ts 3 键 + 3 使用点）：「建专用房间并与新项目强关联…」→「需求作为首条消息发进房间，并与新项目强关联（room_id）」（L1 注册房间态并不「建专用房间」= 旧文案语义失真）+「房间已创建，但项目创建失败…」→「项目创建失败…（房间会复用）」。
+
+### L1/L2 门控依据
+
+- controller task-create 守卫另要求 source event sender == team admin MatrixUserID → L2（l2-tester ≠ admin）**永远不能**作 Leader task requester（by design）；
+- 注册房间成员 = [leader, team admin] → L2 发不进（M_FORBIDDEN）= 诚实失败优于静默失败；
+- L2 openDm 旧路径 = chat 派发仍可用（task 创建结构上不可能 = controller 设计限制，登记 TRACKING）。
+
+### 验证
+
+- node --test new-task-wizard.test.mts 23/23（含 4 个新 resolveRegisteredIntakeRoom 测）；
+- tsc --noEmit 0 错；i18n coverage 门 2/2 PASS；vite build PASS；py_compile teams_api.py PASS；
+- LIVE E2E + 测试面 + 通知中心/Self-check 回归实测（2026-12-02，双机 beta9.95 部署）：
+  1. **Fix A' 闭环 ✓** = QW2（L1 admin / EN）向导 New project（mixed-a-lead entry）→ intake 进注册房间（LeaderDMRoomID）→ Leader `teamharness__task create` → `GET /api/v1/taskforge/tasks` 非空 = **task `01M8W3W6SZ591T587C06045356`**（status=planned，team=mixed-a，created 19:32:04Z）；修复前 LIVE = Leader 403 "task source or Leader route unavailable" = 对照成立；
+  2. **注册后暴露跨版本紧循环事故（非本批缺陷）** = LIVE controller embedded r241 receipt 契约（旧版）vs service fixline5 `creation_receipt()` 新契约 = Matrix 消息执行记录不达终态 → 真驱动源 = controller 侧 S3 `agents/mixed-a-lead/runtime/matrix/state.json` `pending` 列表（每次 sync 重灌 = 无界）；**合法断点 = `POST /api/v1/runtime/matrix/events/{key}/execution {"action":"cancel"}`（+ If-Match etag + `X-AgentTeams-Process-ID`）** → execution.state=cancelled → `Retire()` → pending=[] = 20:18:38Z 循环永久停止（三重验证）；永久部署级解 = LIVE controller r241→r262 替换（镜像已构建 + 隔离栈深测 GREEN，证据齐备，待用户拍板）；
+  3. **CDP「页面卡死」伪警报闭环** = 探针脚本漏 `ws.onmessage`（CDP 响应被丢弃 = 自致 TIMEOUT）= 双机 chromium 实际健康（python3 裸 WS socket 基线 + 修复探针双证）；
+  4. **双机 UI 回归 PASS**（21:0x–21:3xZ）= QW3 L2(zh)：首页全渲染 + 向导 entry 列表 = **仅 d41-w2**（L2 ACL 域过滤 ✓）+ 向导 3 步 zh 全流（选 entry → 需求描述 + 预校验 → 确认预览 + 数据回显）+「取消」干净关闭（无 LIVE 副作用）+「打开群聊」openDm 旧路径 = L2 房间列表（d41-team 27 rooms）✓；QW2 L1(EN)：首页全渲染（L1 全量 54 rooms / 3 teams）+ 向导 entry 列表 = **4 entry 全量**（d41-w2 + mixed-a-lead + mixed-b-lead + default cross-team Manager entry）= L1/L2 ACL 对照成立 ✓；
+  5. **观察项（登记，非缺陷）** = antd CJK 按钮文本用 U+00A0 NBSP（「取\u00A0消」）/ 向导「下一步」= silent guard（校验失败静默 no-op，按钮视觉 enabled，errList 错误行唯一信号，by-design）/ 校验错误行消失时「下一步」上移 29px（点击前须重新定位坐标）。 / **通知中心宿主通知标题「@ 提到你」「📩 新邀请」= workbench 自己写侧中文 literal**（agentteams_connector/sync_watcher.py L456 _append_inbox + tests/test_mention_inbox_d8.py:98 契约锁定）EN UI 不翻译（修 = 前端渲染时 locale 映射或写侧双语，属未来 bump） / Self-check L2 结果行「joined_rooms已加入 54 个房间」= EN key + zh value 混合语系行（同族）。
+   6. **前端测试面 gate 全量回归 PASS（21:4x–22:0xZ，零源码回归）** = node scripts/vitest-gate.mjs 全 64 文件 = **48 全绿 + 16 已声明门局限类失败**（import.meta.url×9 = cluster-meta-card/codingcli-bridge/manage-checkpoint-card/manage-session-dot/mf-workbench/skills-download/speech-input/chat-room-isolation/m2-modules〔L521 同签名，untracked WIP 文件〕/ vi.mock×3 = ckpt-fallback/cluster-meta-api/runtime-handoff / top-level-await×3 = files-ux-r2/files-v3-4-fcols/module-update-picker / jsdom×1 = process-bar-ux）；vs @beta9.55 基线（48 绿 + 2 部分 + 14 局限类）= 唯一差异 m2-modules 部分(15/16)→全崩(0/16) = 同局限类非回归（cjs bundle 下 import.meta.url=undefined → ERR_INVALID_ARG_TYPE）；宿主 vitest 通道根因 = DSH sandbox workspace-write = /home/lsw/.npm 不可写 → npx vitest 无法解析可执行（npm log/cache 写失败） = **gate 通道 = 唯一权威测试面**（零 npm 依赖，esbuild 现场打包 + node shim runner，per-file isolate）。
+
+### 文件
+
+`agentteams_connector/routers/teams_api.py` / `frontend/src/api/domains/teams.ts` / `frontend/src/components/HomePageShared.tsx` / `frontend/src/components/HomePage.tsx` / `frontend/src/lib/newTaskWizard.ts` / `frontend/src/components/HomePageNewTask.tsx` / `frontend/src/i18n/domains/workflow.ts` / `frontend/tests/new-task-wizard.test.mts` / `plugin.json` / `frontend/package.json` / `dist/index.js`（重建）。
+
+> **状态** = 未提交（「推」batch 语义 = 待用户口令；do-not-push 红线不变）。
 ## 0.5.2-beta9.94（1.2.9+ 统一线 · 批次 9 子批 94：新建任务向导 Entry 行「label（team）」全角括号 locale 修复（缺陷 #27）· 2026-12-02）
 
 > **起因**：Round-24 全角括号 sweep 续 = QW2 EN 面 Home → New Task 向导 step3 Confirm 页 LIVE 实测「Entry: mixed-a-lead（mixed-a）」= EN 词 + 全角括号 = 缺陷 #20/#24/#25/#26 同族。根因 = HomePageNewTask.tsx L545 `selTarget.label + (selTarget.team ? "（" + selTarget.team + "）" : "")` = 括号硬编码在数据串（不经 tr()）。
