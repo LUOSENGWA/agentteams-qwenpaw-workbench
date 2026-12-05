@@ -1,3 +1,33 @@
+## 0.5.2-beta9.101 (1.2.9+ unified line · batch 9.101: Knowledge domain resolves real container names on non-standard deployments · 2026-12-05)
+
+> **Trigger**: on stacks with non-standard container names (d41 E2E uses `d41-e2e-*`), the
+> `/kb/agents` controller fallback hard-coded `agentteams-manager` / `agentteams-worker-<name>`.
+> The Docker list itself succeeded but contained no `agentteams-*` names, so the Knowledge page
+> tree/graph called Docker with the wrong container name → `HTTP 404: container agentteams-manager
+> does not exist`, while the file list on the same page still worked (different channel).
+
+### Fix
+
+1. `agentteams_connector/routers/kb_handlers.py` `_kb_agents_ctl_fallback()`: new optional
+   `containers` argument (passed by the caller when the Docker list succeeded but had no standard
+   names). The fallback now suffix-matches the real container names (manager = `*agentteams-manager`
+   or `*-manager`; worker = `*agentteams-worker-<name>` or `*-worker-<name>`) and only falls back to
+   the standard names when nothing matches. When the Docker channel is unavailable (401/403/502, no
+   container list) behaviour is byte-identical to the previous version.
+2. plugin.json + frontend/package.json version -> 0.5.2-beta9.101; this entry is mirrored in CHANGELOG.md.
+
+### Impact
+
+- Standard-named deployments: container resolution is unchanged (standard names win), no behavioural change.
+- Non-standard deployments: Knowledge tree/graph/file use the real container names instead of 404-ing.
+
+### Verification
+
+- d41 E2E stack (`d41-e2e-*` names): before the fix `/api/agentteams-proxy/kb/agents` returned the
+  hard-coded names and `/kb/manager/tree|graph` returned 404; after the fix the agents payload carries
+  the real names (`d41-e2e-manager` / `d41-e2e-worker-*`) and tree/graph return 200.
+- Standard-named paths (QP002/QP003 boot path) still return 200; the Knowledge page shows no 404 copy.
+
 ## 0.5.2-beta9.100 (1.2.9+ unified line · batch 9.100: command palette L2 data leg and L1-only quick entries · 2026-12-05)
 
 > **Trigger**: beta9.99 fixed the page-level L2 data leg, but the command palette (⌘K / Ctrl+K) and its

@@ -1,3 +1,32 @@
+## 0.5.2-beta9.101（1.2.9+ 统一线 · 批次 9 子批 101：Knowledge 域在非标准容器命名部署下解析真实容器名 · 2026-12-05）
+
+> **起因**：非标准容器命名的栈（如 d41 E2E：容器名 `d41-e2e-*`）里，`/kb/agents` 走
+> Controller 兜底时把容器名写死成 `agentteams-manager` / `agentteams-worker-<name>`；
+> Docker 列取本身是成功的、只是零「agentteams-*」标准名，于是 Knowledge 页的
+> tree/graph 以错误容器名调 Docker → `HTTP 404: 容器 agentteams-manager 不存在`，
+> 同一页面左侧文件列表却正常（走另一通道），表现为「一半可用一半 404」。
+
+### 修复
+
+1. `agentteams_connector/routers/kb_handlers.py` `_kb_agents_ctl_fallback()`：新增可选参数
+   `containers`（调用方在「Docker 列取成功但零标准名」时把实时容器列表传进来）；兜底时按
+   后缀匹配真实容器名（manager = `*agentteams-manager` 或 `*-manager`；worker =
+   `*agentteams-worker-<name>` 或 `*-worker-<name>`），匹配不到才回落到标准名。
+   Docker 通道不可用（401/403/502，无容器列表）时行为与旧版逐字节一致。
+2. plugin.json + frontend/package.json 版本 -> 0.5.2-beta9.101；本条目同步 CHANGELOG-en.md。
+
+### 影响面
+
+- 标准命名部署：容器名解析结果与旧版一致（标准名优先命中），零行为变化。
+- 非标准命名部署：Knowledge 域 tree/graph/file 改用真实容器名，不再 404。
+
+### 验证
+
+- d41 E2E 栈（容器名 `d41-e2e-*`）：修复前 `/api/agentteams-proxy/kb/agents` 返回写死名、
+  `/kb/manager/tree|graph` = 404「容器 agentteams-manager 不存在」；修复后 agents 返回真实
+  容器名（`d41-e2e-manager` / `d41-e2e-worker-*`），tree/graph 返回 200。
+- 标准命名面（QP002/QP003 引导路径）仍 200；Knowledge 页 UI 无 404 文案。
+
 ## 0.5.2-beta9.100（1.2.9+ 统一线 · 批次 9 子批 100：命令面板 L2 取数与 L1 专属入口收敛（每次打开两条 403 + 文件域 403）· 2026-12-05）
 
 > **起因**：beta9.99 收敛了页面侧 L2 取数腿，但命令面板（⌘K / Ctrl+K）与它的「文件」快捷入口仍走

@@ -75,7 +75,9 @@ def build_kb_routes(router: APIRouter, ctx: Dict[str, Any]) -> tuple:
     轻探针交装配方注册入 router 模块级表（调用时解析）；_kb_shared
     交 approval 域。
     """
-    async def _kb_agents_ctl_fallback(token: str, base: str) -> Dict[str, Any]:
+    async def _kb_agents_ctl_fallback(
+        token: str, base: str, containers: Optional[List[Any]] = None
+    ) -> Dict[str, Any]:
         """KB 形状兜底（Docker 通道不可用）：agent 清单=Controller workers API。
 
  ：/kb/agents 的 Docker 降级路径此前误调
@@ -90,6 +92,22 @@ def build_kb_routes(router: APIRouter, ctx: Dict[str, Any]) -> tuple:
                 status_code=502, detail=f"Worker 列表获取失败（Controller {st}）"
             )
         workers = (data.get("workers") or []) if isinstance(data, dict) else []
+        # 非标准容器命名部署（如 d41 E2E 栈的 d41-e2e-*）：Docker 列取成功但零
+        # agentteams-* 标准名时同样走本兜底；此时若继续硬编码容器名，后续
+        # /kb/{agent}/tree|graph 会以错误容器名调 Docker → 404「容器不存在」。
+        # 有实时容器列表时按后缀匹配真实容器名；无列表 = Docker 通道不可用
+        # → 保持标准名，行为与旧版一致。
+        def _pick(pred) -> str:
+            for c in containers or []:
+                names = c.get("Names") or [""]
+                name = str(names[0]).lstrip("/")
+                if name and pred(name):
+                    return name
+            return ""
+
+        manager_container = _pick(
+            lambda n: n == "agentteams-manager" or n.endswith("-manager")
+        )
         found: Dict[str, Dict[str, Any]] = {}
         for w in workers:
             if not isinstance(w, dict):
@@ -100,7 +118,10 @@ def build_kb_routes(router: APIRouter, ctx: Dict[str, Any]) -> tuple:
             role_raw = str(w.get("role") or "worker")
             found[wn] = {
                 "name": wn,
-                "container": f"agentteams-worker-{wn}",
+                "container": _pick(
+                    lambda n, wn=wn: n == f"agentteams-worker-{wn}"
+                    or n.endswith(f"-worker-{wn}")
+                ) or f"agentteams-worker-{wn}",
                 "state": str(w.get("state") or w.get("phase") or ""),
                 "kind": "worker",
                 "team": str(w.get("team") or ""),
@@ -116,7 +137,7 @@ def build_kb_routes(router: APIRouter, ctx: Dict[str, Any]) -> tuple:
         _kb_apply_runtime_fields(found, workers)
         found["manager"] = {
             "name": "manager",
-            "container": "agentteams-manager",
+            "container": manager_container or "agentteams-manager",
             "state": "",
             "kind": "manager",
             "team": "",
@@ -206,7 +227,7 @@ def build_kb_routes(router: APIRouter, ctx: Dict[str, Any]) -> tuple:
             # 容器名 d41-e2e-worker-*，50 个在跑容器零命中）→ 回落
             # Controller workers API（权威枚举源）；不回落则前端恒误报
             # 「远端未找到 Worker 容器（Controller 未接入？）」。
-            return await _kb_agents_ctl_fallback(token, base)
+            return await _kb_agents_ctl_fallback(token, base, containers)
         # Controller workers API 补 role/team（失败降级=只有 name）。
         try:
             import httpx as _h

@@ -8,6 +8,7 @@ _kb_docker_available 携带 per-build 状态（ws_cache/docker_ok_cache，
 """
 from __future__ import annotations
 
+import json
 import time
 from typing import Any, Dict, List, Optional
 
@@ -17,6 +18,37 @@ from .. import config as config_mod
 from .. import router as router_mod
 from ..router import _headers_for
 from .kb_core import _kb_docker, _kb_is_sensitive
+
+
+async def _kb_resolve_container(token: str, base: str, agent: str) -> str:
+    """标准容器名不存在时，按容器列表后缀匹配真实名（非标准命名部署）。
+
+    背景：部分部署的容器名不是 agentteams-* （如 d41 E2E 的 d41-e2e-*），
+    标准名直取 404；Docker 列取可用时按后缀匹配（manager = *-manager；
+    worker = *-worker-<agent>），匹配不到回标准名（行为与旧版一致）。
+    """
+    std = (
+        "agentteams-manager" if agent == "manager"
+        else f"agentteams-worker-{agent}"
+    )
+    st, data = await _kb_docker(token, base, "/containers/json")
+    if st != 200:
+        return std
+    try:
+        containers = json.loads(data or b"[]")
+    except Exception:  # noqa: BLE001
+        return std
+    for c in containers:
+        names = (c or {}).get("Names") or [""]
+        name = str(names[0]).lstrip("/")
+        if not name:
+            continue
+        if agent == "manager":
+            if name == std or name.endswith("-manager"):
+                return name
+        elif name == std or name.endswith(f"-worker-{agent}"):
+            return name
+    return std
 
 
 async def _kb_workspace(ctx: Dict[str, Any], token: str, base: str, agent: str) -> str:
@@ -39,6 +71,22 @@ async def _kb_workspace(ctx: Dict[str, Any], token: str, base: str, agent: str) 
     st, _ = await _kb_docker(
         token, base, f"/containers/{container}/json", head=False
     )
+    if st == 404:
+        # 非标准命名部署：标准名 404 时解析真实容器名重试一次。
+        real = await _kb_resolve_container(token, base, agent)
+        if real != container:
+            container = real
+            st, _ = await _kb_docker(
+                token, base, f"/containers/{container}/json", head=False
+            )
+    if st in (401, 403):
+        # L2 / 受限身份：Docker 通道按 ActionGateway 拒绝（403）——Manager 的
+        # Knowledge 面只有 L1 可用（Worker 有 #1208 WSF 兜底，Manager 无），
+        # 如实回 403 并说明边界，不再回落成「容器不存在/启动中」的误导文案。
+        raise HTTPException(
+            status_code=403,
+            detail="当前身份无权读取该 Agent 的工作区（Knowledge 对 Manager 仅 L1 可用）",
+        )
     if st == 404:
         raise HTTPException(status_code=404, detail=f"容器 {container} 不存在")
     home = f"/root/agentteams-fs/agents/{agent}"
