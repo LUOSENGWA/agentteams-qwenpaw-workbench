@@ -1888,6 +1888,7 @@ export default function WorkbenchPage() {
         open={paletteOpen}
         onClose={closePalette}
         myUserId={config?.matrix?.user_id || ""}
+        l2Scoped={controllerAuth?.state === "matrix_scoped"}
         onGotoTab={handleGotoTab}
         onOpenManage={requestManageSection}
         onOpenProject={openProject}

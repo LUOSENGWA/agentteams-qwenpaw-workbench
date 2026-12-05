@@ -1,3 +1,35 @@
+## 0.5.2-beta9.100 (1.2.9+ unified line · batch 9.100: command palette L2 data leg and L1-only quick entries · 2026-12-05)
+
+> **Trigger**: beta9.99 fixed the page-level L2 data leg, but the command palette (⌘K / Ctrl+K) and its
+> "Files" quick entry still went through the L1 management surface: opening the palette issued
+> GET /api/v1/humans and GET /api/v1/managers (always 403 for L2); entering the files domain from the
+> quick entry issued GET /api/v1/humans/{name}/files and /humans/{name}/sync/status (always 403 for L2).
+> The UI behaved correctly (the palette still navigated; the files domain showed an empty state), but the
+> browser network log for those 4xx responses cannot be suppressed from JS.
+
+### Fix
+
+1. components/CommandPalette.tsx: new `l2Scoped` prop (WorkbenchPage passes `controllerAuth.state === "matrix_scoped"`).
+   L2 sessions load through `fetchL2AdminData()` (teams/workers only — no humans/managers) and skip the file
+   group (`listFiles` is the L1 files domain); the "Files" quick entry is hidden for L2 (its target is the
+   manage files domain, L1-only).
+2. WorkbenchPage.tsx: pass `l2Scoped` at the palette mount point.
+3. plugin.json + frontend/package.json version -> 0.5.2-beta9.100; this entry is mirrored in CHANGELOG.md.
+
+### Impact
+
+- L1 (admin): unchanged data legs and quick entries (all four legs + file group + Files quick entry); no behavioural change.
+- L2 (matrix_scoped): no more humans/managers 403s when opening the palette; the file group and the Files
+  quick entry are not shown (they used to navigate into a 403-only empty domain).
+
+### Verification
+
+- QP003 (L2 @l2-tester) headless probe: opening the palette yielded 0 4xx responses (was a fixed 2; pressing
+  Enter with no matches fell back to the first quick entry = Files and added 2 more); palette quick entries =
+  Workflows / Messages / Settings; the four-tab + nine-card interaction battery stayed green.
+- QP002 (L1 @admin) control: humans/managers still 200 when opening the palette, file group and Files quick
+  entry unchanged, interaction battery green.
+
 ## 0.5.2-beta9.99 (1.2.9+ unified line · batch 9.99: the L2 data leg no longer dials L1-only endpoints (two guaranteed 403 console entries per load) · 2026-12-05)
 
 > **Trigger**: every load of the workbench on an L2 (matrix_scoped) instance logged two fixed

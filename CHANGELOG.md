@@ -1,3 +1,31 @@
+## 0.5.2-beta9.100（1.2.9+ 统一线 · 批次 9 子批 100：命令面板 L2 取数与 L1 专属入口收敛（每次打开两条 403 + 文件域 403）· 2026-12-05）
+
+> **起因**：beta9.99 收敛了页面侧 L2 取数腿，但命令面板（⌘K / Ctrl+K）与它的「文件」快捷入口仍走
+> L1 管理面：打开面板触发 GET /api/v1/humans、GET /api/v1/managers（L2 恒 403）；从快捷入口进入文件域
+> 触发 GET /api/v1/humans/{name}/files 与 /humans/{name}/sync/status（L2 恒 403）。页面表现正确
+> （面板仍可导航、文件域显示空态），但浏览器对 4xx 响应的网络日志无法由 JS 抑制。
+
+### 修复
+
+1. components/CommandPalette.tsx：新增 `l2Scoped` prop（WorkbenchPage 以 `controllerAuth.state === "matrix_scoped"` 传入）。
+   L2 会话取数走 `fetchL2AdminData()`（仅 teams/workers，不拨 humans/managers），且不取文件组
+   （`listFiles` 是 L1 文件域）；「文件」快捷入口在 L2 会话隐藏（导航目标 = 管理页 files 域 = L1 专属）。
+2. WorkbenchPage.tsx：命令面板挂载点传入 `l2Scoped`。
+3. plugin.json + frontend/package.json 版本 -> 0.5.2-beta9.100；本条目同步 CHANGELOG-en.md。
+
+### 影响面
+
+- L1（admin）：取数腿与快捷入口不变（四腿全量 + 文件组 + 文件快捷入口），零行为回归。
+- L2（matrix_scoped）：打开面板不再产生 humans/managers 两条 403；文件名组与「文件」快捷入口不展示
+  （原先点击只会落到 403 的空域）。
+
+### 验证
+
+- QP003（L2 @l2-tester）headless 探针：打开面板 4xx 0 条（修复前固定 2 条；无匹配时按 Enter 落到
+  保底快捷入口第一项 = 文件，进入 L1 文件域再 +2 条）；面板快捷入口 = 工作流 / 消息 / 设置 三项；
+  四 tab + 首页九卡交互电池全绿。
+- QP002（L1 @admin）对照：面板打开 humans/managers 仍 200，文件组与「文件」快捷入口照常，交互电池全绿。
+
 ## 0.5.2-beta9.99（1.2.9+ 统一线 · 批次 9 子批 99：L2 取数不再拨 L1 专属端点（每次加载两条 403 控制台噪声）· 2026-12-05）
 
 > **起因**：L2（matrix_scoped）实例每次加载工作台，浏览器 console 固定出现两条 403 (Forbidden)：
