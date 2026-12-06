@@ -708,6 +708,7 @@ export const workflowDict: Record<string, { en: string }> = {
   "上移": { en: "Move up" },
   "下移": { en: "Move down" },
   "管理分组": { en: "Manage groups" },
+  "取消置顶": { en: "Unpin" },
   "分组": { en: "Group" },
   "分组名称": { en: "Group name" },
   "移入分组": { en: "Move to group" },

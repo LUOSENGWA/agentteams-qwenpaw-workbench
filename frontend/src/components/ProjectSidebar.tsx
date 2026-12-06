@@ -28,6 +28,7 @@ import {
   isProjectArchived,
   moveProjectGroup,
   projectGroupOf,
+  toggleProjectGroupPin,
   renameProjectGroup,
   setProjectArchived,
   useProjectOrg,
@@ -245,7 +246,8 @@ export function ProjectSidebar({
         for (const ev of items) rows.push({ kind: "project", ev });
       }
     };
-    for (const group of org.groups) {
+    const orderedGroups = [...org.groups].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
+    for (const group of orderedGroups) {
       append(group.id, group.name, visible.filter((ev) => projectGroupOf(ev.runId) === group.id));
     }
     append("__none__", tr("未分组"), visible.filter((ev) => !projectGroupOf(ev.runId)));
@@ -386,6 +388,7 @@ export function ProjectSidebar({
           onRename={renameProjectGroup}
           onMove={moveProjectGroup}
           onDelete={deleteProjectGroup}
+          onTogglePin={toggleProjectGroupPin}
         />
         {selectedProjectId ? (
           <>

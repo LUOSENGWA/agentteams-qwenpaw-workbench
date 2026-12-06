@@ -14,13 +14,15 @@ export default function ProjectGroupManager({
   onRename,
   onMove,
   onDelete,
+  onTogglePin,
 }: {
   open: boolean;
-  groups: { id: string; name: string }[];
+  groups: { id: string; name: string; pinned?: boolean }[];
   onClose: () => void;
   onRename: (id: string, name: string) => void;
   onMove: (id: string, delta: -1 | 1) => void;
   onDelete: (id: string) => void;
+  onTogglePin: (id: string) => void;
 }) {
   const t = useThemeColors();
   const tr = useT();
@@ -50,6 +52,7 @@ export default function ProjectGroupManager({
               ) : (
                 <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{group.name}</span>
               )}
+              <antd.Button size="small" onClick={() => onTogglePin(group.id)}>{group.pinned ? tr("取消置顶") : tr("置顶")}</antd.Button>
               <antd.Button size="small" disabled={index === 0} onClick={() => onMove(group.id, -1)}>{tr("上移")}</antd.Button>
               <antd.Button size="small" disabled={index === groups.length - 1} onClick={() => onMove(group.id, 1)}>{tr("下移")}</antd.Button>
               <antd.Button size="small" onClick={() => { setEditing(group.id); setDraft(group.name); }}>{tr("重命名")}</antd.Button>

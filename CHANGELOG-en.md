@@ -1,3 +1,7 @@
+## 0.5.2-beta9.186 (1.2.9+ unified line · batch 9.186: pinned project groups · 2026-12-06)
+
+- Project groups support pin/unpin; pinned groups sort first and can be toggled from the group manager. Labels are localized.
+
 ## 0.5.2-beta9.185 (1.2.9+ unified line · batch 9.185: empty group headers · 2026-12-06)
 
 - A newly created group with no projects still renders its header (name + 0) so it remains a drop target; previously empty groups were skipped.

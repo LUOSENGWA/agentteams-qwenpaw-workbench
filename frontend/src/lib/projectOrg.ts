@@ -5,7 +5,7 @@ import type * as ReactNS from "react";
 
 const React: typeof ReactNS = window.QwenPaw.host.React;
 
-export type ProjectGroup = { id: string; name: string };
+export type ProjectGroup = { id: string; name: string; pinned?: boolean };
 export type ProjectOrgState = {
   groups: ProjectGroup[];
   projectGroup: Record<string, string>;
@@ -49,6 +49,13 @@ export function createProjectGroup(name: string): ProjectGroup {
   const g: ProjectGroup = { id: "g" + Date.now().toString(36), name: name.trim() || "新分组" };
   commit({ ...state, groups: [...state.groups, g] });
   return g;
+}
+
+export function toggleProjectGroupPin(id: string): void {
+  commit({
+    ...state,
+    groups: state.groups.map((g) => (g.id === id ? { ...g, pinned: !g.pinned } : g)),
+  });
 }
 
 export function renameProjectGroup(id: string, name: string): void {
