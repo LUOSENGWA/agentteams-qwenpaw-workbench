@@ -1,3 +1,9 @@
+## 0.5.2-beta9.193 (1.2.9+ unified line · batch 9.193: reliable drag-out of project groups · 2026-12-06)
+
+- Adds an explicit "drop here to remove from group" target and a dataTransfer fallback for project rows, group headers and ungrouped sections so drag-out no longer depends on React state timing.
+- Adds stable `data-testid` attributes to project row menus for precise Playwright verification of move-to-group, ungrouped and archive actions.
+- Battery 28/28 on both QwenPaw instances.
+
 ## 0.5.2-beta9.190（1.2.9+ 统一线 · 批次 9 子批 190：项目操作改为行内菜单 · 2026-12-06）
 
 - 移除工具区「Project actions」大按钮；项目行尾新增「⋯」菜单（移入分组/未分组/归档），更贴近 QwenPaw；分组存在时项目行可拖拽到分组头。

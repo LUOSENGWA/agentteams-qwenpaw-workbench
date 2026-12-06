@@ -137,6 +137,7 @@ export function ProjectSidebar({
   // 首次进入时按最近时间播种（下方 effect）。
   const [customOrder, setCustomOrder] = React.useState<string[]>(() => readCustomOrder());
   const [dragId, setDragId] = React.useState<string | null>(null);
+  const dragIdRef = React.useRef<string | null>(null);
 
   // 窗口宽追踪（rAF 合并，同 ProjectWorkspace 模式）→ 窄屏自动切换。
   const [winW, setWinW] = React.useState(() => window.innerWidth);
@@ -436,14 +437,16 @@ export function ProjectSidebar({
                     setCollapsedGroups((prev) => ({ ...prev, [row.id]: !prev[row.id] }))
                   }
                   onDragOver={(e) => {
-                    if (!dragId) return;
+                    if (!dragIdRef.current) return;
                     e.preventDefault();
                     e.dataTransfer.dropEffect = "move";
                   }}
                   onDrop={(e) => {
                     e.preventDefault();
-                    if (!dragId) return;
-                    assignProjectGroup(dragId, row.id === "__none__" ? null : row.id);
+                    const dragged = dragIdRef.current || e.dataTransfer.getData("text/plain");
+                    if (!dragged) return;
+                    assignProjectGroup(dragged, row.id === "__none__" ? null : row.id);
+                    dragIdRef.current = null;
                     setDragId(null);
                   }}
                   style={{
@@ -478,6 +481,7 @@ export function ProjectSidebar({
                   }
                   draggable={sort === "custom" || org.groups.length > 0}
                   onDragStart={(e) => {
+                    dragIdRef.current = ev.runId;
                     setDragId(ev.runId);
                     e.dataTransfer.effectAllowed = "move";
                     e.dataTransfer.setData("text/plain", ev.runId);
@@ -497,8 +501,21 @@ export function ProjectSidebar({
                     setCustomOrder(moved);
                     writeCustomOrder(moved);
                   }}
-                  onDrop={(e) => e.preventDefault()}
-                  onDragEnd={() => setDragId(null)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const dragged = dragIdRef.current || e.dataTransfer.getData("text/plain");
+                    if (!dragged || dragged === ev.runId) return;
+                    const targetGroup = projectGroupOf(ev.runId) || null;
+                    if ((projectGroupOf(dragged) || null) !== targetGroup) {
+                      assignProjectGroup(dragged, targetGroup);
+                      dragIdRef.current = null;
+                      setDragId(null);
+                    }
+                  }}
+                  onDragEnd={() => {
+                    dragIdRef.current = null;
+                    setDragId(null);
+                  }}
                   style={{
                     display: "flex",
                     alignItems: "center",
@@ -699,6 +716,34 @@ export function ProjectSidebar({
               </div>
             );
           })}
+          {visible.some((ev) => projectGroupOf(ev.runId)) ? (
+            <div
+              data-testid="ungroup-drop-zone"
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                const dragged = dragIdRef.current || e.dataTransfer.getData("text/plain");
+                if (!dragged) return;
+                assignProjectGroup(dragged, null);
+                dragIdRef.current = null;
+                setDragId(null);
+              }}
+              style={{
+                margin: "6px 2px",
+                padding: "8px 10px",
+                border: "1px dashed " + t.border,
+                borderRadius: 6,
+                color: t.textSecondary,
+                fontSize: 12,
+                textAlign: "center",
+              }}
+            >
+              {tr("拖到这里移出分组")}
+            </div>
+          ) : null}
         </div>
       )}
         </>
