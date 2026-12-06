@@ -1,3 +1,7 @@
+## 0.5.2-beta9.185 (1.2.9+ unified line · batch 9.185: empty group headers · 2026-12-06)
+
+- A newly created group with no projects still renders its header (name + 0) so it remains a drop target; previously empty groups were skipped.
+
 ## 0.5.2-beta9.184 (1.2.9+ unified line · batch 9.184: project group headers/collapse/drag · 2026-12-06)
 
 - Projects render under group headers with name and count; clicking a header collapses/expands it.

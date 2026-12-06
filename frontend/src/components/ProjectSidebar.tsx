@@ -240,7 +240,6 @@ export function ProjectSidebar({
       | { kind: "project"; ev: (typeof visible)[number] }
     > = [];
     const append = (id: string, name: string, items: typeof visible) => {
-      if (items.length === 0) return;
       rows.push({ kind: "group", id, name, count: items.length });
       if (!collapsedGroups[id]) {
         for (const ev of items) rows.push({ kind: "project", ev });
