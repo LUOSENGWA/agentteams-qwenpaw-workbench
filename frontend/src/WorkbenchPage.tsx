@@ -978,7 +978,9 @@ export default function WorkbenchPage() {
   // beta9.28：未选中项目时 col2 = 团队级房间（TeamRoomsPanel）——按团队
   // 归属过滤 + 群/DM 分类，不再把 agentteams-matrix 全量房间直接摊开
   //（用户：不选择项目就看到所有房间 = 归属关系错）。
-  const teamRoomsEl = (
+  // 项目存在时，未选项目不再渲染团队级房间/全局邀请：项目页必须先选项目。
+  // 只有在完全没有项目的工作区才保留团队级房间作为入口。
+  const teamRoomsEl = workflowEvents.length === 0 ? (
     <TeamRoomsPanel
       rooms={rooms}
       projects={workflowEvents}
@@ -990,6 +992,10 @@ export default function WorkbenchPage() {
       onInviteSettled={handleInviteSettled}
       onRefresh={handleRoomsRefresh}
     />
+  ) : (
+    <div style={{ padding: 24, fontSize: 13, color: t.textSecondary }}>
+      {tr("未选择项目——先选择左侧项目查看该项目房间（项目群 / 任务房 / 源房 / DM）")}
+    </div>
   );
   // P0-5 / beta1.5：项目页窗口壳——左=两列（col1 项目列表 / col2 选中项目的
   // 群列表；未选中项目时 col2 = 团队级房间——beta9.28 起不复用全量会话
