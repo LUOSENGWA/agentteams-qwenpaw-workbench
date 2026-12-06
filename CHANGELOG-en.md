@@ -1,3 +1,6 @@
+## 0.5.2-beta9.167 (1.2.9+ unified line · batch 9.167: Pi runtime configuration entry · 2026-12-06)
+
+- Adds a Pi configuration card to the worker detail: runtime/model/provider/image/team/personal room plus shortcuts to worker settings, Pi packages and environment variables.
 ## 0.5.2-beta9.166 (1.2.9+ unified line · batch 9.166: Pi runtime selectable + shared topology ordering · 2026-12-06)
 
 - Adds **Pi** to worker runtime options/labels/colors so operators can create or switch a worker to `pi`; the existing package, model and environment cards remain available for Pi workers.

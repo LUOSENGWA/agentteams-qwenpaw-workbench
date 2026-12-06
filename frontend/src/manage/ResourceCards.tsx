@@ -43,6 +43,7 @@ import WorkerMcpPanel from "../components/WorkerMcpPanel";
 import WorkerPluginsPanel from "../components/WorkerPluginsPanel";
 import WorkerDshPluginsPanel from "../components/WorkerDshPluginsPanel";
 import WorkerPackagesPanel from "../components/WorkerPackagesPanel";
+import PiConfigCard from "../components/PiConfigCard";
 import SkillCenter from "../components/SkillCenter";
 import WorkerTools from "../components/WorkerTools";
 import WorkerChannels from "../components/WorkerChannels";
@@ -316,6 +317,16 @@ export default function ResourceCards({
     (id: string) => {
       switch (id) {
         case "cfg":
+          if ((worker.runtime ?? "").trim().toLowerCase() === "pi") {
+            return (
+              <PiConfigCard
+                worker={worker}
+                onOpenSettings={onOpenSettings}
+                onOpenPackages={() => setOpenCard("plugins")}
+                onOpenEnv={() => setOpenCard("env")}
+              />
+            );
+          }
           return nonQwenpawRuntime ? (
             <WorkerRuntimeConfigSurface
               key={`surf-${worker.name}`}
