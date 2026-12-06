@@ -321,8 +321,8 @@ export function WorkflowDagSvg(props: {
       <defs>
         <marker
           id={markerId}
-          markerWidth="7"
-          markerHeight="7"
+          markerWidth="5"
+          markerHeight="5"
           refX="6"
           refY="3"
           orient="auto"

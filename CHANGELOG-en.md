@@ -1,3 +1,7 @@
+## 0.5.2-beta9.164 (1.2.9+ unified line · batch 9.164: smaller topology arrows and roomier layout · 2026-12-06)
+
+- Edge arrow markers shrink from 7x7 to 5x5; flow glow radius 2.4 to 1.8 and comet width 3.4 to 2.8 for a lighter visual.
+- Layout breathing room: column pitch 250 to 258, row height 64 to 70, card height 48 to 50.
 ## 0.5.2-beta9.163 (1.2.9+ unified line · batch 9.163: continuous topology flow · 2026-12-06)
 
 - Topology edge flow replaces repeating small dashes plus an independent dot with one normalized comet: SVG `pathLength=100`, `strokeDasharray="8 92"`, and a linear 0→-100 `stroke-dashoffset` loop, so each orthogonal edge carries one continuous light band at a time.

@@ -43,11 +43,11 @@ export type AggregateTopologyProps = {
   hideRooms?: boolean;
 };
 
-const COL_W = 250;
-const ROW_H = 64;
+const COL_W = 258;
+const ROW_H = 70;
 const KIND_DEPTH: Record<AggKind, number> = { project: 0, subproject: 1, room: 2, workflow: 3 };
 const PAD = 30;
-const CARD_H = 48;
+const CARD_H = 50;
 const CARD_W: Record<AggKind, number> = {
   project: 178,
   subproject: 170,
@@ -642,11 +642,11 @@ export function AggregateTopology(props: AggregateTopologyProps) {
         >
           <svg width={layout.width} height={layout.height} style={{ position: "absolute", left: 0, top: 0, pointerEvents: "none" }}>
             <defs>
-              <marker id="agg-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
-                <path d="M 0 0 L 8 4 L 0 8 z" fill="context-stroke" />
+              <marker id="agg-arrow" viewBox="0 0 8 8" refX="7.2" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+                <path d="M 0.6 1 L 7.4 4 L 0.6 7 z" fill="context-stroke" />
               </marker>
               <filter id="agg-glow" x="-60%" y="-60%" width="220%" height="220%">
-                <feGaussianBlur stdDeviation="2.4" result="blur" />
+                <feGaussianBlur stdDeviation="1.8" result="blur" />
                 <feMerge>
                   <feMergeNode in="blur" />
                   <feMergeNode in="SourceGraphic" />
@@ -690,7 +690,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
                       d={d}
                       fill="none"
                       stroke={color}
-                      strokeWidth={3.4}
+                      strokeWidth={2.8}
                       strokeLinecap="round"
                       pathLength={100}
                       strokeDasharray="8 92"
