@@ -560,7 +560,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
 
   return (
     <div>
-      <style>{"@keyframes agg-breath { 0%,100% { opacity: 0.35 } 50% { opacity: 1 } } .agg-breath { animation: agg-breath 1.3s ease-in-out infinite }"}</style>
+      <style>{"@keyframes agg-breath { 0%,100% { opacity: 0.35 } 50% { opacity: 1 } } .agg-breath { animation: agg-breath 1.3s ease-in-out infinite } @media (prefers-reduced-motion: reduce) { .agg-breath { animation: none; opacity: 0.9 } }"}</style>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
         <span style={{ fontSize: 11.5, color: t.textSecondary }}>
           {tr("项目 → 任务组 → 群 → 工作流；单击选中看信息，双击打开详情；▸ 展开子拓扑")}
@@ -771,7 +771,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
                 }}
               >
                 <span
-                  className={isRunning(n.status) ? "agg-breath" : undefined}
+                  className={n.kind === "workflow" && isRunning(n.status) ? "agg-breath" : undefined}
                   style={{
                     position: "absolute",
                     left: 0,

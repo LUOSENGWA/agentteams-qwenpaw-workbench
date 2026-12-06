@@ -1,3 +1,7 @@
+## 0.5.2-beta9.165 (1.2.9+ unified line · batch 9.165: breathing follows running tasks only · 2026-12-06)
+
+- The topology card breathing bar now animates only on running execution nodes (`kind=workflow` with running/active/executing/in_progress); project/task-group/room nodes and completed states no longer pulse.
+- Adds a `prefers-reduced-motion` fallback that disables the breathing animation.
 ## 0.5.2-beta9.164 (1.2.9+ unified line · batch 9.164: smaller topology arrows and roomier layout · 2026-12-06)
 
 - Edge arrow markers shrink from 7x7 to 5x5; flow glow radius 2.4 to 1.8 and comet width 3.4 to 2.8 for a lighter visual.
