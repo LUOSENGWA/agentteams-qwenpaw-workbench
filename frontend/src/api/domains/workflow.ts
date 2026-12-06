@@ -492,6 +492,20 @@ interface WorkflowDetailResponse {
  * 统一走本函数后 30s TTL 内两面板零重复回源，手动刷新走
  * invalidateTags 显式失效。team 参数同 fetchWorkflowProjects 契约
  * （跨团队重名 project_id 防 409）。 */
+function mapServiceTaskDetails(tasks: unknown[] | undefined): WorkflowTaskDetail[] {
+  return (Array.isArray(tasks) ? tasks : []).map((t) => {
+    const o = (t && typeof t === "object" ? t : {}) as Record<string, unknown>;
+    const d: WorkflowTaskDetail = { task_id: String(o.id || "") };
+    if (typeof o.status === "string") d.status = o.status;
+    if (typeof o.assignee_id === "string") d.assigned_to = o.assignee_id;
+    if (typeof o.description === "string") d.summary = o.description;
+    if (typeof o.cancel_reason === "string") d.cancel_reason = o.cancel_reason;
+    if (typeof o.title === "string") d.title = o.title;
+    if (typeof o.project_uid === "string" && o.project_uid) d.project_id = o.project_uid;
+    return d;
+  });
+}
+
 export async function fetchProjectWorkflow(
   projectId: string,
   teamId?: string,
@@ -511,7 +525,22 @@ export async function fetchProjectWorkflow(
           `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/workflow?includeTasks=true${strongQ}${teamQ}`,
         );
         recordConsistencyRead(!!opts?.strong, response);
-        return payload as WorkflowDetailResponse;
+        const detail = payload as WorkflowDetailResponse;
+        if (!Array.isArray(detail.tasks_detail) || detail.tasks_detail.length === 0) {
+          // The legacy project workflow view predates task/v1 and can return an
+          // empty tasks list for a project whose service tasks exist; hydrate
+          // from the authoritative task surface instead of showing an empty DAG.
+          try {
+            const raw = (await requestJson(
+              `/agentteams-proxy/controller/api/v1/tasks?project_uid=${encodeURIComponent(projectId)}`,
+            )) as { tasks?: unknown[] };
+            const rows = mapServiceTaskDetails(raw.tasks);
+            if (rows.length) return { ...detail, tasks_detail: rows };
+          } catch {
+            // Keep the workflow payload; the project may genuinely have no tasks.
+          }
+        }
+        return detail;
       } catch (e) {
         // task/v1 代际切流：逐项目 /workflow 子端点不存在（实测 404，
         // 新 Controller 只暴露 /api/v1/tasks 任务面）→ 切任务列表面
@@ -524,20 +553,7 @@ export async function fetchProjectWorkflow(
         const raw = (await requestJson(
           `/agentteams-proxy/controller/api/v1/tasks?project_uid=${encodeURIComponent(projectId)}`,
         )) as { tasks?: unknown[] };
-        const tasks = Array.isArray(raw.tasks) ? raw.tasks : [];
-        const detail: WorkflowTaskDetail[] = tasks.map((t) => {
-          const o = (t && typeof t === "object" ? t : {}) as Record<string, unknown>;
-          const d: WorkflowTaskDetail = { task_id: String(o.id || "") };
-          if (typeof o.status === "string") d.status = o.status;
-          if (typeof o.assignee_id === "string") d.assigned_to = o.assignee_id;
-          if (typeof o.description === "string") d.summary = o.description;
-          if (typeof o.cancel_reason === "string") d.cancel_reason = o.cancel_reason;
-          if (typeof o.title === "string") d.title = o.title;
-          if (typeof o.project_uid === "string" && o.project_uid)
-            d.project_id = o.project_uid;
-          return d;
-        });
-        return { tasks_detail: detail };
+        return { tasks_detail: mapServiceTaskDetails(raw.tasks) };
       }
     },
     {

@@ -1,3 +1,7 @@
+## 0.5.2-beta9.169 (1.2.9+ unified line · batch 9.169: workflow task detail hydration · 2026-12-06)
+
+- Project workflow reads now hydrate `tasks_detail` from the authoritative task surface when the legacy project view returns an empty task list, restoring task groups and room attribution in the workflow overview.
+- Fixes a temporal-dead-zone regression in the task inspection drawer.
 ## 0.5.2-beta9.167 (1.2.9+ unified line · batch 9.167: Pi runtime configuration entry · 2026-12-06)
 
 - Adds a Pi configuration card to the worker detail: runtime/model/provider/image/team/personal room plus shortcuts to worker settings, Pi packages and environment variables.
