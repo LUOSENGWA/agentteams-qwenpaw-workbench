@@ -53,7 +53,7 @@ export const kanbanDict: Record<string, { en: string }> = {
   },
   // ── beta9.17 UI 层级改造（项目页右栏 = 当前项目工作流；beta9.21 移除全局
   // 看板入口键「打开全局看板（所有项目和任务）」——看板与工作流彻底分离）──
-  "群": { en: "rooms" },
+  "群": { en: "Room" },
   "——当前身份为团队级（L2）：项目/任务正源属 L1 平台身份权限契约，本身份下不可用（设计内行为，非故障）。以下为已加入房间的扫描数据": {
     en: "— Current identity is team-level (L2): the project/task primary source is an L1 platform-identity permission contract, unavailable under this identity (by design, not a fault). Shown below = scan data from rooms you have joined",
   },

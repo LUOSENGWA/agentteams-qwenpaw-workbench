@@ -194,7 +194,11 @@ export function buildAggTree(
       // 任务组自己的「项目群」：一个群节点承载本组全部任务（主任务+执行任务），
       // 不再按任务房拆成多个节点、不再出现「未绑定」标签；项目页 hideRooms 时
       // 任务直接挂任务组（相邻列，短连线）。
-      const groupRoomId = ev.projectRoomId || ev.room_id || "";
+      const groupRoomId =
+        ev.projectRoomId ||
+        ev.room_id ||
+        g.list.find((tk) => (tk as { room_id?: string }).room_id)?.room_id ||
+        "";
       const groupRoomName = ev.room_name || "项目群";
       if (hideRooms) {
         g.list.forEach((tk) => addWorkflow(subId, tk));
@@ -864,7 +868,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
                 <div style={{ display: "flex", alignItems: "center", gap: 5, minWidth: 0 }}>
                   <span style={{ width: 7, height: 7, borderRadius: 4, background: barColor(n.status), flexShrink: 0 }} />
                   <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: n.kind === "project" ? 700 : 500 }}>
-                    {n.label}
+                    {tr(n.label)}
                   </span>
                   <span style={{ fontSize: 10, color: sm.color, whiteSpace: "nowrap" }}>{sm.label}</span>
                 </div>

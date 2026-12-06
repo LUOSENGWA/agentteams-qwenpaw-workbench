@@ -1,3 +1,7 @@
+## 0.5.2-beta9.180 (1.2.9+ unified line · batch 9.180: project-room node naming/i18n · 2026-12-06)
+
+- Workflow overview room nodes now fall back to a task-detail room id when `room_id` is missing, and the node label is passed through `tr()` so English no longer shows the hardcoded Chinese fallback.
+- Fixes the i18n mapping of `"群"` from the incorrect plural `rooms` to `Room`.
 ## 0.5.2-beta9.179 (1.2.9+ unified line · batch 9.179: topology row-spacing bug · 2026-12-06)
 
 - Fixes the workflow overview leaf row spacing: after the orientation refactor the horizontal layout still used `colStep` (224 px) as the row step, producing huge vertical gaps; horizontal now uses `ROW_H` (54 px) while vertical uses `colStep`.
