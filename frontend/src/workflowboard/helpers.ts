@@ -333,6 +333,8 @@ export interface BoardTask {
   /** 来源会话名（WorkflowEvent.room_name，enrichWorkflowRoomNames 已填；
    * 空 = 不显示该行）。 */
   sourceRoomName?: string;
+  /** 项目所属团队（WorkflowEvent.team_id；dashboard 卡负责人行下方的 team 行）。 */
+  teamId?: string;
   /** 事件时间戳 ms（dashboard displayTime 相对化；enrichWorkflowRoomNames
    * 多源富化后的值）。 */
   ts?: number;
@@ -370,6 +372,7 @@ export function boardTasksFromEvents(events: WorkflowEvent[]): BoardTask[] {
           typeof node.status === "string" ? node.status : undefined,
         ),
         outcome: resultStatusToOutcome(detail?.result_status),
+        ...(typeof ev.team_id === "string" && ev.team_id ? { teamId: ev.team_id } : {}),
         ...(progress.total > 0 ? { subtasks: progress } : {}),
         sourceRoomName: roomName,
         ts: evTs,

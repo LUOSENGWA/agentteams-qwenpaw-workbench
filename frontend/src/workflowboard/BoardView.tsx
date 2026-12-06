@@ -201,18 +201,24 @@ export function BoardCard(props: {
          * 终态真值才渲染，未终态/无 result_status = 不显示）。 */}
         {task.outcome ? <OutcomeBadge outcome={task.outcome} /> : null}
         {assignee ? (
-          /* worker 名允许换行/断词（下划线长名无断点）——不撑破卡片容器。 */
-          <antd.Tag
+          <span
             style={{
-              margin: 0,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 2,
               fontSize: 10.5,
+              color: t.textSecondary,
               maxWidth: "100%",
               whiteSpace: "normal",
               wordBreak: "break-word",
             }}
           >
-            <UserIcon size={11} style={{ verticalAlign: "-1px", marginRight: 2 }} /> {assignee.split(":")[0].replace(/^@/, "")}
-          </antd.Tag>
+            <UserIcon size={11} />
+            {assignee.split(":")[0].replace(/^@/, "")}
+            {task.teamId ? (
+              <span style={{ fontSize: 10, opacity: 0.75 }}>· {task.teamId}</span>
+            ) : null}
+          </span>
         ) : null}
         {deps.length > 0 ? (
           <antd.Tag
