@@ -77,10 +77,13 @@ async def ctl_json(method: str, url: str, token: str,
                 r = await client.request(
                     method, u,
                     json=json_body,
-                    # 该地址覆盖凭据（无则原生 Bearer）。
+                    # 该地址覆盖凭据（无则原生 Bearer）。token 为空 →
+                    # 不发 Authorization 头（#1681 C-4 无前置鉴权拨号：
+                    # 码即凭证；httpx 会拒绝 "Bearer " 空值头）。
                     headers=_r._headers_for(
                         cfg, "controller", b,
-                        {"Authorization": f"Bearer {token}"},
+                        ({"Authorization": f"Bearer {token}"}
+                         if token else {}),
                     ),
                 )
         except Exception as exc:  # noqa: BLE001 - try the next address

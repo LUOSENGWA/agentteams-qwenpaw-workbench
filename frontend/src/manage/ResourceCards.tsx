@@ -41,6 +41,8 @@ import WorkerCodingCliPanel from "../components/WorkerCodingCliPanel";
 import WorkerWorkspaceFilesPanel from "../components/WorkerWorkspaceFilesPanel";
 import WorkerMcpPanel from "../components/WorkerMcpPanel";
 import WorkerPluginsPanel from "../components/WorkerPluginsPanel";
+import WorkerDshPluginsPanel from "../components/WorkerDshPluginsPanel";
+import WorkerPackagesPanel from "../components/WorkerPackagesPanel";
 import SkillCenter from "../components/SkillCenter";
 import WorkerTools from "../components/WorkerTools";
 import WorkerChannels from "../components/WorkerChannels";
@@ -275,11 +277,14 @@ export default function ResourceCards({
       {
         id: "plugins",
         title: tr("Worker 插件"),
-        desc: tr("id / 名称 / 版本 / 启用（只读表）"),
+        desc: tr("qwenpaw：插件表（只读）· pi：包声明模型 · dsh：profile 插件通道"),
         icon: BrickIcon,
         width: 720,
-        // QwenPaw-only：端点 = Controller 转发 worker QwenPaw /api/plugins。
-        qwenpawOnly: true,
+        // 双模型卡（01号 §7 定案）：qwenpaw → WorkerPluginsPanel（只读
+        // 插件表，Controller 转发 worker QwenPaw /api/plugins）；
+        // pi → WorkerPackagesPanel（包栈 + install/remove/update，
+        // Controller 代理 worker bridge 管理面）；其余非 qwenpaw runtime
+        // → 诚实空态「通道未接」。故不再 qwenpawOnly（16.31 过滤不适用）。
       },
       {
         id: "upgrade",
@@ -377,8 +382,32 @@ export default function ResourceCards({
           ) : (
             <WorkerMcpPanel worker={worker} sheet />
           );
-        case "plugins":
+        case "plugins": {
+          const pRuntime = (worker.runtime ?? "").trim().toLowerCase();
+          if (pRuntime === "pi") {
+            return <WorkerPackagesPanel worker={worker} sheet />;
+          }
+          if (pRuntime === "deepseek-harness") {
+            // DSH 运行时 = profile 插件通道（Controller 经容器 exec 执行
+            // dsh plugin CLI + 异步任务模型；worker 侧无管理面）。
+            return <WorkerDshPluginsPanel worker={worker} sheet />;
+          }
+          if (nonQwenpawRuntime && pRuntime !== "") {
+            // 双模型诚实空态：其余 runtime 扩展管理通道未接，不拨号、不假数据。
+            return (
+              <div style={{ padding: 10 }}>
+                <antd.Alert
+                  type="info"
+                  showIcon
+                  message={tr("此运行时（{r}）的扩展管理通道尚未接入", {
+                    r: pRuntime,
+                  })}
+                />
+              </div>
+            );
+          }
           return <WorkerPluginsPanel worker={worker} sheet />;
+        }
         case "skills": {
           const skillsPanel = nonQwenpawRuntime ? (
             <WorkerRuntimeConfigSurface

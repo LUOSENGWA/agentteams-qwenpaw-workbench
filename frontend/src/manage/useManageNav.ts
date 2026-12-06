@@ -35,7 +35,9 @@ export type ManageSection =
   | "models"
   | "selfcheck"
   | "settings"
-  | "artifacts";
+  | "artifacts"
+  | "external"
+  | "skills";
 export type TeamView = "list" | "topology" | "worker" | "settings";
 export type CrdView = "list" | "human" | "team" | "worker";
 export type PeopleView = "list" | "access" | "perm";
@@ -103,6 +105,8 @@ export const FULL_PAGE_SECTIONS: readonly ManageSection[] = [
   "selfcheck",
   "settings",
   "artifacts",
+  "external",
+  "skills",
 ];
 
 export function useManageNav(initial?: ManageSection): ManageNav {

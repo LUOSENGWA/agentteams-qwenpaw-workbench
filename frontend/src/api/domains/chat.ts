@@ -4,6 +4,7 @@ import { requestJson } from "../shared";
 import { translate } from "../../i18n";
 import { cachedRequest, invalidateTags } from "../../requestCache";
 import { FILE_REFS_CONTENT_KEY, parseFileRefs } from "../../lib/file-refs";
+import { isAgentInternalProjection } from "../../lib/coordinationProjection";
 import type { FileRef } from "../../lib/file-refs";
 
 export interface RoomMessage {
@@ -637,7 +638,12 @@ export async function fetchRoomMessages(
       (ev): ev is Record<string, unknown> =>
         typeof ev === "object" && ev !== null,
     )
-    .filter((ev) => ev.type === "m.room.message" && !isReplaceEvent(ev))
+    .filter(
+      (ev) =>
+        ev.type === "m.room.message" &&
+        !isReplaceEvent(ev) &&
+        !isAgentInternalProjection(ev.content),
+    )
     .map((ev) => {
       const content = (ev.content as Record<string, unknown>) || {};
       const info = (content.info as Record<string, unknown>) || {};

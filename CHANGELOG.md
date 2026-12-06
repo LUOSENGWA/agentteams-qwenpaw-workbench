@@ -1,4 +1,96 @@
+## 0.5.2-beta9.113（1.2.9+ 统一线 · 批次 9 子批 113：任务看板改底部上拉抽屉 · 2026-12-05）
+
+> **按用户要求**：首页「任务看板」不再是独立页，改为 **从下往上的 Drawer（88vh）**，
+> 内容复用 dashboard 口径的 WorkflowBoard 看板卡（BoardView）。
+
+## 0.5.2-beta9.112（1.2.9+ 统一线 · 批次 9 子批 112：拓扑展开/双击跳转、焦点修正、连线箭头、项目页只画当前项目、抽屉 90%/可拖宽 · 2026-12-05）
+
+> **按用户本轮要求**：首页工作流拓扑抽屉宽度 90vw；项目节点单击=展开/收起该项目拓扑、双击=跳转项目页；项目页 DAG 缩放焦点改用内容层 rect（修 padding/滚动漂移）；连线改成 S 形平滑并给依赖/执行边加箭头；项目页工作流/项目群拓扑只接收当前项目事件；项目页工作流/产物大抽屉宽度可拖拽并记忆（默认 90% 宽）。
+
+## 0.5.2-beta9.111（1.2.9+ 统一线 · 批次 9 子批 111：打开项目群/任务房自动切中项目作用域 · 2026-12-05）
+
+> **背景**：TOPO-REDESIGN 要求「根据左栏打开的项目/子项目/群区分内容与范围」；
+> 此前切房间不更新 selectedProjectId，不同项目群看起来是同一张拓扑。
+>
+> **修复**：openRoom 包装为 openRoomScoped——按 room→project 归属（roomProjectByRoom）
+> 自动选中所属项目，右栏工作流/产物随房间切换作用域。
+
+## 0.5.2-beta9.110（1.2.9+ 统一线 · 批次 9 子批 110：拓扑画布缩放/平移 + 首页总图入口 · 2026-12-05）
+
+> **背景**：用户反馈「工作流的 DAG 图不能拖动和缩放」「首页点开拓扑里面什么都没有要我点开项目」。
+>
+> **修复**：
+> - TopologyView 画布加滚轮缩放（光标锚定，35%–300%）、拖拽平移、右上角缩放 HUD（−/%/+/重置）；
+> - 首页「任务进展」卡点击改为打开工作流总图 Drawer（与快捷操作一致），不再跳未选项目的空项目页。
+
+## 0.5.2-beta9.109（1.2.9+ 统一线 · 批次 9 子批 109：会话列表按 session 去重 · 2026-12-05）
+
+> **背景**：QwenPaw 运行时对同一 session_id 保留多条 chat 记录（每次 run 一条），
+> mixed-a-lead 实测 1407 条 / 43 个 session，UI Active(1407) 且同内容重复。
+>
+> **修复**：会话列表取数按 session_id 去重（保留 updated_at 最新）。
+
+## 0.5.2-beta9.108（1.2.9+ 统一线 · 批次 9 子批 108：会话转录隐藏 assistant_digest 调度输入 · 2026-12-05）
+
+> **背景**：controller 的 assistant_digest 以 agent 调度输入（ASSISTANT_DIGEST_DUE …）
+> 注入 Leader 会话，WorkerChats 会话抽屉会把它当 user 消息展示（内部提示泄漏到人类视图）。
+>
+> **修复**：会话转录分组跳过该调度输入（房间面已由 beta9.107 按 api_projection 过滤）。
+
+## 0.5.2-beta9.107（1.2.9+ 统一线 · 批次 9 子批 107：隐藏协议内部投影消息（assistant_digest）· 2026-12-05）
+
+> **背景**：控制器用 Matrix 房间投递 agent 调度输入（assistant_digest），
+> content 带 org.agentteams.coordination.channel_meta.api_projection=true。
+> 这类消息是 Leader 的助手触发器，不是人类聊天内容，此前泄漏到房间/会话视图。
+>
+> **修复**：前端房间消息取数、会话成员消息取数、sync watcher SSE 广播统一跳过该投影。
+
+## 0.5.2-beta9.106（1.2.9+ 统一线 · 批次 9 子批 106：派单正文带 Leader @ 文本（提及判定双保险）· 2026-12-05）
+
+> **起因**：部分房间（如 Leader assistant 房）被判定为非 DM 时，收端按正文 @ 文本判定提及；
+> 仅带 m.mentions 三元组、正文无 @ 名字的 intake 会被归到历史上下文而不起回合。
+>
+> **修复**：三条派单路径的正文前置 @<leader localpart>，m.mentions 继续保留。
+> 纯前端，dist 重建。
+
+## 0.5.2-beta9.105（1.2.9+ 统一线 · 批次 9 子批 105：New Task intake 消息补 m.mentions（派单不再静默丢失）· 2026-12-05）
+
+> **起因**：UI「New Task」派单把 requirement 写进 Leader 房间，但消息没有 `m.mentions`；
+> Leader 频道对普通消息只缓存历史、不起回合 ⇒ 项目建出来了、任务却没派下去（2026-12-05 E2E 实锤）。
+>
+> **修复**：新建项目 / 既有项目 / 多 Leader 三条派单路径都带上所选 Leader 的 `m.mentions`
+>（含 `formatted_body` matrix.to 链接），Leader 收到即起回合。纯前端，dist 重建。
+## 0.5.2-beta9.104（1.2.9+ 统一线 · 批次 9 子批 104：房间成员数口径修复 + 低频交叉审计（OBS-4 a+）· 2026-12-05）
+
+> **起因**：OBS-4（11-28 登记）根因已改判 = badge 只数 `/sync` state 段，末事件为
+> `m.room.member` join 的房间恒少 1；同响应 `summary.m.joined_member_count` 与服务端权威值 63/63 一致。
+>
+> **修复/纵深**：(a) `_parse_sync_rooms` 计数优先取 summary 权威值，缺失时 state ∪ timeline 回退，
+> 每房新增 `members_verified` 标记；(b) `sync_watcher` 基线同口径 + **低频审计**：每
+> `AGENTTEAMS_MEMBER_AUDIT_SECONDS`（默认 600s）抽样对账缓存基线 vs `/joined_members`，
+> 只记日志/状态（`GET /member-audit?audit=1` 可立即跑一轮）；`/teams/sync` 返回 `member_audit` 摘要。
+> 纯后端，dist 不变。
+## 0.5.2-beta9.103（1.2.9+ 统一线 · 批次 9 子批 103：移除聊天头部冗余的团队/房间切换器 · 2026-12-05）
+
+> **起因**：聊天/项目视图头部同时渲染「团队切换 + 房间切换」两个下拉（ChatSwitcher），
+> 与左侧栏（项目列表 / 房间列表 / 团队筛选）重复，且挤占头部空间（用户截图反馈「第二张图的可以去掉了」）。
+>
+> **改动**：`RoomChatHeader` 移除 ChatSwitcher（桌面头部不再出现这两个下拉）；
+> 窄屏（<768）仍保留 `RoomChatCore` 内的折叠按钮 + Popover 导航。导航职责统一由侧栏承担。
+> 纯前端，dist 重建。
+## 0.5.2-beta9.102（1.2.9+ 统一线 · 批次 9 子批 102：房间成员数 badge 与 Matrix 权威成员表对齐 · 2026-12-05）
+
+> **起因**：OBS-4（11-28 窗登记）= 房间列表 badge 成员数与 `/joined_members` 不一致（如 2 vs 3），
+> 旧结论判为「内嵌 Matrix state 事件不完整 / 服务端缺陷」，本轮全量对账推翻该定案：
+> 同一 `/sync` 响应的 `rooms.join[].summary.m.joined_member_count` 与服务端权威值 **63/63 完全一致**，
+> 而 badge 只数 state 段（timeline 窗口起点前状态），末事件为 `m.room.member` join 的房间恒少 1。
+>
+> **修复**：(a) `_parse_sync_rooms` 的 `member_count` 优先取 `summary.m.joined_member_count`，
+> 缺失时才回退 state ∪ timeline 合并去重；(b) `sync_watcher` 基线同口径，避免告警基线少计。
+> 纯后端，dist 不变；详情抽屉（`/joined_members`）与列表 badge 自此同源。
+
 ## 0.5.2-beta9.101（1.2.9+ 统一线 · 批次 9 子批 101：Knowledge 域在非标准容器命名部署下解析真实容器名 · 2026-12-05）
+
 
 > **起因**：非标准容器命名的栈（如 d41 E2E：容器名 `d41-e2e-*`）里，`/kb/agents` 走
 > Controller 兜底时把容器名写死成 `agentteams-manager` / `agentteams-worker-<name>`；

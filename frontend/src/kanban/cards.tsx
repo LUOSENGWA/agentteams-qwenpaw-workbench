@@ -71,6 +71,7 @@ export function gotoRoom(roomId: string): void {
 /** 状态徽标（dashboard StatusBadge：色点 + 文案，无边框胶囊——
  * 看板卡密度高，胶囊太占位）。 */
 export function StatusBadge({ status }: { status: TaskStatus }) {
+  const tr = useT();
   const col = KANBAN_COLUMNS.find((c) => c.key === status) as KanbanColumnDef;
   return (
     <span
@@ -93,12 +94,13 @@ export function StatusBadge({ status }: { status: TaskStatus }) {
           display: "inline-block",
         }}
       />
-      {col.zh}
+      {tr(col.zh)}
     </span>
   );
 }
 
 export function ProjectStatusBadge({ status }: { status: ProjectStatus }) {
+  const tr = useT();
   const label = PROJECT_STATUS_LABEL[status] ?? status;
   const color = PROJECT_STATUS_COLOR[status] ?? "#8c8c8c";
   return (
@@ -122,12 +124,13 @@ export function ProjectStatusBadge({ status }: { status: ProjectStatus }) {
           display: "inline-block",
         }}
       />
-      {label}
+      {tr(label)}
     </span>
   );
 }
 
 export function OutcomeBadge({ task }: { task: BoardTask }) {
+  const tr = useT();
   if (!task.outcome) return null;
   const color = OUTCOME_COLOR[task.outcome];
   return (
@@ -147,7 +150,7 @@ export function OutcomeBadge({ task }: { task: BoardTask }) {
       ) : (
         <WarnIcon size={11} style={{ color }} />
       )}
-      {OUTCOME_LABEL[task.outcome]}
+      {tr(OUTCOME_LABEL[task.outcome])}
     </span>
   );
 }

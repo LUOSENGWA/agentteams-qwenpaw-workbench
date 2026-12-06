@@ -4,6 +4,7 @@
 
 import type { SurfaceField } from "../api/domains/memberConfig";
 import { isSensitiveUnchanged } from "./surfaceForm";
+import { translate } from "../i18n";
 
 /** 点号键读嵌套值（段缺失/中途非对象 → undefined）。 */
 export function getPath(obj: Record<string, unknown>, key: string): unknown {
@@ -54,7 +55,7 @@ export function applySensitiveObjectText(
     try {
       setPath(patch, field.key, JSON.parse(raw));
     } catch {
-      errors[field.key] = "JSON 格式不对";
+      errors[field.key] = translate("JSON 格式不对");
       break;
     }
   }

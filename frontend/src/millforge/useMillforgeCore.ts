@@ -101,7 +101,7 @@ export function fmtCompileError(e: unknown): string {
       const stage = String(d.stage || "");
       const err = String(d.error || "");
       const tail = String(d.stderr_tail || "").trim();
-      let out = `编译失败${stage ? `（${stage}）` : ""}${err ? `：${err}` : ""}`;
+      let out = translate("编译失败") + (stage ? `（${stage}）` : "") + (err ? `：${err}` : "");
       if (tail) out += `\n${tail.slice(-600)}`;
       return out;
     } catch {

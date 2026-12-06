@@ -42,7 +42,9 @@ export type WbManageSection =
   | "models"
   | "selfcheck"
   | "settings"
-  | "artifacts";
+  | "artifacts"
+  | "external"
+  | "skills";
 
 /** 顶层 tab 顺序 = 顶栏/移动端快捷条渲染顺序（权威 IA：首页/项目/管理/通知；
  * beta9.19 起任务看板 = 首页入口，不在顶层）。 */
@@ -61,6 +63,8 @@ export const WB_MANAGE_SECTIONS: readonly WbManageSection[] = [
   "selfcheck",
   "settings",
   "artifacts",
+  "external",
+  "skills",
 ];
 
 export interface TabRoute {
@@ -111,6 +115,7 @@ export function resolveTabRoute(raw: string | null | undefined): TabRoute {
     // 10/26-10/29 下线归并的旧 tab（技能中心/运维/审计）：管理页兜底。
     case "skill-center":
     case "skills":
+      return { tab: "team", manageSection: "skills" };
     case "ops":
     case "audit":
       return { tab: "team" };

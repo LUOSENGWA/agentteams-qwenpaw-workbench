@@ -31,6 +31,7 @@ import ProjectFiles from "./components/ProjectFiles";
 import NotificationCenter from "./components/NotificationCenter";
 import WorkerChats from "./components/WorkerChats";
 import ManagePage from "./manage/ManagePage";
+import SkillCenter from "./components/SkillCenter";
 import type { ManageSectionRequest } from "./manage/useManageNav";
 import { AttentionDecisionModal } from "./components/AttentionDecisionModal";
 import ControllerTokenGate from "./components/ControllerTokenGate";
@@ -790,6 +791,19 @@ export default function WorkbenchPage() {
     };
   }, [expandedProjects, workflowEvents, roomsByProject, selectedProjectId]);
 
+  // beta9.111（TOPO 要求「按左栏打开的项目/子项目/群区分内容与范围」）：
+  // 打开项目群/任务房时按 room→project 归属自动选中所属项目，右栏拓扑
+  // 随房间切换作用域；此前切房间不更新 selectedProjectId → 不同项目群
+  // 显示同一张图。
+  const openRoomScoped = React.useCallback(
+    (rid: string): boolean => {
+      const owner = roomProjectByRoom[rid];
+      if (owner?.runId) setSelProject(owner.runId);
+      return openRoom(rid);
+    },
+    [roomProjectByRoom, setSelProject, openRoom],
+  );
+
   const quickBarVisible = useQuickBarVisible();
   const handleQuickBarSelect = React.useCallback(
     (key: string) => {
@@ -957,7 +971,7 @@ export default function WorkbenchPage() {
       onOpenRoomAttention={handleOpenRoomAttention}
       rooms={rooms}
       teams={workerTree}
-      onSwitchRoom={openRoom}
+      onSwitchRoom={openRoomScoped}
     />
   ) : null;
 
@@ -971,7 +985,7 @@ export default function WorkbenchPage() {
       teams={workerTree}
       invites={invites}
       loading={roomsLoading}
-      onOpenRoom={openRoom}
+      onOpenRoom={openRoomScoped}
       onJoinRoom={handleJoinRoom}
       onInviteSettled={handleInviteSettled}
       onRefresh={handleRoomsRefresh}
@@ -1123,7 +1137,7 @@ export default function WorkbenchPage() {
       }
       onBack={() => setSelProject("")}
       onOpenRoom={(rid) => {
-        void openRoom(rid);
+        void openRoomScoped(rid);
       }}
       onJoinRoom={handleJoinRoom}
     />
@@ -1145,7 +1159,7 @@ export default function WorkbenchPage() {
       selectedTeamId={selectedTeamId}
       onSelectTeam={setSelectedTeam}
       onOpenRoom={(rid) => {
-        void openRoom(rid);
+        void openRoomScoped(rid);
       }}
       onJoinRoom={handleJoinRoom}
       roomsByProject={roomsByProject}
@@ -1260,6 +1274,7 @@ export default function WorkbenchPage() {
           isAdmin={isAdmin}
           controllerAuth={controllerAuth}
           renderKnowledge={() => <KnowledgeBase refreshTick={knowledgeTick} />}
+          renderSkills={() => <SkillCenter l2={!isAdmin} />}
           renderModels={() => <ModelsTab />}
           renderSelfCheck={() => (
             <SelfCheckTab config={config} layout={selfCheckLayout} />
@@ -1773,36 +1788,10 @@ export default function WorkbenchPage() {
             // 全局看板是单独的）。入口 = 首页快捷操作行「任务看板」按钮（用户指令
             // 2026-11-24：首页加个任务看板按钮；PROJECT-BOARD-NAV-REDESIGN-20261118
             // §B.3 路由表：home = 概览卡 + 「看板」按钮；看板 = 独立页）。
-            children: taskBoardOpen ? (
-              <div
-                data-testid="task-board-page"
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  flex: "1 1 auto",
-                  minHeight: 0,
-                }}
-              >
-                <div
-                  style={{
-                    flexShrink: 0,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    padding: "6px 12px",
-                    borderBottom: `1px solid ${t.border}`,
-                  }}
-                >
-                  <div style={{ fontSize: 14, fontWeight: 700, color: t.text }}>
-                    {tr("任务看板")}
-                  </div>
-                  <antd.Button size="small" onClick={() => setTaskBoardOpen(false)}>
-                    {tr("关闭")}
-                  </antd.Button>
-                </div>
-                <div style={{ flex: "1 1 auto", minHeight: 0 }}>{boardTabChildren}</div>
-              </div>
-            ) : (
+            // beta9.113：任务看板改为「从下往上的抽屉」（bottom Drawer，88vh）；
+            // 看板页不再独占首页内容区——看板 UI 仍复用 dashboard 口径的
+            // WorkflowBoard（BoardView 卡片）。
+            children: taskBoardOpen ? null : (
               <HomePage
                 rooms={rooms}
                 accessibleTeams={controllerAuth?.accessibleTeams}
@@ -1898,7 +1887,29 @@ export default function WorkbenchPage() {
         onClose={() => setWfOverviewOpen(false)}
         events={workflowEvents}
         onOpenProject={(runId) => openProject(runId)}
+        onOpenRoom={(roomId) => handleGotoRoom(roomId)}
       />
+      {/* beta9.113：任务看板 = 底部上拉抽屉（dashboard 口径看板卡 UI）。 */}
+      <antd.Drawer
+        placement="bottom"
+        height="88vh"
+        open={taskBoardOpen}
+        onClose={() => setTaskBoardOpen(false)}
+        title={
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <TargetIcon size={14} /> {tr("任务看板")}
+          </span>
+        }
+        styles={{ body: { padding: 0, display: "flex", flexDirection: "column" } }}
+        extra={
+          <antd.Button size="small" onClick={() => setTaskBoardOpen(false)}>
+            {tr("关闭")}
+          </antd.Button>
+        }
+        destroyOnClose
+      >
+        {boardTabChildren}
+      </antd.Drawer>
       <antd.Drawer
         title={
           <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>

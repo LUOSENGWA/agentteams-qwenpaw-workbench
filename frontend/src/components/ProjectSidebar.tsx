@@ -19,6 +19,14 @@ import { useThemeColors } from "../theme";
 import { MessageIcon, SearchIcon } from "./icons";
 import { ProjectRoomsColumn } from "./ProjectRoomsColumn";
 import { TopologyView } from "../workflowboard/TopologyView";
+import {
+  assignProjectGroup,
+  createProjectGroup,
+  isProjectArchived,
+  projectGroupOf,
+  setProjectArchived,
+  useProjectOrg,
+} from "../lib/projectOrg";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -171,9 +179,22 @@ export function ProjectSidebar({
     [projects, effTeamId],
   );
 
+  // 项目分组 / 归档（参照 QwenPaw 会话：分组非团队；归档可切回）。
+  const org = useProjectOrg();
+  const [orgTab, setOrgTab] = React.useState<"active" | "archived">("active");
+  const [orgFilter, setOrgFilter] = React.useState<string>("all");
+  const [newGroupName, setNewGroupName] = React.useState<string | null>(null);
+  const orgScoped = React.useMemo(() => {
+    return scopedProjects.filter((p) => {
+      if (orgTab === "archived" !== isProjectArchived(p.runId)) return false;
+      if (orgFilter === "all") return true;
+      const gid = projectGroupOf(p.runId);
+      return orgFilter === "__none__" ? !gid : gid === orgFilter;
+    });
+  }, [scopedProjects, orgTab, orgFilter, org]);
   const visible = React.useMemo(() => {
     const q = query.trim().toLowerCase();
-    const arr = scopedProjects.filter(
+    const arr = orgScoped.filter(
       (ev) =>
         !q ||
         (ev.title || "").toLowerCase().includes(q) ||
@@ -196,7 +217,7 @@ export function ProjectSidebar({
         : (b.ts || 0) - (a.ts || 0),
     );
     return arr;
-  }, [scopedProjects, query, sort, customOrder]);
+  }, [orgScoped, query, sort, customOrder]);
 
   // 首次切到自定义排序且无已存顺序 = 按最近时间播种（给用户一个可重排的
   // 起点，而不是空白）。
@@ -282,6 +303,80 @@ export function ProjectSidebar({
               { label: tr("自定义"), value: "custom" },
             ]}
           />
+        ) : null}
+      </div>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 6,
+          flexWrap: "wrap",
+          padding: "4px 2px 2px",
+        }}
+      >
+        <antd.Segmented
+          size="small"
+          value={orgTab}
+          onChange={(v: string | number) => setOrgTab(v as "active" | "archived")}
+          options={[
+            { label: tr("活跃"), value: "active" },
+            { label: tr("已归档"), value: "archived" },
+          ]}
+        />
+        <antd.Select
+          size="small"
+          value={orgFilter}
+          onChange={(v: unknown) => setOrgFilter(String(v))}
+          style={{ width: 116 }}
+          options={[
+            { value: "all", label: tr("全部分组") },
+            { value: "__none__", label: tr("未分组") },
+            ...org.groups.map((g) => ({ value: g.id, label: g.name })),
+          ]}
+        />
+        {newGroupName === null ? (
+          <antd.Button size="small" onClick={() => setNewGroupName("")}>
+            + {tr("分组")}
+          </antd.Button>
+        ) : (
+          <antd.Input
+            size="small"
+            autoFocus
+            style={{ width: 110 }}
+            placeholder={tr("分组名称")}
+            value={newGroupName}
+            onChange={(e: { target: { value: string } }) => setNewGroupName(e.target.value)}
+            onPressEnter={() => {
+              createProjectGroup(newGroupName);
+              setNewGroupName(null);
+            }}
+            onBlur={() => {
+              if (newGroupName.trim()) createProjectGroup(newGroupName);
+              setNewGroupName(null);
+            }}
+          />
+        )}
+        {selectedProjectId ? (
+          <>
+            <antd.Button
+              size="small"
+              onClick={() => {
+                if (orgFilter === "all" || orgFilter === "__none__") return;
+                assignProjectGroup(selectedProjectId, orgFilter);
+              }}
+              disabled={orgFilter === "all" || orgFilter === "__none__"}
+            >
+              {tr("移入分组")}
+            </antd.Button>
+            <antd.Button
+              size="small"
+              onClick={() =>
+                setProjectArchived(selectedProjectId, orgTab === "active")
+              }
+            >
+              {orgTab === "active" ? tr("归档") : tr("取消归档")}
+            </antd.Button>
+          </>
         ) : null}
       </div>
       {viewForm === "graph" ? (

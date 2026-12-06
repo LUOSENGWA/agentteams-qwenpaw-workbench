@@ -26,7 +26,7 @@ import type {
   WorkbenchConfig,
 } from "../api";
 import { useThemeColors } from "../theme";
-import { useT } from "../i18n";
+import { useT, translate } from "../i18n";
 import { copyText } from "../util";
 import { useWbViewport } from "../WbViewportContext";
 import {
@@ -651,7 +651,10 @@ export function useSettingsTabCore({
             : "str";
           if ((got[i] || "str") !== want) {
             mismatch.push(
-              `${{ matrix: "Matrix", controller: "Controller", sglang: "SGLang", gateway: "Higress" }[fam]} 第 ${i + 1} 个地址`,
+              translate("{fam} 第 {i} 个地址", {
+                fam: { matrix: "Matrix", controller: "Controller", sglang: "SGLang", gateway: "Higress" }[fam],
+                i: i + 1,
+              }),
             );
           }
         });

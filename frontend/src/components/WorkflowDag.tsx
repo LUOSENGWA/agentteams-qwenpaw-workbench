@@ -266,31 +266,56 @@ export function WorkflowDagSvg(props: {
       aria-label={props.title ?? tr("项目任务依赖图")}
       style={{ display: "block", maxWidth: "none" }}
     >
+      <style>{"@keyframes dag-flow { to { stroke-dashoffset: -30; } } .dag-flow-line { animation: dag-flow 1s linear infinite; }"}</style>
       {dag.edges.map((e, i) => {
         const a = positions.get(e.source);
         const b = positions.get(e.target);
         if (!a || !b) return null;
-        // 端口随朝向：horizontal = 底→顶（层行向下展开）；
-        // vertical = 右→左（层列向右展开）。
+        const target = dag.nodes.find((n) => n.id === e.target);
+        const colors = (target && nodeColors[target.status]) || nodeColors.unknown;
+        const running =
+          !!target &&
+          (target.status === "running" ||
+            target.status === "assigned" ||
+            target.status === "active" ||
+            target.status === "executing");
         const x1 = orientation === "vertical" ? a.x + W : a.x + W / 2;
         const y1 = orientation === "vertical" ? a.y + H / 2 : a.y + H;
         const x2 = orientation === "vertical" ? b.x : b.x + W / 2;
         const y2 = orientation === "vertical" ? b.y + H / 2 : b.y;
-        const mx = (x1 + x2) / 2;
-        const my = (y1 + y2) / 2;
+        const r = 10;
+        const off = 6;
+        let d: string;
+        if (orientation === "vertical") {
+          const mx = (x1 + x2) / 2;
+          const sy = y2 >= y1 ? 1 : -1;
+          const rr = Math.min(r, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2);
+          d =
+            "M " + x1 + " " + y1 +
+            " L " + (mx - rr) + " " + y1 +
+            " Q " + mx + " " + y1 + ", " + mx + " " + (y1 + sy * rr) +
+            " L " + mx + " " + (y2 - sy * rr) +
+            " Q " + mx + " " + y2 + ", " + (mx + sy * rr) + " " + y2 +
+            " L " + (x2 - off) + " " + y2;
+        } else {
+          const my = (y1 + y2) / 2;
+          const sx = x2 >= x1 ? 1 : -1;
+          const rr = Math.min(r, Math.abs(x2 - x1) / 2, Math.abs(my - y1) / 2);
+          d =
+            "M " + x1 + " " + y1 +
+            " L " + x1 + " " + (my - rr) +
+            " Q " + x1 + " " + my + ", " + (x1 + sx * rr) + " " + my +
+            " L " + (x2 - sx * rr) + " " + my +
+            " Q " + x2 + " " + my + ", " + x2 + " " + (my + rr) +
+            " L " + x2 + " " + (y2 - off);
+        }
         return (
-          <path
-            key={`edge-${i}`}
-            d={
-              orientation === "vertical"
-                ? `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`
-                : `M ${x1} ${y1} C ${x1} ${my}, ${x2} ${my}, ${x2} ${y2}`
-            }
-            fill="none"
-            stroke="rgba(148,163,184,0.55)"
-            strokeWidth={1.2}
-            markerEnd={`url(#${markerId})`}
-          />
+          <g key={`edge-${i}`}>
+            <path d={d} fill="none" stroke={colors.stroke} strokeOpacity={0.6} strokeWidth={1.4} markerEnd={`url(#${markerId})`} />
+            {running ? (
+              <path d={d} fill="none" stroke={colors.stroke} strokeWidth={2.2} strokeLinecap="round" strokeDasharray="6 10" className="dag-flow-line" opacity={0.95} />
+            ) : null}
+          </g>
         );
       })}
       <defs>
@@ -302,7 +327,7 @@ export function WorkflowDagSvg(props: {
           refY="3"
           orient="auto"
         >
-          <path d="M0,0 L7,3 L0,6 Z" fill="rgba(148,163,184,0.7)" />
+          <path d="M0,0 L7,3 L0,6 Z" fill="context-stroke" />
         </marker>
       </defs>
       {dag.nodes.map((n) => {

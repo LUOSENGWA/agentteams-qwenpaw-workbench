@@ -302,7 +302,7 @@ function KanbanColumns({
         const nCols = gi === 0 ? layout.flowCols : layout.attentionCols;
         return (
           <div key={gi} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            <div style={{ fontSize: 13, fontWeight: 600, color: t.textSecondary }}>{group.zh}</div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: t.textSecondary }}>{tr(group.zh)}</div>
             <div
               style={{
                 display: "grid",
@@ -351,7 +351,7 @@ function KanbanColumns({
                               : undefined,
                         }}
                       />
-                      <span style={{ fontSize: 12, fontWeight: 600, color: t.text }}>{col.zh}</span>
+                      <span style={{ fontSize: 12, fontWeight: 600, color: t.text }}>{tr(col.zh)}</span>
                       <span style={{ fontSize: 11, fontFamily: "monospace", color: t.textSecondary, marginLeft: "auto" }}>
                         {list.length}
                       </span>

@@ -43,6 +43,7 @@ import type { ManageData, ManageVariant } from "./types";
 import TeamSection from "./TeamSection";
 import CrdSection from "./CrdSection";
 import PeopleSection from "./PeopleSection";
+import ExternalSection from "./ExternalSection";
 import FilesSection from "./FilesSection";
 import ClusterSection from "./ClusterSection";
 import Artifacts from "../components/Artifacts";
@@ -76,6 +77,7 @@ export interface ManagePageProps extends ManageData {
   renderModels?: () => ReactNS.ReactNode;
   renderSelfCheck?: () => ReactNS.ReactNode;
   renderSettings?: () => ReactNS.ReactNode;
+  renderSkills?: () => ReactNS.ReactNode;
 }
 
 /** 左栏展开态持久化 key（任务书指定 manage.railOpen）。 */
@@ -118,6 +120,8 @@ const SECTION_TITLE: Record<ManageSection, string> = {
   settings: "配置",
   // 产物管理全页域（Artifacts 全局模式：全项目列表 + 团队筛选 + 逐项目树）。
   artifacts: "产物管理",
+  external: "外部 Agent",
+  skills: "技能中心",
 };
 
 function ManagePage(props: ManagePageProps) {
@@ -159,6 +163,7 @@ function ManagePage(props: ManagePageProps) {
     workerSessionByName,
     onOpenSettings,
     renderKnowledge,
+    renderSkills,
     renderModels,
     renderSelfCheck,
     renderSettings,
@@ -307,7 +312,11 @@ function ManagePage(props: ManagePageProps) {
   }, [isAdmin, controllerAuth]);
 
   const renderFullPage = () =>
-    section === "artifacts" ? (
+    section === "external" ? (
+      // #1681 Phase 1 管理面：外部纳管 Agent / 接入码（L1-only，
+      // 复用通用 Controller 代理；组件自取数，不依赖 ManageData）。
+      <ExternalSection isAdmin={!!isAdmin} />
+    ) : section === "artifacts" ? (
       // 产物管理 = Artifacts 全局模式（不传 project prop = 全项目列表 +
       // 团队筛选 + 逐项目树；L2 = visibleTeamIds 团队 scope；项目作用域模式
       // 由 WorkbenchPage 项目页右栏 artifactsRailEl 传 project 消费，与本全页域
@@ -315,6 +324,8 @@ function ManagePage(props: ManagePageProps) {
       <Artifacts visibleTeamIds={l2VisibleTeams} />
     ) : section === "knowledge"
       ? renderKnowledge?.()
+      : section === "skills"
+        ? renderSkills?.()
       : section === "models"
         ? renderModels?.()
         : section === "selfcheck"

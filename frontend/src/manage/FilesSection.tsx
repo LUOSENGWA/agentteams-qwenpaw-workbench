@@ -5963,7 +5963,7 @@ export default function FilesSection({ nav, cols, data, variant }: ManageSection
       /* 本实例仅走 requestBatch（批量模式）；单文件模式不使用。 */
     },
     onBatchDone: (r) => {
-      reportBatchResult(tr, "删除", r);
+      reportBatchResult(tr, tr("删除"), r);
       setSelected(clearSelection());
       setSelAnchor(null);
       if (nav.selectedFile && r.deleted.some((d) => d.path === nav.selectedFile)) {
@@ -6004,7 +6004,7 @@ export default function FilesSection({ nav, cols, data, variant }: ManageSection
       setBatchDl({ done: ok + failed, total: items.length });
     }
     setBatchDl(null);
-    reportBatchResult(tr, "下载", { ok, failed, firstError });
+    reportBatchResult(tr, tr("下载"), { ok, failed, firstError });
   }, [batchTargets, humanName, tr]);
 
   // F-V3-3：撤销条 8s 自动消失（新撤销覆盖旧——setUndo 换引用重启计时）。

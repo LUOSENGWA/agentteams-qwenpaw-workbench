@@ -165,19 +165,24 @@ export async function fetchProjectSignalEvents(
   nextCursor?: string;
   cursorExpired: boolean;
 } | null> {
+  const want = opts?.limit && opts.limit > 0 ? opts.limit : 10;
+  const pageSize = opts?.cursor ? want : 199;
   const params: string[] = [];
   if (teamId) params.push(`team=${encodeURIComponent(teamId)}`);
-  if (opts?.limit) params.push(`limit=${opts.limit}`);
+  params.push(`limit=${pageSize}`);
   if (opts?.cursor) params.push(`cursor=${encodeURIComponent(opts.cursor)}`);
   const q = params.length ? `?${params.join("&")}` : "";
   try {
     const raw = (await requestJson(
       `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/signal-events${q}`,
     )) as Record<string, unknown>;
+    const all = (Array.isArray(raw.events) ? raw.events : []) as ProjectSignalEvent[];
+    const meaningful = all.filter(
+      (e) => !(e.event_type === "SIG-TASK" && (e.payload as Record<string, unknown> | undefined)?.action === "meta_commit"),
+    );
+    const events = opts?.cursor ? meaningful : meaningful.slice(-want).reverse();
     return {
-      events: (Array.isArray(raw.events)
-        ? raw.events
-        : []) as ProjectSignalEvent[],
+      events,
       nextCursor:
         typeof raw.next_cursor === "string" && raw.next_cursor
           ? raw.next_cursor
@@ -205,23 +210,29 @@ export async function fetchProjectTransitionEvents(
   nextCursor?: string;
   cursorExpired: boolean;
 } | null> {
+  const want = opts?.limit && opts.limit > 0 ? opts.limit : 20;
+  // The feed is ascending; one large page then keep the newest `want` events
+  // so the drawer timeline shows recent transitions instead of the oldest page.
+  const pageSize = opts?.cursor ? want : Math.min(Math.max(want, 199), 199);
   const params: string[] = [];
   if (teamId) params.push(`team=${encodeURIComponent(teamId)}`);
-  if (opts?.limit) params.push(`limit=${opts.limit}`);
+  params.push(`limit=${pageSize}`);
   if (opts?.cursor) params.push(`cursor=${encodeURIComponent(opts.cursor)}`);
   const q = params.length ? `?${params.join("&")}` : "";
   try {
     const raw = (await requestJson(
       `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/events${q}`,
     )) as Record<string, unknown>;
+    const all = (Array.isArray(raw.events) ? raw.events : []) as ProjectTransitionEvent[];
+    const events = opts?.cursor ? all : all.slice(-want).reverse();
     return {
-      events: (Array.isArray(raw.events)
-        ? raw.events
-        : []) as ProjectTransitionEvent[],
+      events,
       nextCursor:
-        typeof raw.next_cursor === "string" && raw.next_cursor
-          ? raw.next_cursor
-          : undefined,
+        !opts?.cursor && typeof raw.next_cursor === "string" && raw.next_cursor
+          ? undefined
+          : typeof raw.next_cursor === "string" && raw.next_cursor
+            ? raw.next_cursor
+            : undefined,
       cursorExpired: raw.cursor_expired === true,
     };
   } catch (e) {
@@ -1238,5 +1249,128 @@ export async function fetchProjectRooms(
       }
     },
     { tags: ["projects"] },
+  );
+}
+
+
+/** 任务执行时间线（controller GET /api/v1/tasks/{id}/timeline；work.task_events 读面）。 */
+export interface TaskTimelineEvent {
+  EventID: string;
+  Seq: number;
+  Kind: string;
+  FromStatus: string;
+  ToStatus: string;
+  ActorType: string;
+  ActorID: string;
+  Action: string;
+  CreatedAt: string;
+}
+
+export async function fetchTaskTimeline(
+  taskId: string,
+  opts?: { limit?: number },
+): Promise<{ events: TaskTimelineEvent[] } | null> {
+  const limit = opts?.limit ?? 20;
+  try {
+    const raw = (await requestJson(
+      "\/agentteams-proxy\/controller\/api\/v1\/tasks\/" + encodeURIComponent(taskId) + "\/timeline?limit=" + limit,
+    )) as Record<string, unknown>;
+    return { events: (Array.isArray(raw.events) ? raw.events : []) as TaskTimelineEvent[] };
+  } catch {
+    return null;
+  }
+}
+
+/** 0.5.2-beta9.152：项目子项目树（work.project_nodes，D141 work 权威；
+ * controller 代理 GET /api/v1/projects/{id}/nodes）。404 = 端点未部署 → null，
+ * 调用方按诚实空态展示；其他错误上抛。节点按 path 有序（父在前）。 */
+export interface ProjectNodeInfo {
+  node_id: string;
+  project_uid: string;
+  parent_node_id?: string;
+  node_kind: string;
+  name: string;
+  path: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export async function fetchProjectNodes(
+  projectId: string,
+): Promise<ProjectNodeInfo[] | null> {
+  try {
+    const raw = (await requestJson(
+      `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/nodes`,
+    )) as Record<string, unknown>;
+    const nodes = (Array.isArray(raw.nodes) ? raw.nodes : [])
+      .map((n) => {
+        const o = (typeof n === "object" && n !== null ? n : {}) as Record<
+          string,
+          unknown
+        >;
+        return {
+          node_id: typeof o.node_id === "string" ? o.node_id : "",
+          project_uid: typeof o.project_uid === "string" ? o.project_uid : "",
+          ...(typeof o.parent_node_id === "string" && o.parent_node_id
+            ? { parent_node_id: o.parent_node_id }
+            : {}),
+          node_kind: typeof o.node_kind === "string" ? o.node_kind : "subproject",
+          name: typeof o.name === "string" ? o.name : "",
+          path: typeof o.path === "string" ? o.path : "",
+          ...(typeof o.created_at === "string" ? { created_at: o.created_at } : {}),
+          ...(typeof o.updated_at === "string" ? { updated_at: o.updated_at } : {}),
+        } as ProjectNodeInfo;
+      })
+      .filter((n) => n.node_id);
+    return nodes;
+  } catch (e) {
+    if (httpErrorStatus(e) === 404) return null;
+    throw e;
+  }
+}
+
+function mapProjectNode(n: unknown): ProjectNodeInfo {
+  const o = (typeof n === "object" && n !== null ? n : {}) as Record<string, unknown>;
+  return {
+    node_id: typeof o.node_id === "string" ? o.node_id : "",
+    project_uid: typeof o.project_uid === "string" ? o.project_uid : "",
+    ...(typeof o.parent_node_id === "string" && o.parent_node_id
+      ? { parent_node_id: o.parent_node_id }
+      : {}),
+    node_kind: typeof o.node_kind === "string" ? o.node_kind : "subproject",
+    name: typeof o.name === "string" ? o.name : "",
+    path: typeof o.path === "string" ? o.path : "",
+    ...(typeof o.created_at === "string" ? { created_at: o.created_at } : {}),
+    ...(typeof o.updated_at === "string" ? { updated_at: o.updated_at } : {}),
+  };
+}
+
+/** 创建子项目节点（POST /api/v1/projects/{id}/nodes；parent 省略 = 项目根）。 */
+export async function createProjectNode(
+  projectId: string,
+  body: { name: string; node_kind?: string; parent_node_id?: string },
+): Promise<ProjectNodeInfo> {
+  const raw = (await requestJson(
+    `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/nodes`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+  )) as Record<string, unknown>;
+  const node = mapProjectNode(raw?.node);
+  if (!node.node_id) throw new Error("project node create returned no node id");
+  return node;
+}
+
+/** 删除叶子子项目节点（DELETE /api/v1/projects/{id}/nodes/{nodeId}）。
+ * 有子节点时 controller 返回 400（调用方展示错误、不静默成功）。 */
+export async function deleteProjectNode(
+  projectId: string,
+  nodeId: string,
+): Promise<void> {
+  await requestJson(
+    `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/nodes/${encodeURIComponent(nodeId)}`,
+    { method: "DELETE" },
   );
 }

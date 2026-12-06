@@ -10,6 +10,8 @@
 // - 词典仅覆盖 openclaw/hermes 两个运行时；其余运行时的 face 走 fallback 链
 //   回落上游下发的英文 label（或原 id）——诚实降级，不是翻译遗漏。
 
+import { translate } from "../i18n";
+
 export type RuntimeName = "openclaw" | "hermes" | string;
 
 const OPENCLAW: Record<string, string> = {
@@ -130,10 +132,12 @@ const BY_RUNTIME: Record<string, Record<string, string>> = {
   hermes: HERMES,
 };
 
-/** face 标题：我们的词典优先，其次上游 label，最后原 id。 */
+/** face 标题：我们的词典优先（tr 化），其次上游 label，最后原 id。 */
 export function labelFor(runtime: RuntimeName, faceId: string, fallback?: string): string {
   const table = BY_RUNTIME[runtime || ""] ?? {};
-  return table[faceId] ?? (fallback && fallback.trim() ? fallback : faceId);
+  const hit = table[faceId];
+  if (hit) return translate(hit);
+  return fallback && fallback.trim() ? fallback : faceId;
 }
 
 /** 字段标题：surface 的 label 优先（上游英文），否则 key 尾段。 */

@@ -43,6 +43,104 @@ export const workerDict: Record<string, { en: string }> = {
     en: "Reading worker plugins failed ({reason})",
   },
   "该 worker 未报告任何插件": { en: "No plugins reported by this worker" },
+  // ── Worker 包面板（Pi 运行时声明式扩展包模型，双模型 UI 的 Pi 侧）──
+  "Worker 包（Pi）": { en: "Worker Packages (Pi)" },
+  "source": { en: "source" },
+  "来源层": { en: "Origin" },
+  "镜像内置": { en: "baked-in" },
+  "已安装": { en: "installed" },
+  "内置不可移除": { en: "built-in, not removable" },
+  // 「移除」键已由 Rubric 段注册（全字典合并去重，不重复注册）。
+  "全量更新": { en: "Update all" },
+  "安装扩展包？": { en: "Install package?" },
+  "将向 worker「{w}」安装来源「{s}」。白名单裁决在 worker 侧（不在白名单 → 403 source_not_allowed）。": {
+    en: "Installing source \"{s}\" on worker \"{w}\". The whitelist decision happens worker-side (outside the whitelist → 403 source_not_allowed).",
+  },
+  "移除扩展包？": { en: "Remove package?" },
+  "将从 worker「{w}」移除「{s}」（仅影响声明层，镜像内置层不受影响）。": {
+    en: "Removing \"{s}\" from worker \"{w}\" (only the declared layer is affected; the baked-in image layer is untouched).",
+  },
+  "全量更新扩展包？": { en: "Update all packages?" },
+  "将更新 worker「{w}」全部已声明扩展包（离线模式下 worker 侧跳过）。": {
+    en: "Updating all declared packages of worker \"{w}\" (skipped worker-side in offline mode).",
+  },
+  "操作成功": { en: "Operation succeeded" },
+  "操作失败": { en: "Operation failed" },
+  "共 {n} 个 · 声明层 {m} 个": { en: "{n} total · {m} in the declared layer" },
+  "当前 controller 未提供 worker 包端点（需 controller 版本支持）": {
+    en: "The current controller does not provide the worker packages endpoint (a controller version with this endpoint is required)",
+  },
+  "未配置 controller 凭据，暂不能读取 worker 包栈": {
+    en: "No controller credential configured; cannot read the worker package stack for now",
+  },
+  "worker 包栈读取失败（{reason}）": {
+    en: "Reading the worker package stack failed ({reason})",
+  },
+  "npm:@scope/pkg、git URL 或本地路径": {
+    en: "npm:@scope/pkg, a git URL, or a local path",
+  },
+  "该 worker 未声明任何扩展包": { en: "No packages declared for this worker" },
+  "qwenpaw：插件表（只读）· pi：包声明模型": {
+    en: "qwenpaw: plugin table (read-only) · pi: package declaration model",
+  },
+  "此运行时（{r}）的扩展管理通道尚未接入": {
+    en: "The extension-management channel of this runtime ({r}) is not wired up yet",
+  },
+  // ── Worker DSH 插件面板（deepseek-harness 运行时 profile 插件通道）──
+  "Worker 插件（DSH）": { en: "Worker Plugins (DSH)" },
+  "source（依赖 spec）": { en: "source (dependency spec)" },
+  "激活": { en: "active" },
+  "已激活": { en: "active" },
+  "未激活": { en: "inactive" },
+  "spec": { en: "spec" },
+  "安装 DSH 插件？": { en: "Install DSH plugin?" },
+  "将向 worker「{w}」的 DSH headless profile 安装「{s}」（pnpm add）。操作完成后 worker 容器会重启以应用新 profile（分钟级，期间任务可能中断）。": {
+    en: "Installing {s} into the DSH headless profile of worker {w} (pnpm add). After the operation the worker container is restarted to apply the new profile (takes minutes; running tasks may be interrupted).",
+  },
+  "移除 DSH 插件？": { en: "Remove DSH plugin?" },
+  "将从 worker「{w}」的 DSH headless profile 移除「{s}」（pnpm remove）。操作完成后 worker 容器会重启以应用新 profile（分钟级，期间任务可能中断）。": {
+    en: "Removing {s} from the DSH headless profile of worker {w} (pnpm remove). After the operation the worker container is restarted to apply the new profile (takes minutes; running tasks may be interrupted).",
+  },
+  "操作完成并已重启 worker（{a} {p}）": {
+    en: "Operation finished and worker restarted ({a} {p})",
+  },
+  "操作失败（exitCode={c}）": { en: "Operation failed (exitCode={c})" },
+  "任务轮询超时（11min）——请到 Controller 侧审计确认结果": {
+    en: "Task polling timed out (11min) — check the controller-side audit for the result",
+  },
+  "任务查询失败": { en: "Task lookup failed" },
+  "Controller 响应缺少 task_id": {
+    en: "Controller response is missing task_id",
+  },
+  "当前 controller 未提供 DSH 插件端点（需 controller 版本支持）": {
+    en: "The current controller does not provide the DSH plugins endpoint (a controller version with this endpoint is required)",
+  },
+  "未配置 controller 凭据，暂不能读取 DSH 插件库存": {
+    en: "No controller credential configured; cannot read the DSH plugin inventory for now",
+  },
+  "DSH 插件库存读取失败（{reason}）": {
+    en: "Reading the DSH plugin inventory failed ({reason})",
+  },
+  "worker 的 DSH profile 尚未初始化（从未以 headless DSH profile 启动过）": {
+    en: "This worker's DSH profile is not initialized yet (it has never started under the headless DSH profile)",
+  },
+  "该 worker 的 DSH profile 未安装任何插件": {
+    en: "No plugins installed in this worker's DSH profile",
+  },
+  "激活 bundles": { en: "Active bundles" },
+  "cordis.patch.yml（loader patch/disable 层）": {
+    en: "cordis.patch.yml (loader patch/disable layer)",
+  },
+  "共 {n} 个 · 激活 {m} 个": { en: "{n} total · {m} active" },
+  "CLI 已完成，正在重启 worker 应用新 profile（容器短暂停止）……": {
+    en: "CLI finished; restarting the worker to apply the new profile (the container stops briefly)…",
+  },
+  "操作中：{a} {p}（容器内 pnpm 执行中，分钟级）……": {
+    en: "In progress: {a} {p} (pnpm running in the container, takes minutes)…",
+  },
+  "qwenpaw：插件表（只读）· pi：包声明模型 · dsh：profile 插件通道": {
+    en: "qwenpaw: plugin table (read-only) · pi: package declaration model · dsh: profile plugin channel",
+  },
   // ── Worker 环境变量 + 网关探测（1.2.5 #1306 消费，L1/manager only）──
   "环境变量与网关探测": { en: "Env Variables & Gateway Probe" },
   "环境变量": { en: "Env Variables" },

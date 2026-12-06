@@ -42,6 +42,7 @@ import {
 } from "../shared";
 import { invalidateTags } from "../../requestCache";
 import { lruInvalidate } from "../../cache/memoryLru";
+import { translate } from "../../i18n";
 
 /** 规则模式（wire 值；grants ∈ read/readwrite，restrictions ∈ none/read）。 */
 export type AccessMode = "read" | "readwrite" | "none";
@@ -282,7 +283,7 @@ export async function saveWorkspaceAccess(
   const payload = buildWorkspaceAccessPayload(access); // {} = 清空
   const path = `humans/${encodeURIComponent(name)}`;
   const cr = asRecord(await fetchControllerJson<unknown>(path));
-  if (!cr) throw new Error("人 CR 读取结果非法（期望对象）");
+  if (!cr) throw new Error(translate("人 CR 读取结果非法（期望对象）"));
   const spec = asRecord(cr.spec);
   let method: "PUT" | "PATCH" = "PUT";
   let body: Record<string, unknown>;

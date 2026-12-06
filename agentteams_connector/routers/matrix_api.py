@@ -31,6 +31,63 @@ from ..router import (
 )
 
 
+async def _registered_leader_dm_room(cfg: Dict[str, Any], target_mxid: str) -> str:
+    """Controller-registered Leader DM room for *target_mxid* (or "").
+
+    Queries GET /api/v1/teams on the controller and matches the target
+    localpart against each team leaderName. The registered
+    leaderDMRoomID is the authoritative intake room: task registration
+    from an ad-hoc DM room fails on the controller side (403 "task
+    source or Leader route unavailable"), so reusing the registered
+    room is the only DM surface where task dispatch works. Any lookup
+    failure returns "" and the caller degrades to the legacy
+    create_dm path.
+    """
+    localpart = (target_mxid or "").lstrip("@").split(":", 1)[0] or ""
+    if not localpart:
+        return ""
+    try:
+        matrix_cfg = cfg.get("matrix") or {}
+        ctl_token = _token_or_none(cfg) or ""
+        headers: Dict[str, str] = {}
+        if ctl_token:
+            headers["Authorization"] = f"Bearer {ctl_token}"
+        elif (matrix_cfg.get("access_token") or "").strip():
+            headers["Authorization"] = (
+                f"Bearer {matrix_cfg.get('access_token')}"
+            )
+        base_urls = _ordered_addresses(cfg, "controller")
+        if not base_urls:
+            return ""
+        for base in base_urls:
+            url = f"{base.rstrip('/')}/api/v1/teams"
+            try:
+                async with GatedAsyncClient(timeout=15.0, verify=False) as client:
+                    resp = await client.get(
+                        url,
+                        headers=_headers_for(cfg, "controller", base, headers),
+                    )
+            except Exception:  # noqa: BLE001 - try the next address
+                continue
+            if resp.status_code != 200:
+                continue
+            try:
+                payload = resp.json() or {}
+            except Exception:  # noqa: BLE001
+                continue
+            teams = payload.get("teams") if isinstance(payload, dict) else None
+            if not isinstance(teams, list):
+                continue
+            for t in teams:
+                if not isinstance(t, dict):
+                    continue
+                if str(t.get("leaderName") or "") == localpart:
+                    return str(t.get("leaderDMRoomID") or "")
+            return ""
+    except Exception:  # noqa: BLE001 - degrade to legacy create_dm path
+        return ""
+    return ""
+
 def build_matrix_router() -> APIRouter:
     """matrix 域子路由（build_router 原段逐字搬移）。"""
     router = APIRouter()
@@ -389,6 +446,23 @@ def build_matrix_router() -> APIRouter:
                     status_code=400, detail="无法确定 homeserver 域名，请填完整 MXID"
                 )
             target = f"@{target}:{server}"
+        # Registered Leader DM lookup (root-cause fix of the 403
+        # family): when the target is a team leader with a
+        # controller-registered DM room, reuse it directly
+        # (created=False) instead of spawning an ad-hoc room. Ad-hoc
+        # DM rooms cannot register tasks controller-side (403 "task
+        # source or Leader route unavailable"); the registered room
+        # is the intake surface. Lookup failure degrades to the
+        # legacy create_dm path below.
+        registered_room = await _registered_leader_dm_room(cfg, target)
+        if registered_room:
+            return {
+                "ok": True,
+                "target": target,
+                "room_id": registered_room,
+                "created": False,
+            }
+
         try:
             # to_thread（同步 httpx，最长 20s）。
             result = await asyncio.to_thread(
@@ -494,6 +568,10 @@ def build_matrix_router() -> APIRouter:
                 if str(ev.get("sender") or "") != sender:
                     continue
                 content = ev.get("content") or {}
+                # 协议内部投影（assistant_digest 等 agent 调度输入）不是聊天内容。
+                from ..sync_watcher import is_agent_internal_projection
+                if is_agent_internal_projection(content):
+                    continue
                 body = str(content.get("body") or "")
                 if not body:
                     continue
@@ -922,6 +1000,22 @@ dictionary"），纯传输头问题。仅 body 完全非 JSON 才 400。
         if level == "all":
             return await selfcheck.run_all(cfg)
         raise HTTPException(status_code=400, detail="unknown level (l0-l4/all)")
+
+    @router.get("/member-audit")
+    async def member_audit(audit: bool = False) -> Dict[str, Any]:
+        """OBS-4 a+ 纵深防御：房间成员数缓存 vs /joined_members 抽样对账。
+
+        audit=1 → 立即跑一轮（只读、限流、最多 200 房）；返回 last-run 摘要
+        （checked/drift/items/runs/error）。drift>0 时见后端日志 warning。
+        """
+        from .. import sync_watcher as _sync_watcher
+
+        state = (
+            await _sync_watcher.run_member_audit()
+            if audit
+            else _sync_watcher.member_audit_state()
+        )
+        return {"ok": True, "member_audit": state}
 
     @router.get("/media/proxy")
     async def proxy_direct_url(url: str) -> Response:

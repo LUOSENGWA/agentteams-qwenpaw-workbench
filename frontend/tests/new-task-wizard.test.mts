@@ -15,6 +15,7 @@ import {
   newProjectKey,
   projectRoomFor,
   scopeWizardTargets,
+  resolveRegisteredIntakeRoom,
   validateStep,
 } from "../src/lib/newTaskWizard.ts";
 
@@ -239,4 +240,27 @@ test("scopeWizardTargets：L2 别的团队/无团队字段目标——别的团�
     ["x2", "x3"],
   );
   assert.deepEqual(scopeWizardTargets(extra, ["Beta"], false).map((t) => t.key), ["x1", "x2", "x3"]);
+});
+
+test("resolveRegisteredIntakeRoom：L1 + 注册房间（! 前缀）→ 注册房间 ID", () => {
+  const tgt = { key: "t1-l", label: "Alice (Leader)", team: "Alpha", mxid: "@a:hs", leaderDmRoomId: "!8tX2q5iV5WBuCSlOWx" };
+  assert.equal(resolveRegisteredIntakeRoom(tgt, true), "!8tX2q5iV5WBuCSlOWx");
+});
+
+test("resolveRegisteredIntakeRoom：L1 + 缺省/空/畸形房间 → \"\"（回落 openDm 旧路径）", () => {
+  const base = { key: "t", label: "L", team: "Alpha", mxid: "@a:hs" };
+  assert.equal(resolveRegisteredIntakeRoom(base, true), "");
+  assert.equal(resolveRegisteredIntakeRoom({ ...base, leaderDmRoomId: "" }, true), "");
+  assert.equal(resolveRegisteredIntakeRoom({ ...base, leaderDmRoomId: "not-a-room" }, true), "");
+  assert.equal(resolveRegisteredIntakeRoom({ ...base, leaderDmRoomId: "  " }, true), "");
+});
+
+test("resolveRegisteredIntakeRoom：L2 恒 \"\"（openDm chat 派发语义，零回归）", () => {
+  const tgt = { key: "t", label: "L", team: "Alpha", mxid: "@a:hs", leaderDmRoomId: "!8tX2q5iV5WBuCSlOWx" };
+  assert.equal(resolveRegisteredIntakeRoom(tgt, false), "");
+});
+
+test("resolveRegisteredIntakeRoom：房间 ID 带空白 → trim 后仍命中", () => {
+  const tgt = { key: "t", label: "L", team: "Alpha", mxid: "@a:hs", leaderDmRoomId: "  !r:hs  " };
+  assert.equal(resolveRegisteredIntakeRoom(tgt, true), "!r:hs");
 });

@@ -120,6 +120,10 @@ export interface WorkerSpawnGroup {
 export interface WorkerTreeTeam {
   team_name: string;
   room_id?: string;
+  /** Registered Leader↔Admin DM room (controller team.Status.LeaderDMRoomID)
+   * = task intake channel for the team's Leader. Absent/empty = team not
+   * provisioned (caller falls back to ad-hoc DM semantics). */
+  leader_dm_room_id?: string;
   workers: WorkerSpawnGroup[];
 }
 

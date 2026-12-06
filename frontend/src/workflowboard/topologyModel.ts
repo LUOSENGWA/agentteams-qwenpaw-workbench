@@ -2,9 +2,10 @@
 // 输入 = 现有 API 形状（WorkflowEvent / TaskDetail / WorkflowNode），不新增端点；
 // 真实 nodes/edges 存在时由调用方走 DagTopo，本模型只服务派生面。
 import type { WorkflowEvent } from "../api/domains/workflow";
+import { translate } from "../i18n";
 
 export type TopoLevel = "portfolio" | "project" | "group";
-export type TopoNodeKind = "team" | "project" | "task" | "executor";
+export type TopoNodeKind = "team" | "project" | "task" | "executor" | "room";
 
 export type TopoStatusCounts = {
   running: number;
@@ -103,7 +104,7 @@ function mergeCounts(into: TopoStatusCounts, add: TopoStatusCounts): void {
 }
 
 function teamLabel(teamId?: string): string {
-  return teamId || "未分团队";
+  return teamId || translate("未分团队");
 }
 
 /** 项目总图：团队分组 + 项目节点（counts = 该项目任务状态计数）。 */
@@ -142,10 +143,68 @@ export function buildPortfolioGraph(events: WorkflowEvent[]): TopoGraph {
   return { level: "portfolio", nodes, edges };
 }
 
-/** 项目群图：团队节点承载聚合计数，项目作为子节点。 */
+/** 项目房间图（Project room 聚合）：项目 → 房间（项目房/来源房/任务房）→ 任务。
+ * 与项目总图（团队→项目）和子项目图（项目→任务→执行者）三种聚合互补：
+ * 房间维度聚合任务房归属（TaskDetail.room_id/room_title），未绑定 = 未绑定房间。 */
 export function buildGroupGraph(events: WorkflowEvent[]): TopoGraph {
-  const g = buildPortfolioGraph(events);
-  return { level: "group", nodes: g.nodes, edges: g.edges };
+  const nodes: TopoNode[] = [];
+  const edges: TopoEdge[] = [];
+  const seenRooms = new Set<string>();
+  events.forEach((ev) => {
+    const pid = "project:" + ev.runId;
+    nodes.push({
+      id: pid,
+      kind: "project",
+      label: ev.title || ev.runId,
+      sub: ev.room_name || ev.runId,
+      status: ev.status,
+      counts: countsOfTasks(ev.taskDetails),
+      teamId: ev.team_id,
+      projectId: ev.runId,
+    });
+    const addRoom = (rid: string, title?: string): string => {
+      const key = ev.runId + "|" + rid;
+      const nodeId = "room:" + key;
+      if (!seenRooms.has(key)) {
+        seenRooms.add(key);
+        nodes.push({
+          id: nodeId,
+          kind: "room",
+          label: title || rid,
+          sub: rid,
+          status: "active",
+          counts: emptyCounts(),
+          teamId: ev.team_id,
+          projectId: ev.runId,
+          roomId: rid === "unassigned" ? undefined : rid,
+        });
+        edges.push({ id: pid + "->" + nodeId, from: pid, to: nodeId, kind: "belongs" });
+      }
+      return nodeId;
+    };
+    if (ev.projectRoomId) addRoom(ev.projectRoomId, ev.title);
+    else if (ev.room_id) addRoom(ev.room_id, ev.room_name || ev.title);
+    (ev.taskDetails || []).forEach((tk) => {
+      const rid = tk.room_id || "unassigned";
+      const roomNode = addRoom(rid, rid === "unassigned" ? undefined : tk.room_title);
+      const taskNode = "task:" + tk.task_id;
+      nodes.push({
+        id: taskNode,
+        kind: "task",
+        label: tk.title || tk.task_id,
+        sub: tk.task_id,
+        status: tk.status || "planned",
+        taskId: tk.task_id,
+        projectId: ev.runId,
+        active: classifyStatus(tk.status) === "running",
+        stuck: isStuckTask(tk),
+        roomId: tk.room_id || undefined,
+        roomTitle: tk.room_title || undefined,
+      });
+      edges.push({ id: roomNode + "->" + taskNode, from: roomNode, to: taskNode, kind: "belongs" });
+    });
+  });
+  return { level: "group", nodes, edges };
 }
 
 /** 子项目图：项目 → 任务（状态着色）→ 执行者；有 depends_on 时叠加依赖边。 */

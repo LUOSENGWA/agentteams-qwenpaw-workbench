@@ -20,6 +20,7 @@ import {
   type AdminData,
   type TeamInfo,
 } from "../api";
+import { translate } from "../i18n";
 import {
   modelVerdictText,
   providerForModel,
@@ -400,7 +401,7 @@ export function useTeamCrd({ teams, workers, onRefresh, tr, catalog, registerHan
           list: badPairs
             .map(
               (x) =>
-                `${x.r.name.trim()}=${x.m}（归属 ${providerForModel(catalog.gatewayOpts ?? [], x.m)}，所选 ${x.p}）`,
+                `${x.r.name.trim()}=${x.m}${translate("（归属 {owner}，所选 {sel}）", { owner: providerForModel(catalog.gatewayOpts ?? [], x.m), sel: x.p })}`,
             )
             .join("、"),
         }),
@@ -737,7 +738,7 @@ export function useTeamCrd({ teams, workers, onRefresh, tr, catalog, registerHan
             .map((r) => {
               const m = (r.model || "").trim();
               const p = (r.provider || "").trim();
-              return `${r.name.trim()}=${m}（归属 ${providerForModel(catalog.gatewayOpts ?? [], m)}，所选 ${p}）`;
+              return `${r.name.trim()}=${m}${translate("（归属 {owner}，所选 {sel}）", { owner: providerForModel(catalog.gatewayOpts ?? [], m), sel: p })}`;
             })
             .join("、"),
         }),

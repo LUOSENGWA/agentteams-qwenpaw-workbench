@@ -62,6 +62,7 @@
 
 import { controllerRequest, httpErrorStatus } from "../shared";
 import { fetchFile, resolvePluginUrl } from "./chat";
+import { translate } from "../../i18n";
 import { FileEtagCache, readFileThroughCache } from "../../lib/fileEtagCache";
 
 const V1 = "/agentteams-proxy/controller/api/v1";
@@ -206,7 +207,7 @@ async function readHttpError(resp: Response): Promise<HumanFilesError> {
 /** 文件内容地址（下载复用 chat 域 downloadViaHost：host.fetch blob → a[download]）。 */
 export function humanFileApiPath(humanName: string, path: string): string {
   const e = encPath(path);
-  if (!e) throw new HumanFilesError(0, "空文件路径");
+  if (!e) throw new HumanFilesError(0, translate("空文件路径"));
   return `${BASE(humanName, "files")}/${e}`;
 }
 
@@ -540,7 +541,7 @@ export async function deleteFile(
   path: string,
 ): Promise<{ trashId: string }> {
   const e = encPath(path);
-  if (!e) throw new HumanFilesError(0, "空文件路径");
+  if (!e) throw new HumanFilesError(0, translate("空文件路径"));
   try {
     const payload = (await controllerRequest(
       "DELETE",
@@ -675,7 +676,7 @@ export async function presignUpload(
   path: string,
 ): Promise<PresignUploadResult> {
   const e = encPath(path);
-  if (!e) return { ok: false, status: 0, message: "空文件路径" };
+  if (!e) return { ok: false, status: 0, message: translate("空文件路径") };
   const url = `${BASE(humanName, "files")}/${e}?presign=1`;
   try {
     const resp = await rawJsonFetch(url, { method: "POST" });
@@ -685,7 +686,7 @@ export async function presignUpload(
     }
     const j = (await resp.json()) as Record<string, unknown> | null;
     if (!j || typeof j.url !== "string" || !j.url) {
-      return { ok: false, status: 500, code: "presign_unsupported", message: "presign 响应无 url" };
+      return { ok: false, status: 500, code: "presign_unsupported", message: translate("presign 响应无 url") };
     }
     return {
       ok: true,
@@ -768,7 +769,7 @@ export async function commitUpload(
   path: string,
 ): Promise<{ path: string; size: number; etag: string }> {
   const e = encPath(path);
-  if (!e) throw new HumanFilesError(0, "空文件路径");
+  if (!e) throw new HumanFilesError(0, translate("空文件路径"));
   const url = `${BASE(humanName, "files")}/${e}/commit`;
   try {
     const resp = await rawJsonFetch(url, { method: "POST" });
@@ -870,7 +871,7 @@ export async function presignDownload(
   path: string,
 ): Promise<PresignDownloadResult> {
   const e = encPath(path);
-  if (!e) return { ok: false, status: 0, message: "空文件路径" };
+  if (!e) return { ok: false, status: 0, message: translate("空文件路径") };
   const url = `${BASE(humanName, "files")}/${e}?presign=1`;
   try {
     const resp = await followRedirectOnce(await rawJsonFetch(url));
@@ -880,7 +881,7 @@ export async function presignDownload(
     }
     const j = (await resp.json()) as Record<string, unknown> | null;
     if (!j || typeof j.url !== "string" || !j.url) {
-      return { ok: false, status: 500, code: "presign_unsupported", message: "presign 响应无 url" };
+      return { ok: false, status: 500, code: "presign_unsupported", message: translate("presign 响应无 url") };
     }
     return {
       ok: true,

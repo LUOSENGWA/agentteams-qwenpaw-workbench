@@ -39,7 +39,7 @@ const STATUS_LABEL: Record<string, string> = {
 export function statusMeta(status: string): { label: string; color: string } {
   const s = status || "";
   return {
-    label: STATUS_LABEL[s] || s || "?",
+    label: STATUS_LABEL[s] ? translate(STATUS_LABEL[s]) : s || "?",
     color: STATUS_COLOR[s] || "#999",
   };
 }

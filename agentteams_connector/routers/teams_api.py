@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional
 import httpx
 from fastapi import APIRouter, HTTPException
 
-from .. import config as config_mod, matrix_client, selfcheck
+from .. import config as config_mod, matrix_client, selfcheck, sync_watcher
 from ..dial_gate import GatedAsyncClient, should_failover_status
 from ..router import (
     _ROOMS_CACHE_TTL,
@@ -34,9 +34,12 @@ def build_teams_router() -> APIRouter:
     """teams/sync 域子路由（build_router 原段逐字搬移）。"""
     router = APIRouter()
     @router.get("/teams/sync")
-    async def teams_sync(force: bool = False) -> Dict[str, Any]:
+    async def teams_sync(force: bool = False, audit: bool = False) -> Dict[str, Any]:
         """One-shot /sync aggregation (dashboard 同款做法): rooms + members
- + Worker groups in a single Matrix request, cached 60s."""
+ + Worker groups in a single Matrix request, cached 60s.
+
+ audit=1（OBS-4 a+）：跳过缓存并立即跑一轮成员数对账（缓存 badge vs
+ /joined_members），结果随 payload 的 member_audit 返回。"""
         import asyncio
         import time as time_mod
 
@@ -44,7 +47,8 @@ def build_teams_router() -> APIRouter:
         with _rooms_cache_lock:
             cached_entry = _rooms_cache
             if (
-                not force
+                not audit
+                and not force
                 and cached_entry["data"] is not None
                 and now - cached_entry["ts"] < _ROOMS_CACHE_TTL
             ):
@@ -87,9 +91,20 @@ def build_teams_router() -> APIRouter:
         )
         parsed = _parse_sync_rooms(sync_resp, user_id, dm_peers)
         elapsed = round(time_mod.time() - started, 1)
+        # OBS-4 a+：成员数审计状态（audit=1 时先跑一轮）。回退口径的房间
+        # 在每房 members_verified=false 上可见，这里给全局摘要。
+        audit_state = (
+            await sync_watcher.run_member_audit()
+            if audit
+            else sync_watcher.member_audit_state()
+        )
+        rooms_payload = parsed["rooms"]
+        verified = sum(1 for r in rooms_payload if r.get("members_verified"))
         payload: Dict[str, Any] = {
             "ok": True,
-            "rooms": parsed["rooms"],
+            "rooms": rooms_payload,
+            "members_verified": verified,
+            "member_audit": audit_state,
             # 邀请房间（rooms.invite 段，前端邀请区渲染）。
             "invites": parsed["invites"],
             # 静音房间（m.muted_room account data 聚合）。
@@ -264,6 +279,47 @@ def build_teams_router() -> APIRouter:
             if existing is None or ev["ts"] >= existing["ts"]:
                 by_run[ev["runId"]] = ev
         merged = sorted(by_run.values(), key=lambda e: e["ts"], reverse=True)
+        # task/v1 代际回退：新代际 worker 不在房间发 agentteams.workflow，
+        # 拓扑/任务数据由 projects_workflow 快照从 controller task 行装配。
+        # 否则新代际栈上 /workflow/events 恒空（home 总图/项目列表诚实空态
+        # 被误读为「没数据」）。
+        try:
+            from .. import projects_workflow  # noqa: PLC0415
+            projects_workflow.ensure_fresh()
+            snap = projects_workflow.snapshot()
+            known = {ev.get("runId") for ev in merged}
+            for p in snap.get("projects") or []:
+                pid = str(p.get("project_id") or p.get("project_uid") or "")
+                if not pid or pid in known:
+                    continue
+                wf = (snap.get("workflows") or {}).get(pid) or {}
+                merged.append({
+                    "runId": pid,
+                    "title": str(wf.get("title") or p.get("title") or p.get("name") or pid),
+                    "status": str(wf.get("status") or p.get("status") or "active"),
+                    "summary": str(wf.get("summary") or ""),
+                    "coordinator": "",
+                    "subagents": [],
+                    "steps": [],
+                    "nodes": wf.get("nodes") or [],
+                    "taskDetails": wf.get("tasks_detail") or [],
+                    "team_id": str(p.get("team_id") or p.get("owner_team_id") or ""),
+                    "room_id": str(p.get("room_id") or ""),
+                    "sender": "",
+                    "ts": 0,
+                    "source": "controller",
+                })
+            # 已由 Matrix 消息命中（runId 相同）但无 taskDetails 的项目：
+            # 用快照补齐任务明细/节点，避免首页拓扑只剩项目壳（诚实数据合并）。
+            for ev in merged:
+                pid = str(ev.get("runId") or "")
+                wf = (snap.get("workflows") or {}).get(pid) or {}
+                if not ev.get("taskDetails") and wf.get("tasks_detail"):
+                    ev["taskDetails"] = wf.get("tasks_detail")
+                if not ev.get("nodes") and wf.get("nodes"):
+                    ev["nodes"] = wf.get("nodes")
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("workflow/events: projects fallback failed: %s", exc)
         elapsed = round(time_mod.time() - now, 1)
         payload = {"ok": True, "events": merged[:100], "elapsed": elapsed}
         _workflow_cache["data"] = payload
@@ -655,6 +711,12 @@ def build_teams_router() -> APIRouter:
                     # Group by team; role mapping: team_leader→leader,
                     # worker→worker, name contains critic→critic.
                     by_team: Dict[str, List[Dict[str, Any]]] = {}
+                    # 注册 Leader↔Admin DM（controller team.Status.
+                    # LeaderDMRoomID = task intake 通道）：teams 腿透传进
+                    # tree 行。向导 New-project 模式 L1 面用它作 intake
+                    # 房间（ad-hoc DM 房间结构上无法注册 task = 403
+                    # "task source or Leader route unavailable"）。
+                    team_leader_dm: Dict[str, str] = {}
                     for w in workers:
                         team_name = str(w.get("team") or "未分组")
                         worker_name = str(w.get("name") or "")
@@ -716,6 +778,12 @@ def build_teams_router() -> APIRouter:
                             if not isinstance(t, dict):
                                 continue
                             tname = str(t.get("name") or t.get("teamName") or "")
+                            if tname:
+                                # leaderDMRoomID = 注册 intake 房间 ID（
+                                # 可能为空 = 团队未 provision 完）。
+                                team_leader_dm[tname] = str(
+                                    t.get("leaderDMRoomID") or ""
+                                )
                             members = t.get("workerMembers")
                             if not tname or not isinstance(members, list):
                                 continue
@@ -781,7 +849,11 @@ def build_teams_router() -> APIRouter:
                     for team_name, ws in by_team.items():
                         ws.sort(key=lambda x: (role_order.get(x["role"], 3), x["worker_name"].lower()))
                     tree = [
-                        {"team_name": name, "workers": ws}
+                        {
+                            "team_name": name,
+                            "workers": ws,
+                            "leader_dm_room_id": team_leader_dm.get(name, ""),
+                        }
                         for name, ws in sorted(by_team.items())
                     ]
                     source = "controller-workers"

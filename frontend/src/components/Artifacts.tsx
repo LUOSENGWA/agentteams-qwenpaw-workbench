@@ -60,6 +60,11 @@ import { FileListBlock } from "./ArtifactsFileList";
 import { useTreeColWidth } from "./ArtifactsTreeCol";
 import { MfGitGraph } from "./MfGitGraph";
 import { filterByTeamScope, teamScopeOptions } from "../lib/artifactScope";
+import {
+  isProjectArchived,
+  projectGroupOf,
+  useProjectOrg,
+} from "../lib/projectOrg";
 
 // 自定义排序（用户教义 D-SEL-1「同一个选择器 + 可自定义排序」）：与
 // ProjectSidebar 左栏「自定义」共用同一 localStorage key = 一端拖出的
@@ -168,6 +173,9 @@ function Artifacts(props: ArtifactsProps) {
   // graphTick = 手动刷新节拍（图形子视图按 pull 模型随刷新重拉事件）。
   const [subView, setSubView] = React.useState<"tree" | "graph">("tree");
   const [graphTick, setGraphTick] = React.useState(0);
+  // beta9.123：产物树与项目左栏共用同一份 projectOrg 分组 / 归档（同步）。
+  const org = useProjectOrg();
+  const [orgTab, setOrgTab] = React.useState<"active" | "archived">("active");
   const { narrow } = useWbViewport();
   // 窄屏 drill-in——点节点 = 钻进右栏（整宽）+ ← 返回，与聊天同心智。
   const [listOpen, setListOpen] = React.useState(false);
@@ -220,6 +228,8 @@ function Artifacts(props: ArtifactsProps) {
     // beta9.46 TOPO-Q4：L2 团队 scope（fail-closed 语义见 src/lib/artifactScope.ts；
     // beta9.47 抽纯谓词供单测）。
     let list = filterByTeamScope(events, visibleTeamIds);
+    // 活跃/已归档 与项目左栏同源（projectOrg.archive）。
+    list = list.filter((e) => (orgTab === "archived") === isProjectArchived(e.runId));
     if (teamFilter !== "all")
       list = list.filter((e) => e.team_id === teamFilter);
     if (projSort === "custom") {
@@ -239,7 +249,7 @@ function Artifacts(props: ArtifactsProps) {
         : (b.ts || 0) - (a.ts || 0),
     );
     return list;
-  }, [events, projSort, teamFilter, project, visibleTeamIds]);
+  }, [events, projSort, teamFilter, project, visibleTeamIds, orgTab, org]);
 
   // beta9.46 TOPO-Q4：L2 团队 scope = 团队选项同样收窄到可见集合（不出现
   // 「看得到选不了」；谓词 = src/lib/artifactScope.ts，beta9.47 抽纯函数）。
@@ -539,6 +549,8 @@ function Artifacts(props: ArtifactsProps) {
   // ── 树构建（项目/子项目/工作区 + 房间组）──────────────────
   const treeData = React.useMemo<MfTreeNode[]>(() => {
     const nodes: MfTreeNode[] = [];
+    // beta9.123：全局产物树项目节点先独立收集，再按 projectOrg 分组挂组头。
+    const projNodes: MfTreeNode[] = [];
     for (const ev of visibleProjects) {
       const st = treeByProject[ev.runId];
       const kids: MfTreeNode[] = [];
@@ -638,11 +650,59 @@ function Artifacts(props: ArtifactsProps) {
           ) : null}
         </span>
       );
-      nodes.push(
+      projNodes.push(
         kids.length > 0
           ? { key: kProj(ev.runId), title: titleEl, children: kids }
           : { key: kProj(ev.runId), title: titleEl, isLeaf: true },
       );
+    }
+    if (project) {
+      nodes.push(...projNodes);
+    } else {
+      // 组头（与项目左栏分组一致；顺序按组名，未分组殿后）。
+      const projectNodeByPid = new Map<string, MfTreeNode>();
+      projNodes.forEach((n) => {
+        const keyStr = String(n.key);
+        if (keyStr.startsWith("mf:proj::")) projectNodeByPid.set(keyStr.slice("mf:proj::".length), n);
+      });
+      const sortedGroups = [...org.groups].sort((a, b) => a.name.localeCompare(b.name, "zh"));
+      const byGid = new Map<string, MfTreeNode[]>();
+      const ungrouped: MfTreeNode[] = [];
+      for (const ev of visibleProjects) {
+        const node = projectNodeByPid.get(ev.runId);
+        if (!node) continue;
+        const gid = projectGroupOf(ev.runId);
+        if (!gid) {
+          ungrouped.push(node);
+          continue;
+        }
+        if (!byGid.has(gid)) byGid.set(gid, []);
+        byGid.get(gid)!.push(node);
+      }
+      sortedGroups.forEach((g) => {
+        const kids = byGid.get(g.id) || [];
+        if (!kids.length) return;
+        nodes.push({
+          key: "mf:grp::" + g.id,
+          title: (
+            <span style={{ fontWeight: 600 }}>
+              {g.name}（{kids.length}）
+            </span>
+          ),
+          children: kids,
+        });
+      });
+      if (ungrouped.length) {
+        nodes.push({
+          key: "mf:grp::__none__",
+          title: (
+            <span style={{ fontWeight: 600 }}>
+              {tr("未分组")}（{ungrouped.length}）
+            </span>
+          ),
+          children: ungrouped,
+        });
+      }
     }
     // 房间组（房间产物 = 绑定项目的 MFGraph 树）。
     // beta9.35 F-R1（v2）：项目作用域模式 = 当前项目权威房间 id（controller
@@ -728,7 +788,18 @@ function Artifacts(props: ArtifactsProps) {
         children: nodes,
       },
     ];
-  }, [visibleProjects, treeByProject, rooms, roomToProject, probe, project, projectRooms, tr]);
+  }, [visibleProjects, treeByProject, rooms, roomToProject, probe, project, projectRooms, tr, org]);
+
+  // 组头默认展开 → 项目节点首屏仍可见（不把项目藏进折叠组）。
+  React.useEffect(() => {
+    if (project) return;
+    const keys = [
+      K_ROOT,
+      ...org.groups.map((g) => "mf:grp::" + g.id),
+      "mf:grp::__none__",
+    ];
+    setExpandedKeys((prev) => Array.from(new Set([...prev, ...keys])));
+  }, [project, org]);
 
   const onTreeExpand = React.useCallback(
     (keys: ReactNS.Key[]) => {
@@ -758,6 +829,10 @@ function Artifacts(props: ArtifactsProps) {
   const onTreeSelect = React.useCallback((keys: ReactNS.Key[]) => {
     const key = String(keys[0] || K_ROOT);
     setSelectedKey(key);
+    if (key.startsWith("mf:grp::")) {
+      setExpandedKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
+      return;
+    }
     setListOpen(true);
     if (key.startsWith("mf:proj::") || key.startsWith("mf:sp::")) {
       setExpandedKeys((prev) =>
@@ -993,6 +1068,13 @@ function Artifacts(props: ArtifactsProps) {
     </div>
   ) : null;
 
+  // beta9.121：Tree/Graph 共用同一左栏——Graph 使用左树当前选中项目。
+  const graphProjectId = React.useMemo(() => {
+    if (selectedKey.startsWith("mf:proj::")) return selectedKey.slice("mf:proj::".length);
+    const hit = (visibleProjects || []).find((p) => selectedKey.includes(p.runId));
+    return hit?.runId || visibleProjects[0]?.runId || "";
+  }, [selectedKey, visibleProjects]);
+
   return (
     // 高度链容器化（RoomChat 同款）：tabpane 定高 → 本根 flex 列 100%，
     // 内容区 flex:1 内滚（弃 calc(100vh-280px) 魔法值）。
@@ -1070,6 +1152,17 @@ function Artifacts(props: ArtifactsProps) {
             ]}
           />
         )}
+        {project ? null : (
+          <antd.Segmented
+            size="small"
+            value={orgTab}
+            onChange={(v: string | number) => setOrgTab(v as "active" | "archived")}
+            options={[
+              { label: tr("活跃"), value: "active" },
+              { label: tr("已归档"), value: "archived" },
+            ]}
+          />
+        )}
         <antd.Button
           icon={<ReloadIcon />}
           size="small"
@@ -1123,13 +1216,6 @@ function Artifacts(props: ArtifactsProps) {
 
       {/* 主体：树视图 = 宽屏两栏（树 + 右栏，可拖拽分栏）/ 窄屏钻入式；
           图形视图 = MFGraph git 风格 lane 图（beta9.31 T7，同一刷新节拍）。 */}
-      {subView === "graph" ? (
-        <MfGitGraph
-          projects={visibleProjects}
-          probe={probe}
-          refreshTick={graphTick}
-        />
-      ) : (
       <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
         {!narrow && !panelNarrow ? (
           <>
@@ -1206,7 +1292,16 @@ function Artifacts(props: ArtifactsProps) {
               >
                 {rightTitle}
               </div>
-              {rightBody}
+              {subView === "graph" ? (
+                <MfGitGraph
+                  projects={visibleProjects}
+                  projectId={graphProjectId}
+                  probe={probe}
+                  refreshTick={graphTick}
+                />
+              ) : (
+                rightBody
+              )}
             </div>
           </>
         ) : listOpen ? (
@@ -1256,7 +1351,6 @@ function Artifacts(props: ArtifactsProps) {
           </div>
         )}
       </div>
-      )}
 
       <FilePreview file={preview} onClose={() => setPreview(null)} />
     </div>

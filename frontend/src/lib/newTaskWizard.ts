@@ -20,6 +20,14 @@ export interface WizardTarget {
   team?: string;
   mxid: string;
   crossTeam?: boolean;
+  /** Registered Leader↔Admin DM room ID（controller team.Status.
+   * LeaderDMRoomID，teams/structure tree 行透传）。New-project 模式下
+   * L1（team-admin 面）用它作 intake 房间：controller task-create 守卫
+   * （task_create.go resolve() L253）要求 TeamLeader 的 source room ==
+   * 注册 LeaderDMRoomID，ad-hoc DM 房间结构上无法注册 task（403
+   * "task source or Leader route unavailable"）。缺省/空 = 团队未
+   * provision（回落 openDm 旧路径）。Manager 跨团队入口恒无此字段。 */
+  leaderDmRoomId?: string;
 }
 
 /** 既有项目（fetchProjectSummaries 行；房间字段双轨：room_id 优先、
@@ -172,6 +180,25 @@ export function dmNameTemplate(tgt: WizardTarget): {
   return tgt.team
     ? { key: "私聊 · {team} · {name}", params: { team: tgt.team, name: tgt.label } }
     : { key: "私聊 · {name}", params: { name: tgt.label } };
+}
+
+/** intake 房间解析（New-project 模式，Leader target）：
+ * controller task-create 守卫（task_create.go resolve() L253）要求
+ * TeamLeader 的 task source room == team.Status.LeaderDMRoomID（注册
+ * Leader↔Admin DM）+ source event sender == team admin——ad-hoc DM
+ * 房间结构上无法注册 task（403 "task source or Leader route
+ * unavailable"）。L1（team-admin 面）且 target 有注册房间 → 返回注册
+ * 房间 ID（根因修复路径）；L2 / 未注册 / Manager 入口 → 返回 ""
+ * （调用方回落 openDm 旧路径 = chat 派发语义，零回归）。
+ * 纯函数（零 UI / 零 i18n / 零异步），node --test 直跑。 */
+export function resolveRegisteredIntakeRoom(
+  tgt: WizardTarget,
+  isL1: boolean,
+): string {
+  if (!isL1) return "";
+  const room = (tgt.leaderDmRoomId || "").trim();
+  // Matrix room ID 恒 "!" 前缀——畸形值当缺失处理（诚实降级）。
+  return room.startsWith("!") ? room : "";
 }
 
 /** service 数据面 project_key 生成：proj-<epoch-秒>-<4位hex>。

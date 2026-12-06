@@ -11,6 +11,7 @@ import {
   type WorkflowEvent,
 } from "../api";
 import { workflowStatusToTaskStatus } from "../workflowboard/helpers";
+import { translate } from "../i18n";
 import type {
   BoardProject,
   BoardTask,
@@ -321,9 +322,9 @@ export function displayTime(epochMs: number): string {
   if (!epochMs) return "—";
   const d = new Date(epochMs);
   const diff = Date.now() - epochMs;
-  if (diff < 60000) return "刚刚";
-  if (diff < 3600000) return Math.floor(diff / 60000) + " 分钟前";
-  if (diff < 86400000) return Math.floor(diff / 3600000) + " 小时前";
+  if (diff < 60000) return translate("刚刚");
+  if (diff < 3600000) return translate("{n} 分钟前", { n: Math.floor(diff / 60000) });
+  if (diff < 86400000) return translate("{n} 小时前", { n: Math.floor(diff / 3600000) });
   return d.toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit" });
 }
 

@@ -31,6 +31,7 @@ import {
   mergeProjectRooms,
   projectRoomFor,
   scopeWizardTargets,
+  resolveRegisteredIntakeRoom,
   validateStep,
   type WizardDraft,
   type WizardExistingProject,
@@ -40,6 +41,12 @@ import {
 import { useThemeColors } from "../theme";
 import { useT, getLang } from "../i18n";
 import { PRIMARY } from "./HomePageShared";
+
+/** 派单正文前缀：Leader 频道按正文 @ 判定提及（m.mentions 同时保留）。 */
+function mentionPrefix(mxid: string): string {
+  const local = (mxid || "").replace(/^@/, "").split(":")[0];
+  return local ? "@" + local + " " : "";
+}
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -217,10 +224,23 @@ export function NewTaskWizard({
     };
     try {
       if (draft.mode === "new-project") {
-        // ① 建 DM 拿 room_id（create-or-reuse：重跑向导复用既有 DM）。
+        // ① 解析 intake 房间（「task source or Leader route unavailable」
+        //    根因修复）：controller task-create 守卫（task_create.go
+        //    resolve() L253）要求 TeamLeader 的 task source room == 注册
+        //    LeaderDMRoomID（Leader↔Admin DM）；openDm 建的 ad-hoc DM
+        //    房间结构上无法注册 task（403）。L1（team-admin 面）+ 有注册
+        //    房间 → 直接用注册房间（向导不另建房间）；L2 / 未注册 /
+        //    Manager 入口 → 旧 openDm 路径（chat 派发语义，零回归）。
         const tpl = dmNameTemplate(tgt);
         const dmName = tr(tpl.key, tpl.params as Record<string, string | number>);
-        const dm = await openDm(tgt.mxid, dmName);
+        const registeredRoom = resolveRegisteredIntakeRoom(tgt, isL1);
+        let dm: { room_id: string };
+        if (registeredRoom) {
+          dm = { room_id: registeredRoom };
+        } else {
+          // create-or-reuse：重跑向导复用既有 DM。
+          dm = await openDm(tgt.mxid, dmName);
+        }
         // ② 建项目（room_id 强关联）。失败 → 分类提示（房间已落地，
         //    可重跑——DM 复用，source_room_id 不变）。
         let projectError = "";
@@ -240,7 +260,11 @@ export function NewTaskWizard({
           L,
         );
         try {
-          await sendRoomMessage(dm.room_id, intake);
+          // 把 intake 消息 @ 到所选 Leader：leader 频道只在被 mention 时起回合，
+          // 缺 m.mentions 会让派单静默丢失（E2E 2026-12-05 实锤）。
+          await sendRoomMessage(dm.room_id, mentionPrefix(tgt.mxid) + intake, undefined, undefined, [
+            { mxid: tgt.mxid, localpart: tgt.mxid.replace(/^@/, "").split(":")[0] },
+          ]);
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
           antd.message.warning(
@@ -249,7 +273,7 @@ export function NewTaskWizard({
         }
         if (projectError) {
           setConfirmError(
-            tr("房间已创建，但项目创建失败：{e}（可重试——DM 房间会复用）", { e: projectError }),
+            tr("项目创建失败：{e}（可重试——房间会复用）", { e: projectError }),
           );
           return;
         }
@@ -258,9 +282,23 @@ export function NewTaskWizard({
         // ④ 多 Leader：其余选中目标各自建 DM + 发同一 intake（项目/首房间已就绪）。
         for (const extra of list.slice(1)) {
           try {
-            const etpl = dmNameTemplate(extra);
-            const edm = await openDm(extra.mxid, tr(etpl.key, etpl.params as Record<string, string | number>));
-            await sendRoomMessage(edm.room_id, buildIntakeText(draft, { target: extra, mode: "new-project", requester: requester || undefined }, L));
+            // 与主 target 同语义：L1 + 注册房间 → 注册房间；否则 openDm。
+            const eroom = resolveRegisteredIntakeRoom(extra, isL1);
+            let edm: { room_id: string };
+            if (eroom) {
+              edm = { room_id: eroom };
+            } else {
+              const etpl = dmNameTemplate(extra);
+              edm = await openDm(extra.mxid, tr(etpl.key, etpl.params as Record<string, string | number>));
+            }
+            await sendRoomMessage(
+              edm.room_id,
+              mentionPrefix(extra.mxid) +
+                buildIntakeText(draft, { target: extra, mode: "new-project", requester: requester || undefined }, L),
+              undefined,
+              undefined,
+              [{ mxid: extra.mxid, localpart: extra.mxid.replace(/^@/, "").split(":")[0] }],
+            );
           } catch {
             antd.message.warning(tr("部分 Leader 派发失败：{e}", { e: extra.label }));
           }
@@ -276,11 +314,15 @@ export function NewTaskWizard({
         try {
           await sendRoomMessage(
             room,
-            buildIntakeText(
-              draft,
-              { target: tgt, mode: "existing-project", projectTitle: p.title, requester: requester || undefined },
-              L,
-            ),
+            mentionPrefix(tgt.mxid) +
+              buildIntakeText(
+                draft,
+                { target: tgt, mode: "existing-project", projectTitle: p.title, requester: requester || undefined },
+                L,
+              ),
+            undefined,
+            undefined,
+            [{ mxid: tgt.mxid, localpart: tgt.mxid.replace(/^@/, "").split(":")[0] }],
           );
         } catch (e) {
           setConfirmError(
@@ -432,7 +474,7 @@ export function NewTaskWizard({
             />
           ) : null}
           <div style={{ display: "grid", gap: 6 }}>
-            {modeRow("new-project", tr("新建项目"), tr("建专用房间并与新项目强关联（room_id），需求作为首条消息发进房间"))}
+            {modeRow("new-project", tr("新建项目"), tr("需求作为首条消息发进房间，并与新项目强关联（room_id）"))}
             {modeRow("existing-project", tr("既有项目"), tr("向已有项目的房间发送需求消息（房间已存在）"))}
           </div>
 
@@ -593,7 +635,7 @@ export function NewTaskWizard({
             showIcon
             message={
               draft.mode === "new-project"
-                ? tr("将创建专用房间并与新项目强关联（room_id），需求作为首条消息发进房间")
+                ? tr("需求将作为首条消息发进房间，并与新项目强关联（room_id）")
                 : tr("将向所选项目房间发送需求消息")
             }
           />

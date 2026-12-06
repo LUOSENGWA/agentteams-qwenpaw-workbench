@@ -28,6 +28,7 @@
  * 200 body 先形状守卫（parse*）再信任；形状不符 → null/抛错，不编造。
  */
 import { httpErrorStatus } from "../shared";
+import { translate } from "../../i18n";
 
 /** 诊断请求错误：显式携带 status + 501/404 body 的 detail（reason）。 */
 export class DiagnosticsApiError extends Error {
@@ -322,11 +323,11 @@ export async function fetchMonitoringSnapshot(
   try {
     raw = JSON.parse(text);
   } catch {
-    throw new DiagnosticsApiError("HTTP 200: body 不是 JSON", 200);
+    throw new DiagnosticsApiError(translate("HTTP 200: body 不是 JSON"), 200);
   }
   const snap = parseMonitoringSnapshot(raw);
   if (snap === null)
-    throw new DiagnosticsApiError("HTTP 200: monitoring 快照形状不符", 200);
+    throw new DiagnosticsApiError(translate("HTTP 200: monitoring 快照形状不符"), 200);
   return snap;
 }
 
@@ -347,10 +348,10 @@ export async function fetchMonitoringLogs(
   try {
     raw = JSON.parse(text);
   } catch {
-    throw new DiagnosticsApiError("HTTP 200: body 不是 JSON", 200);
+    throw new DiagnosticsApiError(translate("HTTP 200: body 不是 JSON"), 200);
   }
   const logs = parseMonitoringLogs(raw);
   if (logs === null)
-    throw new DiagnosticsApiError("HTTP 200: monitoring logs 形状不符", 200);
+    throw new DiagnosticsApiError(translate("HTTP 200: monitoring logs 形状不符"), 200);
   return logs;
 }

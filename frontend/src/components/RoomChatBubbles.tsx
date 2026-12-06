@@ -113,10 +113,10 @@ function ReplyBanner({
   if (original) {
     if (original.msgtype === "m.image") {
       summaryIcon = <PictureIcon size={12} style={{ verticalAlign: "-1px", marginRight: 2 }} />;
-      summary = "图片";
+      summary = tr("图片");
     } else if (original.msgtype === "m.file") {
       summaryIcon = <ClipIcon size={12} style={{ verticalAlign: "-1px", marginRight: 2 }} />;
-      summary = original.filename || original.body || "文件";
+      summary = original.filename || original.body || tr("文件");
     } else if (isToolMessage(original.body || "")) {
       summaryIcon = <WrenchIcon size={12} style={{ verticalAlign: "-1px", marginRight: 2 }} />;
       summary = toolNameOf(original.body || "") || original.body;

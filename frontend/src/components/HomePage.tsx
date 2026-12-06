@@ -134,6 +134,9 @@ function HomePage(props: HomePageProps) {
             label: w.worker_name,
             team: team.team_name,
             mxid,
+            // 注册 intake 房间（controller 契约 = task-create source
+            // room 正源）；room-fallback 源无此字段（向导回落 openDm）。
+            leaderDmRoomId: team.leader_dm_room_id || undefined,
           });
         }
       }
@@ -440,6 +443,7 @@ function HomePage(props: HomePageProps) {
             icon={<TopologyIcon size={20} />}
             label={tr("工作流")}
             desc={tr("项目进展与任务拓扑")}
+            testId="home-quick-workflows"
             onClick={() => {
               if (onWorkflowOverview) onWorkflowOverview();
               else onGotoTab("workflow");
@@ -453,6 +457,7 @@ function HomePage(props: HomePageProps) {
             icon={<TodoIcon size={20} />}
             label={tr("任务看板")}
             desc={tr("全局任务板（所有项目和任务）")}
+            testId="home-quick-board"
             onClick={() => onGotoTab("board")}
           />
           <QuickBtn
@@ -477,7 +482,7 @@ function HomePage(props: HomePageProps) {
             icon={<BoltIcon size={20} />}
             label={tr("技能中心")}
             desc={tr("团队技能与 MCP 矩阵")}
-            onClick={() => onGotoTab("team")}
+            onClick={() => onGotoTab("skills")}
           />
           <QuickBtn
             icon={<SettingsIcon size={20} />}
@@ -558,7 +563,13 @@ function HomePage(props: HomePageProps) {
           <antd.Card style={cardStyle} styles={{ body: cardBody }}>
             <div
               style={{ cursor: "pointer" }}
-              onClick={() => onGotoTab("workflow")}
+              onClick={() => {
+                // P11：首页「任务进展」卡 = 工作流总图入口（与快捷操作同一
+                // Drawer）；旧行为跳到未选项目的项目页 = 诚实空态（用户
+                // 「首页打开什么都没有」）。
+                if (onWorkflowOverview) onWorkflowOverview();
+                else onGotoTab("workflow");
+              }}
             >
               <div style={{ fontSize: 13, fontWeight: 700, color: t.text }}>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><TodoIcon size={14} /> {tr("任务进展")}</span>

@@ -353,7 +353,9 @@ export const workflowDict: Record<string, { en: string }> = {
   "选择既有项目": { en: "Select an existing project" },
   "新建项目": { en: "New project" },
   "既有项目": { en: "Existing project" },
-  "建专用房间并与新项目强关联（room_id），需求作为首条消息发进房间": { en: "Creates a dedicated room strongly linked to a new project (room_id); the requirement goes into the room as the first message" },
+  // 注册 intake 通道语义（beta9.95）：L1 面优先用已注册 LeaderDMRoomID，
+  // 不再恒「建专用房间」——文案只描述房间强关联 + 首条消息语义（两态均真）。
+  "需求作为首条消息发进房间，并与新项目强关联（room_id）": { en: "Sends the requirement as the first message into the room, strongly linked to the new project (room_id)" },
   "将向所选项目房间发送需求消息": { en: "Sends a requirement message into the selected project room" },
   "向已有项目的房间发送需求消息（房间已存在）": { en: "Sends a requirement message into the existing project room (room already exists)" },
   "暂无既有项目（controller 未接入或尚无项目）": { en: "No existing projects (controller not connected, or none yet)" },
@@ -366,7 +368,7 @@ export const workflowDict: Record<string, { en: string }> = {
   "描述超过上限（2000 字）": { en: "Description exceeds the limit (2000 chars)" },
   "所选项目无关联房间（无法发送需求）": { en: "The selected project has no linked room (cannot send the requirement)" },
   "intake 消息发送失败：{e}（房间已就绪，可手动补发）": { en: "Intake message send failed: {e} (the room is ready — you can resend manually)" },
-  "房间已创建，但项目创建失败：{e}（可重试——DM 房间会复用）": { en: "The room was created, but project creation failed: {e} (retry — the DM room is reused)" },
+  "项目创建失败：{e}（可重试——房间会复用）": { en: "Project creation failed: {e} (retry — the room is reused)" },
   "项目创建端点不可用（controller 未部署 /api/v1/projects）": { en: "Project create endpoint unavailable (controller has no /api/v1/projects)" },
   "项目已存在（id 冲突）": { en: "Project already exists (id conflict)" },
   "无该团队访问权限（项目创建被拒）": { en: "No access to this team (project create rejected)" },
@@ -375,7 +377,7 @@ export const workflowDict: Record<string, { en: string }> = {
   "上一步": { en: "Back" },
   "下一步": { en: "Next" },
   "确认发起": { en: "Confirm & start" },
-  "将创建专用房间并与新项目强关联（room_id），需求作为首条消息发进房间": { en: "Creates a dedicated room strongly linked to a new project (room_id); the requirement goes into the room as the first message" },
+  "需求将作为首条消息发进房间，并与新项目强关联（room_id）": { en: "The requirement will be sent as the first message into the room, strongly linked to the new project (room_id)" },
   // ── i18n 审计（2026-11-19）：工作流看板 / 模型目录 / 时间格式化 ──
   // （「未命名任务」2026-11-24 beta9.18 迁 kanban 域 = 跨域重复键清偿，spread 序 winner 值不变）
   "节点": { en: "Node" },
@@ -440,6 +442,23 @@ export const workflowDict: Record<string, { en: string }> = {
   // ── 0.5.2-beta7.1 缺陷3：产物页单一 MFGraph 正源 ──
   "MFGraph 产物": { en: "MFGraph Artifacts" },
   "子项目": { en: "Subproject" },
+  "端点未部署": { en: "Endpoint not deployed" },
+  "{n} 个": { en: "{n}" },
+  "新建子项目": { en: "New subproject" },
+  "创建子项目": { en: "Create" },
+  "添加子节点": { en: "Add child" },
+  "新建子节点": { en: "New child node" },
+  "子项目名称": { en: "Subproject name" },
+  "子项目已创建": { en: "Subproject created" },
+  "子项目已删除": { en: "Subproject deleted" },
+  "确定删除？": { en: "Confirm delete?" },
+  "删除子项目": { en: "Delete subproject" },
+  "确定删除「{n}」？有子节点时会被拒绝。": {
+    en: "Delete \"{n}\"? Nodes with children are rejected.",
+  },
+  "暂无子项目——项目树 API 创建后显示": {
+    en: "No subprojects yet — they appear after the project tree API creates them",
+  },
   "文件数": { en: "Files" },
   "房间（{n}）": { en: "Rooms ({n})" },
   "未绑定": { en: "unbound" },
@@ -637,4 +656,35 @@ export const workflowDict: Record<string, { en: string }> = {
   "服务域任务行 / DAG 节点登记后自动出现": {
     en: "Service task rows / DAG nodes will appear automatically once registered",
   },
+  // beta9.132：首页/项目页共用聚合拓扑（AggregateTopology）新增文案。
+  "任务组": { en: "Task group" },
+  "项目主房": { en: "Project main room" },
+  "未分配任务组": { en: "Unassigned tasks" },
+  "未归属主任务": { en: "Orphan tasks" },
+  "项目 → 任务组 → 群 → 工作流；单击选中看信息，双击打开详情；▸ 展开子拓扑": {
+    en: "Project → Task group → Room → Workflow; click to select and expand, double-click for details",
+  },
+  "图例": { en: "Legend" },
+  "执行中（流光）": { en: "Running (flow)" },
+  "已指派": { en: "Assigned" },
+  "已完成": { en: "Completed" },
+  "阻塞/失败": { en: "Blocked / failed" },
+  "重置视图": { en: "Reset view" },
+  "拖动调整高度": { en: "Drag to resize height" },
+  "双击查看详情": { en: "Double-click for details" },
+  "展开子拓扑": { en: "Expand subgraph" },
+  "收起子拓扑": { en: "Collapse subgraph" },
+  "打开项目": { en: "Open project" },
+  "打开房间": { en: "Open room" },
+  "打开群": { en: "Open room group" },
+  "任务巡检": { en: "Task inspection" },
+  "所属项目": { en: "Project" },
+  "下级": { en: "Children" },
+  "暂无拓扑数据——项目/任务登记后自动出现": {
+    en: "No topology data yet — it appears once projects/tasks are registered",
+  },
+  "事件流": { en: "Event timeline" },
+  "暂无事件": { en: "No events" },
+  "信号事件": { en: "Signal events" },
+  "暂无信号事件": { en: "No signal events" },
 };

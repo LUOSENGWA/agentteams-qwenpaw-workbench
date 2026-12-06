@@ -116,12 +116,14 @@ interface SnapshotState {
 export function MfGitGraph(props: {
   /** 可见项目（产物面板的排序/团队筛选结果）。 */
   projects: WorkflowEvent[];
+  /** 受控项目（与产物左树共享选中项目；缺省回退第一个项目）。 */
+  projectId?: string;
   /** MFGraph 可用性探测（不可用时给降级空态）。 */
   probe?: MfgraphProbe | null;
   /** 父级产物面板刷新计数（手动刷新节拍）。 */
   refreshTick?: number;
 }) {
-  const { projects, probe, refreshTick = 0 } = props;
+  const { projects, probe, refreshTick = 0, projectId: controlledProjectId } = props;
   const t = useThemeColors();
   const tr = useT();
   const { narrow } = useWbViewport();
@@ -138,6 +140,10 @@ export function MfGitGraph(props: {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projects]);
+  // 受控项目（左树选中项）变化 → 同步到图；外部可覆盖内部回退。
+  React.useEffect(() => {
+    if (controlledProjectId) setProjectId(controlledProjectId);
+  }, [controlledProjectId]);
 
   const [events, setEvents] = React.useState<MfEvent[] | null>(null);
   const [loading, setLoading] = React.useState(false);
@@ -331,16 +337,13 @@ export function MfGitGraph(props: {
 
   const toolbar = (
     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-      <antd.Select
-        size="small"
-        value={projectId || undefined}
-        placeholder={tr("选择项目")}
-        onChange={(v: unknown) => setProjectId(String(v))}
-        style={{ width: 220, maxWidth: "100%" }}
-        options={projects.map((p) => ({ value: p.runId, label: p.title || p.runId }))}
-        showSearch
-        optionFilterProp="label"
-      />
+      <span style={{ fontSize: 11.5, color: t.textSecondary }}>
+        {projectId
+          ? tr("当前项目：{p}", {
+              p: (projects.find((p) => p.runId === projectId)?.title || projectId).slice(0, 28),
+            })
+          : tr("从左侧项目树选择项目后显示图形")}
+      </span>
       {layout.eventCount > 0 ? (
         <span style={{ fontSize: 11.5, color: t.textSecondary }}>
           {tr("{ev} 个事件 · {ws} 条分支线", {
@@ -557,6 +560,8 @@ export function MfGitGraph(props: {
     );
   }
 
+  // beta9.121：项目选择由产物左树统一（Tree/Graph 共用同一左栏），
+  // 本组件不再自带第二套项目侧栏；宽度/高度由右栏容器决定。
   return (
     <div
       style={{

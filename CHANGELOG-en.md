@@ -1,3 +1,99 @@
+## 0.5.2-beta9.113 (1.2.9+ unified line · batch 9.113: task board is a bottom drawer · 2026-12-05)
+
+> Per user request: the task board opens as a bottom sheet drawer (88vh) instead of a standalone page;
+> content reuses the dashboard-style WorkflowBoard cards (BoardView).
+
+## 0.5.2-beta9.112 (1.2.9+ unified line · batch 9.112: topology expand/dblclick, focus fix, edge arrows, project-scoped graph, 90% resizable drawers · 2026-12-05)
+
+> Per this round's requirements: home workflow drawer 90vw; project node single-click expands/collapses its topology and double-click opens the project; project-page zoom anchors on the content rect (fixes drift from padding/scroll);
+> smooth S-shaped edges with arrowheads; project page graphs receive only the current project's events; workflow/artifacts big drawer is drag-resizable and remembers its width.
+
+## 0.5.2-beta9.111 (1.2.9+ unified line · batch 9.111: scope project by opened room · 2026-12-05)
+
+> **Trigger**: TOPO requirement "scope content by opened project/subproject/group";
+> switching rooms did not update selectedProjectId, so different project groups showed one graph.
+>
+> **Fix**: openRoomScoped resolves the room's owning project (roomProjectByRoom) and selects it.
+
+## 0.5.2-beta9.110 (1.2.9+ unified line · batch 9.110: topology zoom/pan + home overview entry · 2026-12-05)
+
+> **Trigger**: user reported the workflow DAG cannot drag/zoom and the home topology entry lands on an empty project page.
+>
+> **Fix**:
+> - TopologyView canvas now supports wheel zoom (cursor-anchored, 35%-300%), drag pan, and a zoom HUD (reset).
+> - Home "task progress" card now opens the workflow overview drawer instead of an unselected project page.
+
+## 0.5.2-beta9.109 (1.2.9+ unified line · batch 9.109: dedupe chats by session · 2026-12-05)
+
+> **Trigger**: the runtime keeps one chat record per run for the same session_id;
+> mixed-a-lead showed 1407 rows / 43 sessions and duplicated content in Active list.
+>
+> **Fix**: dedupe the chats list by session_id, keeping the newest updated_at.
+
+## 0.5.2-beta9.108 (1.2.9+ unified line · batch 9.108: hide assistant_digest scheduling input in chat transcripts · 2026-12-05)
+
+> **Trigger**: controller injects assistant_digest as a scheduling prompt (ASSISTANT_DIGEST_DUE …)
+> into the Leader session; the WorkerChats drawer rendered it as a user message.
+>
+> **Fix**: transcript grouping skips that scheduling input (room view filtered by beta9.107).
+
+## 0.5.2-beta9.107 (1.2.9+ unified line · batch 9.107: hide agent-internal projection messages · 2026-12-05)
+
+> Controller delivers agent scheduling input (assistant_digest) through Matrix;
+> its content carries org.agentteams.coordination.channel_meta.api_projection=true.
+> These are Leader assistant triggers, not human chat; they leaked into room/chat views.
+>
+> **Fix**: skip the projection in room history fetch, member-message fetch and sync SSE broadcast.
+
+## 0.5.2-beta9.106 (1.2.9+ unified line · batch 9.106: intake body now carries the Leader @ text · 2026-12-05)
+
+> **Trigger**: in rooms classified as non-DM, the receiving side treats an @ in the body text as the
+> mention signal; an intake carrying only the m.mentions triples (no @name in body) is filed as
+> history context and never starts a turn.
+>
+> **Fix**: all three dispatch paths prefix @<leader localpart> while keeping m.mentions.
+> Frontend only, dist rebuilt.
+
+## 0.5.2-beta9.105 (1.2.9+ unified line · batch 9.105: New Task intake now mentions the Leader · 2026-12-05)
+
+> **Trigger**: the UI "New Task" intake was written into the Leader room without `m.mentions`;
+> the Leader channel only caches non-mention messages as history and never starts a turn, so the
+> project was created while the requirement silently went nowhere (reproduced in the 2026-12-05 E2E).
+>
+> **Fix**: all three dispatch paths (new project / existing project / multi-Leader) now include the
+> selected Leader in `m.mentions` (with a matrix.to `formatted_body` link). Frontend only, dist rebuilt.
+## 0.5.2-beta9.104 (1.2.9+ unified line · batch 9.104: room member-count source + low-frequency cross audit (OBS-4 a+) · 2026-12-05)
+
+> **Trigger**: OBS-4 root cause re-classified: the badge counted only the `/sync` state segment, so any room whose
+> last event is an `m.room.member` join under-counted by one; the same response carries
+> `summary.m.joined_member_count`, which matched the authoritative count 63/63.
+>
+> **Fix / defence in depth**: (a) `_parse_sync_rooms` prefers the summary count with a state ∪ timeline fallback,
+> and marks each room with `members_verified`; (b) `sync_watcher` baseline uses the same source plus a
+> **low-frequency audit** — every `AGENTTEAMS_MEMBER_AUDIT_SECONDS` (default 600s) it samples cached counts vs
+> `/joined_members` and logs/records drift only (`GET /member-audit?audit=1` runs one immediately);
+> `/teams/sync` reports a `member_audit` summary. Backend only, dist unchanged.
+## 0.5.2-beta9.103 (1.2.9+ unified line · batch 9.103: remove the redundant team/room switcher from the chat header · 2026-12-05)
+
+> **Trigger**: the chat/project header rendered two dropdowns (team switcher + room switcher, ChatSwitcher)
+> that duplicated the left sidebar (project list / room list / team filter) and crowded the header.
+>
+> **Change**: remove ChatSwitcher from `RoomChatHeader` (desktop header no longer shows the two dropdowns);
+> the narrow-screen (<768) folding button + Popover in `RoomChatCore` stays. Navigation is owned by the sidebar.
+> Frontend only, dist rebuilt.
+## 0.5.2-beta9.102 (1.2.9+ unified line · batch 9.102: room member-count badge aligned with the Matrix authoritative member table · 2026-12-05)
+
+> **Trigger**: OBS-4 (logged 2026-11-28) = the room-list badge member count disagreed with
+> `/joined_members` (e.g. 2 vs 3), earlier attributed to incomplete Matrix state events. A full
+> 66-room reconciliation overturned that: the same `/sync` response carries
+> `rooms.join[].summary.m.joined_member_count`, which matched the authoritative count 63/63;
+> the badge counted only the state segment (pre-timeline-window), so any room whose last event
+> is an `m.room.member` join under-counted by one.
+>
+> **Fix**: (a) `_parse_sync_rooms.member_count` prefers `summary.m.joined_member_count` with a
+> state ∪ timeline fallback; (b) `sync_watcher` baseline uses the same source. Backend only,
+> dist unchanged; the detail drawer (`/joined_members`) and the list badge now share one source.
+
 ## 0.5.2-beta9.101 (1.2.9+ unified line · batch 9.101: Knowledge domain resolves real container names on non-standard deployments · 2026-12-05)
 
 > **Trigger**: on stacks with non-standard container names (d41 E2E uses `d41-e2e-*`), the

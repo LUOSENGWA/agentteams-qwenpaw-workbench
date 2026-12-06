@@ -80,7 +80,7 @@ export function FileListBlock({
                     {KIND_META[f.kind].icon}
                     {narrow ? (
                       <span style={{ fontSize: 10, color: t.textSecondary, lineHeight: 1 }}>
-                        {KIND_META[f.kind].label}
+                        {tr(KIND_META[f.kind].label)}
                       </span>
                     ) : null}
                   </div>
@@ -109,7 +109,7 @@ export function FileListBlock({
                     width: 80,
                     render: (k: ArtifactKind) => (
                       <antd.Tag style={{ margin: 0 }} color={k === "image" ? "orange" : k === "document" ? "blue" : k === "data" ? "green" : k === "code" ? "purple" : undefined}>
-                        {KIND_META[k].label}
+                        {tr(KIND_META[k].label)}
                       </antd.Tag>
                     ),
                   },
@@ -220,7 +220,7 @@ export function FileListBlock({
                                     f.name,
                                   );
                                   if (!ok)
-                                    antd.message.error("下载失败，请稍后重试");
+                                    antd.message.error(tr("下载失败，请稍后重试"));
                                 })();
                               }
                             : undefined

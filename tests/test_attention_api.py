@@ -1,19 +1,26 @@
 # -*- coding: utf-8 -*-
 """attention 决策面回归（GET /attention 聚合 + POST /attention/answer）。
 
-数据契约 = controller GET /api/v1/projects/{id}/attention（并行任务
-attention-api）；404 = 端点未部署（旧 controller）→ 诚实降级
-``{"deployed": false, "items": []}``（HTTP 200）。答 = 工作台以人类身份
-（Matrix 登录 token）发 ``DECISION: <task_id> → <answer>`` 回任务房间，
-不写任务 meta。
+数据契约 = 双域 attention 聚合：Pass1 TaskForge 域
+``GET /api/v1/tasks`` → 逐 task ``GET /api/v1/tasks/{id}/attention``
+（service 契约：无记录 = 200 空数组；404 = task 不在此域 → 跳过）；
+Pass2 legacy 域 ``GET /api/v1/projects`` → 逐项目
+``GET /api/v1/projects/{uid}/attention``（MinIO meta.json 域）。
+404 非 JSON 体 = 端点未部署（旧 controller）→ 诚实降级
+``{"deployed": false, "items": []}``（HTTP 200）；404 JSON 体 = 该域
+无此项（正常跳过）。答 = 工作台以人类身份（Matrix 登录 token）发
+``DECISION: <task_id> → <answer>`` 回任务房间，不写任务 meta。
 
 护栏：
-- A1 聚合：逐项目拉取合并 + resolved 过滤 + requested_at 倒序 + count
-  + project_id 补全。
-- A2 旧 controller 404 → HTTP 200 + deployed=false（不报错）。
-- A3 逐项目失败不致命：一项目 500 → errors 非空 + 其余照常返回。
-- A6 项目列表 403（L2 权限契约，ND-2）→ HTTP 200 契约体 + errors[]
-   原因（deployed=true，items=[]，逐项目零拨号；不再 502）。
+- A1 聚合：双域合并（TaskForge task-level 主 + legacy project-level
+  补）+ resolved 过滤 + requested_at 倒序 + count + 跨域去重。
+- A2 旧 controller 404（两域端点均缺席）→ HTTP 200 + deployed=false（不报错）。
+- A3 逐项目/逐 task 失败不致命：一目标 500 → errors 非空 + 其余照常返回。
+- A6 项目列表 403（L2 权限契约，ND-2）→ HTTP 200 + errors[] 原因（该域
+   降级，另一域 items 照常返回；不再 502）。
+- A7 TaskForge 项字段映射：requested_at ← created_at、project_id ←
+  task.project_uid、task_title/task_status 补全。
+- A8 项目列表 403 不丢 TaskForge 项（旧行为此处早返契约体 = 项丢失）。
 - A4 无 controller token → 502（拨号面 = 能力探测一次，beta9.9 D7
   ensure_probe_before_dial 接入后不再「零拨号」——TD-ATTN-1 定案）。
 - A5 30s 缓存：第二次 GET 命中（不重新拨号）；refresh=1 绕过。
@@ -271,9 +278,10 @@ def test_projects_403_permission_contract_contract_body(client):
     assert "403" in d["errors"][0]
     assert "权限契约" in d["errors"][0]
     # 项目列表 403 → 逐项目 attention 零拨号（短路）；拨号面 = 能力探测
-    #（ensure_probe_before_dial，beta9.9 D7 同款路径）+ 项目列表本身
+    #（ensure_probe_before_dial，beta9.9 D7 同款路径）+ Pass1 任务列表
+    # + 项目列表本身
     calls = _FakeClient.get_calls()
-    assert len(calls) == 3, calls
+    assert len(calls) == 4, calls
     assert "http://10.0.0.1:8090/api/v1/projects" in calls
     assert not any("/attention" in c for c in calls)
 
@@ -320,9 +328,9 @@ def test_cache_hit_and_refresh_bypass(client):
     assert r1.status_code == 200, r1.text
     assert r1.json()["cached"] is False
     n1 = len(_FakeClient.get_calls())
-    # beta9.9 D7 探测接入后 = 1 能力探测 + 1 项目列表 + 2 attention
-    #（原断言 n1 == 3 = beta9.9 前旧契约，TD-ATTN-1 定案更新）
-    assert n1 == 5, _FakeClient.get_calls()
+    # beta9.9 D7 探测接入后 = 能力探测 + 1 任务列表（Pass1）+ 1 项目列表
+    # + 2 attention（原断言 n1 == 5 = 单域聚合契约，双域聚合更新）
+    assert n1 == 6, _FakeClient.get_calls()
     # 第二次 GET 命中 30s 缓存 → 不重新拨号
     r2 = tc.get("/attention")
     assert r2.json()["cached"] is True
@@ -339,6 +347,119 @@ def test_cache_hit_and_refresh_bypass(client):
     r4 = tc.get("/attention", params={"refresh": 1})
     assert r4.json()["cached"] is False
     assert r4.json()["deployed"] is False
+
+
+# ── A7/A8 双域聚合（TaskForge task-level Pass1）──────────────────────
+
+TASKS_LIST = {
+    "tasks": [
+        {
+            "id": "01M8TASKA",
+            "title": "regtest task",
+            "status": "running",
+            "project_uid": "proj-uid-1",
+        },
+    ]
+}
+
+TF_ATTENTION = {
+    "attention": [
+        {
+            "attention_id": "01M8ATTA",
+            "task_id": "01M8TASKA",
+            "kind": "decision",
+            "question": "pick one",
+            "attempt": 1,
+            "resolved": False,
+            "created_at": "2026-11-30T04:52:20Z",
+            "updated_at": "2026-11-30T04:52:20Z",
+            "options": [{"id": "x", "label": "Option X"}, {"id": "y", "label": "Option Y"}],
+        }
+    ]
+}
+
+
+def test_taskforge_task_level_items_mapped(client):
+    """A7：Pass1 TaskForge task-level attention 项 → item 契约映射
+    （requested_at ← created_at、project_id ← task.project_uid、
+    task_title/task_status 补全）。"""
+    tc, _ = client
+    _FakeClient.get_spec = {
+        "/api/v1/tasks/01M8TASKA/attention": (200, TF_ATTENTION),
+        "/api/v1/tasks": (200, TASKS_LIST),
+        "/api/v1/projects": (200, {"projects": []}),
+    }
+    r = tc.get("/attention")
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["deployed"] is True
+    assert d["count"] == 1
+    it = d["items"][0]
+    assert it["task_id"] == "01M8TASKA"
+    assert it["requested_at"] == "2026-11-30T04:52:20Z"
+    assert it["project_id"] == "proj-uid-1"
+    assert it["task_title"] == "regtest task"
+    assert it["task_status"] == "running"
+    assert it["options"] == [
+        {"id": "x", "label": "Option X"}, {"id": "y", "label": "Option Y"}
+    ]
+    assert d["errors"] == []
+
+
+def test_task_level_404_json_skipped_no_error(client):
+    """task 不在此域（legacy 形 id 等）→ attention 404 JSON 体 = 正常跳过：
+    不记 errors、不影响 deployed。"""
+    tc, _ = client
+    _FakeClient.get_spec = {
+        "/api/v1/tasks/legacy-t-01/attention": (404, {"message": "task not found"}),
+        "/api/v1/tasks": (200, {"tasks": [{"id": "legacy-t-01", "title": "x", "status": "done"}]}),
+        "/api/v1/projects": (200, {"projects": []}),
+    }
+    r = tc.get("/attention")
+    d = r.json()
+    assert d["deployed"] is True
+    assert d["items"] == []
+    assert d["errors"] == []
+
+
+def test_projects_403_does_not_drop_taskforge_items(client):
+    """A8：项目列表 403（权限契约）→ 仅 legacy 域降级；Pass1 TaskForge 项
+    照常返回（旧行为早返契约体 = TaskForge 项丢失）。"""
+    tc, _ = client
+    _FakeClient.get_spec = {
+        "/api/v1/tasks/01M8TASKA/attention": (200, TF_ATTENTION),
+        "/api/v1/tasks": (200, TASKS_LIST),
+        "/api/v1/projects": (403, {"error": {"code": "forbidden", "message": "task: forbidden"}}),
+    }
+    r = tc.get("/attention")
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["deployed"] is True
+    assert d["count"] == 1
+    assert d["items"][0]["task_id"] == "01M8TASKA"
+    assert any("403" in e and "projects" in e for e in d["errors"]), d["errors"]
+
+
+def test_dual_domain_dedup_same_key(client):
+    """跨域同 task_id:kind:attempt 项 → 去重一条（保首次出现 = TaskForge 域）。"""
+    tc, _ = client
+    legacy_item = dict(
+        TF_ATTENTION["attention"][0], requested_at="2026-11-01T00:00:00Z"
+    )
+    _FakeClient.get_spec = {
+        "/api/v1/tasks/01M8TASKA/attention": (200, TF_ATTENTION),
+        "/api/v1/tasks": (200, TASKS_LIST),
+        "/api/v1/projects/proj-uid-1/attention": (
+            200, {"project_id": "proj-uid-1", "items": [legacy_item]}
+        ),
+        "/api/v1/projects": (200, {"projects": [{"project_uid": "proj-uid-1", "owner_team_id": "tm"}]}),
+    }
+    r = tc.get("/attention")
+    d = r.json()
+    assert d["deployed"] is True
+    assert d["count"] == 1, d["items"]
+    # 保 TaskForge 域版本（Pass1 先入）
+    assert d["items"][0]["requested_at"] == "2026-11-30T04:52:20Z"
 
 
 # ── B 答侧 ───────────────────────────────────────────────────────────

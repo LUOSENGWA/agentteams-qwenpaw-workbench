@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import json as _json
 import logging
+import time as _time
 import urllib.parse as _urlparse
 from collections import deque
 from typing import Any, Dict, List, Optional, Tuple
@@ -176,6 +177,139 @@ _invited_rooms: set = set()
 # 房间列表增量基线（room_id → {name, member_count}）。
 # 首轮全量 /sync 建基线，后续增量 diff 用；账号切换 reset_state 清空。
 _room_meta: "Dict[str, Dict[str, Any]]" = {}
+# ── 成员数低频审计（OBS-4 a+）──────────────────────────────────────────
+# badge 口径 = /sync summary.m.joined_member_count（与 /joined_members 63/63
+# 一致）；本审计是纵深防御：按 AGENTTEAMS_MEMBER_AUDIT_SECONDS（默认 600s）
+# 抽样对账「缓存基线 vs 权威 /joined_members」，只记日志/状态，不发通知。
+# 每轮最多 _MEMBER_AUDIT_LIMIT 房，避免大房间数时打爆拨号闸门。
+_MEMBER_AUDIT_LIMIT = 200
+_last_audit_mono = [0.0]
+_member_audit: Dict[str, Any] = {
+    "at": None,
+    "checked": 0,
+    "drift": 0,
+    "runs": 0,
+    "items": [],
+    "error": None,
+}
+
+
+def member_audit_interval() -> float:
+    import os as _os
+
+    try:
+        return max(
+            0.0,
+            float(_os.environ.get("AGENTTEAMS_MEMBER_AUDIT_SECONDS", "600") or 600),
+        )
+    except (TypeError, ValueError):
+        return 600.0
+
+
+def compare_member_counts(
+    expect: Dict[str, int], actual: Dict[str, int]
+) -> List[Dict[str, Any]]:
+    """纯函数：缓存成员数 vs 权威成员数的漂移清单（审计与测试复用）。"""
+    drift: List[Dict[str, Any]] = []
+    for room_id, authoritative in actual.items():
+        if room_id not in expect:
+            continue
+        badge = expect[room_id]
+        try:
+            same = int(badge) == int(authoritative)
+        except (TypeError, ValueError):
+            same = False
+        if same:
+            continue
+        drift.append(
+            {"room_id": room_id, "badge": badge, "authoritative": authoritative}
+        )
+    return drift
+
+
+async def run_member_audit(limit: int = _MEMBER_AUDIT_LIMIT) -> Dict[str, Any]:
+    """抽样对账缓存成员数 vs /joined_members（低频只读，失败不抛）。"""
+    from . import config as config_mod
+    from .router import _ordered_addresses  # noqa: PLC0415 - 惰性避免循环
+
+    cfg = config_mod.load_config()
+    matrix_cfg = cfg.get("matrix") or {}
+    token = (matrix_cfg.get("access_token") or "").strip()
+    me = (matrix_cfg.get("user_id") or "").strip()
+    homeservers = _ordered_addresses(cfg, "matrix")
+    now_iso = _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime())
+    if not token or not me or not homeservers:
+        _member_audit.update({"at": now_iso, "error": "matrix not configured", "items": []})
+        return dict(_member_audit)
+    target = dict(list(_room_meta.items())[: max(0, limit)])
+    if not target:
+        _member_audit.update(
+            {"at": now_iso, "checked": 0, "drift": 0, "items": [], "error": None}
+        )
+        return dict(_member_audit)
+    hs = homeservers[0]
+    base = hs.rstrip("/")
+    auth_headers = config_mod.headers_with_auth(
+        config_mod.auth_for_url(cfg.get("matrix_homeservers"), hs),
+        {"Authorization": f"Bearer {token}"},
+    )
+
+    async def _one(room_id: str) -> Tuple[str, Optional[int], str]:
+        url = (
+            base
+            + "/_matrix/client/v3/rooms/"
+            + _urlparse.quote(room_id, safe="")
+            + "/joined_members"
+        )
+        try:
+            async with GatedAsyncClient(timeout=15.0, verify=False) as client:
+                resp = await client.get(url, headers=auth_headers)
+            if resp.status_code >= 400:
+                return room_id, None, f"HTTP {resp.status_code}"
+            data = resp.json() if resp.content else {}
+            joined = (data or {}).get("joined") or {}
+            return room_id, len(joined), ""
+        except Exception as exc:  # noqa: BLE001 - 审计不阻断主循环
+            return room_id, None, str(exc)[:120]
+
+    results = await asyncio.gather(*[_one(rid) for rid in target])
+    actual: Dict[str, int] = {}
+    errors: List[str] = []
+    for room_id, count, err in results:
+        if count is None:
+            if err:
+                errors.append(f"{room_id}: {err}")
+            continue
+        actual[room_id] = count
+    expect = {
+        rid: int((meta or {}).get("member_count") or 0)
+        for rid, meta in target.items()
+        if rid in actual
+    }
+    drift = compare_member_counts(expect, actual)
+    _member_audit.update(
+        {
+            "at": now_iso,
+            "checked": len(actual),
+            "drift": len(drift),
+            "runs": int(_member_audit.get("runs") or 0) + 1,
+            "items": drift[:20],
+            "error": errors[0] if errors and not actual else None,
+            "errors": errors[:5],
+        }
+    )
+    if drift:
+        logger.warning(
+            "member audit drift: %d/%d rooms (e.g. %s)",
+            len(drift),
+            len(actual),
+            drift[:3],
+        )
+    return dict(_member_audit)
+
+
+def member_audit_state() -> Dict[str, Any]:
+    return dict(_member_audit)
 
 
 def get_approval_buffer(limit: int = 30) -> List[Dict[str, Any]]:
@@ -304,6 +438,26 @@ def debug_release() -> None:
     global _debug_refs
     if _debug_refs > 0:
         _debug_refs -= 1
+
+
+def is_agent_internal_projection(content: Any) -> bool:
+    """Controller 用房间投递的 agent 调度投影（assistant_digest）不是聊天内容。
+
+    结构见 controller coordination_transport.go 的 coordinationPayload：
+    content["org.agentteams.coordination"]["channel_meta"] 中
+    api_projection=true 且 teamharness_coordination.kind=assistant_digest。
+    """
+    if not isinstance(content, dict):
+        return False
+    coordination = content.get("org.agentteams.coordination")
+    if not isinstance(coordination, dict):
+        return False
+    channel = coordination.get("channel_meta")
+    if not isinstance(channel, dict) or channel.get("api_projection") is not True:
+        return False
+    th = channel.get("teamharness_coordination")
+    kind = th.get("kind") if isinstance(th, dict) else ""
+    return kind == "assistant_digest"
 
 
 def room_message_broadcast_decision(
@@ -693,7 +847,11 @@ def build_room_list_diff(
         meta = _room_meta.get(rid_str)
         if meta is None:
             nm = ""
-            mc = 0
+            # 基线计数与列表 badge 同口径：/sync summary 的权威值优先（OBS-4：
+            # state 段只含 timeline 窗口起点前状态，末事件为 join 时少 1）。
+            hinted = ((rdata.get("summary") or {}).get("m.joined_member_count"))
+            hinted_ok = isinstance(hinted, int) and hinted >= 0
+            mc = int(hinted) if hinted_ok else 0
             for sev in state_events:
                 if not isinstance(sev, dict):
                     continue
@@ -701,7 +859,7 @@ def build_room_list_diff(
                 sc = sev.get("content") or {}
                 if st == "m.room.name":
                     nm = str(sc.get("name") or "")
-                elif st == "m.room.member" and sc.get("membership") == "join":
+                elif st == "m.room.member" and sc.get("membership") == "join" and not hinted_ok:
                     mc += 1
             _room_meta[rid_str] = {"name": nm, "member_count": mc}
             if baseline:
@@ -892,6 +1050,16 @@ async def _run() -> None:
         # 复核成功（配置被修复/换账号）→ 失效标记清零。
         _auth_invalid = False
         _consecutive_failures = 0
+        # 成员数低频审计（OBS-4 a+）：默认 600s 一轮，只读对账 + 日志。
+        # 与主循环解耦（create_task），慢房间不拖慢 /sync 事件分发。
+        _audit_every = member_audit_interval()
+        if (
+            _audit_every > 0
+            and _first_sync_done
+            and (_time.monotonic() - _last_audit_mono[0]) >= _audit_every
+        ):
+            _last_audit_mono[0] = _time.monotonic()
+            asyncio.create_task(run_member_audit())
 
         _since = str(payload.get("next_batch") or _since or "")
         # m.muted_room 增量合并（首轮=全量、增量=diff；
@@ -977,6 +1145,9 @@ async def _run() -> None:
                 sender = str(ev.get("sender") or "")
                 content = ev.get("content") or {}
                 if not isinstance(content, dict):
+                    continue
+                # 协议内部投影（assistant_digest 等 agent 调度输入）不进人类聊天面。
+                if is_agent_internal_projection(content):
                     continue
                 # 记录该房最新消息 ts（增量扫描探针）。
                 _ts0 = int(ev.get("origin_server_ts") or 0)

@@ -18,11 +18,14 @@ export function QuickBtn({
   label,
   desc,
   onClick,
+  testId,
 }: {
   icon: ReactNS.ReactNode;
   label: string;
   desc: string;
   onClick: () => void;
+  /** 稳定测试标识（e2e 定位用，不含业务语义）。 */
+  testId?: string;
 }): ReactNS.ReactElement {
   const t = useThemeColors();
   const dark = t.mode === "dark";
@@ -38,6 +41,7 @@ export function QuickBtn({
   };
   return (
     <div
+      data-testid={testId}
       onClick={onClick}
       style={{
         flex: 1,

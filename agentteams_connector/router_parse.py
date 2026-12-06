@@ -72,7 +72,15 @@ def _parse_sync_rooms(
                         "display_name": content.get("displayname") or "",
                         "avatar_url": content.get("avatar_url") or "",
                     }
+        # Badge 口径：summary.m.joined_member_count 是服务端按当前成员表算的
+        # 权威值；state 段只含 timeline 窗口起点之前的状态，末事件为 join/
+        # leave 时会少 1（OBS-4）。缺失时才回退到 state ∪ timeline 合并计数。
+        summary = room_data.get("summary") or {}
+        hinted = summary.get("m.joined_member_count")
         member_count = len(members)
+        member_count_hinted = isinstance(hinted, int) and hinted >= 0
+        if member_count_hinted:
+            member_count = hinted
         # typing 指示：ephemeral m.typing 事件的 user_ids。
         typing_users: List[str] = []
         for eph in (room_data.get("ephemeral") or {}).get("events") or []:
@@ -86,6 +94,16 @@ def _parse_sync_rooms(
         last_body = ""
         last_sender = ""
         tl_events = (room_data.get("timeline") or {}).get("events") or []
+        if not member_count_hinted:
+            # 回退：state 段 + timeline 段的 join 合并去重（timeline.limit=1
+            # 只覆盖最新一条事件，足以修补“末事件为 join”的少计）。
+            merged = set(members)
+            for ev in tl_events:
+                if ev.get("type") == "m.room.member" and (ev.get("content") or {}).get("membership") == "join":
+                    mxid = ev.get("state_key") or ""
+                    if mxid:
+                        merged.add(mxid)
+            member_count = len(merged)
         if tl_events:
             last_ev = tl_events[-1]
             try:
@@ -118,6 +136,9 @@ def _parse_sync_rooms(
             "name": name,
             "members": members,
             "member_count": member_count,
+            # OBS-4：true = 计数来自 /sync summary 的权威值；false = 走了
+            # state ∪ timeline 回退（summary 缺失，如无名老房/旧服务端）。
+            "members_verified": bool(member_count_hinted),
             "name_fallback": False,
             "unread": unread,
             "unread_highlight": unread_high,

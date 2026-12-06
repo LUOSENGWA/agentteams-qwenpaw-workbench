@@ -8,7 +8,12 @@
 import type { WorkflowEvent } from "../api";
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
-import { TopologyView } from "../workflowboard/TopologyView";
+import { AggregateTopology } from "../workflowboard/AggregateTopology";
+import {
+  isProjectArchived,
+  projectGroupOf,
+  useProjectOrg,
+} from "../lib/projectOrg";
 import { TaskInspectionDrawer } from "../workflowboard/panels";
 import MetaEditorModal from "./MetaEditorModal";
 
@@ -22,12 +27,28 @@ export interface WorkflowOverviewDrawerProps {
   events: WorkflowEvent[];
   /** 项目节点点击 = 跳项目页（调用方负责关闭本 Drawer）。 */
   onOpenProject?: (runId: string) => void;
+  /** 房间节点点击 = 打开该房间聊天（调用方负责关闭本 Drawer）。 */
+  onOpenRoom?: (roomId: string) => void;
 }
 
 export function WorkflowOverviewDrawer(props: WorkflowOverviewDrawerProps) {
-  const { open, onClose, events, onOpenProject } = props;
+  const { open, onClose, events, onOpenProject, onOpenRoom } = props;
   const t = useThemeColors();
   const tr = useT();
+  // 项目分组 / 归档筛选（与左栏项目列表同一份本地组织面，参照 QwenPaw 会话）。
+  const org = useProjectOrg();
+  const [orgTab, setOrgTab] = React.useState<"active" | "archived">("active");
+  const [orgFilter, setOrgFilter] = React.useState<string>("all");
+  const filteredEvents = React.useMemo(
+    () =>
+      (events || []).filter((ev) => {
+        if ((orgTab === "archived") !== isProjectArchived(ev.runId)) return false;
+        if (orgFilter === "all") return true;
+        const gid = projectGroupOf(ev.runId);
+        return orgFilter === "__none__" ? !gid : gid === orgFilter;
+      }),
+    [events, orgTab, orgFilter, org],
+  );
   // 任务节点 = 巡检 Drawer（同款组件复用；ev = 任务归属项目，从快照反查）。
   const [inspectTaskId, setInspectTaskId] = React.useState<string | null>(null);
   const [metaSupported, setMetaSupported] = React.useState(true);
@@ -38,11 +59,11 @@ export function WorkflowOverviewDrawer(props: WorkflowOverviewDrawerProps) {
   const inspectEv = React.useMemo(() => {
     if (!inspectTaskId) return null;
     return (
-      (events || []).find((ev) =>
+      filteredEvents.find((ev) =>
         (ev.taskDetails || []).some((td) => td.task_id === inspectTaskId),
       ) ?? null
     );
-  }, [inspectTaskId, events]);
+  }, [inspectTaskId, filteredEvents]);
   React.useEffect(() => {
     if (!open) {
       setInspectTaskId(null);
@@ -55,21 +76,53 @@ export function WorkflowOverviewDrawer(props: WorkflowOverviewDrawerProps) {
         open={open}
         onClose={onClose}
         placement="right"
-        width="min(960px, 68vw)"
+        width="90vw"
+        extra={
+          <antd.Button size="small" onClick={onClose}>
+            {tr("关闭")}
+          </antd.Button>
+        }
         title={tr("工作流总图")}
       >
         <div style={{ paddingTop: 2 }}>
-          <div style={{ fontSize: 11, color: t.textSecondary, marginBottom: 8 }}>
-            {tr("点项目节点进入项目页，点任务节点巡检")}
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+            <antd.Segmented
+              size="small"
+              value={orgTab}
+              onChange={(v: string | number) => setOrgTab(v as "active" | "archived")}
+              options={[
+                { label: tr("活跃"), value: "active" },
+                { label: tr("已归档"), value: "archived" },
+              ]}
+            />
+            <antd.Select
+              size="small"
+              value={orgFilter}
+              onChange={(v: unknown) => setOrgFilter(String(v))}
+              style={{ width: 132 }}
+              options={[
+                { value: "all", label: tr("全部") },
+                { value: "__none__", label: tr("未分组") },
+                ...org.groups.map((g) => ({ value: g.id, label: g.name })),
+              ]}
+            />
+            <span style={{ fontSize: 11, color: t.textSecondary }}>
+              {tr("点项目节点展开拓扑，双击进入项目页；点任务节点巡检")}
+            </span>
           </div>
-          <TopologyView
-            events={events || []}
-            scope="all"
+          <AggregateTopology
+            events={filteredEvents}
+            orgGroups={org.groups}
+            projectGroupOf={projectGroupOf}
             t={t}
             tr={tr}
-            onSelectProject={(runId) => {
+            onOpenProject={(runId) => {
               onClose();
               onOpenProject?.(runId);
+            }}
+            onOpenRoom={(roomId) => {
+              onClose();
+              onOpenRoom?.(roomId);
             }}
             onSelectTask={(taskId) => setInspectTaskId(taskId)}
           />

@@ -14,6 +14,7 @@
 // 拆敏感对象下的子键（后端 422 拒绝）。
 
 import type { RuntimeSurface, SurfaceField, SurfaceFieldType } from "../api/domains/memberConfig";
+import { translate } from "../i18n";
 
 /** 点号键取嵌套文档值（段缺失 / 中途非对象 → undefined）。 */
 function resolvePath(obj: Record<string, unknown>, key: string): unknown {
@@ -164,7 +165,7 @@ export function isSensitiveUnchanged(field: SurfaceField, draftValue: unknown): 
  *（不显明文）；数组 → 逗号分隔；对象 → JSON；null/undefined → "—"。 */
 export function formatFieldValue(field: SurfaceField, value: unknown): string {
   if (value === undefined || value === null) return "—";
-  if (field.type === "boolean" || field.type === "bool") return value ? "是" : "否";
+  if (field.type === "boolean" || field.type === "bool") return value ? translate("是") : translate("否");
   if (field.type === "secret") return value === "" ? "" : "••••";
   if (Array.isArray(value)) return value.join(", ");
   if (typeof value === "object") return JSON.stringify(value);

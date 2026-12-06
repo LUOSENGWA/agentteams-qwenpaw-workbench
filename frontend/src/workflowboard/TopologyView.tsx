@@ -30,9 +30,14 @@ export type TopologyViewProps = {
   tr: (key: string) => string;
   onSelectProject?: (runId: string) => void;
   onSelectTask?: (taskId: string) => void;
+  /** 房间节点点击（Project room 聚合面）= 打开该房间。 */
+  onSelectRoom?: (roomId: string) => void;
   /** P10：本上下文允许的层级（按钮只渲染允许项；项目页 B 面传 ["project","group"]
    * = 「项目总图」按钮不出现，反向导航只允许从总图面发起）。缺省 = 全三级。 */
   levels?: TopoLevel[];
+  /** 项目节点单击是否展开内联拓扑（首页工作流页面 = true；项目页 group 面 = false，
+   * 避免“项目群下面再出现工作流 DAG”的双图屎山）。 */
+  expandProjects?: boolean;
 };
 
 type LevelDef = { id: TopoLevel; label: string };
@@ -41,6 +46,7 @@ function kindLabel(kind: TopoNode["kind"], tr: (k: string) => string): string {
   if (kind === "team") return tr("团队");
   if (kind === "project") return tr("项目");
   if (kind === "task") return tr("任务");
+  if (kind === "room") return tr("房间");
   return tr("执行者");
 }
 
@@ -55,13 +61,82 @@ function roomLocalName(roomId: string): string {
 }
 
 export function TopologyView(props: TopologyViewProps) {
-  const { events, project, scope, t, tr, initialLevel, onSelectProject, onSelectTask, levels } = props;
+  const { events, project, scope, t, tr, initialLevel, onSelectProject, onSelectTask, onSelectRoom, levels, expandProjects } = props;
   const { narrow } = useWbViewport();
   // 初值取 initialLevel（useState 仅首次渲染读取）；未传 = "portfolio"，行为不变。
   const [level, setLevel] = React.useState<TopoLevel>(initialLevel ?? "portfolio");
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  // beta9.112：项目节点单击 = 展开/收起该项目拓扑；双击 = 跳转项目页。
+  const [expandedProjectId, setExpandedProjectId] = React.useState<string | null>(null);
   const [hoverId, setHoverId] = React.useState<string | null>(null);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
+  // beta9.112：缩放焦点用内容层 rect 计算（项目页有 padding/滚动容器，
+  // 用容器 rect 会漂；首页无 padding 所以此前“首页正常、项目页漂”）。
+  const contentRef = React.useRef<HTMLDivElement | null>(null);
+  // beta9.110：拓扑画布交互——滚轮缩放（光标锚定）+ 拖拽平移 + 缩放 HUD。
+  const [zoom, setZoom] = React.useState(1);
+  const [pan, setPan] = React.useState({ x: 0, y: 0 });
+  const zoomRef = React.useRef(1);
+  zoomRef.current = zoom;
+  const panRef = React.useRef(pan);
+  panRef.current = pan;
+  const dragRef = React.useRef<{ x: number; y: number } | null>(null);
+  // beta9.118：画布高度可调（拖底缘；localStorage 记忆）。固定高度后拖宽不再把图压扁。
+  const [canvasH, setCanvasH] = React.useState<number>(() => {
+    try {
+      const saved = Number(window.localStorage.getItem("wb.topoCanvasH") || "");
+      if (Number.isFinite(saved) && saved >= 220) return saved;
+    } catch {
+      /* localStorage 不可用：用默认高度 */
+    }
+    return 420;
+  });
+  const canvasHRef = React.useRef(canvasH);
+  canvasHRef.current = canvasH;
+  const startHResize = React.useCallback((ev: ReactNS.MouseEvent) => {
+    ev.preventDefault();
+    const startY = ev.clientY;
+    const startH = canvasHRef.current;
+    const move = (e: MouseEvent) => {
+      const h = Math.min(960, Math.max(220, startH + (e.clientY - startY)));
+      setCanvasH(Math.round(h));
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      try {
+        window.localStorage.setItem("wb.topoCanvasH", String(canvasHRef.current));
+      } catch {
+        /* 忽略持久化失败 */
+      }
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  }, []);
+  React.useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const content = contentRef.current;
+      if (!content) return;
+      const rect = content.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const prev = zoomRef.current;
+      const next = Math.min(3, Math.max(0.35, prev * Math.exp(-e.deltaY * 0.0015)));
+      const p = panRef.current;
+      // 以内容层当前 rect（含 transform/滚动/padding 后的真实原点）为锚：
+      // 缩放后让光标下的内容点保持不动。
+      setPan({
+        x: p.x + mx * (1 - next / prev),
+        y: p.y + my * (1 - next / prev),
+      });
+      setZoom(next);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
   // P3：朝向判定 = useWbViewport().narrow（viewport <800 = 恒纵向流）+ 本容器宽
   // <560 → 纵向流（beta9.30 560px 语义恢复）；否则 = 横向流（层自左而右流动，
   // TOPO-Q5 用户确认）。容器宽由 ResizeObserver 实测 containerRef（初值 0 =
@@ -140,12 +215,28 @@ export function TopologyView(props: TopologyViewProps) {
     hasDepends || graph.edges.some((e) => e.kind === "executes");
 
   const onNodeClick = (n: TopoNode) => {
+    // 再次点击已选中节点 = 取消选择（用户要求）。
+    if (selectedId === n.id) {
+      setSelectedId(null);
+      if (n.kind === "project" && expandedProjectId === n.projectId) setExpandedProjectId(null);
+      return;
+    }
     setSelectedId(n.id);
     if (n.kind === "project" && n.projectId) {
-      onSelectProject?.(n.projectId);
+      if (expandProjects) {
+        // 首页工作流页面：单击 = 展开/收起项目拓扑；双击 = 跳转项目页。
+        setExpandedProjectId((prev) => (prev === n.projectId ? null : n.projectId));
+      } else {
+        // 项目页 group 面：不再内联展开（避免双图），单击 = 下钻项目。
+        onSelectProject?.(n.projectId);
+      }
+      return;
     }
     if (n.kind === "task" && n.taskId) {
       onSelectTask?.(n.taskId);
+    }
+    if (n.kind === "room" && n.roomId) {
+      onSelectRoom?.(n.roomId);
     }
   };
 
@@ -316,22 +407,85 @@ export function TopologyView(props: TopologyViewProps) {
       {header}
       <div
         ref={containerRef}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          const target = e.target as HTMLElement;
+          if (target.closest("button")) return;
+          e.preventDefault();
+          dragRef.current = { x: e.clientX - pan.x, y: e.clientY - pan.y };
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          if (!dragRef.current) return;
+          setPan({ x: e.clientX - dragRef.current.x, y: e.clientY - dragRef.current.y });
+        }}
+        onPointerUp={(e) => {
+          dragRef.current = null;
+          try {
+            (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+          } catch {
+            /* 指针已释放 */
+          }
+        }}
         style={{
           position: "relative",
-          overflowX: "auto",
-          overflowY: "hidden",
+          height: canvasH,
+          overflow: "auto",
           border: "1px solid " + t.border,
           borderRadius: 10,
           background: t.cardBg,
           padding: narrow ? 8 : 14,
+          cursor: "grab",
+          touchAction: "none",
+          // beta9.118：拖动画布时不选中文字（用户要求）。
+          userSelect: "none",
         }}
       >
-        <div style={{ position: "relative", width: svgW, height: svgH, minWidth: "100%" }}>
+        <div
+          style={{
+            position: "absolute",
+            top: 6,
+            right: 8,
+            zIndex: 5,
+            display: "inline-flex",
+            gap: 4,
+            alignItems: "center",
+            background: t.popoverBg,
+            border: "1px solid " + t.border,
+            borderRadius: 8,
+            padding: "2px 4px",
+          }}
+        >
+          <button type="button" onClick={() => setZoom((z) => Math.max(0.35, z / 1.2))} style={{ border: "none", background: "transparent", color: t.textSecondary, cursor: "pointer", fontSize: 13, lineHeight: "18px", padding: "0 4px" }}>−</button>
+          <span style={{ fontSize: 11, color: t.textSecondary, minWidth: 36, textAlign: "center" }}>{Math.round(zoom * 100)}%</span>
+          <button type="button" onClick={() => setZoom((z) => Math.min(3, z * 1.2))} style={{ border: "none", background: "transparent", color: t.textSecondary, cursor: "pointer", fontSize: 13, lineHeight: "18px", padding: "0 4px" }}>+</button>
+          <button type="button" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} style={{ border: "none", background: "transparent", color: t.textSecondary, cursor: "pointer", fontSize: 11, lineHeight: "18px", padding: "0 4px" }}>{tr("重置")}</button>
+        </div>
+        <div
+          ref={contentRef}
+          style={{
+            position: "relative",
+            width: svgW,
+            height: svgH,
+            minWidth: "100%",
+            transform: "translate(" + pan.x + "px, " + pan.y + "px) scale(" + zoom + ")",
+            transformOrigin: "0 0",
+          }}
+        >
           <svg
             width={svgW}
             height={svgH}
             style={{ position: "absolute", left: 0, top: 0, overflow: "visible", pointerEvents: "none" }}
           >
+            {/* beta9.112：连线箭头（依赖/执行实线带箭头；归属虚线无箭头）。 */}
+            <defs>
+              <marker id="topo-arrow-depends" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 8 4 L 0 8 z" fill="#1677ff" />
+              </marker>
+              <marker id="topo-arrow-executes" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 8 4 L 0 8 z" fill="var(--app-accent, #FF7F16)" />
+              </marker>
+            </defs>
             {layout.edges.map((e) => {
               const a = posById.get(e.from);
               const b = posById.get(e.to);
@@ -357,20 +511,36 @@ export function TopologyView(props: TopologyViewProps) {
                     : hot
                       ? t.text
                       : t.border;
-              const midX = (x1 + x2) / 2;
-              const midY = (y1 + y2) / 2;
+              // beta9.112：S 形平滑连线（控制点随流向偏移），实线按类型带箭头。
+              const dx = x2 - x1;
+              const dy = y2 - y1;
+              const c1x = horizontalFlow ? x1 + dx * 0.42 : x1 + dx * 0.28;
+              const c1y = horizontalFlow ? y1 + dy * 0.28 : y1 + dy * 0.42;
+              const c2x = horizontalFlow ? x2 - dx * 0.42 : x2 - dx * 0.28;
+              const c2y = horizontalFlow ? y2 - dy * 0.28 : y2 - dy * 0.42;
+              const markerId =
+                e.kind === "depends"
+                  ? "url(#topo-arrow-depends)"
+                  : e.kind === "executes"
+                    ? "url(#topo-arrow-executes)"
+                    : undefined;
+              // 箭头端回退 7px，避免 marker 叠进目标节点卡片下面。
+              const back = markerId ? 7 : 0;
+              const len = Math.max(1, Math.hypot(dx, dy));
+              const endX = x2 - (dx / len) * back;
+              const endY = y2 - (dy / len) * back;
               return (
                 <path
                   key={e.id}
                   d={
-                    horizontalFlow
-                      ? "M " + x1 + " " + y1 + " C " + midX + " " + y1 + ", " + midX + " " + y2 + ", " + x2 + " " + y2
-                      : "M " + x1 + " " + y1 + " C " + x1 + " " + midY + ", " + x2 + " " + midY + ", " + x2 + " " + y2
+                    "M " + x1 + " " + y1 + " C " + c1x + " " + c1y + ", " + c2x + " " + c2y + ", " + endX + " " + endY
                   }
                   fill="none"
                   stroke={stroke}
                   strokeWidth={e.kind === "depends" || e.kind === "executes" ? (hot ? 1.8 : 1.4) : hot ? 1.6 : 1}
+                  strokeLinecap="round"
                   strokeDasharray={e.kind === "belongs" ? "4 4" : "0"}
+                  markerEnd={markerId}
                   opacity={hot ? 1 : 0.6}
                 />
               );
@@ -389,6 +559,9 @@ export function TopologyView(props: TopologyViewProps) {
                   key={n.id}
                   type="button"
                   onClick={() => onNodeClick(n)}
+                  onDoubleClick={() => {
+                    if (n.kind === "project" && n.projectId) onSelectProject?.(n.projectId);
+                  }}
                   onMouseEnter={() => setHoverId(n.id)}
                   onMouseLeave={() => setHoverId((v) => (v === n.id ? null : v))}
                   title={n.label + (n.stuck ? ("（" + tr("卡住") + "）") : "") + (n.active ? ("（" + tr("执行中") + "）") : "")}
@@ -474,6 +647,48 @@ export function TopologyView(props: TopologyViewProps) {
           })}
         </div>
       </div>
+      <div
+        onMouseDown={startHResize}
+        title={tr("拖动调整高度")}
+        style={{
+          height: 6,
+          marginTop: 6,
+          cursor: "ns-resize",
+          borderRadius: 3,
+          background: t.border,
+          opacity: 0.7,
+        }}
+      />
+      {expandProjects && expandedProjectId
+        ? (() => {
+            const ev = (events || []).find((e) => e.runId === expandedProjectId);
+            if (!ev) return null;
+            return (
+              <div
+                style={{
+                  marginTop: 10,
+                  border: "1px solid " + t.border,
+                  borderRadius: 10,
+                  padding: 10,
+                  background: t.cardBg,
+                }}
+              >
+                <div style={{ fontSize: 11.5, color: t.textSecondary, marginBottom: 8 }}>
+                  {tr("当前项目拓扑")} · {ev.title || ev.runId}
+                </div>
+                <TopologyView
+                  events={[ev]}
+                  project={ev}
+                  initialLevel="project"
+                  levels={["project"]}
+                  t={t}
+                  tr={tr}
+                  onSelectTask={onSelectTask}
+                />
+              </div>
+            );
+          })()
+        : null}
       {infoCard}
       <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 6 }}>
         {narrow ? tr("点击圆点查看该点：状态 / 计数 / 关系") : tr("点击节点卡片查看状态 / 计数 / 关系")}

@@ -1,6 +1,6 @@
 # AgentTeams QwenPaw Workbench
 
-**Version**: 0.5.2-beta9.49 ｜ **Author**: LUOSENGWA
+**Version**: 0.5.2-beta9.80 ｜ **Author**: LUOSENGWA
 **Requirements**: QwenPaw 2.0 – 2.2 (`qwenpaw_version: >=2.0.0, <3.0.0` — 2.1+ unlocks host-skill details / knowledge graph / reindex; on 2.0 those features auto-degrade) + AgentTeams Controller (HiClaw cluster)
 
 > 中文版本: [README.md](README.md)

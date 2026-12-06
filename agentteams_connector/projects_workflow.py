@@ -126,6 +126,20 @@ def _task_v1_to_detail(t: Dict[str, Any]) -> Dict[str, Any]:
             v = meta.get("assigned_to")
             if isinstance(v, str) and v.strip():
                 d["assigned_to"] = _normalize_matrix_handle(v)
+    # beta9.127：task/v1 → 旧 tasks_detail 契约补层级/房间字段（否则首页
+    # 拓扑只能按 task_id 猜层级，每个 task 都会变成无意义的“子项目”）。
+    # 服务行 main_task_id（主任务归属）/task_kind（main|exec）/origin_room_id
+    # （任务房）直接透传；room 标题先用行内 room_title，缺省由前端显示房号。
+    for src, dst in (
+        ("main_task_id", "main_task_id"),
+        ("task_kind", "task_kind"),
+        ("room_id", "room_id"),
+        ("room_title", "room_title"),
+        ("origin_room_id", "room_id"),
+    ):
+        v = t.get(src)
+        if isinstance(v, str) and v and not d.get(dst):
+            d[dst] = v
     title = t.get("title")
     if isinstance(title, str) and title:
         d["title"] = title

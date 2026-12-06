@@ -312,15 +312,55 @@ def _ensure_room_name(
         )
 
 
+_OWN_USER_ID_CACHE: Dict[str, str] = {}
+
+
+def _own_user_id(homeserver: str, token: str) -> Optional[str]:
+    """MXID of the user owning *token* (GET /account/whoami), cached.
+
+    Best-effort: returns None on any failure (caller treats the
+    registered-room lookup as unavailable and degrades).
+    """
+    key = f"{homeserver.rstrip('/')}|{token[:16]}"
+    cached = _OWN_USER_ID_CACHE.get(key)
+    if cached:
+        return cached
+    url = f"{homeserver.rstrip('/')}/_matrix/client/v3/account/whoami"
+    headers = {"Authorization": f"Bearer {token}"}
+    try:
+        with sync_dial_slot(), httpx.Client(timeout=TIMEOUT, verify=False) as client:
+            resp = client.get(url, headers=headers)
+        if resp.status_code != 200:
+            return None
+        user_id = str((resp.json() or {}).get("user_id") or "")
+        if user_id:
+            _OWN_USER_ID_CACHE[key] = user_id
+        return user_id or None
+    except Exception:  # noqa: BLE001 - best-effort lookup
+        return None
+
+
 def _existing_direct_room(
     homeserver: str, token: str, mxid: str
 ) -> Optional[str]:
-    """Look up m.direct account data for an existing DM with *mxid*."""
+    """Look up the m.direct of the token owner for an existing DM with *mxid*.
+
+    Reads the account data of the caller itself
+    ("/user/{me}/account_data/m.direct"): the Matrix spec only allows a
+    user to read own account data, so the previous cross-user variant
+    (reading the target m.direct with the caller token) was a guaranteed
+    403 (measured on Tuwunel: M_FORBIDDEN "You cannot get account data
+    of other users") and a structurally dead path. Standard m.direct
+    format = "{user_id: [room_id...]}" (what Element writes natively).
+    """
     import urllib.parse
 
+    me = _own_user_id(homeserver, token)
+    if not me:
+        return None
     url = (
         f"{homeserver.rstrip('/')}/_matrix/client/v3/user/"
-        f"{urllib.parse.quote(mxid)}/account_data/m.direct"
+        f"{urllib.parse.quote(me)}/account_data/m.direct"
     )
     headers = {"Authorization": f"Bearer {token}"}
     try:
@@ -330,6 +370,8 @@ def _existing_direct_room(
             return None
         direct_map = resp.json() or {}
         rooms = direct_map.get(mxid) or []
+        if isinstance(rooms, str):
+            rooms = [rooms]
         return rooms[0] if rooms else None
     except Exception:  # noqa: BLE001 - best-effort lookup
         return None

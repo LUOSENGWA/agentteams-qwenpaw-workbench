@@ -21,11 +21,13 @@ import { PRIMARY } from "../WorkbenchPageShared";
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
 import {
+  BoltIcon,
   BrainIcon,
   BoxIcon,
   DocIcon,
   FolderIcon,
   NotesIcon,
+  RobotIcon,
   SearchIcon,
   SettingsIcon,
   TeamIcon,
@@ -64,9 +66,13 @@ const RAIL_ITEMS: {
   { key: "artifacts", label: "产物管理", Icon: BoxIcon },
   { key: "cluster", label: "集群管理", Icon: WrenchIcon, adminOnly: true },
   { key: "knowledge", label: "知识库", Icon: DocIcon },
+  { key: "skills", label: "技能中心", Icon: BoltIcon },
   { key: "models", label: "模型", Icon: BrainIcon, adminOnly: true },
   { key: "selfcheck", label: "自检", Icon: SearchIcon },
   { key: "settings", label: "配置", Icon: SettingsIcon },
+  // #1681 Phase 1：外部纳管 Agent / 接入码管理面（L1-only；C-1/C-2/C-3/C-7
+  // 走既有通用 Controller 代理）。
+  { key: "external", label: "外部 Agent", Icon: RobotIcon, adminOnly: true },
 ];
 
 export default function ManageRail({

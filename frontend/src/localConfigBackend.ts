@@ -20,6 +20,7 @@
  */
 
 import { isLocalHost } from "./hostEnv";
+import { translate } from "./i18n";
 
 // 历史键名含 "offline"（15.12 期命名）——localStorage 持久化标识，不改值
 // （改了会丢已填存的配置）；概念上这是「独立宿主配置域」的存储键。
@@ -289,7 +290,7 @@ function writeState(state: OfflineState): void {
     window.localStorage.setItem(LOCAL_CONFIG_KEY, JSON.stringify(state));
   } catch {
     throw new Error(
-      "本地配置保存失败——设备 localStorage 不可用或配额已满（清理后重试）",
+      translate("本地配置保存失败——设备 localStorage 不可用或配额已满（清理后重试）"),
     );
   }
 }
@@ -408,7 +409,7 @@ function handlePut(init: RequestInit | undefined): Record<string, unknown> {
     if (isObj(parsed) && isObj(parsed.config)) incoming = parsed.config;
     else if (isObj(parsed)) incoming = parsed;
   } catch {
-    throw new Error("HTTP 400: 保存失败：请求体不是合法 JSON");
+    throw new Error(translate("HTTP 400: 保存失败：请求体不是合法 JSON"));
   }
   const prev = readState().config;
   // 凭据意图检查——选了覆盖凭据但字段空且旧条目无可继承同型凭据 →
@@ -439,10 +440,10 @@ function handlePut(init: RequestInit | undefined): Record<string, unknown> {
       const pos = g.index + 1;
       const who = g.username || "";
       gapMsgs.push(
-        `${label} 第 ${pos} 个地址选了` +
-          (g.type === "basic" ? "Basic 认证" : "API Key") +
-          (who ? `（用户名 ${who}）` : "") +
-          "但凭据为空，也没有已存凭据可沿用——请填完整凭据再保存",
+        translate("{label} 第 {pos} 个地址选了", { label, pos }) +
+          (g.type === "basic" ? translate("Basic 认证") : translate("API Key")) +
+          (who ? translate("（用户名 {who}）", { who }) : "") +
+          translate("但凭据为空，也没有已存凭据可沿用——请填完整凭据再保存"),
       );
     }
   }
@@ -468,26 +469,26 @@ function handleImport(init: RequestInit | undefined): Record<string, unknown> {
     const body = init?.body;
     data = body && typeof body === "string" ? (JSON.parse(body) as unknown) : null;
   } catch {
-    throw new Error("HTTP 400: 导入失败：请求体不是合法 JSON");
+    throw new Error(translate("HTTP 400: 导入失败：请求体不是合法 JSON"));
   }
   // 容错：{"config": {...}} 包裹独占 body 时拆包（同服务端规则）。
   if (isObj(data) && Object.keys(data).length === 1 && isObj(data.config)) {
     data = data.config;
   }
   if (!isObj(data)) {
-    throw new Error("HTTP 400: 导入失败：配置顶层必须是 JSON 对象");
+    throw new Error(translate("HTTP 400: 导入失败：配置顶层必须是 JSON 对象"));
   }
   const errors: string[] = [];
   for (const k of ["matrix_homeservers", "controller_urls", "gateway_admin_urls"]) {
     if (data[k] !== undefined && !Array.isArray(data[k])) {
-      errors.push(`${k} 必须是数组`);
+      errors.push(translate("{k} 必须是数组", { k }));
     }
   }
   if (data.sglang !== undefined && !isObj(data.sglang)) {
-    errors.push("sglang 必须是对象");
+    errors.push(translate("sglang 必须是对象"));
   }
   if (errors.length > 0) {
-    throw new Error("HTTP 400: 导入失败：" + errors.join("；"));
+    throw new Error(translate("HTTP 400: 导入失败：") + errors.join("；"));
   }
   // 旧单地址 sglang.url → urls 迁移 + 空条目过滤（服务端 load 迁移语义）。
   const sg = data.sglang;
@@ -549,7 +550,7 @@ async function probeUrl(
       http_ok: false,
       ms: null,
       detail:
-        "地址不可达（DNS 解析失败 / 网络不通 / 连接被拒 / TLS 失败 / 6s 超时）",
+        translate("地址不可达（DNS 解析失败 / 网络不通 / 连接被拒 / TLS 失败 / 6s 超时）"),
       auth: "none",
       challenge: "",
     };
@@ -576,7 +577,7 @@ async function probeUrl(
       ok: true,
       http_ok: true,
       ms,
-      detail: `可达且已启用跨域（HTTP ${status}）——可远程直拨（仍需有效凭据）`,
+      detail: translate("可达且已启用跨域（HTTP {status}）——可远程直拨（仍需有效凭据）", { status: String(status) }),
       auth: "none",
       challenge: "",
     };
@@ -587,7 +588,7 @@ async function probeUrl(
     http_ok: status !== null,
     ms,
     detail:
-      "地址可达，但远程 QwenPaw 服务端未启用跨域（CORS），浏览器直拨被拦（预检被拒）。修复=在远程服务端启动环境配置 QWENPAW_CORS_ORIGINS=本设备 origin（上游官方机制，桌面客户端同款）并重启；同时确认远程服务端已安装本插件",
+      translate("地址可达，但远程 QwenPaw 服务端未启用跨域（CORS），浏览器直拨被拦（预检被拒）。修复=在远程服务端启动环境配置 QWENPAW_CORS_ORIGINS=本设备 origin（上游官方机制，桌面客户端同款）并重启；同时确认远程服务端已安装本插件"),
     auth: "none",
     challenge: "",
   };
@@ -653,7 +654,7 @@ function handleVerifyAdmin(): Record<string, unknown> {
   return {
     ok: false,
     error:
-      "独立模式——无法连接服务端验证。连接配置可先填写并保存（本地留存），连上服务端后再验证应用",
+      translate("独立模式——无法连接服务端验证。连接配置可先填写并保存（本地留存），连上服务端后再验证应用"),
   };
 }
 

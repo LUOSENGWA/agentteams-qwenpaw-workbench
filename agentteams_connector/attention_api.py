@@ -117,16 +117,24 @@ def _requested_ts(v: Any) -> float:
 
 
 async def _fetch_all(include_resolved: bool) -> Dict[str, Any]:
-    """项目列表 → 逐项目 attention 合并（无缓存层，调用方自管）。
+    """双域 attention 聚合（TaskForge task-level 主 + legacy project-level 补）。
 
- 返回 ``{"deployed": bool, "items": [...], "errors": [...]}``：
- - controller 404（项目列表或任一 attention URL）= 端点未部署（旧版本）
-   → ``deployed=False, items=[]``（诚实降级信号）；
- - 项目列表 403 = 权限契约（L2 身份如 pl=2 禁读 /projects；ND-2
-   beta9.12）→ ``deployed=True, items=[], errors=[原因]``（契约体 200，
-   与 L1 admin 的 200+errors[] 体对称；UI 渲染空态而非 502/永久骨架）；
- - 项目列表/聚合不可用（无 token、无地址、5xx）→ 抛 502；
- - 逐项目失败（5xx/异常）→ 记 ``errors``，其余照常（不致命）。
+ Pass1（TaskForge 域）：`GET /api/v1/tasks` → 逐 task
+ `GET /api/v1/tasks/{id}/attention`（service 契约：无记录 = 200 空数组；
+ 404 = 该 task 不在此域 → 跳过）。
+ Pass2（legacy 域）：`GET /api/v1/projects` → 逐项目
+ `GET /api/v1/projects/{uid}/attention`（MinIO meta.json 域；TaskForge
+ 项目在该域无 meta → 404 JSON 体 = 正常跳过）。
+ 跨域按 `task_id:kind:attempt` 去重（TaskForge 域优先）。
+
+ 返回 `{"deployed": bool, "items": [...], "errors": [...]}`：
+ - 两域端点均缺席（旧 controller：/tasks 与项目 attention 均 plain-404
+   非 JSON 体）→ `deployed=False, items=[]`（诚实降级信号）；
+ - 任一列表 403 = 权限契约 → `errors[]` 说明原因（该域降级，另一域
+   的 items 照常返回）；
+ - 无 token / 无地址 → 抛 502；列表 5xx/不可达 → 记 `errors`（另一域
+   仍可返回 items，不致命）；
+ - 逐 task / 逐项目失败（5xx/异常）→ 记 `errors`，其余照常。
  """
     from . import config as config_mod
     from . import controller_auth
@@ -152,107 +160,192 @@ async def _fetch_all(include_resolved: bool) -> Dict[str, Any]:
         raise HTTPException(status_code=502, detail="未配置 Controller 地址")
     base = base_urls[0].rstrip("/")
 
-    st, data, _text = await worker_status._ctl_get(f"{base}/api/v1/projects", token)
-    if st == 404:
-        return {"deployed": False, "items": [], "errors": []}
-    if st == 403:
-        # 权限契约（ND-2，beta9.11 联合回归发现；beta9.12 修复）：L2
-        # 身份（如 pl=2 的 stg-h）被 controller 按权限契约禁读
-        # /projects（403 "task: forbidden"）。端点已部署但此身份无法
-        # 枚举项目列表 → 契约体 200 + errors[] 说明原因（与 L1 admin
-        # 的 200+errors[] 体对称）。旧行为 = 502 {"detail":"拉取项目
-        # 列表失败（Controller 403）"} 非契约体 → 前端 fetchAttention
-        # 非 2xx → payload 恒未就绪 → AttentionPanel 永久骨架屏。
-        return {
-            "deployed": True,
-            "items": [],
-            "errors": [
-                "项目列表不可用：Controller 403（权限契约——当前身份无"
-                " /projects 读权限，attention 项无法枚举）"
-            ],
-        }
-    if st != 200:
-        raise HTTPException(
-            status_code=502, detail=f"拉取项目列表失败（Controller {st}）"
-        )
-    raw_list = (
-        data
-        if isinstance(data, list)
-        else (data.get("projects", []) if isinstance(data, dict) else [])
-    )
-    # 项目去重（同前端 fetchProjectSummaries 约定：按 project_id，优先带 team_id 者）。
-    by_id: Dict[str, Any] = {}
-    for p in raw_list if isinstance(raw_list, list) else []:
-        if not isinstance(p, dict):
-            continue
-        pid = str(p.get("project_id") or "")
-        if not pid:
-            continue
-        cur = by_id.get(pid)
-        if cur is None:
-            by_id[pid] = p
-        elif not str(cur.get("team_id") or "") and str(p.get("team_id") or ""):
-            by_id[pid] = p
-    projects = list(by_id.values())[:_MAX_PROJECTS]
-
     errors: List[str] = []
     items: List[Dict[str, Any]] = []
-    not_deployed = False
+    not_deployed = False          # legacy 域：端点未部署（旧 controller plain-404）
+    legacy_plain_404 = False      # legacy 域 plain-404 证据（projects 列表或 attention 端点）
+    taskforge_plain_404 = False   # TaskForge 域 plain-404 证据（/api/v1/tasks 旧 controller 无路由）
     sem = asyncio.Semaphore(_CONCURRENCY)
 
-    async def _one(proj: Dict[str, Any]) -> None:
-        nonlocal not_deployed
-        # 404 一旦出现即整体降级：其余项目（含排队中的协程）不再发请求，
-        # 否则旧 controller 下每次轮询要顺序扫完全部项目（实测 36s）。
-        if not_deployed:
-            return
-        pid = str(proj.get("project_id") or "")
-        team = proj.get("team_id")
-        team_q = (
-            f"&team={_quote(team, safe='')}"
-            if isinstance(team, str) and team
-            else ""
-        )
-        inc = 1 if include_resolved else 0
-        url = (
-            f"{base}/api/v1/projects/{_quote(pid, safe='')}"
-            f"/attention?include_resolved={inc}&limit=200{team_q}"
-        )
-        async with sem:
-            try:
-                st2, data2, _t2 = await worker_status._ctl_get(url, token)
-            except Exception as exc:
-                errors.append(f"{pid}: {str(exc)[:120]}")
+    # ── Pass1: TaskForge task-level attention（主数据源）──────────────
+    # service 契约：无 attention 记录的 task = 200 + {"attention": []}；
+    # 404 = task 不在此域（legacy 形 id）或无读权限 → 跳过。
+    st, data, _text = await worker_status._ctl_get(f"{base}/api/v1/tasks", token)
+    if st == 200:
+        raw_tasks: List[Any] = []
+        if isinstance(data, dict):
+            raw_tasks = data.get("tasks") or []
+        elif isinstance(data, list):
+            raw_tasks = data
+        tasks = [t for t in raw_tasks if isinstance(t, dict) and t.get("id")][:200]
+
+        async def _one_task(t: Dict[str, Any]) -> None:
+            tid = str(t.get("id") or "")
+            url = f"{base}/api/v1/tasks/{_quote(tid, safe='')}/attention"
+            async with sem:
+                try:
+                    st2, data2, _t2 = await worker_status._ctl_get(url, token)
+                except Exception as exc:
+                    errors.append(f"{tid}: {str(exc)[:120]}")
+                    return
+            if st2 == 404:
+                # task 不在此域 / 无读权限 → 跳过（正常情形）。
                 return
-        if st2 == 404:
-            # 旧 controller（端点未部署）——整体诚实降级（404 不会触发
-            # ctl_client 地址级 failover：确定性 4xx 立即返回）。
-            not_deployed = True
-            return
-        if st2 != 200:
-            errors.append(
-                f"{pid}: " + ("unreachable" if st2 == 0 else f"Controller {st2}")
+            if st2 != 200:
+                errors.append(
+                    f"{tid}: " + ("unreachable" if st2 == 0 else f"Controller {st2}")
+                )
+                return
+            payload = data2 if isinstance(data2, dict) else {}
+            for it in payload.get("attention") or []:
+                if not isinstance(it, dict):
+                    continue
+                if not include_resolved and it.get("resolved"):
+                    continue
+                it2 = dict(it)
+                # 字段对齐（本端点 item 契约 ← service attentionView）：
+                # requested_at ← created_at（UI 按此倒序）；project_id ←
+                # task.project_uid（展示 + 前端 resolveAttentionRoom 兜底
+                # 字段；TaskForge task 可能无 Matrix room → 答侧诚实
+                # 502，resolve 走 API POST /tasks/{id}/attention/resolve，
+                # 本端点不覆盖）。
+                it2.setdefault("task_id", tid)
+                it2.setdefault("task_title", str(t.get("title") or ""))
+                it2.setdefault("task_status", str(t.get("status") or ""))
+                it2.setdefault(
+                    "requested_at", str(it.get("created_at") or it.get("updated_at") or "")
+                )
+                it2.setdefault("project_id", str(t.get("project_uid") or ""))
+                items.append(it2)
+
+        await asyncio.gather(*(_one_task(t) for t in tasks))
+    elif st == 404:
+        # 旧 controller（mux 无 /api/v1/tasks 路由）= 非 JSON 体。
+        taskforge_plain_404 = True
+    elif st == 403:
+        errors.append(
+            "任务列表不可用：Controller 403（权限契约——当前身份无"
+            " /tasks 读权限，该域 attention 项无法枚举）"
+        )
+    else:
+        errors.append("任务列表: " + ("unreachable" if st == 0 else f"Controller {st}"))
+
+    # ── Pass2: legacy project-level attention（补充数据源）────────────
+    st, data, _text = await worker_status._ctl_get(f"{base}/api/v1/projects", token)
+    if st == 404:
+        # /api/v1/projects 本身未部署（很旧 controller）→ legacy 域缺席，
+        # deployed 判定交给 Pass1 结果。
+        legacy_plain_404 = True
+    elif st == 403:
+        # 权限契约（ND-2）：当前身份无 /projects 读权限 → 只影响该域；
+        # Pass1（TaskForge）结果照常返回（旧行为此处直接返回契约体 =
+        # TaskForge 项丢失）。
+        errors.append(
+            "项目列表不可用：Controller 403（权限契约——当前身份无"
+            " /projects 读权限，该域 attention 项无法枚举）"
+        )
+    elif st != 200:
+        errors.append(
+            "项目列表: " + ("unreachable" if st == 0 else f"Controller {st}")
+        )
+    else:
+        raw_list = (
+            data
+            if isinstance(data, list)
+            else (data.get("projects", []) if isinstance(data, dict) else [])
+        )
+        # 项目去重（同前端 fetchProjectSummaries 约定：按项目 id，优先带 team 者）。
+        # LIVE /projects schema 的项目标识字段 = project_uid（旧客户端曾假设
+        # project_id；两者都认，project_uid 优先）。
+        by_id: Dict[str, Any] = {}
+        for p in raw_list if isinstance(raw_list, list) else []:
+            if not isinstance(p, dict):
+                continue
+            pid = str(p.get("project_uid") or p.get("project_id") or "")
+            if not pid:
+                continue
+            cur = by_id.get(pid)
+            if cur is None:
+                by_id[pid] = p
+            elif not str(cur.get("owner_team_id") or cur.get("team_id") or "") and str(p.get("owner_team_id") or p.get("team_id") or ""):
+                by_id[pid] = p
+        projects = list(by_id.values())[:_MAX_PROJECTS]
+
+        async def _one(proj: Dict[str, Any]) -> None:
+            nonlocal not_deployed, legacy_plain_404
+            # plain-404（端点未部署）一旦出现即整体降级：其余项目（含排队
+            # 中的协程）不再发请求，否则旧 controller 下每次轮询要顺序扫
+            # 完全部项目（实测 36s）。
+            if not_deployed:
+                return
+            pid = str(proj.get("project_uid") or proj.get("project_id") or "")
+            team = proj.get("owner_team_id") or proj.get("team_id")
+            team_q = (
+                f"&team={_quote(team, safe='')}"
+                if isinstance(team, str) and team
+                else ""
             )
-            return
-        payload = data2 if isinstance(data2, dict) else {}
-        for it in payload.get("items") or []:
-            if not isinstance(it, dict):
-                continue
-            if not include_resolved and it.get("resolved"):
-                continue
-            it2 = dict(it)
-            it2.setdefault("project_id", str(payload.get("project_id") or pid))
-            items.append(it2)
+            inc = 1 if include_resolved else 0
+            url = (
+                f"{base}/api/v1/projects/{_quote(pid, safe='')}"
+                f"/attention?include_resolved={inc}&limit=200{team_q}"
+            )
+            async with sem:
+                try:
+                    st2, data2, _t2 = await worker_status._ctl_get(url, token)
+                except Exception as exc:
+                    errors.append(f"{pid}: {str(exc)[:120]}")
+                    return
+            if st2 == 404:
+                if isinstance(data2, dict) and data2.get("message"):
+                    # 新 controller：项目不在 MinIO 域（TaskForge 项目无
+                    # 该域 meta.json）= 正常情形，跳过（404 非 JSON 体才
+                    # 判端点未部署）。
+                    return
+                # 非 JSON 体 404 = 旧 controller 端点未部署（mux 404）→
+                # 整体诚实降级（404 不会触发 ctl_client 地址级 failover：
+                # 确定性 4xx 立即返回）。
+                not_deployed = True
+                legacy_plain_404 = True
+                return
+            if st2 != 200:
+                errors.append(
+                    f"{pid}: " + ("unreachable" if st2 == 0 else f"Controller {st2}")
+                )
+                return
+            payload = data2 if isinstance(data2, dict) else {}
+            for it in payload.get("items") or []:
+                if not isinstance(it, dict):
+                    continue
+                if not include_resolved and it.get("resolved"):
+                    continue
+                it2 = dict(it)
+                it2.setdefault("project_id", str(payload.get("project_id") or pid))
+                items.append(it2)
 
-    if projects:
-        await asyncio.gather(*(_one(p) for p in projects))
+        if projects:
+            await asyncio.gather(*(_one(p) for p in projects))
 
-    if not_deployed:
+    # 跨域去重（task_id:kind:attempt = 答侧去重键；保首次出现 = TaskForge
+    # 域优先）。
+    deduped: List[Dict[str, Any]] = []
+    seen: set = set()
+    for it in items:
+        k = _answer_key(it.get("task_id"), it.get("kind"), it.get("attempt"))
+        if k in seen:
+            continue
+        seen.add(k)
+        deduped.append(it)
+
+    # deployed 判定（旧契约语义保持）：旧 controller = 两域 attention 端点
+    # 均缺席（Pass1 /tasks plain-404 且 Pass2 plain-404）→ 诚实降级信号；
+    # 新 controller = 至少一域端点存在 → True。
+    if taskforge_plain_404 and legacy_plain_404:
         return {"deployed": False, "items": [], "errors": errors}
 
     # requested_at 倒序（解析失败的排最后，不伪造）。
-    items.sort(key=lambda it: _requested_ts(it.get("requested_at")), reverse=True)
-    return {"deployed": True, "items": items, "errors": errors}
+    deduped.sort(key=lambda it: _requested_ts(it.get("requested_at")), reverse=True)
+    return {"deployed": True, "items": deduped, "errors": errors}
 
 
 def _with_answered(result: Dict[str, Any]) -> Dict[str, Any]:

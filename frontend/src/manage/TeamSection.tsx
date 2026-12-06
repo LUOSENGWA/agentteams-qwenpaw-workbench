@@ -251,7 +251,7 @@ function TeamListPane({
                         ? roomAvatars.get(row.leader.mxid)?.avatar_url
                         : undefined
                     }
-                    name={row.leader?.worker_name || row.name}
+                    name={tr(row.leader?.worker_name || row.name)}
                     icon={row.leader ? undefined : <TeamIcon size={14} />}
                     size={30}
                   />
@@ -289,7 +289,7 @@ function TeamListPane({
                             whiteSpace: "nowrap",
                           }}
                         >
-                          {row.name}
+                          {tr(row.name)}
                         </span>
                         <SessionDot state={leaderState} />
                       </span>
@@ -596,7 +596,7 @@ function TeamTopologyPane({
             minWidth: 0,
           }}
         >
-          {teamName}
+          {tr(teamName)}
         </span>
         <span style={{ fontSize: 12, color: t.textSecondary, flexShrink: 0 }}>
           {tr("成员")} {team.workers.length}

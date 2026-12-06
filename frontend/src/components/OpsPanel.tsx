@@ -327,7 +327,7 @@ export function OpsOverview({
             <span style={{ color: t.textSecondary, cursor: "help", fontSize: 12 }}>ⓘ</span>
           </WbTooltip>
           <div style={{ flex: 1 }} />
-          <WbTooltip title="刷新">
+          <WbTooltip title={tr("刷新")}>
             <antd.Button
               type="text"
               size="small"
@@ -464,7 +464,7 @@ export function OpsOverview({
               </span>
             </WbTooltip>
             <div style={{ flex: 1 }} />
-            <WbTooltip title="刷新">
+            <WbTooltip title={tr("刷新")}>
               <antd.Button
                 type="text"
                 size="small"

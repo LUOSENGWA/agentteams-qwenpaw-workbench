@@ -1,0 +1,501 @@
+/**
+ * WorkerDshPluginsPanel.tsx — DSH 运行时「profile 插件」面板
+ *（声明式扩展模型三面的 DSH 侧：qwenpaw = WorkerPluginsPanel 插件表 /
+ *  pi = WorkerPackagesPanel 包栈 / deepseek-harness = 本面板）。
+ *
+ * 数据链：本面板 → workbench 后端 GET /workers/{name}/dsh-plugins →
+ * Controller GET /api/v1/workers/{name}/dsh-plugins（deepseek-harness
+ * 运行时门控 + embedded-only + 容器 exec 读库存）。库存条目 = headless
+ * profile 的 package.json dependencies（source = 依赖 spec 原文，非
+ * 解析版本）+ dsh.profile.bundles 激活列表 + cordis.patch.yml 补丁层。
+ *
+ * 写操作（install/remove）= 异步任务模型（区别于 pi 包面板的同步契约）：
+ * POST operations → Controller 202 + task_id → 本面板每 3s 轮询任务状态
+ *（running = 容器内 pnpm 执行中 / restarting = CLI 成功后 Stop/Start
+ * 应用重启中 / done = 完成且已重启 / failed = CLI 或重启失败，output
+ * 尾含原因，重启阶段失败带 "[restart]" 尾）。重启是操作成功定义的一部分：
+ * headless profile startup-only，新 profile 状态只在下次启动生效。
+ *
+ * 写信任闸 = antd Modal.confirm 二次确认（同 pi 包面板纪律）；参数白名单
+ * 裁决在 Controller 侧（spec 字符 allow-list + HTTP install → pnpm add
+ * 动词映射），本面板不重复判定（400/403/409 原样透传展示）。
+ *
+ * 诚实降级：Controller 端点 404 → 后端 200 {available:false,
+ * reason:"controller_too_old"} → 一行 info 提示；无 token →
+ * reason:"no_token" 同款降级；initialized=false → 「profile 尚未初始化」
+ * 空态（worker 从未以 DSH headless profile 启动过）。
+ *
+ * 纪律：React/antd 取宿主（window.QwenPaw.host）；i18n 键全量注册 en。
+ */
+import type * as ReactNS from "react";
+
+import {
+  fetchWorkerDshPlugins,
+  fetchWorkerDshPluginTask,
+  httpErrorDetail,
+  startWorkerDshPluginOperation,
+  type WorkerDshPluginEntry,
+  type WorkerDshPluginsResult,
+  type WorkerDshPluginTaskView,
+  type WorkerInfo,
+} from "../api";
+import { useT } from "../i18n";
+import { useThemeColors } from "../theme";
+import { useForceReload } from "../lib/useForceReload";
+import { PackageIcon } from "./icons";
+import { WorkerCollapseCard } from "./WorkerPanelsShared";
+
+const host = window.QwenPaw.host;
+const React: typeof ReactNS = host.React;
+const antd = host.antd;
+
+/** 轮询间隔（Controller 任务 2h TTL；pnpm 操作分钟级）。 */
+const POLL_INTERVAL_MS = 3000;
+/** 轮询上限：220 次 × 3s = 11min > Controller 侧 10min 操作超时。 */
+const POLL_MAX_ATTEMPTS = 220;
+
+const textOf = (v: unknown): string =>
+  typeof v === "string" ? v.trim() : "";
+
+/** 写操作回执（行内 Alert 展示）：ok + 人类可读文本。 */
+interface OpResult {
+  ok: boolean;
+  text: string;
+}
+
+function WorkerDshPluginsPanel({
+  worker,
+  sheet,
+}: {
+  worker: WorkerInfo;
+  /** 竖屏弹窗模式（NarrowSheet 承载）：去卡片外框，内容零改动。 */
+  sheet?: boolean;
+}) {
+  const tr = useT();
+  const t = useThemeColors();
+  const [open, setOpen] = React.useState(sheet === true);
+  const [data, setData] = React.useState<WorkerDshPluginsResult | null>(null);
+  const [loading, setLoading] = React.useState(false);
+  const [fetchErr, setFetchErr] = React.useState("");
+  const [specInput, setSpecInput] = React.useState("");
+  const [acting, setActing] = React.useState(false);
+  const [opResult, setOpResult] = React.useState<OpResult | null>(null);
+  const [task, setTask] = React.useState<WorkerDshPluginTaskView | null>(null);
+
+  const load = React.useCallback(async () => {
+    setLoading(true);
+    setFetchErr("");
+    try {
+      setData(await fetchWorkerDshPlugins(worker.name));
+    } catch (e) {
+      // 后端已把 404 降级成 200；到这里只剩硬错误（401/403/5xx/502/
+      // 网络）——行内 warning，不弹窗（与包面板同口径）。
+      setFetchErr(httpErrorDetail(e) || tr("获取失败"));
+    } finally {
+      setLoading(false);
+    }
+  }, [worker.name, tr]);
+
+  // 手动刷新必穿透 30s 缓存（worker:dsh-plugins:*）——统一走 useForceReload。
+  const { reload, loading: reloadLoading } = useForceReload(
+    load,
+    ["worker-dsh-plugins"],
+  );
+
+  React.useEffect(() => {
+    if (open && !data && !loading) void load();
+  }, [open, data, loading, load]);
+
+  const plugins = data?.plugins ?? [];
+  const available = data != null && data.available === true;
+  const unavailable = data != null && data.available === false;
+  const taskActive =
+    task != null && (task.state === "running" || task.state === "restarting");
+
+  // ── 异步任务轮询（POST 202 之后开始；unmount 清理定时器）──
+  const pollRef = React.useRef<{ timer: number; attempts: number } | null>(
+    null,
+  );
+
+  const stopPolling = React.useCallback(() => {
+    if (pollRef.current) {
+      window.clearTimeout(pollRef.current.timer);
+      pollRef.current = null;
+    }
+  }, []);
+
+  React.useEffect(() => () => stopPolling(), [stopPolling]);
+
+  const onTaskResolved = React.useCallback(
+    (v: WorkerDshPluginTaskView) => {
+      const tail = textOf(v.output).slice(-240);
+      if (v.state === "done") {
+        setOpResult({
+          ok: true,
+          text:
+            tr("操作完成并已重启 worker（{a} {p}）", {
+              a: textOf(v.action),
+              p: textOf(v.arg),
+            }) + (tail ? "\n" + tail : ""),
+        });
+      } else if (v.state === "failed") {
+        setOpResult({
+          ok: false,
+          text:
+            tr("操作失败（exitCode={c}）", { c: String(v.exitCode ?? "?") }) +
+            (tail ? "\n" + tail : ""),
+        });
+      }
+      setActing(false);
+      // 无论成败都重拉库存（写操作已失效 30s 缓存）。
+      void load();
+    },
+    [tr, load],
+  );
+
+  const pollTask = React.useCallback(
+    (taskId: string, attempt: number) => {
+      void fetchWorkerDshPluginTask(worker.name, taskId).then((v) => {
+        setTask(v);
+        if (v.state === "done" || v.state === "failed") {
+          stopPolling();
+          onTaskResolved(v);
+          return;
+        }
+        // running / restarting → 继续轮询。
+        if (attempt >= POLL_MAX_ATTEMPTS) {
+          stopPolling();
+          setOpResult({
+            ok: false,
+            text: tr("任务轮询超时（11min）——请到 Controller 侧审计确认结果"),
+          });
+          setActing(false);
+          return;
+        }
+        pollRef.current = {
+          timer: window.setTimeout(
+            () => pollTask(taskId, attempt + 1),
+            POLL_INTERVAL_MS,
+          ),
+          attempts: attempt,
+        };
+      }).catch((e) => {
+        // 404 = 任务已过期/不存在；502 = Controller 不可达——轮询不能
+        // 继续（诚实：不假装成功，不静默降级）。
+        stopPolling();
+        setOpResult({ ok: false, text: httpErrorDetail(e) || tr("任务查询失败") });
+        setActing(false);
+      });
+    },
+    [worker.name, stopPolling, onTaskResolved, tr],
+  );
+
+  /** 统一写路径：提交 → 轮询任务 → 终态回执 → 重拉库存。 */
+  const startOp = async (
+    action: "install" | "remove",
+    fields: { spec?: string; package?: string },
+  ): Promise<void> => {
+    setActing(true);
+    setOpResult(null);
+    setTask(null);
+    try {
+      const r = await startWorkerDshPluginOperation(worker.name, action, fields);
+      const taskId = typeof r.task_id === "string" ? r.task_id : "";
+      if (!taskId) throw new Error(tr("Controller 响应缺少 task_id"));
+      setTask({
+        task_id: taskId,
+        worker: worker.name,
+        action,
+        arg: fields.spec || fields.package || "",
+        state: "running",
+      });
+      pollTask(taskId, 1);
+    } catch (e) {
+      setActing(false);
+      setOpResult({ ok: false, text: httpErrorDetail(e) || tr("操作失败") });
+    }
+  };
+
+  /** 写信任闸：install 二次确认。 */
+  const confirmInstall = (): void => {
+    const spec = specInput.trim();
+    if (!spec || acting) return;
+    antd.Modal.confirm({
+      title: tr("安装 DSH 插件？"),
+      content: tr(
+        "将向 worker「{w}」的 DSH headless profile 安装「{s}」（pnpm add）。" +
+          "操作完成后 worker 容器会重启以应用新 profile（分钟级，期间任务可能中断）。",
+        { w: worker.name, s: spec },
+      ),
+      okText: tr("安装"),
+      cancelText: tr("取消"),
+      onOk: async () => {
+        await startOp("install", { spec });
+        setSpecInput("");
+      },
+    });
+  };
+
+  /** 写信任闸：remove 二次确认（package 名 = 库存条目 name）。 */
+  const confirmRemove = (row: WorkerDshPluginEntry): void => {
+    const name = textOf(row.name);
+    if (!name || acting) return;
+    antd.Modal.confirm({
+      title: tr("移除 DSH 插件？"),
+      content: tr(
+        "将从 worker「{w}」的 DSH headless profile 移除「{s}」（pnpm remove）。" +
+          "操作完成后 worker 容器会重启以应用新 profile（分钟级，期间任务可能中断）。",
+        { w: worker.name, s: name },
+      ),
+      okText: tr("移除"),
+      okButtonProps: { danger: true },
+      cancelText: tr("取消"),
+      onOk: () => void startOp("remove", { package: name }),
+    });
+  };
+
+  const columns = React.useMemo(
+    () => [
+      {
+        title: tr("名称"),
+        dataIndex: "name",
+        key: "name",
+        render: (v: unknown) => <span>{textOf(v) || "—"}</span>,
+      },
+      {
+        title: tr("source（依赖 spec）"),
+        dataIndex: "source",
+        key: "source",
+        ellipsis: true,
+        render: (v: unknown) =>
+          textOf(v) ? (
+            <span style={{ fontFamily: "monospace", fontSize: 11 }}>
+              {textOf(v)}
+            </span>
+          ) : (
+            <span style={{ color: t.textSecondary }}>—</span>
+          ),
+      },
+      {
+        title: tr("激活"),
+        dataIndex: "active",
+        key: "active",
+        width: 78,
+        render: (v: unknown) => {
+          const b = typeof v === "boolean" ? v : null;
+          return b == null ? (
+            <span style={{ color: t.textSecondary }}>—</span>
+          ) : (
+            <antd.Tag
+              color={b ? "green" : "default"}
+              style={{ marginInlineEnd: 0, fontSize: 10 }}
+            >
+              {tr(b ? "已激活" : "未激活")}
+            </antd.Tag>
+          );
+        },
+      },
+      {
+        title: tr("操作"),
+        key: "actions",
+        width: 84,
+        render: (_v: unknown, row: WorkerDshPluginEntry) => (
+          <antd.Button
+            size="small"
+            danger
+            loading={acting}
+            disabled={acting}
+            onClick={() => confirmRemove(row)}
+          >
+            {tr("移除")}
+          </antd.Button>
+        ),
+      },
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tr, t, acting],
+  );
+
+  return (
+    <WorkerCollapseCard
+      open={open}
+      sheet={sheet}
+      icon={<PackageIcon size={13} />}
+      title={tr("Worker 插件（DSH）")}
+      titleExtra={
+        available && data?.initialized !== false ? (
+          <antd.Tag style={{ marginInlineEnd: 0, fontSize: 10 }}>
+            {plugins.length}
+          </antd.Tag>
+        ) : undefined
+      }
+      onExpand={() => setOpen(true)}
+      onCollapse={() => setOpen(false)}
+      headerExtra={
+        <>
+          {available && data?.initialized !== false ? (
+            <span style={{ fontSize: 11, color: t.textSecondary }}>
+              {tr("共 {n} 个 · 激活 {m} 个", {
+                n: plugins.length,
+                m: plugins.filter((p) => p.active === true).length,
+              })}
+            </span>
+          ) : null}
+          <div style={{ flex: 1 }} />
+          <antd.Button
+            size="small"
+            type="text"
+            loading={loading || reloadLoading}
+            disabled={taskActive}
+            onClick={() => void reload()}
+          >
+            {tr("刷新")}
+          </antd.Button>
+        </>
+      }
+    >
+      {/* 诚实降级：controller 未注册该端点（404）/ 无 token → 一行提示。 */}
+      {unavailable && data ? (
+        <antd.Alert
+          type={
+            data.reason === "controller_too_old" || data.reason === "no_token"
+              ? "info"
+              : "warning"
+          }
+          showIcon
+          message={
+            data.reason === "controller_too_old"
+              ? tr("当前 controller 未提供 DSH 插件端点（需 controller 版本支持）")
+              : data.reason === "no_token"
+                ? tr("未配置 controller 凭据，暂不能读取 DSH 插件库存")
+                : tr("DSH 插件库存读取失败（{reason}）", {
+                    reason: data.reason || "unknown",
+                  })
+          }
+        />
+      ) : null}
+      {fetchErr ? <antd.Alert type="warning" showIcon message={fetchErr} /> : null}
+      {opResult ? (
+        <antd.Alert
+          type={opResult.ok ? "success" : "warning"}
+          showIcon
+          closable
+          onClose={() => setOpResult(null)}
+          message={
+            <span style={{ fontFamily: "monospace", fontSize: 11, whiteSpace: "pre-wrap" }}>
+              {opResult.text}
+            </span>
+          }
+          style={{ marginBottom: 8 }}
+        />
+      ) : null}
+      {/* 异步任务进行中：running（pnpm 执行）/ restarting（应用重启）。 */}
+      {taskActive ? (
+        <antd.Alert
+          type="info"
+          showIcon
+          message={
+            <span style={{ fontFamily: "monospace", fontSize: 11 }}>
+              {task?.state === "restarting"
+                ? tr("CLI 已完成，正在重启 worker 应用新 profile（容器短暂停止）……")
+                : tr("操作中：{a} {p}（容器内 pnpm 执行中，分钟级）……", {
+                    a: textOf(task?.action),
+                    p: textOf(task?.arg),
+                  })}
+            </span>
+          }
+          style={{ marginBottom: 8 }}
+        />
+      ) : null}
+      {loading && !data ? (
+        <antd.Skeleton active title={false} paragraph={{ rows: 2 }} />
+      ) : null}
+      {/* 安装行（读成功且 profile 已初始化后可用）：spec 输入 + 安装按钮。 */}
+      {!loading && available && data?.initialized !== false ? (
+        <div
+          style={{
+            display: "flex",
+            gap: 6,
+            marginBottom: 8,
+            alignItems: "center",
+          }}
+        >
+          <span style={{ fontSize: 11, color: t.textSecondary, flexShrink: 0 }}>
+            {tr("spec")}
+          </span>
+          <antd.Input
+            size="small"
+            value={specInput}
+            onChange={(e: { target: { value: string } }) =>
+              setSpecInput(e.target.value)}
+            placeholder={tr("@scope/plugin@version 或插件包 spec")}
+            style={{ fontFamily: "monospace", fontSize: 11, flex: 1 }}
+            disabled={acting}
+          />
+          <antd.Button
+            size="small"
+            type="primary"
+            loading={acting}
+            disabled={!specInput.trim() || acting}
+            onClick={() => confirmInstall()}
+          >
+            {tr("安装")}
+          </antd.Button>
+        </div>
+      ) : null}
+      {/* 空态：profile 尚未初始化。 */}
+      {!loading && available && data?.initialized === false ? (
+        <div style={{ fontSize: 12, color: t.textSecondary }}>
+          {tr("worker 的 DSH profile 尚未初始化（从未以 headless DSH profile 启动过）")}
+        </div>
+      ) : null}
+      {/* 空态：已初始化但无插件。 */}
+      {!loading && available && data?.initialized !== false && plugins.length === 0 ? (
+        <div style={{ fontSize: 12, color: t.textSecondary }}>
+          {tr("该 worker 的 DSH profile 未安装任何插件")}
+        </div>
+      ) : null}
+      {/* 激活 bundles + cordis.patch.yml 原文（折叠）。 */}
+      {!loading && available && data?.initialized !== false && data.bundles?.length ? (
+        <div style={{ fontSize: 11, marginBottom: 6 }}>
+          <span style={{ color: t.textSecondary }}>{tr("激活 bundles")}</span>
+          <span style={{ fontFamily: "monospace", marginLeft: 4 }}>
+            {data.bundles.join(", ")}
+          </span>
+        </div>
+      ) : null}
+      {!loading && available && data?.initialized !== false && textOf(data.patchLayerRaw) ? (
+        <antd.Collapse
+          size="small"
+          style={{ marginBottom: 8 }}
+          items={[
+            {
+              key: "patch",
+              label: tr("cordis.patch.yml（loader patch/disable 层）"),
+              children: (
+                <pre style={{ margin: 0, fontFamily: "monospace", fontSize: 11, whiteSpace: "pre-wrap" }}>
+                  {data.patchLayerRaw}
+                </pre>
+              ),
+            },
+          ]}
+        />
+      ) : null}
+      {!loading && available && data?.initialized !== false && plugins.length > 0 ? (
+        <antd.Table
+          size="small"
+          rowKey={(row: WorkerDshPluginEntry, index?: number) =>
+            textOf(row.name) || String(index ?? "")}
+          columns={columns}
+          dataSource={plugins}
+          pagination={false}
+          scroll={{ x: 620 }}
+        />
+      ) : null}
+    </WorkerCollapseCard>
+  );
+}
+
+export default WorkerDshPluginsPanel;
+
+

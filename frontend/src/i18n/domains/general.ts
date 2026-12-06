@@ -7,6 +7,7 @@ export const generalDict: Record<string, { en: string }> = {
   "产物": { en: "Artifacts" },
   "聊天": { en: "Chat" },
   "团队管理": { en: "Team Management" },
+  "团队 / 成员 / Worker": { en: "Teams / members / workers" },
   "更多": { en: "More" },
   // ── P0-5 四 tab 收敛：顶栏标题 / 副标题 / 待处理状态条模板 ──
   "团队工作台": { en: "Team Workbench" },

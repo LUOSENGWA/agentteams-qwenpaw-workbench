@@ -106,10 +106,10 @@ export function BoardCard(props: {
       style={{
         border: `1px solid ${t.border}`,
         borderRadius: 8,
-        padding: "8px 10px",
+        padding: 12,
         background: t.cardBg,
         display: "grid",
-        gap: 4,
+        gap: 8,
         minWidth: 0,
         // 15.14 根因：卡容器 overflow:hidden + display:grid → grid 项
         // min-height:auto 塌 0（CSS 规范：overflow≠visible 时 min-height
@@ -132,9 +132,9 @@ export function BoardCard(props: {
         className="wb-clamp-2"
         disabled={!(taskId && onOpenDetail)}
         style={{
-          fontWeight: 600,
-          fontSize: 12.5,
-          lineHeight: 1.3,
+          fontWeight: 500,
+          fontSize: 13.5,
+          lineHeight: 1.45,
           color: t.text,
           background: "transparent",
           border: "none",
@@ -167,11 +167,11 @@ export function BoardCard(props: {
           display: "flex",
           alignItems: "flex-start",
           gap: 6,
-          fontSize: 11.5,
+          fontSize: 12,
           color: t.textSecondary,
           whiteSpace: "normal",
           wordBreak: "break-word",
-          lineHeight: 1.3,
+          lineHeight: 1.4,
         }}
       >
         <span
@@ -520,11 +520,12 @@ export function BoardColumnsView(props: {
         key={key}
         style={{
           border: `1px solid ${t.border}`,
-          borderRadius: 10,
+          borderRadius: 12,
           background: t.cardBg,
-          padding: 8,
+          padding: 10,
           boxSizing: "border-box",
           minWidth: 0,
+          height: mode === "stacked" ? undefined : 360,
           display: "flex",
           flexDirection: "column",
         }}
@@ -534,11 +535,17 @@ export function BoardColumnsView(props: {
             display: "flex",
             alignItems: "center",
             gap: 6,
-            fontWeight: 700,
-            fontSize: 12.5,
+            fontWeight: 600,
+            fontSize: 12,
             color: col.color,
             flexShrink: 0,
-            marginBottom: colTasks.length > 0 ? 8 : 0,
+            margin: -10,
+            marginBottom: 8,
+            padding: "8px 10px",
+            borderBottom: `1px solid ${t.border}`,
+            background: `${col.color}14`,
+            borderTopLeftRadius: 12,
+            borderTopRightRadius: 12,
           }}
         >
           <span
@@ -550,9 +557,35 @@ export function BoardColumnsView(props: {
               flexShrink: 0,
             }}
           />
-          {tr(col.zh)}（{colTasks.length}）
+          <span>{tr(col.zh)}</span>
+          <span
+            style={{
+              marginLeft: "auto",
+              borderRadius: 6,
+              background: t.cardBg,
+              padding: "1px 6px",
+              fontFamily: "monospace",
+              fontSize: 11,
+              color: t.textSecondary,
+            }}
+          >
+            {colTasks.length}
+          </span>
         </div>
-        {colTasks.length === 0 ? null : mode === "stacked" ? (
+        {colTasks.length === 0 ? (
+          <div
+            style={{
+              flex: 1,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              fontSize: 12,
+              color: t.textSecondary,
+            }}
+          >
+            {tr("暂无任务")}
+          </div>
+        ) : mode === "stacked" ? (
           // 堆叠卡行：固定卡宽 165px（~2 张半可见=滚动暗示），
           // snap 对齐（proximity=轻扫不锁死，与原生列表手感一致）。
           <div
@@ -603,7 +636,8 @@ export function BoardColumnsView(props: {
               display: "grid",
               gap: 8,
               minWidth: 0,
-              maxHeight: "min(42vh, 380px)",
+              flex: 1,
+              minHeight: 0,
               overflowY: "auto",
               overflowX: "hidden",
             }}

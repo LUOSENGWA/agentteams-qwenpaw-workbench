@@ -35,6 +35,7 @@ import {
 } from "../shared";
 import { invalidateTags } from "../../requestCache";
 import { lruInvalidate } from "../../cache/memoryLru";
+import { translate } from "../../i18n";
 
 /** 一条授予的 (provider, model) 对（成对；目录方向 = provider → models）。 */
 export interface ModelAccessPair {
@@ -393,7 +394,7 @@ export async function saveHumanModelAccess(
 ): Promise<{ method: "PUT" | "PATCH" }> {
   const path = `humans/${encodeURIComponent(name)}`;
   const cr = asRecord(await fetchControllerJson<unknown>(path));
-  if (!cr) throw new Error("人 CR 读取结果非法（期望对象）");
+  if (!cr) throw new Error(translate("人 CR 读取结果非法（期望对象）"));
   const spec = asRecord(cr.spec);
   let method: "PUT" | "PATCH" = "PUT";
   let body: Record<string, unknown>;

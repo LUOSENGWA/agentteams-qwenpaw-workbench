@@ -569,6 +569,23 @@ export function BrickIcon({ size = 14, style, className }: IconProps) {
   );
 }
 
+/** 📦 包裹/包（手写 stroke，声明式扩展包面板用）。 */
+export function PackageIcon({ size = 14, style, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      style={{ verticalAlign: "-2px", flexShrink: 0, ...style }}
+      className={className}
+      aria-hidden
+    >
+      <path d="M12 2.8 21 7.4v9.2l-9 4.6-9-4.6V7.4z" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/>
+      <path d="M3.2 7.5 12 12.1l8.8-4.6M12 12.1V21" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/>
+    </svg>
+  );
+}
+
 /** 🔌 插头/接入（手写 stroke，HarmonyOS 无对应件）。 */
 export function PlugIcon({ size = 14, style, className }: IconProps) {
   return (

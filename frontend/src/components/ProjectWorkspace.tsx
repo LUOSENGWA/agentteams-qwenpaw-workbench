@@ -130,6 +130,36 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
   // 收起 = 回侧栏/常规 Drawer 形态；关闭面板仍走既有 X。tier=narrow
   // （右栏本来就是近全屏 Drawer）不显示展开入口。
   const [railExpanded, setRailExpanded] = React.useState(false);
+  // beta9.112：项目页工作流/产物大抽屉宽度可拖动 + 记忆（默认 90% 宽）。
+  const [bigW, setBigW] = React.useState<number>(() => {
+    try {
+      const saved = Number(window.localStorage.getItem("wb.wfDrawerW") || "");
+      if (Number.isFinite(saved) && saved >= 480) return saved;
+    } catch {
+      /* localStorage 不可用 → 用默认值 */
+    }
+    return Math.round(window.innerWidth * 0.9);
+  });
+  const bigWRef = React.useRef(bigW);
+  bigWRef.current = bigW;
+  const startBigDrag = React.useCallback((ev: ReactNS.MouseEvent) => {
+    ev.preventDefault();
+    const move = (e: MouseEvent) => {
+      const w = Math.min(window.innerWidth - 40, Math.max(480, window.innerWidth - e.clientX));
+      setBigW(Math.round(w));
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      try {
+        window.localStorage.setItem("wb.wfDrawerW", String(bigWRef.current));
+      } catch {
+        /* 忽略持久化失败 */
+      }
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  }, []);
   const canExpand = tier !== "narrow";
   React.useEffect(() => {
     if (!canExpand || !railOpen) setRailExpanded(false);
@@ -274,12 +304,19 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
       open
       onClose={() => setRailExpanded(false)}
       placement="right"
-      width="min(960px, 68vw)"
+      width={bigW}
       styles={{ body: { padding: 0, display: "flex", flexDirection: "column" } }}
       title={null}
       closable={false}
     >
-      <div style={{ height: "100%", minHeight: 0 }}>{rail}</div>
+      <div style={{ height: "100%", minHeight: 0, position: "relative" }}>
+        <div
+          onMouseDown={startBigDrag}
+          title={tr("拖动调整宽度")}
+          style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 6, cursor: "col-resize", zIndex: 10 }}
+        />
+        <div style={{ height: "100%", minHeight: 0 }}>{rail}</div>
+      </div>
     </antd.Drawer>
   ) : null;
 

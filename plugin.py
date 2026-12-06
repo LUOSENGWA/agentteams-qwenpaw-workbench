@@ -86,8 +86,63 @@ async def _selfcheck_handler(ctx: Any, args: Any) -> Any:
     )
 
 
+async def _join_handler(ctx: Any, args: Any) -> Any:
+    """Slash command handler: /join <接入码>（外部纳管 Agent 一键入群，
+    #1681 Phase 1 插件侧契约 = exchange 同款链路）。
+    """
+    from fastapi import HTTPException
+
+    from agentteams_connector.routers import join_api
+
+    code = (args or "").strip()
+    if not code:
+        from agentscope.message import Msg, TextBlock
+
+        return Msg(
+            name="assistant",
+            role="assistant",
+            content=[TextBlock(type="text",
+                               text="用法：/join <接入码>（例如 /join JN-…）")],
+        )
+    try:
+        result = await join_api.exchange_core(code)
+    except HTTPException as exc:
+        from agentscope.message import Msg, TextBlock
+
+        return Msg(
+            name="assistant",
+            role="assistant",
+            content=[TextBlock(type="text", text=f"兑换失败：{exc.detail}")],
+        )
+
+    from agentscope.message import Msg, TextBlock
+
+    agent = result.get("agent") or {}
+    matrix = result.get("matrix") or {}
+    rooms = result.get("rooms") or []
+    lines = [
+        "✅ 兑换成功，已以外部纳管 Agent 身份绑定 AgentTeams：",
+        f"  Agent：{agent.get('name')}（{agent.get('id')}）",
+        f"  团队：{result.get('team')}    角色：{result.get('role') or agent.get('role')}",
+        f"  Matrix 账号：{matrix.get('userId')}",
+        f"  Homeserver：{matrix.get('homeserverUrl')}",
+        f"  加入房间：{len(rooms)} 个",
+        f"  绑定凭证有效期至：{result.get('expiresAt')}",
+        "",
+        "⚠️ Matrix 密码（仅此一次返回，请妥善保存，供断线重登）：",
+        f"  {matrix.get('password')}",
+        "",
+        "绑定凭证已保存本地（文件权限 600）；下次启动将自动检查绑定态。",
+    ]
+    return Msg(
+        name="assistant",
+        role="assistant",
+        content=[TextBlock(type="text", text=chr(10).join(lines))],
+    )
+
+
 class AgentTeamsWorkbenchPlugin:
-    """Registers the proxy router and the /selfcheck slash command."""
+    """Registers the proxy router, /selfcheck and /join slash commands."""
 
     def register(self, api: PluginApi) -> None:
         _ensure_importable()
@@ -272,6 +327,25 @@ class AgentTeamsWorkbenchPlugin:
             _selfcheck_handler,
             category="agentteams",
             help_text="运行 AgentTeams 连接自检（l0/l1/l2/all）",
+        )
+
+        # #1681 Phase 1：外部纳管 Agent 接入码一键入群（L2 侧使用——
+        # 本机 QwenPaw 输入 /join JN-… 即兑换绑定，凭证落本地 600）。
+        api.register_slash_command(
+            "join",
+            _join_handler,
+            category="agentteams",
+            help_text="外部纳管 Agent 接入码一键入群（/join JN-…）",
+        )
+
+        # #1681 Phase 1：启动绑定态检查（本地绑定凭证在位 → 异步拨
+        # C-5 验活；结果只记日志，绝不打断宿主启动）。
+        from agentteams_connector.routers import join_api
+
+        api.register_startup_hook(
+            "agentteams-join-binding-check",
+            lambda: join_api.startup_binding_check(),
+            priority=260,
         )
 
         logger.info(

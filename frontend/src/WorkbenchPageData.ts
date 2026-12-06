@@ -450,7 +450,7 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
           setWorkflowFailReason(failReason || "error");
           setWorkflowFailDetail(failDetail || "");
         });
-        const payload = await fetchWorkflowEvents();
+        const payload = await fetchWorkflowEvents(true);
         React.startTransition(() => {
           setWorkflowEvents((prev) => (sameSnapshot(prev, payload.events) ? prev : payload.events));
         });

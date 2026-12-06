@@ -164,10 +164,10 @@ export function Graph2DView({
                 : tr("点节点查看 · 滚轮缩放 · 拖拽平移 · 点簇根聚焦 · 双击节点邻域 · Esc 退出")}
             </div>
             <div style={{ position: "absolute", right: 0, top: 0, zIndex: 2 }}>
-              <antd.Button size="small" onClick={() => zoomBy(1 / 1.5)} title="放大" aria-label="放大">
+              <antd.Button size="small" onClick={() => zoomBy(1 / 1.5)} title={tr("放大")} aria-label={tr("放大")}>
                 +
               </antd.Button>
-              <antd.Button size="small" onClick={() => zoomBy(1.5)} title="缩小" aria-label="缩小">
+              <antd.Button size="small" onClick={() => zoomBy(1.5)} title={tr("缩小")} aria-label={tr("缩小")}>
                 −
               </antd.Button>
               <antd.Button

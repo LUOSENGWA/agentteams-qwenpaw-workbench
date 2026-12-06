@@ -34,6 +34,7 @@ const antd = host.antd;
  */
 export function PlanItemRow({ item }: { item: PlanItem }) {
   const t = useThemeColors();
+  const tr = useT();
   const markerColor = item.done
     ? "#52c41a"
     : item.inProgress
@@ -46,7 +47,7 @@ export function PlanItemRow({ item }: { item: PlanItem }) {
   return (
     <div style={{ display: "flex", gap: 8, alignItems: "baseline", padding: "3px 0" }}>
       <span
-        title={MARKER_LABEL[item.marker] || item.marker}
+        title={tr(MARKER_LABEL[item.marker] || item.marker)}
         style={{
           fontFamily: "monospace",
           width: 16,
