@@ -1,3 +1,7 @@
+## 0.5.2-beta9.188 (1.2.9+ unified line · batch 9.188: compact project toolbar · 2026-12-06)
+
+- The project sidebar toolbar is compacted in QwenPaw style: group/new/manage and project actions move into a "⋯" dropdown; only Active/Archived, group filter and search stay inline. A "Project actions" dropdown (move to group/Ungrouped/archive) appears when a project is selected.
+
 ## 0.5.2-beta9.187 (1.2.9+ unified line · batch 9.187: pin label fix · 2026-12-06)
 
 - Fixes the project group pin label from `Pinned` to `Pin` to match `Unpin`; verified the persisted `pinned:true` state.

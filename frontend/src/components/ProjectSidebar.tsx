@@ -331,7 +331,7 @@ export function ProjectSidebar({
         style={{
           display: "flex",
           alignItems: "center",
-          gap: 6,
+          gap: 4,
           flexWrap: "wrap",
           padding: "4px 2px 2px",
         }}
@@ -349,22 +349,18 @@ export function ProjectSidebar({
           size="small"
           value={orgFilter}
           onChange={(v: unknown) => setOrgFilter(String(v))}
-          style={{ width: 116 }}
+          style={{ width: 108 }}
           options={[
             { value: "all", label: tr("全部分组") },
             { value: "__none__", label: tr("未分组") },
             ...org.groups.map((g) => ({ value: g.id, label: g.name })),
           ]}
         />
-        {newGroupName === null ? (
-          <antd.Button size="small" onClick={() => setNewGroupName("")}>
-            + {tr("分组")}
-          </antd.Button>
-        ) : (
+        {newGroupName === null ? null : (
           <antd.Input
             size="small"
             autoFocus
-            style={{ width: 110 }}
+            style={{ width: 100 }}
             placeholder={tr("分组名称")}
             value={newGroupName}
             onChange={(e: { target: { value: string } }) => setNewGroupName(e.target.value)}
@@ -378,39 +374,43 @@ export function ProjectSidebar({
             }}
           />
         )}
-        <antd.Button size="small" onClick={() => setGroupManagerOpen(true)}>
-          {tr("管理分组")}
-        </antd.Button>
-        <ProjectGroupManager
-          open={groupManagerOpen}
-          groups={org.groups}
-          onClose={() => setGroupManagerOpen(false)}
-          onRename={renameProjectGroup}
-          onMove={moveProjectGroup}
-          onDelete={deleteProjectGroup}
-          onTogglePin={toggleProjectGroupPin}
-        />
+        <antd.Dropdown
+          trigger={["click"]}
+          menu={{
+            items: [
+              { key: "new", label: tr("新建分组"), onClick: () => setNewGroupName("") },
+              { key: "manage", label: tr("管理分组"), onClick: () => setGroupManagerOpen(true) },
+            ],
+          }}
+        >
+          <antd.Button size="small" title={tr("分组操作")}>⋯</antd.Button>
+        </antd.Dropdown>
         {selectedProjectId ? (
-          <>
-            <antd.Button
-              size="small"
-              onClick={() => {
-                if (orgFilter === "all" || orgFilter === "__none__") return;
-                assignProjectGroup(selectedProjectId, orgFilter);
-              }}
-              disabled={orgFilter === "all" || orgFilter === "__none__"}
-            >
-              {tr("移入分组")}
-            </antd.Button>
-            <antd.Button
-              size="small"
-              onClick={() =>
-                setProjectArchived(selectedProjectId, orgTab === "active")
-              }
-            >
-              {orgTab === "active" ? tr("归档") : tr("取消归档")}
-            </antd.Button>
-          </>
+          <antd.Dropdown
+            trigger={["click"]}
+            menu={{
+              items: [
+                ...org.groups.map((g) => ({
+                  key: "g:" + g.id,
+                  label: g.name,
+                  onClick: () => assignProjectGroup(selectedProjectId, g.id),
+                })),
+                {
+                  key: "__none__",
+                  label: tr("未分组"),
+                  onClick: () => assignProjectGroup(selectedProjectId, null),
+                },
+                { type: "divider" as const },
+                {
+                  key: "archive",
+                  label: orgTab === "active" ? tr("归档") : tr("取消归档"),
+                  onClick: () => setProjectArchived(selectedProjectId, orgTab === "active"),
+                },
+              ],
+            }}
+          >
+            <antd.Button size="small" title={tr("项目操作")}>{tr("项目操作")}</antd.Button>
+          </antd.Dropdown>
         ) : null}
       </div>
       {viewForm === "graph" ? (
