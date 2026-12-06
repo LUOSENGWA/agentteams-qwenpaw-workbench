@@ -1,3 +1,6 @@
+## 0.5.2-beta9.170 (1.2.9+ unified line · batch 9.170: Pi configuration card visibility · 2026-12-06)
+
+- Fixes the Pi worker "Runtime config" card being hidden by the surface gate: Pi workers now always expose it, opening the Pi runtime/model/provider/image/team/room summary and shortcuts.
 ## 0.5.2-beta9.169 (1.2.9+ unified line · batch 9.169: workflow task detail hydration · 2026-12-06)
 
 - Project workflow reads now hydrate `tasks_detail` from the authoritative task surface when the legacy project view returns an empty task list, restoring task groups and room attribution in the workflow overview.

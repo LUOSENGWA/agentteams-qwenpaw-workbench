@@ -159,7 +159,7 @@ export default function ResourceCards({
     const list: ResourceCardDef[] = [];
     // 「运行配置」：qwenpaw → 既有 5 分区面板；其他运行时 → 仅当该运行时
     // 声明了 surface 才出卡（surface 驱动，没声明 = 没卡）。
-    if (!nonQwenpaw || surfaceReady) {
+    if (!nonQwenpaw || surfaceReady || (worker.runtime ?? "").trim().toLowerCase() === "pi") {
       list.push({
         id: "cfg",
         title: tr("运行配置"),
