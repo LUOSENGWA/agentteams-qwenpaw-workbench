@@ -51,6 +51,25 @@ export function createProjectGroup(name: string): ProjectGroup {
   return g;
 }
 
+export function renameProjectGroup(id: string, name: string): void {
+  const next = name.trim();
+  if (!next) return;
+  commit({
+    ...state,
+    groups: state.groups.map((g) => (g.id === id ? { ...g, name: next } : g)),
+  });
+}
+
+export function moveProjectGroup(id: string, delta: -1 | 1): void {
+  const index = state.groups.findIndex((g) => g.id === id);
+  const target = index + delta;
+  if (index < 0 || target < 0 || target >= state.groups.length) return;
+  const groups = [...state.groups];
+  const [group] = groups.splice(index, 1);
+  groups.splice(target, 0, group);
+  commit({ ...state, groups });
+}
+
 export function deleteProjectGroup(id: string): void {
   const projectGroup = { ...state.projectGroup };
   for (const pid of Object.keys(projectGroup)) if (projectGroup[pid] === id) delete projectGroup[pid];

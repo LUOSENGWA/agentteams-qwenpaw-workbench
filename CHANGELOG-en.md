@@ -1,3 +1,6 @@
+## 0.5.2-beta9.183 (1.2.9+ unified line · batch 9.183: project group management · 2026-12-06)
+
+- Adds QwenPaw-style project group management: rename, move up/down and delete; projects continue to be assigned through "Move to group". All labels are localized.
 ## 0.5.2-beta9.182 (1.2.9+ unified line · batch 9.182: project-room node name/ownership · 2026-12-06)
 
 - Workflow overview project-room nodes now use the event room name, falling back to the task-group title when absent, instead of a generic "Project room"; the room id falls back to task-detail room ids so nodes are distinguishable.

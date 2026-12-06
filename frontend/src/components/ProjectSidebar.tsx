@@ -19,12 +19,16 @@ import { TASK_STATUS_LABEL } from "../kanban/types";
 import { useThemeColors } from "../theme";
 import { MessageIcon, SearchIcon } from "./icons";
 import { ProjectRoomsColumn } from "./ProjectRoomsColumn";
+import ProjectGroupManager from "./ProjectGroupManager";
 import { TopologyView } from "../workflowboard/TopologyView";
 import {
   assignProjectGroup,
   createProjectGroup,
+  deleteProjectGroup,
   isProjectArchived,
+  moveProjectGroup,
   projectGroupOf,
+  renameProjectGroup,
   setProjectArchived,
   useProjectOrg,
 } from "../lib/projectOrg";
@@ -177,6 +181,7 @@ export function ProjectSidebar({
   const [orgTab, setOrgTab] = React.useState<"active" | "archived">("active");
   const [orgFilter, setOrgFilter] = React.useState<string>("all");
   const [newGroupName, setNewGroupName] = React.useState<string | null>(null);
+  const [groupManagerOpen, setGroupManagerOpen] = React.useState(false);
   const orgScoped = React.useMemo(() => {
     return scopedProjects.filter((p) => {
       if (orgTab === "archived" !== isProjectArchived(p.runId)) return false;
@@ -349,6 +354,17 @@ export function ProjectSidebar({
             }}
           />
         )}
+        <antd.Button size="small" onClick={() => setGroupManagerOpen(true)}>
+          {tr("管理分组")}
+        </antd.Button>
+        <ProjectGroupManager
+          open={groupManagerOpen}
+          groups={org.groups}
+          onClose={() => setGroupManagerOpen(false)}
+          onRename={renameProjectGroup}
+          onMove={moveProjectGroup}
+          onDelete={deleteProjectGroup}
+        />
         {selectedProjectId ? (
           <>
             <antd.Button
