@@ -392,18 +392,18 @@ export function ProjectSidebar({
               items: [
                 ...org.groups.map((g) => ({
                   key: "g:" + g.id,
-                  label: g.name,
+                  label: <span data-testid={"move-group-" + g.id}>{g.name}</span>,
                   onClick: () => assignProjectGroup(selectedProjectId, g.id),
                 })),
                 {
                   key: "__none__",
-                  label: tr("未分组"),
+                  label: <span data-testid="move-group-none">{tr("未分组")}</span>,
                   onClick: () => assignProjectGroup(selectedProjectId, null),
                 },
                 { type: "divider" as const },
                 {
                   key: "archive",
-                  label: orgTab === "active" ? tr("归档") : tr("取消归档"),
+                  label: <span data-testid="project-archive">{orgTab === "active" ? tr("归档") : tr("取消归档")}</span>,
                   onClick: () => setProjectArchived(selectedProjectId, orgTab === "active"),
                 },
               ],
