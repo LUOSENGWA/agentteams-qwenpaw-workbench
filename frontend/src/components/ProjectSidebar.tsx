@@ -182,6 +182,7 @@ export function ProjectSidebar({
   const [orgFilter, setOrgFilter] = React.useState<string>("all");
   const [newGroupName, setNewGroupName] = React.useState<string | null>(null);
   const [groupManagerOpen, setGroupManagerOpen] = React.useState(false);
+  const [collapsedGroups, setCollapsedGroups] = React.useState<Record<string, boolean>>({});
   const orgScoped = React.useMemo(() => {
     return scopedProjects.filter((p) => {
       if (orgTab === "archived" !== isProjectArchived(p.runId)) return false;
@@ -229,6 +230,28 @@ export function ProjectSidebar({
     setCustomOrder(seeded);
     writeCustomOrder(seeded);
   }, [sort, customOrder.length, projects]);
+
+  const groupedRows = React.useMemo(() => {
+    if (org.groups.length === 0) {
+      return visible.map((ev) => ({ kind: "project" as const, ev }));
+    }
+    const rows: Array<
+      | { kind: "group"; id: string; name: string; count: number }
+      | { kind: "project"; ev: (typeof visible)[number] }
+    > = [];
+    const append = (id: string, name: string, items: typeof visible) => {
+      if (items.length === 0) return;
+      rows.push({ kind: "group", id, name, count: items.length });
+      if (!collapsedGroups[id]) {
+        for (const ev of items) rows.push({ kind: "project", ev });
+      }
+    };
+    for (const group of org.groups) {
+      append(group.id, group.name, visible.filter((ev) => projectGroupOf(ev.runId) === group.id));
+    }
+    append("__none__", tr("未分组"), visible.filter((ev) => !projectGroupOf(ev.runId)));
+    return rows;
+  }, [org.groups, visible, collapsedGroups, tr]);
 
   const selectedEv =
     projects.find((p) => p.runId === selectedProjectId) ?? null;
@@ -428,7 +451,46 @@ export function ProjectSidebar({
         </div>
       ) : (
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "0 6px 8px" }}>
-          {visible.map((ev) => {
+          {groupedRows.map((row) => {
+            if (row.kind === "group") {
+              const collapsed = !!collapsedGroups[row.id];
+              return (
+                <div
+                  key={"group:" + row.id}
+                  onClick={() =>
+                    setCollapsedGroups((prev) => ({ ...prev, [row.id]: !prev[row.id] }))
+                  }
+                  onDragOver={(e) => {
+                    if (!dragId) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (!dragId) return;
+                    assignProjectGroup(dragId, row.id === "__none__" ? null : row.id);
+                    setDragId(null);
+                  }}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 5,
+                    padding: "5px 6px 3px",
+                    marginTop: 4,
+                    borderRadius: 6,
+                    cursor: "pointer",
+                    background: t.border,
+                    color: t.textSecondary,
+                    fontSize: 11.5,
+                  }}
+                >
+                  {collapsed ? <ChevronRightIcon size={11} /> : <ChevronDownIcon size={11} />}
+                  <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{row.name}</span>
+                  <span>{row.count}</span>
+                </div>
+              );
+            }
+            const ev = row.ev;
             const isOpen = !!expanded[ev.runId];
             const selected = selectedProjectId === ev.runId;
             const tasks = ev.taskDetails ?? [];

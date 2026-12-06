@@ -1,3 +1,7 @@
+## 0.5.2-beta9.184 (1.2.9+ unified line · batch 9.184: project group headers/collapse/drag · 2026-12-06)
+
+- Projects render under group headers with name and count; clicking a header collapses/expands it.
+- Dragging a project row onto a group header moves the project into that group, and onto the Ungrouped header removes it. With no groups the flat list is unchanged.
 ## 0.5.2-beta9.183 (1.2.9+ unified line · batch 9.183: project group management · 2026-12-06)
 
 - Adds QwenPaw-style project group management: rename, move up/down and delete; projects continue to be assigned through "Move to group". All labels are localized.
