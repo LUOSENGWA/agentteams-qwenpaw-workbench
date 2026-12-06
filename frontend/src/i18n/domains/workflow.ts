@@ -457,6 +457,12 @@ export const workflowDict: Record<string, { en: string }> = {
   "确定删除「{n}」？有子节点时会被拒绝。": {
     en: "Delete \"{n}\"? Nodes with children are rejected.",
   },
+  "知识库 L2 团队只读视图待接入": {
+    en: "L2 team knowledge view pending",
+  },
+  "当前 Knowledge 页只提供 L1 管理视图（manager tree/graph 为 L1-only）；L2 团队作用域知识面待服务端 scoped API 接入后开放。": {
+    en: "This page currently exposes the L1 management view only (manager tree/graph are L1-only). The scoped L2 knowledge surface opens once the server-side scoped API lands.",
+  },
   "暂无子项目——项目树 API 创建后显示": {
     en: "No subprojects yet — they appear after the project tree API creates them",
   },

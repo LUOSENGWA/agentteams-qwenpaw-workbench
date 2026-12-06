@@ -31,6 +31,7 @@ function KnowledgeBase(props: { refreshTick?: number; isAdmin?: boolean }) {
   const [kbStatus, setKbStatus] = React.useState<"" | "not-wired" | "not-deployed" | "error">("");
 
   React.useEffect(() => {
+    if (!isAdmin) return;
     let dead = false;
     void probeKnowledgeScopes().then((r) => {
       if (dead) return;
@@ -39,11 +40,18 @@ function KnowledgeBase(props: { refreshTick?: number; isAdmin?: boolean }) {
     return () => {
       dead = true;
     };
-  }, []);
+  }, [isAdmin]);
 
   // 探测：有 Controller token 且远端有 Agent → 可用；否则置 probeError 供指引。
   // （去掉 setMode——纯远端无 mode 概念。）
   const probe = React.useCallback(() => {
+    if (!isAdmin) {
+      // Manager tree/graph is L1-only in the connector; L2 has no scoped
+      // knowledge surface yet, so skip the guaranteed-403 probes.
+      setProbing(false);
+      setRemoteAvailable(false);
+      return;
+    }
     setProbing(true);
     setProbeError("");
     void fetchKbAgents()
@@ -61,7 +69,6 @@ function KnowledgeBase(props: { refreshTick?: number; isAdmin?: boolean }) {
         // 首帧可见时若恰好撞上冷算 = 用户等 3.7s；预热后首帧请求命中 SWR
         // （盘+30s 内存）。fire-and-forget：目标 = 首个 agent（无记忆回退值）
         // + 记忆 agent；失败静默（= 退回现状，下次访问冷算），绝不阻塞首帧。
-        if (!isAdmin) return; // L1-only manager tree/graph; L2 has no manager KB surface
         const remembered = loadKbState().agent;
         const targets = Array.from(
           new Set([list[0]?.name, remembered].filter((x): x is string => !!x)),
@@ -93,6 +100,18 @@ function KnowledgeBase(props: { refreshTick?: number; isAdmin?: boolean }) {
         : kbStatus === "error"
           ? tr("Knowledge API 暂不可用")
           : null;
+  if (!isAdmin) {
+    return (
+      <antd.Alert
+        type="info"
+        showIcon
+        message={tr("知识库 L2 团队只读视图待接入")}
+        description={tr(
+          "当前 Knowledge 页只提供 L1 管理视图（manager tree/graph 为 L1-only）；L2 团队作用域知识面待服务端 scoped API 接入后开放。",
+        )}
+      />
+    );
+  }
   return (
     <antd.Space direction="vertical" size={10} style={{ width: "100%" }}>
       {kbTag ? (
