@@ -1,3 +1,6 @@
+## 0.5.2-beta9.175 (1.2.9+ unified line · batch 9.175: smooth project DAG edges · 2026-12-06)
+
+- Project task-topology dependency edges now use smooth cubic S-curves instead of kinked orthogonal paths, with consistent source-bottom to target-top anchors to remove visual misalignment.
 ## 0.5.2-beta9.174 (1.2.9+ unified line · batch 9.174: topology canvas orientation/spacing/zoom anchor + Pi card i18n · 2026-12-06)
 
 - Orientation now follows the **canvas** aspect ratio via ResizeObserver: wide canvas stays left-to-right, narrow/tall canvas switches top-to-bottom; spacing is wider and project blocks stack vertically.

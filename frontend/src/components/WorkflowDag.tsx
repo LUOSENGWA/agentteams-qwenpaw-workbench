@@ -287,27 +287,21 @@ export function WorkflowDagSvg(props: {
         const off = 6;
         let d: string;
         if (orientation === "vertical") {
-          const mx = (x1 + x2) / 2;
-          const sy = y2 >= y1 ? 1 : -1;
-          const rr = Math.min(r, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2);
-          d =
-            "M " + x1 + " " + y1 +
-            " L " + (mx - rr) + " " + y1 +
-            " Q " + mx + " " + y1 + ", " + mx + " " + (y1 + sy * rr) +
-            " L " + mx + " " + (y2 - sy * rr) +
-            " Q " + mx + " " + y2 + ", " + (mx + sy * rr) + " " + y2 +
-            " L " + (x2 - off) + " " + y2;
-        } else {
-          const my = (y1 + y2) / 2;
+          const dy = y2 - y1;
+          const dx = x2 - x1;
           const sx = x2 >= x1 ? 1 : -1;
-          const rr = Math.min(r, Math.abs(x2 - x1) / 2, Math.abs(my - y1) / 2);
+          const endX = x2 - sx * off;
           d =
             "M " + x1 + " " + y1 +
-            " L " + x1 + " " + (my - rr) +
-            " Q " + x1 + " " + my + ", " + (x1 + sx * rr) + " " + my +
-            " L " + (x2 - sx * rr) + " " + my +
-            " Q " + x2 + " " + my + ", " + x2 + " " + (my + rr) +
-            " L " + x2 + " " + (y2 - off);
+            " C " + (x1 + dx * 0.5) + " " + (y1 + dy * 0.15) + ", " +
+            (x2 - dx * 0.5) + " " + (y2 - dy * 0.15) + ", " + endX + " " + y2;
+        } else {
+          const dy = y2 - y1;
+          const endY = y2 - off;
+          d =
+            "M " + x1 + " " + y1 +
+            " C " + x1 + " " + (y1 + dy * 0.5) + ", " +
+            x2 + " " + (y2 - dy * 0.5) + ", " + x2 + " " + endY;
         }
         return (
           <g key={`edge-${i}`}>
