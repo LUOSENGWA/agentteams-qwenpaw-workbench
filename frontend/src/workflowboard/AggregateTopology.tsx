@@ -221,11 +221,12 @@ export function buildAggTree(
 
 type Pos = { x: number; y: number };
 
-/** 分层树布局：项目从 y 光标顺序排；父节点 y = 首末可见子节点 y 中点，
- * 子节点在父右侧列；每条边只在列间空隙竖直走线，不穿节点。 */
+/** 分层树布局：横向 = 层级从左到右、叶子按 y 顺序排；纵向 = 层级从上到下、
+ * 叶子按 x 顺序排。屏幕比例由调用方决定方向，边只在层间空隙走线。 */
 export function layoutAggTree(
   nodes: Map<string, AggNode>,
   visible: Set<string>,
+  orientation: "horizontal" | "vertical" = "horizontal",
 ): { pos: Map<string, Pos>; edges: { from: string; to: string }[]; width: number; height: number } {
   const pos = new Map<string, Pos>();
   const edges: { from: string; to: string }[] = [];
@@ -233,34 +234,75 @@ export function layoutAggTree(
   nodes.forEach((n) => {
     if (!n.parent && visible.has(n.id)) roots.push(n.id);
   });
+  const vertical = orientation === "vertical";
+  const rowStep = vertical ? CARD_H + 48 : ROW_H;
+  const colStep = vertical ? CARD_W.workflow + 40 : COL_W;
   let cursor = 0;
   const place = (id: string, depth: number): number => {
     const n = nodes.get(id)!;
     const kids = n.children.filter((c) => visible.has(c));
-    let y: number;
+    let lane: number;
     if (kids.length === 0) {
-      y = PAD + cursor * ROW_H;
+      lane = PAD + cursor * colStep;
       cursor += 1;
-      pos.set(id, { x: PAD + depth * COL_W, y });
-      return y;
+      pos.set(id, vertical ? { x: lane, y: PAD + depth * rowStep } : { x: PAD + depth * COL_W, y: lane });
+      return lane;
     }
-    const ys: number[] = [];
+    const lanes: number[] = [];
     kids.forEach((c) => {
       edges.push({ from: id, to: c });
-      ys.push(place(c, depth + 1));
+      lanes.push(place(c, depth + 1));
     });
-    y = (ys[0] + ys[ys.length - 1]) / 2;
-    pos.set(id, { x: PAD + depth * COL_W, y });
-    return y;
+    lane = (lanes[0] + lanes[lanes.length - 1]) / 2;
+    pos.set(id, vertical ? { x: lane, y: PAD + depth * rowStep } : { x: PAD + depth * COL_W, y: lane });
+    return lane;
   };
   roots.forEach((r) => {
     cursor += 0.35;
     place(r, 0);
   });
+  if (vertical) {
+    let nextRootY = PAD;
+    let maxX = PAD;
+    roots.forEach((root) => {
+      let laneCursor = 0;
+      let blockBottom = nextRootY + CARD_H;
+      const placeRoot = (id: string, depth: number): number => {
+        const n = nodes.get(id)!;
+        const kids = n.children.filter((c) => visible.has(c));
+        let lane: number;
+        if (kids.length === 0) {
+          lane = PAD + laneCursor * colStep;
+          laneCursor += 1;
+          maxX = Math.max(maxX, lane + CARD_W.workflow);
+          pos.set(id, { x: lane, y: nextRootY + depth * rowStep });
+          blockBottom = Math.max(blockBottom, nextRootY + depth * rowStep + CARD_H);
+          return lane;
+        }
+        const lanes: number[] = [];
+        kids.forEach((c) => {
+          edges.push({ from: id, to: c });
+          lanes.push(placeRoot(c, depth + 1));
+        });
+        lane = (lanes[0] + lanes[lanes.length - 1]) / 2;
+        pos.set(id, { x: lane, y: nextRootY + depth * rowStep });
+        blockBottom = Math.max(blockBottom, nextRootY + depth * rowStep + CARD_H);
+        return lane;
+      };
+      placeRoot(root, 0);
+      nextRootY = blockBottom + 28;
+    });
+    return { pos, edges, width: Math.max(PAD * 2, maxX + PAD), height: nextRootY };
+  }
   const maxDepth = 3;
   const height = PAD * 2 + Math.max(1, cursor) * ROW_H;
   const width = PAD * 2 + maxDepth * COL_W + CARD_W.workflow;
   return { pos, edges, width, height };
+}
+
+function verticalPath(x1: number, y1: number, x2: number, y2: number): string {
+  const midY = (y1 + y2) / 2;
+  return "M " + x1 + " " + y1 + " L " + x1 + " " + midY + " L " + x2 + " " + midY + " L " + x2 + " " + (y2 - 7);
 }
 
 function orthPath(x1: number, y1: number, x2: number, y2: number, r = 12, off = 7): string {
@@ -434,7 +476,17 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     return set;
   }, [nodes, expanded]);
 
-  const layout = React.useMemo(() => layoutAggTree(nodes, visible), [nodes, visible]);
+  const [viewport, setViewport] = React.useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  React.useEffect(() => {
+    const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const vertical = viewport.w < 900 || viewport.h > viewport.w * 1.05;
+  const layout = React.useMemo(
+    () => layoutAggTree(nodes, visible, vertical ? "vertical" : "horizontal"),
+    [nodes, visible, vertical],
+  );
 
   React.useEffect(() => {
     const el = contentRef.current;
@@ -519,6 +571,14 @@ export function AggregateTopology(props: AggregateTopologyProps) {
       y: Math.max(0, (bh - layout.height * next) / 2),
     });
   };
+
+  React.useEffect(() => {
+    // Fit the canvas when the responsive orientation flips; a user zoom after
+    // that is preserved until the next flip.
+    const id = window.requestAnimationFrame(() => zoomToFit());
+    return () => window.cancelAnimationFrame(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vertical]);
 
   const startHResize = React.useCallback((ev: ReactNS.MouseEvent) => {
     ev.preventDefault();
@@ -668,16 +728,16 @@ export function AggregateTopology(props: AggregateTopologyProps) {
               const parent = nodes.get(e.from);
               const child = nodes.get(e.to);
               if (!a || !b || !parent || !child) return null;
-              const x1 = a.x + CARD_W[parent.kind];
-              const y1 = a.y + CARD_H / 2;
-              const x2 = b.x;
-              const y2 = b.y + CARD_H / 2;
+              const x1 = vertical ? a.x + CARD_W[parent.kind] / 2 : a.x + CARD_W[parent.kind];
+              const y1 = vertical ? a.y + CARD_H : a.y + CARD_H / 2;
+              const x2 = vertical ? b.x + CARD_W[child.kind] / 2 : b.x;
+              const y2 = vertical ? b.y : b.y + CARD_H / 2;
               const color = edgeColor(child.status);
               const running = isRunning(child.status);
               const stopped = child.status === "blocked" || child.status === "failed";
               const done = child.status === "done" || child.status === "completed";
               const planned = child.status === "planned" || child.status === "unknown";
-              const d = orthPath(x1, y1, x2, y2);
+              const d = vertical ? verticalPath(x1, y1, x2, y2) : orthPath(x1, y1, x2, y2);
               return (
                 <g key={"e" + i}>
                   <path

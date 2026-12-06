@@ -1,3 +1,7 @@
+## 0.5.2-beta9.172 (1.2.9+ unified line · batch 9.172: responsive topology orientation · 2026-12-06)
+
+- The workflow topology now switches direction with the viewport: left-to-right layering on wide screens and top-to-bottom layering on narrow/portrait screens, with automatic fit.
+- Vertical layout stacks project blocks downwards to avoid horizontal overflow on narrow screens; orientation changes trigger a fit while manual zoom is preserved until the next change.
 ## 0.5.2-beta9.170 (1.2.9+ unified line · batch 9.170: Pi configuration card visibility · 2026-12-06)
 
 - Fixes the Pi worker "Runtime config" card being hidden by the surface gate: Pi workers now always expose it, opening the Pi runtime/model/provider/image/team/room summary and shortcuts.
