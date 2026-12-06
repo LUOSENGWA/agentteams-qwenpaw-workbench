@@ -83,7 +83,10 @@ export default function SubprojectTree({ projectId }: { projectId: string }) {
   const doDelete = React.useCallback(
     async (nodeId: string) => {
       try {
-        await deleteProjectNode(projectId, nodeId);
+        const hasChildren = (state.status === "ok" ? state.nodes : []).some(
+          (x) => x.parent_node_id === nodeId,
+        );
+        await deleteProjectNode(projectId, nodeId, hasChildren);
         antd.message.success(tr("子项目已删除"));
         setPendingDelete(null);
         reload();
@@ -91,7 +94,7 @@ export default function SubprojectTree({ projectId }: { projectId: string }) {
         antd.message.error(String((e as Error)?.message || e));
       }
     },
-    [projectId, reload, tr],
+    [projectId, reload, tr, state],
   );
 
   const nodes = state.status === "ok" ? state.nodes : [];
@@ -154,6 +157,7 @@ export default function SubprojectTree({ projectId }: { projectId: string }) {
         <div style={{ maxHeight: 140, overflowY: "auto", marginTop: 4 }}>
           {nodes.map((n) => {
             const depth = Math.max(0, (n.path || "").split("/").length - 1);
+            const hasChildren = nodes.some((x) => x.parent_node_id === n.node_id);
             return (
               <div
                 key={n.node_id}
@@ -218,7 +222,7 @@ export default function SubprojectTree({ projectId }: { projectId: string }) {
                       style={{ padding: "0 4px", height: 20, fontSize: 10.5 }}
                       onClick={() => void doDelete(n.node_id)}
                     >
-                      {tr("确定删除？")}
+                      {hasChildren ? tr("含子节点删除") : tr("确定删除？")}
                     </antd.Button>
                     <antd.Button
                       size="small"

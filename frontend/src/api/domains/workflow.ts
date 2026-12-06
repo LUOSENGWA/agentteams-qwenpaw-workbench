@@ -1368,9 +1368,11 @@ export async function createProjectNode(
 export async function deleteProjectNode(
   projectId: string,
   nodeId: string,
+  recursive = false,
 ): Promise<void> {
+  const q = recursive ? "?recursive=1" : "";
   await requestJson(
-    `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/nodes/${encodeURIComponent(nodeId)}`,
+    `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/nodes/${encodeURIComponent(nodeId)}${q}`,
     { method: "DELETE" },
   );
 }

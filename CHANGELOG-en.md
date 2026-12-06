@@ -1,3 +1,10 @@
+## 0.5.2-beta9.157 (1.2.9+ unified line · batch 9.157: recursive subproject deletion · 2026-12-06)
+
+> Accumulated since beta9.113: shared aggregate topology on home/project pages, dashboard-aligned task board, restored skill center, external-agent management, and the project subproject tree (read/create/delete/nest). This batch adds recursive deletion.
+
+- Subproject tree: deleting a parent shows "Delete with children" and removes the whole subtree; leaves keep single-node deletion.
+- Service/controller accept explicit `?recursive=1` cascades (a parent delete without it returns 400; no implicit cascade).
+- Native-operation plan fencing: `started` operations are never reopened, preventing concurrent duplicate dispatch.
 ## 0.5.2-beta9.113 (1.2.9+ unified line · batch 9.113: task board is a bottom drawer · 2026-12-05)
 
 > Per user request: the task board opens as a bottom sheet drawer (88vh) instead of a standalone page;

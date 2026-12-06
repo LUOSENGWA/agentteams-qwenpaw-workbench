@@ -452,6 +452,7 @@ export const workflowDict: Record<string, { en: string }> = {
   "子项目已创建": { en: "Subproject created" },
   "子项目已删除": { en: "Subproject deleted" },
   "确定删除？": { en: "Confirm delete?" },
+  "含子节点删除": { en: "Delete with children" },
   "删除子项目": { en: "Delete subproject" },
   "确定删除「{n}」？有子节点时会被拒绝。": {
     en: "Delete \"{n}\"? Nodes with children are rejected.",
