@@ -243,7 +243,7 @@ export function layoutAggTree(
     const kids = n.children.filter((c) => visible.has(c));
     let lane: number;
     if (kids.length === 0) {
-      lane = PAD + cursor * colStep;
+      lane = PAD + cursor * (vertical ? colStep : ROW_H);
       cursor += 1;
       pos.set(id, vertical ? { x: lane, y: PAD + depth * rowStep } : { x: PAD + depth * COL_W, y: lane });
       return lane;

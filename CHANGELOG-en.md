@@ -1,3 +1,7 @@
+## 0.5.2-beta9.179 (1.2.9+ unified line · batch 9.179: topology row-spacing bug · 2026-12-06)
+
+- Fixes the workflow overview leaf row spacing: after the orientation refactor the horizontal layout still used `colStep` (224 px) as the row step, producing huge vertical gaps; horizontal now uses `ROW_H` (54 px) while vertical uses `colStep`.
+- QP002 at 1500x1000 shows normal row spacing; both ends pass battery 28/28.
 ## 0.5.2-beta9.178 (1.2.9+ unified line · batch 9.178: L2 team management scope + tighter topology · 2026-12-06)
 
 - Corrects L1/L2 permissions: worker runtime config/LLM/env/upgrade cards are no longer hidden solely because there is no L1 token; L2 (matrix_scoped, permissionLevel≤2) can open and manage workers of its own teams, while delete/runtime-switch remain gated by backend policy and `canControl`.
