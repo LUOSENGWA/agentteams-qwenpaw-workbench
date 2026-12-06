@@ -8,7 +8,13 @@
 import type { WorkflowEvent } from "../api";
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
-import { UserIcon, CloseIcon, SearchIcon } from "../components/icons";
+import {
+  ArchiveIcon,
+  CloseIcon,
+  CommentIcon,
+  SearchIcon,
+  UserIcon,
+} from "../components/icons";
 import { WbTooltip } from "../components/WbTooltip";
 import { boardModeForWidth, type BoardMode } from "../boardMode";
 import { useWbViewport } from "../WbViewportContext";
@@ -232,15 +238,17 @@ export function BoardCard(props: {
         {(taskId && onOpenNotes) || canCancel || canMoveOut ? (
           <span style={{ marginLeft: "auto", display: "flex", gap: 2 }}>
             {taskId && onOpenNotes ? (
-              <antd.Button
-                size="small"
-                type="text"
-                style={{ padding: "0 4px", height: 20 }}
-                title={tr("备注")}
-                onClick={() => onOpenNotes(taskId, task.runId)}
-              >
-                {tr("备注")}
-              </antd.Button>
+              <WbTooltip title={tr("备注")}>
+                <antd.Button
+                  size="small"
+                  type="text"
+                  aria-label={tr("备注")}
+                  style={{ padding: "0 4px", height: 20 }}
+                  onClick={() => onOpenNotes(taskId, task.runId)}
+                >
+                  <CommentIcon size={12} />
+                </antd.Button>
+              </WbTooltip>
             ) : null}
             {canMoveOut ? (
               <WbTooltip title={tr("移出看板（从项目任务图删除，经 replan 提交，不可恢复）")}>
@@ -252,7 +260,7 @@ export function BoardCard(props: {
                   style={{ padding: "0 4px", height: 20, fontSize: 10.5 }}
                   onClick={() => setMoveOutOpen(true)}
                 >
-                  {tr("移出")}
+                  <ArchiveIcon size={12} />
                 </antd.Button>
               </WbTooltip>
             ) : null}
