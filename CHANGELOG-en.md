@@ -1,3 +1,7 @@
+## 0.5.2-beta9.190（1.2.9+ 统一线 · 批次 9 子批 190：项目操作改为行内菜单 · 2026-12-06）
+
+- 移除工具区「Project actions」大按钮；项目行尾新增「⋯」菜单（移入分组/未分组/归档），更贴近 QwenPaw；分组存在时项目行可拖拽到分组头。
+
 ## 0.5.2-beta9.189 (1.2.9+ unified line · batch 9.189: project action menu test ids · 2026-12-06)
 
 - Adds stable `data-testid` attributes to the move-to-group/ungrouped/archive menu items; Playwright verifies PI3 moves into MenuTest and the persisted projectGroup mapping is written.

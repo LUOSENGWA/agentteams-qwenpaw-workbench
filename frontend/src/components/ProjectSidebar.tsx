@@ -385,33 +385,6 @@ export function ProjectSidebar({
         >
           <antd.Button size="small" title={tr("分组操作")}>⋯</antd.Button>
         </antd.Dropdown>
-        {selectedProjectId ? (
-          <antd.Dropdown
-            trigger={["click"]}
-            menu={{
-              items: [
-                ...org.groups.map((g) => ({
-                  key: "g:" + g.id,
-                  label: <span data-testid={"move-group-" + g.id}>{g.name}</span>,
-                  onClick: () => assignProjectGroup(selectedProjectId, g.id),
-                })),
-                {
-                  key: "__none__",
-                  label: <span data-testid="move-group-none">{tr("未分组")}</span>,
-                  onClick: () => assignProjectGroup(selectedProjectId, null),
-                },
-                { type: "divider" as const },
-                {
-                  key: "archive",
-                  label: <span data-testid="project-archive">{orgTab === "active" ? tr("归档") : tr("取消归档")}</span>,
-                  onClick: () => setProjectArchived(selectedProjectId, orgTab === "active"),
-                },
-              ],
-            }}
-          >
-            <antd.Button size="small" title={tr("项目操作")}>{tr("项目操作")}</antd.Button>
-          </antd.Dropdown>
-        ) : null}
       </div>
       {viewForm === "graph" ? (
         // beta9.43 P12：图形态 = 左栏内 portfolio/group 级缩略 TopologyView
@@ -503,7 +476,7 @@ export function ProjectSidebar({
                   onClick={() =>
                     selected ? onClearSelection() : onSelectProject(ev.runId)
                   }
-                  draggable={sort === "custom"}
+                  draggable={sort === "custom" || org.groups.length > 0}
                   onDragStart={(e) => {
                     setDragId(ev.runId);
                     e.dataTransfer.effectAllowed = "move";
@@ -618,6 +591,50 @@ export function ProjectSidebar({
                   >
                     {ev.status || "—"}
                   </antd.Tag>
+                  <antd.Dropdown
+                    trigger={["click"]}
+                    menu={{
+                      items: [
+                        ...org.groups.map((g) => ({
+                          key: "g:" + g.id,
+                          label: <span data-testid={"row-move-group-" + g.id}>{g.name}</span>,
+                          onClick: () => assignProjectGroup(ev.runId, g.id),
+                        })),
+                        {
+                          key: "__none__",
+                          label: <span data-testid="row-move-none">{tr("未分组")}</span>,
+                          onClick: () => assignProjectGroup(ev.runId, null),
+                        },
+                        { type: "divider" as const },
+                        {
+                          key: "archive",
+                          label: (
+                            <span data-testid="row-archive">
+                              {orgTab === "active" ? tr("归档") : tr("取消归档")}
+                            </span>
+                          ),
+                          onClick: () => setProjectArchived(ev.runId, orgTab === "active"),
+                        },
+                      ],
+                    }}
+                  >
+                    <button
+                      type="button"
+                      data-testid={"project-actions-" + ev.runId}
+                      onClick={(e) => e.stopPropagation()}
+                      title={tr("项目操作")}
+                      style={{
+                        border: "none",
+                        background: "transparent",
+                        cursor: "pointer",
+                        color: t.textSecondary,
+                        padding: "0 2px",
+                        flexShrink: 0,
+                      }}
+                    >
+                      ⋯
+                    </button>
+                  </antd.Dropdown>
                 </div>
                 {isOpen ? (
                   <div style={{ paddingLeft: 14 }}>
