@@ -1016,6 +1016,7 @@ export default function TeamSection({ nav, cols, data, variant }: ManageSectionP
             worker={workerInfo}
             avatarUrl={roomAvatars.get(workerInfo.matrixUserID)?.avatar_url}
             hasToken={data.hasToken}
+            canManage={data.canManage}
             canControl={canControl}
             sessionState={data.workerSessionByName?.[workerInfo.name]}
             onRefreshAdmin={data.onRefreshAdmin}

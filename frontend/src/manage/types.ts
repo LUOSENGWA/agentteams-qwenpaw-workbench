@@ -37,6 +37,8 @@ export interface ManageData {
   attentionPendingByRoom?: Record<string, number>;
   /** 是否已配置 Controller 管理员 token（决定 L1 管理面可用性）。 */
   hasToken?: boolean;
+  /** L1 或 L2 自己团队的管理权（L2 scoped write）；与 hasToken（L1 管理员 token）分开。 */
+  canManage?: boolean;
   /** 顶层 tab 激活标记（human files 30s 轮询门控；稳定 ref，tick 时读——
    * 传 ref 不传 boolean，翻转不击穿 React.memo）。 */
   activeRef?: { current: boolean };

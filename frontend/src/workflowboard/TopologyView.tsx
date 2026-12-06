@@ -511,13 +511,12 @@ export function TopologyView(props: TopologyViewProps) {
                     : hot
                       ? t.text
                       : t.border;
-              // beta9.112：S 形平滑连线（控制点随流向偏移），实线按类型带箭头。
-              const dx = x2 - x1;
-              const dy = y2 - y1;
-              const c1x = horizontalFlow ? x1 + dx * 0.42 : x1 + dx * 0.28;
-              const c1y = horizontalFlow ? y1 + dy * 0.28 : y1 + dy * 0.42;
-              const c2x = horizontalFlow ? x2 - dx * 0.42 : x2 - dx * 0.28;
-              const c2y = horizontalFlow ? y2 - dy * 0.28 : y2 - dy * 0.42;
+              // Orthogonal routing keeps the final segment collinear with the
+              // arrow marker, so project/task topology edges do not look crooked.
+              const mid = horizontalFlow ? (x1 + x2) / 2 : (y1 + y2) / 2;
+              const d = horizontalFlow
+                ? "M " + x1 + " " + y1 + " L " + mid + " " + y1 + " L " + mid + " " + y2 + " L " + (x2 - 7) + " " + y2
+                : "M " + x1 + " " + y1 + " L " + x1 + " " + mid + " L " + x2 + " " + mid + " L " + x2 + " " + (y2 - 7);
               const markerId =
                 e.kind === "depends"
                   ? "url(#topo-arrow-depends)"

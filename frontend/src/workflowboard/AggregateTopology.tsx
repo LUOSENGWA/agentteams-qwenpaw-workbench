@@ -45,10 +45,10 @@ export type AggregateTopologyProps = {
   projectOrder?: string[];
 };
 
-const COL_W = 240;
-const ROW_H = 60;
+const COL_W = 224;
+const ROW_H = 54;
 const KIND_DEPTH: Record<AggKind, number> = { project: 0, subproject: 1, room: 2, workflow: 3 };
-const PAD = 24;
+const PAD = 20;
 const CARD_H = 50;
 const CARD_W: Record<AggKind, number> = {
   project: 178,
@@ -235,8 +235,8 @@ export function layoutAggTree(
     if (!n.parent && visible.has(n.id)) roots.push(n.id);
   });
   const vertical = orientation === "vertical";
-  const rowStep = vertical ? CARD_H + 32 : ROW_H;
-  const colStep = vertical ? CARD_W.workflow + 32 : COL_W;
+  const rowStep = vertical ? CARD_H + 22 : ROW_H;
+  const colStep = vertical ? CARD_W.workflow + 24 : COL_W;
   let cursor = 0;
   const place = (id: string, depth: number): number => {
     const n = nodes.get(id)!;

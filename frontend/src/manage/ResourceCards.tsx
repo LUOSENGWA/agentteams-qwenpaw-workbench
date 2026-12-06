@@ -90,10 +90,12 @@ interface ResourceCardDef {
 export default function ResourceCards({
   worker,
   hasToken,
+  canManage,
   onOpenSettings,
 }: {
   worker: WorkerInfo;
   hasToken?: boolean;
+  canManage?: boolean;
   onOpenSettings?: () => void;
 }) {
   const t = useThemeColors();
@@ -301,7 +303,7 @@ export default function ResourceCards({
     // 极端组合下全空 = 空 grid，布局自适应不塌，面板内部 gate 仍兜底）。
     // 0.5.1-beta1.3：L2（!hasToken）再滤掉 L1 管理面卡（cfg/llm/upgrade）。
     return (nonQwenpaw ? list.filter((c) => !c.qwenpawOnly) : list).filter(
-      (c) => hasToken || !L1_ONLY_CARD_IDS.has(c.id),
+      (c) => (canManage || hasToken) || !L1_ONLY_CARD_IDS.has(c.id),
     );
   }, [worker.envEditable, worker.env, worker.mcpServers, worker.skills, worker.runtime, worker.name, envCount, tr, nonQwenpawRuntime, surfaceReady, wfilesSupported, hasToken]);
 
@@ -332,14 +334,14 @@ export default function ResourceCards({
               key={`surf-${worker.name}`}
               name={worker.name}
               runtime={worker.runtime ?? ""}
-              l1={!!hasToken}
+              l1={!!canManage || !!hasToken}
               sheet
               onChanged={() => invalidateTags(["admin", "teams"])}
             />
           ) : (
             <WorkerRuntimeConfig
               name={worker.name}
-              l1={!!hasToken}
+              l1={!!canManage || !!hasToken}
               onOpenSettings={onOpenSettings}
               sheet
             />
@@ -348,7 +350,7 @@ export default function ResourceCards({
           return (
             <WorkerEnvPanel
               worker={worker}
-              l1={!!hasToken}
+              l1={!!canManage || !!hasToken}
               sheet
               onChanged={() => invalidateTags(["admin"])}
             />
@@ -357,7 +359,7 @@ export default function ResourceCards({
           return (
             <WorkerLlmTuningPanel
               worker={worker}
-              l1={!!hasToken}
+              l1={!!canManage || !!hasToken}
               sheet
               onChanged={() => invalidateTags(["admin"])}
             />
@@ -375,7 +377,7 @@ export default function ResourceCards({
             <WorkerWorkspaceFilesPanel
               key={`wfiles-${worker.name}`}
               worker={worker}
-              l1={!!hasToken}
+              l1={!!canManage || !!hasToken}
               sheet
             />
           );
@@ -385,7 +387,7 @@ export default function ResourceCards({
               key={`surf-mcp-${worker.name}`}
               name={worker.name}
               runtime={worker.runtime ?? ""}
-              l1={!!hasToken}
+              l1={!!canManage || !!hasToken}
               sheet
               bucket="mcp"
               onChanged={() => invalidateTags(["admin", "teams"])}
@@ -425,7 +427,7 @@ export default function ResourceCards({
               key={`surf-skills-${worker.name}`}
               name={worker.name}
               runtime={worker.runtime ?? ""}
-              l1={!!hasToken}
+              l1={!!canManage || !!hasToken}
               sheet
               bucket="skills"
               onChanged={() => invalidateTags(["admin", "teams"])}
@@ -475,7 +477,7 @@ export default function ResourceCards({
               key={`surf-tools-${worker.name}`}
               name={worker.name}
               runtime={worker.runtime ?? ""}
-              l1={!!hasToken}
+              l1={!!canManage || !!hasToken}
               sheet
               bucket="tools"
               onChanged={() => invalidateTags(["admin", "teams"])}
@@ -489,7 +491,7 @@ export default function ResourceCards({
               key={`surf-ch-${worker.name}`}
               name={worker.name}
               runtime={worker.runtime ?? ""}
-              l1={!!hasToken}
+              l1={!!canManage || !!hasToken}
               sheet
               bucket="channels"
               onChanged={() => invalidateTags(["admin", "teams"])}
@@ -503,7 +505,7 @@ export default function ResourceCards({
               key={`surf-appr-${worker.name}`}
               name={worker.name}
               runtime={worker.runtime ?? ""}
-              l1={!!hasToken}
+              l1={!!canManage || !!hasToken}
               sheet
               bucket="approval"
               onChanged={() => invalidateTags(["admin", "teams"])}

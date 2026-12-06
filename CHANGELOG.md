@@ -1,3 +1,8 @@
+## 0.5.2-beta9.178（1.2.9+ 统一线 · 批次 9 子批 178：L2 团队管理权 + 拓扑收紧 · 2026-12-06）
+
+- L1/L2 分权修正：Worker 运行配置/LLM/Env/升级卡不再按 L1 token 整卡隐藏；L2（matrix_scoped，permissionLevel≤2）对**自己的团队**显示并可进入管理，Worker 删除/运行时切换仍按后端权限与 `canControl` 门控。
+- 拓扑间距继续收紧：COL_W 224、ROW_H 54、PAD 20；纵向层级 +22/+24；项目 DAG gapY 44。
+- 项目/任务拓扑（TopologyView）连线改为正交路由，末段与箭头同向，消除斜/歪连线。
 ## 0.5.2-beta9.177（1.2.9+ 统一线 · 批次 9 子批 177：拓扑间距收紧 + 版本号修正 · 2026-12-06）
 
 - 工作流总图间距收紧：`COL_W 240`、`ROW_H 60`、`PAD 24`；纵向 `rowStep = CARD_H+32`、`colStep = CARD_W.workflow+32`；项目页 DAG `gapY 54`。

@@ -133,6 +133,7 @@ export default function WorkerDetailPane({
   worker,
   avatarUrl,
   hasToken,
+  canManage = false,
   canControl = false,
   sessionState,
   onRefreshAdmin,
@@ -145,6 +146,8 @@ export default function WorkerDetailPane({
   /** 头像源（room 成员表 mxc 头像；undefined → 首字母兜底）。 */
   avatarUrl?: string;
   hasToken?: boolean;
+  /** L1 或 L2 自己团队的管理权（L2 scoped write）。 */
+  canManage?: boolean;
   /**
    * Worker 会话态（父层 useWorkerSessionStates 派生，零新增请求）。
    * undefined = 旧 controller 未派生 / 不在团队树内 → 不渲染指示灯。
@@ -175,7 +178,7 @@ export default function WorkerDetailPane({
   const t = useThemeColors();
   const tr = useT();
   const obj = useAvatarUrl(avatarUrl);
-  const l1 = !!hasToken;
+  const l1 = !!canManage || !!hasToken;
   const deniedHint = resourceControlDeniedHint(tr);
   const tracing = tracingUrl(dashboardUrl);
   // 私聊目标：有 MXID 才可私聊（个人房间可选直跳）。
@@ -845,6 +848,7 @@ export default function WorkerDetailPane({
       <ResourceCards
         worker={worker}
         hasToken={hasToken}
+        canManage={canManage}
         onOpenSettings={onOpenSettings}
       />
     </div>

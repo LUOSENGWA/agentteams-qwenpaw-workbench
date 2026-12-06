@@ -1,3 +1,8 @@
+## 0.5.2-beta9.178 (1.2.9+ unified line · batch 9.178: L2 team management scope + tighter topology · 2026-12-06)
+
+- Corrects L1/L2 permissions: worker runtime config/LLM/env/upgrade cards are no longer hidden solely because there is no L1 token; L2 (matrix_scoped, permissionLevel≤2) can open and manage workers of its own teams, while delete/runtime-switch remain gated by backend policy and `canControl`.
+- Tightens topology spacing further: COL_W 224, ROW_H 54, PAD 20; vertical layers +22/+24; project DAG gapY 44.
+- Uses orthogonal routing for project/task topology edges so the final segment is collinear with the arrow and no longer looks crooked.
 ## 0.5.2-beta9.177 (1.2.9+ unified line · batch 9.177: tighter topology spacing + version correction · 2026-12-06)
 
 - Tightens workflow topology spacing: `COL_W 240`, `ROW_H 60`, `PAD 24`; vertical `rowStep = CARD_H+32`, `colStep = CARD_W.workflow+32`; project DAG `gapY 54`.
