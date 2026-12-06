@@ -1,3 +1,7 @@
+## 0.5.2-beta9.177 (1.2.9+ unified line · batch 9.177: tighter topology spacing + version correction · 2026-12-06)
+
+- Tightens workflow topology spacing: `COL_W 240`, `ROW_H 60`, `PAD 24`; vertical `rowStep = CARD_H+32`, `colStep = CARD_W.workflow+32`; project DAG `gapY 54`.
+- Corrects the package version: builds .174–.176 did not match the old version string, so the package label stayed at beta9.173. This bump to beta9.177 includes the canvas-ratio orientation, zoom anchor, smooth DAG edges and i18n fixes.
 ## 0.5.2-beta9.176 (1.2.9+ unified line · batch 9.176: i18n gaps closed · 2026-12-06)
 
 - Scans every `tr()/translate()` Chinese source string against the domain dictionaries and fills the 14 missing English keys for topology, project groups/archive, MfGitGraph and DSH plugin specs; the scan now reports zero gaps.

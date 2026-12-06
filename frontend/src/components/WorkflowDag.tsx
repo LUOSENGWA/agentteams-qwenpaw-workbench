@@ -220,7 +220,7 @@ export function WorkflowDagSvg(props: {
     nodeColors,
     nodeWidth = 200,
     nodeHeight = 44,
-    gapY = 64,
+    gapY = 54,
     scale = 1,
     onNodeClick,
     onContentSize,
