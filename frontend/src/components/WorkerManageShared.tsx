@@ -88,6 +88,7 @@ export const RUNTIME_TAG_COLOR: Record<string, string> = {
   openhuman: "cyan",
   "deepseek-harness": "magenta",
   codex: "blue",
+  pi: "volcano",
 };
 
 /** 运行时显示名（运行时版本标签用；CRD runtime 值 → 产品名）。
@@ -100,6 +101,7 @@ export const RUNTIME_LABELS: Record<string, string> = {
   openhuman: "OpenHuman",
   "deepseek-harness": "DeepSeek Harness",
   codex: "Codex",
+  pi: "Pi",
 };
 
 /** Worker 可创建/可切换运行时选项（6 值，v1.2.8 backend.ValidRuntime 全集
@@ -112,6 +114,7 @@ export const WORKER_RUNTIME_OPTIONS: { value: string; label: string }[] = [
   { value: "deepseek-harness", label: "DeepSeek Harness" },
   { value: "openhuman", label: "OpenHuman" },
   { value: "codex", label: "Codex" },
+  { value: "pi", label: "Pi" },
 ];
 
 /** 状态一致性：容器 running + CRD 状态非异常 = 一致（容器行可隐藏）。

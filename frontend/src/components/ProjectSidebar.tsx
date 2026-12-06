@@ -14,6 +14,7 @@
 import type * as ReactNS from "react";
 import { type ProjectRoomsResponse, type TeamRoom, type WorkflowEvent } from "../api";
 import { useT, translate } from "../i18n";
+import { readProjectCustomOrder, writeProjectCustomOrder, readProjectSort, writeProjectSort } from "../lib/projectSort";
 import { TASK_STATUS_LABEL } from "../kanban/types";
 import { useThemeColors } from "../theme";
 import { MessageIcon, SearchIcon } from "./icons";
@@ -44,20 +45,12 @@ const NARROW_WIN = 768;
 // 自定义排序（用户教义 D-SEL-1：左栏项目列表「还有可以自定义排序」）：
 // 拖拽重排项目行，顺序持久化于 localStorage；本 key 与 Artifacts 全局列表
 // 的「自定义」排序共用 = 两端同一选择器语义（同一份用户顺序）。
-const PROJ_CUSTOM_ORDER_KEY = "agentteams-qwenpaw-workbench:proj-custom-order";
+const readCustomOrder = readProjectCustomOrder;
+const writeCustomOrder = writeProjectCustomOrder;
 
-function readCustomOrder(): string[] {
+function _unusedLegacyCustomOrderComment(order: string[]): void {
   try {
-    const v = JSON.parse(window.localStorage.getItem(PROJ_CUSTOM_ORDER_KEY) || "[]");
-    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeCustomOrder(order: string[]): void {
-  try {
-    window.localStorage.setItem(PROJ_CUSTOM_ORDER_KEY, JSON.stringify(order));
+    window.localStorage.setItem("__never__", JSON.stringify(order));
   } catch {
     // 隐私模式 / 存储满 = 丢持久化不丢交互
   }

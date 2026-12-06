@@ -15,6 +15,7 @@ import {
   useProjectOrg,
 } from "../lib/projectOrg";
 import { TaskInspectionDrawer } from "../workflowboard/panels";
+import { orderProjects, readProjectSort, readProjectCustomOrder } from "../lib/projectSort";
 import MetaEditorModal from "./MetaEditorModal";
 
 const host = window.QwenPaw.host;
@@ -49,6 +50,17 @@ export function WorkflowOverviewDrawer(props: WorkflowOverviewDrawerProps) {
       }),
     [events, orgTab, orgFilter, org],
   );
+  // 首页总图排序与项目页项目列表共用同一持久化设置（recent/name/custom）。
+  const projectOrder = React.useMemo(() => {
+    const sort = readProjectSort();
+    const custom = readProjectCustomOrder();
+    return orderProjects(
+      filteredEvents.map((ev) => ({ runId: ev.runId, title: ev.title, ts: ev.ts })),
+      sort,
+      custom,
+    ).map((p) => p.runId);
+    // filteredEvents reference changes with org filters; re-read storage on each open render.
+  }, [filteredEvents]);
   // 任务节点 = 巡检 Drawer（同款组件复用；ev = 任务归属项目，从快照反查）。
   const [inspectTaskId, setInspectTaskId] = React.useState<string | null>(null);
   const [metaSupported, setMetaSupported] = React.useState(true);
@@ -112,6 +124,7 @@ export function WorkflowOverviewDrawer(props: WorkflowOverviewDrawerProps) {
           </div>
           <AggregateTopology
             events={filteredEvents}
+            projectOrder={projectOrder}
             orgGroups={org.groups}
             projectGroupOf={projectGroupOf}
             t={t}

@@ -1,3 +1,7 @@
+## 0.5.2-beta9.166 (1.2.9+ unified line · batch 9.166: Pi runtime selectable + shared topology ordering · 2026-12-06)
+
+- Adds **Pi** to worker runtime options/labels/colors so operators can create or switch a worker to `pi`; the existing package, model and environment cards remain available for Pi workers.
+- The home workflow overview now uses the same persisted project ordering as the project list (recent/name/custom) and passes `projectOrder` into AggregateTopology, so both surfaces render the same order after reload.
 ## 0.5.2-beta9.165 (1.2.9+ unified line · batch 9.165: breathing follows running tasks only · 2026-12-06)
 
 - The topology card breathing bar now animates only on running execution nodes (`kind=workflow` with running/active/executing/in_progress); project/task-group/room nodes and completed states no longer pulse.

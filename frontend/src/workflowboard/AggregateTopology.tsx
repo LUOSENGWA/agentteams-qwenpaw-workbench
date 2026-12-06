@@ -41,6 +41,8 @@ export type AggregateTopologyProps = {
   onSelectTask?: (taskId: string) => void;
   /** 项目页作用域：不需要「群」层，任务组下直接挂工作流（隐藏房间节点）。 */
   hideRooms?: boolean;
+  /** Project page / home share one persisted order; ids rank the project rows. */
+  projectOrder?: string[];
 };
 
 const COL_W = 258;
@@ -108,11 +110,18 @@ export function buildAggTree(
   orgGroups: { id: string; name: string }[] = [],
   projectGroupOf?: (pid: string) => string,
   hideRooms = false,
+  projectOrder: string[] = [],
 ): Map<string, AggNode> {
   const nodes = new Map<string, AggNode>();
   const groupRank = new Map<string, number>();
   orgGroups.forEach((g, i) => groupRank.set(g.id, i));
+  const projectRank = new Map<string, number>();
+  projectOrder.forEach((id, i) => projectRank.set(id, i));
   const ordered = [...(events || [])].sort((a, b) => {
+    const pa = projectRank.get(a.runId);
+    const pb = projectRank.get(b.runId);
+    if (pa !== undefined && pb !== undefined && pa !== pb) return pa - pb;
+    if ((pa !== undefined) !== (pb !== undefined)) return pa !== undefined ? -1 : 1;
     const ga = projectGroupOf ? (groupRank.get(projectGroupOf(a.runId)) ?? 999) : 0;
     const gb = projectGroupOf ? (groupRank.get(projectGroupOf(b.runId)) ?? 999) : 0;
     if (ga !== gb) return ga - gb;
@@ -284,10 +293,10 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     onOpenRoom,
     onSelectTask,
   } = props;
-  const { hideRooms } = props;
+  const { hideRooms, projectOrder } = props;
   const nodes = React.useMemo(
-    () => buildAggTree(events, orgGroups, projectGroupOf, hideRooms),
-    [events, orgGroups, projectGroupOf, hideRooms],
+    () => buildAggTree(events, orgGroups, projectGroupOf, hideRooms, projectOrder),
+    [events, orgGroups, projectGroupOf, hideRooms, projectOrder],
   );
   const [expanded, setExpanded] = React.useState<Set<string>>(() => new Set());
   const [selected, setSelected] = React.useState<string | null>(null);
