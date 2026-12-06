@@ -736,7 +736,7 @@ export const workerDict: Record<string, { en: string }> = {
     en: "Config is locked (worker is running a task), retry later",
   },
   "重置": { en: "Reset" },
-  "置顶": { en: "Pinned" },
+  "置顶": { en: "Pin" },
   "已归档": { en: "Archived" },
   "没有已归档会话": { en: "No archived chats" },
   "通道": { en: "Channel" },

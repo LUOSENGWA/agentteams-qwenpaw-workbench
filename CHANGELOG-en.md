@@ -1,3 +1,7 @@
+## 0.5.2-beta9.187 (1.2.9+ unified line · batch 9.187: pin label fix · 2026-12-06)
+
+- Fixes the project group pin label from `Pinned` to `Pin` to match `Unpin`; verified the persisted `pinned:true` state.
+
 ## 0.5.2-beta9.186 (1.2.9+ unified line · batch 9.186: pinned project groups · 2026-12-06)
 
 - Project groups support pin/unpin; pinned groups sort first and can be toggled from the group manager. Labels are localized.
