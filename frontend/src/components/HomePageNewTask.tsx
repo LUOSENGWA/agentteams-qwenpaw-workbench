@@ -220,6 +220,7 @@ export function NewTaskWizard({
       expected: tr("期望"),
       requester: tr("发起人"),
       project: tr("项目"),
+      projectId: tr("项目ID"),
       crossTeam: tr("跨团队"),
     };
     try {
@@ -244,8 +245,13 @@ export function NewTaskWizard({
         // ② 建项目（room_id 强关联）。失败 → 分类提示（房间已落地，
         //    可重跑——DM 复用，source_room_id 不变）。
         let projectError = "";
+        let createdProjectUid = "";
         try {
-          await createProject(buildProjectBody(draft, dm.room_id, requester, tgt.team));
+          const created = await createProject(buildProjectBody(draft, dm.room_id, requester, tgt.team));
+          const c = created as Record<string, any>;
+          createdProjectUid = String(
+            c.project_uid || c.project_id || c.project?.project_uid || c.project?.project_id || "",
+          );
         } catch (e) {
           const st = httpErrorStatus(e) ?? 0;
           projectError =
@@ -256,7 +262,12 @@ export function NewTaskWizard({
         //    intake 失败 → 提示但不停（房间/项目已就绪，可手动补发）。
         const intake = buildIntakeText(
           draft,
-          { target: tgt, mode: "new-project", requester: requester || undefined },
+          {
+            target: tgt,
+            mode: "new-project",
+            projectId: createdProjectUid || undefined,
+            requester: requester || undefined,
+          },
           L,
         );
         try {
@@ -294,7 +305,16 @@ export function NewTaskWizard({
             await sendRoomMessage(
               edm.room_id,
               mentionPrefix(extra.mxid) +
-                buildIntakeText(draft, { target: extra, mode: "new-project", requester: requester || undefined }, L),
+                buildIntakeText(
+                  draft,
+                  {
+                    target: extra,
+                    mode: "new-project",
+                    projectId: createdProjectUid || undefined,
+                    requester: requester || undefined,
+                  },
+                  L,
+                ),
               undefined,
               undefined,
               [{ mxid: extra.mxid, localpart: extra.mxid.replace(/^@/, "").split(":")[0] }],

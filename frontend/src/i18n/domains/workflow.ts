@@ -446,6 +446,7 @@ export const workflowDict: Record<string, { en: string }> = {
   "{n} 个": { en: "{n}" },
   "新建子项目": { en: "New subproject" },
   "创建子项目": { en: "Create" },
+  "项目ID": { en: "Project ID" },
   "添加子节点": { en: "Add child" },
   "新建子节点": { en: "New child node" },
   "子项目名称": { en: "Subproject name" },

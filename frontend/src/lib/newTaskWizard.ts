@@ -264,6 +264,8 @@ export interface IntakeLabels {
   requester: string;
   /** 既有项目模式的项目行标签。 */
   project: string;
+  /** 新建项目模式的项目 uid 行标签。 */
+  projectId: string;
   /** 无 team 目标（跨团队 Manager 入口）的团队位标签。 */
   crossTeam: string;
 }
@@ -274,6 +276,8 @@ export function buildIntakeText(
     target: WizardTarget;
     mode: WizardMode;
     projectTitle?: string;
+    /** 新建项目模式：createProject 返回的 project_uid，供 Leader 建 task 时带 project_id。 */
+    projectId?: string;
     requester?: string;
   },
   L: IntakeLabels,
@@ -286,6 +290,9 @@ export function buildIntakeText(
   );
   if (ctx.mode === "existing-project" && ctx.projectTitle) {
     lines.push("【" + L.project + "】" + ctx.projectTitle);
+  }
+  if (ctx.mode === "new-project" && ctx.projectId) {
+    lines.push("【" + L.projectId + "】" + ctx.projectId);
   }
   if (draft.expected && draft.expected.trim()) {
     lines.push("【" + L.expected + "】" + draft.expected.trim());
