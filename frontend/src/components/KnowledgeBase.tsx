@@ -19,8 +19,8 @@ const antd = host.antd;
  * RemoteKbView 自包含（自带 Agent 选择器 + 团队聚合 + 图谱/文件树），
  * 故此处不再需要顶部 Segmented 切换头。
  */
-function KnowledgeBase(props: { refreshTick?: number }) {
-  const { refreshTick = 0 } = props;
+function KnowledgeBase(props: { refreshTick?: number; isAdmin?: boolean }) {
+  const { refreshTick = 0, isAdmin = true } = props;
   const tr = useT();
   const [probing, setProbing] = React.useState(true);
   const [remoteAvailable, setRemoteAvailable] = React.useState(false);
@@ -61,6 +61,7 @@ function KnowledgeBase(props: { refreshTick?: number }) {
         // 首帧可见时若恰好撞上冷算 = 用户等 3.7s；预热后首帧请求命中 SWR
         // （盘+30s 内存）。fire-and-forget：目标 = 首个 agent（无记忆回退值）
         // + 记忆 agent；失败静默（= 退回现状，下次访问冷算），绝不阻塞首帧。
+        if (!isAdmin) return; // L1-only manager tree/graph; L2 has no manager KB surface
         const remembered = loadKbState().agent;
         const targets = Array.from(
           new Set([list[0]?.name, remembered].filter((x): x is string => !!x)),
@@ -75,7 +76,7 @@ function KnowledgeBase(props: { refreshTick?: number }) {
         setProbeError(e instanceof Error ? e.message : String(e));
       })
       .finally(() => setProbing(false));
-  }, []);
+  }, [isAdmin]);
 
   React.useEffect(() => {
     void probe();
