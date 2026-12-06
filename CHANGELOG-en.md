@@ -1,3 +1,8 @@
+## 0.5.2-beta9.174 (1.2.9+ unified line · batch 9.174: topology canvas orientation/spacing/zoom anchor + Pi card i18n · 2026-12-06)
+
+- Orientation now follows the **canvas** aspect ratio via ResizeObserver: wide canvas stays left-to-right, narrow/tall canvas switches top-to-bottom; spacing is wider and project blocks stack vertically.
+- Wheel zoom keeps the content point under the pointer fixed relative to the canvas viewport, including after the canvas is resized, scrolled or dragged; automatic fit now has a 55% floor so narrow canvases stay readable.
+- Localizes the Pi configuration card labels and entry points.
 ## 0.5.2-beta9.172 (1.2.9+ unified line · batch 9.172: responsive topology orientation · 2026-12-06)
 
 - The workflow topology now switches direction with the viewport: left-to-right layering on wide screens and top-to-bottom layering on narrow/portrait screens, with automatic fit.

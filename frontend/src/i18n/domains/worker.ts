@@ -1001,4 +1001,12 @@ export const workerDict: Record<string, { en: string }> = {
   "——只读（收起行再展开或点「刷新」重试）": { en: " — read-only (collapse the row and re-expand, or click “Refresh” to retry)" },
   "——不可保存（收起行再展开或点「刷新」重试）": { en: " — cannot save (collapse the row and re-expand, or click “Refresh” to retry)" },
   "——不可保存": { en: " — cannot save" },
+  "Pi 运行时配置": { en: "Pi runtime configuration" },
+  "模型/Provider 在 Worker 设置中修改；扩展包用「Worker 包（Pi）」卡；环境变量用 Env 卡。": {
+    en: "Edit the model/provider in Worker settings; manage packages in the Pi package card and environment variables in the Env card.",
+  },
+  "打开 Worker 设置": { en: "Open worker settings" },
+  "打开 Pi 包配置": { en: "Open Pi packages" },
+  "打开环境变量": { en: "Open environment variables" },
+  "个人房": { en: "Personal room" },
 };

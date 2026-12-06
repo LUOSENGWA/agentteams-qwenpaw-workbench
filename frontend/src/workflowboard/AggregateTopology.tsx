@@ -46,9 +46,9 @@ export type AggregateTopologyProps = {
 };
 
 const COL_W = 258;
-const ROW_H = 70;
+const ROW_H = 84;
 const KIND_DEPTH: Record<AggKind, number> = { project: 0, subproject: 1, room: 2, workflow: 3 };
-const PAD = 30;
+const PAD = 34;
 const CARD_H = 50;
 const CARD_W: Record<AggKind, number> = {
   project: 178,
@@ -235,8 +235,8 @@ export function layoutAggTree(
     if (!n.parent && visible.has(n.id)) roots.push(n.id);
   });
   const vertical = orientation === "vertical";
-  const rowStep = vertical ? CARD_H + 48 : ROW_H;
-  const colStep = vertical ? CARD_W.workflow + 40 : COL_W;
+  const rowStep = vertical ? CARD_H + 58 : ROW_H;
+  const colStep = vertical ? CARD_W.workflow + 56 : COL_W;
   let cursor = 0;
   const place = (id: string, depth: number): number => {
     const n = nodes.get(id)!;
@@ -476,13 +476,21 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     return set;
   }, [nodes, expanded]);
 
-  const [viewport, setViewport] = React.useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  // Orientation follows the actual canvas viewport (not the window), so a
+  // resized/dragged canvas flips as soon as its own aspect ratio does.
+  const [canvasBox, setCanvasBox] = React.useState<{ w: number; h: number } | null>(null);
   React.useEffect(() => {
-    const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    const el = contentRef.current;
+    if (!el) return;
+    const update = () => setCanvasBox({ w: el.clientWidth, h: el.clientHeight });
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
-  const vertical = viewport.w < 900 || viewport.h > viewport.w * 1.05;
+  const vertical = canvasBox
+    ? canvasBox.w < 720 || canvasBox.w / Math.max(1, canvasBox.h) < 1.1
+    : window.innerWidth < 900 || window.innerHeight > window.innerWidth * 1.05;
   const layout = React.useMemo(
     () => layoutAggTree(nodes, visible, vertical ? "vertical" : "horizontal"),
     [nodes, visible, vertical],
@@ -499,7 +507,10 @@ export function AggregateTopology(props: AggregateTopologyProps) {
       const prev = zoomRef.current;
       const next = Math.min(2.4, Math.max(0.35, prev * Math.exp(-e.deltaY * 0.0015)));
       const p = panRef.current;
-      setPan({ x: p.x + mx * (1 - next / prev), y: p.y + my * (1 - next / prev) });
+      const ratio = next / prev;
+      // Keep the content point under the pointer fixed in the canvas viewport;
+      // this stays correct after the canvas is resized or scrolled.
+      setPan({ x: mx - (mx - p.x) * ratio, y: my - (my - p.y) * ratio });
       setZoom(next);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
@@ -543,12 +554,9 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   const zoomAtCenter = (factor: number) => {
     const content = contentRef.current;
     if (!content) return;
-    const box = content.parentElement;
-    if (!box) return;
-    const boxRect = box.getBoundingClientRect();
-    const contentRect = content.getBoundingClientRect();
-    const mx = boxRect.left + boxRect.width / 2 - contentRect.left;
-    const my = boxRect.top + boxRect.height / 2 - contentRect.top;
+    const boxRect = content.getBoundingClientRect();
+    const mx = boxRect.width / 2 - panRef.current.x;
+    const my = boxRect.height / 2 - panRef.current.y;
     const prev = zoomRef.current;
     const next = Math.min(2.4, Math.max(0.35, prev * factor));
     const p = panRef.current;
@@ -559,12 +567,13 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   // 适应画布：按画布视口计算缩放并居中（缩放锚点可选：光标/中心/适配）。
   const zoomToFit = () => {
     const content = contentRef.current;
-    const box = content?.parentElement;
-    if (!content || !box) return;
-    const bw = box.clientWidth;
-    const bh = box.clientHeight;
+    if (!content) return;
+    const bw = content.clientWidth;
+    const bh = content.clientHeight;
     if (!bw || !bh) return;
-    const next = Math.min(2.4, Math.max(0.35, Math.min(bw / Math.max(1, layout.width), bh / Math.max(1, layout.height))));
+    // Keep the automatic fit readable on tall/narrow canvases; below this
+    // floor the user scrolls instead of reading a 35%-scaled graph.
+    const next = Math.min(2.4, Math.max(0.55, Math.min(bw / Math.max(1, layout.width), bh / Math.max(1, layout.height))));
     setZoom(next);
     setPan({
       x: Math.max(0, (bw - layout.width * next) / 2),
