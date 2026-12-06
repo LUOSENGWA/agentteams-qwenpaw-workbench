@@ -1,3 +1,7 @@
+## 0.5.2-beta9.163 (1.2.9+ unified line · batch 9.163: continuous topology flow · 2026-12-06)
+
+- Topology edge flow replaces repeating small dashes plus an independent dot with one normalized comet: SVG `pathLength=100`, `strokeDasharray="8 92"`, and a linear 0→-100 `stroke-dashoffset` loop, so each orthogonal edge carries one continuous light band at a time.
+- WorkflowDag uses the same normalized single-comet treatment for visual consistency.
 ## 0.5.2-beta9.157 (1.2.9+ unified line · batch 9.157: recursive subproject deletion · 2026-12-06)
 
 > Accumulated since beta9.113: shared aggregate topology on home/project pages, dashboard-aligned task board, restored skill center, external-agent management, and the project subproject tree (read/create/delete/nest). This batch adds recursive deletion.

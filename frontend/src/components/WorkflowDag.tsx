@@ -266,7 +266,7 @@ export function WorkflowDagSvg(props: {
       aria-label={props.title ?? tr("项目任务依赖图")}
       style={{ display: "block", maxWidth: "none" }}
     >
-      <style>{"@keyframes dag-flow { to { stroke-dashoffset: -30; } } .dag-flow-line { animation: dag-flow 1s linear infinite; }"}</style>
+      <style>{"@keyframes dag-flow { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -100; } } .dag-flow-line { animation: dag-flow 1.8s linear infinite; }"}</style>
       {dag.edges.map((e, i) => {
         const a = positions.get(e.source);
         const b = positions.get(e.target);
@@ -313,7 +313,7 @@ export function WorkflowDagSvg(props: {
           <g key={`edge-${i}`}>
             <path d={d} fill="none" stroke={colors.stroke} strokeOpacity={0.6} strokeWidth={1.4} markerEnd={`url(#${markerId})`} />
             {running ? (
-              <path d={d} fill="none" stroke={colors.stroke} strokeWidth={2.2} strokeLinecap="round" strokeDasharray="6 10" className="dag-flow-line" opacity={0.95} />
+              <path d={d} fill="none" stroke={colors.stroke} strokeWidth={2.4} strokeLinecap="round" pathLength={100} strokeDasharray="7 93" className="dag-flow-line" opacity={0.95} />
             ) : null}
           </g>
         );

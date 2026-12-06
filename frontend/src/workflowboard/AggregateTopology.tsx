@@ -682,23 +682,30 @@ export function AggregateTopology(props: AggregateTopologyProps) {
                     opacity={planned ? 0.75 : 0.95}
                   />
                   {running ? (
-                    <>
-                      <path
-                        d={d}
-                        fill="none"
-                        stroke={color}
-                        strokeWidth={3}
-                        strokeLinecap="round"
-                        strokeDasharray="2 12"
-                        opacity={1}
-                        filter="url(#agg-glow)"
-                      >
-                        <animate attributeName="stroke-dashoffset" from="0" to="-42" dur="0.75s" repeatCount="indefinite" />
-                      </path>
-                      <circle r={3.2} fill={color} opacity={0.95} filter="url(#agg-glow)">
-                        <animateMotion dur="1.6s" repeatCount="indefinite" path={d} />
-                      </circle>
-                    </>
+                    /* Single normalized comet: pathLength=100 plus one 8-unit
+                     * dash (rest gap) keeps exactly one continuous light on
+                     * the whole orthogonal edge instead of repeating small
+                     * dashes that read as disjoint animated segments. */
+                    <path
+                      d={d}
+                      fill="none"
+                      stroke={color}
+                      strokeWidth={3.4}
+                      strokeLinecap="round"
+                      pathLength={100}
+                      strokeDasharray="8 92"
+                      opacity={1}
+                      filter="url(#agg-glow)"
+                    >
+                      <animate
+                        attributeName="stroke-dashoffset"
+                        from="0"
+                        to="-100"
+                        dur="1.8s"
+                        repeatCount="indefinite"
+                        calcMode="linear"
+                      />
+                    </path>
                   ) : null}
                 </g>
               );
