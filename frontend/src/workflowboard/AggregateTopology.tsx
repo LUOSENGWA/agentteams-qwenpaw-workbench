@@ -199,7 +199,7 @@ export function buildAggTree(
         ev.room_id ||
         g.list.find((tk) => (tk as { room_id?: string }).room_id)?.room_id ||
         "";
-      const groupRoomName = ev.room_name || "项目群";
+      const groupRoomName = ev.room_name || g.title || "项目群";
       if (hideRooms) {
         g.list.forEach((tk) => addWorkflow(subId, tk));
       } else {

@@ -1,3 +1,12 @@
+## 0.5.2-beta9.182 (1.2.9+ unified line · batch 9.182: project-room node name/ownership · 2026-12-06)
+
+- Workflow overview project-room nodes now use the event room name, falling back to the task-group title when absent, instead of a generic "Project room"; the room id falls back to task-detail room ids so nodes are distinguishable.
+- Lazy hydration for the overview now fills task details and project room bindings (/projects/{id}/workflow + /projects/{id}/rooms) to provide authoritative room ids and titles.
+- Fixes the i18n mapping of the room kind label.
+
+## 0.5.2-beta9.181 (1.2.9+ unified line · batch 9.181: task room fields in service rows · 2026-12-06)
+
+- Service task row mapping now carries `room_id` / `main_task_id` / `task_kind` from metadata_json.room_id so the aggregate task-surface fallback does not lose task-room ownership.
 ## 0.5.2-beta9.180 (1.2.9+ unified line · batch 9.180: project-room node naming/i18n · 2026-12-06)
 
 - Workflow overview room nodes now fall back to a task-detail room id when `room_id` is missing, and the node label is passed through `tr()` so English no longer shows the hardcoded Chinese fallback.

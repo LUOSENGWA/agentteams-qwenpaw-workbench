@@ -474,6 +474,9 @@ export interface WorkflowTaskDetail {
   cancel_reason?: string;
   title?: string;
   project_id?: string;
+  room_id?: string;
+  main_task_id?: string;
+  task_kind?: string;
 }
 
 /** 单项目 workflow 明细响应（tasks_detail + 时间多源元数据；
@@ -502,6 +505,16 @@ function mapServiceTaskDetails(tasks: unknown[] | undefined): WorkflowTaskDetail
     if (typeof o.cancel_reason === "string") d.cancel_reason = o.cancel_reason;
     if (typeof o.title === "string") d.title = o.title;
     if (typeof o.project_uid === "string" && o.project_uid) d.project_id = o.project_uid;
+    if (typeof o.main_task_id === "string" && o.main_task_id) d.main_task_id = o.main_task_id;
+    if (typeof o.task_kind === "string") d.task_kind = o.task_kind;
+    let meta: Record<string, unknown> = {};
+    if (typeof o.metadata_json === "string") {
+      try { meta = JSON.parse(o.metadata_json) as Record<string, unknown>; } catch { meta = {}; }
+    } else if (o.metadata_json && typeof o.metadata_json === "object") {
+      meta = o.metadata_json as Record<string, unknown>;
+    }
+    const roomId = typeof meta.room_id === "string" ? meta.room_id : typeof o.room_id === "string" ? o.room_id : "";
+    if (roomId) d.room_id = roomId;
     return d;
   });
 }

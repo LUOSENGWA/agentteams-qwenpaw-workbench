@@ -6,7 +6,7 @@
 // 请求）；空快照 = TopologyView 自带诚实空态。大窗口契约 = P7 同款
 // min(960px, 68vw) 全高 Drawer。
 import type { TaskDetail, WorkflowEvent } from "../api";
-import { fetchProjectWorkflow } from "../api/domains/workflow";
+import { fetchProjectRooms, fetchProjectWorkflow } from "../api/domains/workflow";
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
 import { AggregateTopology } from "../workflowboard/AggregateTopology";
@@ -72,15 +72,19 @@ export function WorkflowOverviewDrawer(props: WorkflowOverviewDrawerProps) {
   // The aggregate snapshot carries workflow nodes only; hydrate the task rows
   // for the visible projects so task groups and room attribution stay live.
   const [detailByRun, setDetailByRun] = React.useState<Record<string, TaskDetail[]>>({});
+  const [roomNameByRun, setRoomNameByRun] = React.useState<Record<string, string>>({});
   const displayEvents = React.useMemo(
     () =>
       filteredEvents.map((ev) => {
         const details = (ev.taskDetails || []).length
           ? ev.taskDetails
           : detailByRun[ev.runId];
-        return details?.length ? { ...ev, taskDetails: details } : ev;
+        const roomName = roomNameByRun[ev.runId] || ev.room_name;
+        return details?.length || roomName !== ev.room_name
+          ? { ...ev, taskDetails: details || ev.taskDetails, room_name: roomName }
+          : ev;
       }),
-    [filteredEvents, detailByRun],
+    [filteredEvents, detailByRun, roomNameByRun],
   );
   const inspectEv = React.useMemo(() => {
     if (!inspectTaskId) return null;
@@ -90,36 +94,6 @@ export function WorkflowOverviewDrawer(props: WorkflowOverviewDrawerProps) {
       ) ?? null
     );
   }, [inspectTaskId, displayEvents]);
-  React.useEffect(() => {
-    if (!open) {
-      setInspectTaskId(null);
-      setMetaTarget(null);
-      return;
-    }
-    const missing = filteredEvents
-      .filter((ev) => !(ev.taskDetails || []).length && !detailByRun[ev.runId])
-      .slice(0, 40);
-    if (missing.length === 0) return;
-    let cancelled = false;
-    void Promise.allSettled(
-      missing.map(async (ev) => {
-        const detail = await fetchProjectWorkflow(ev.runId, ev.team_id);
-        return [ev.runId, (detail.tasks_detail || []) as TaskDetail[]] as const;
-      }),
-    ).then((results) => {
-      if (cancelled) return;
-      setDetailByRun((prev) => {
-        const next = { ...prev };
-        for (const result of results) {
-          if (result.status === "fulfilled") next[result.value[0]] = result.value[1];
-        }
-        return next;
-      });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, filteredEvents, detailByRun]);
   return (
     <>
       <antd.Drawer
