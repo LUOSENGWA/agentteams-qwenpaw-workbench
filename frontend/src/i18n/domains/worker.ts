@@ -1009,4 +1009,5 @@ export const workerDict: Record<string, { en: string }> = {
   "打开 Pi 包配置": { en: "Open Pi packages" },
   "打开环境变量": { en: "Open environment variables" },
   "个人房": { en: "Personal room" },
+  "@scope/plugin@version 或插件包 spec": { en: "@scope/plugin@version or plugin package spec" },
 };

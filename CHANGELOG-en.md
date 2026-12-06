@@ -1,3 +1,6 @@
+## 0.5.2-beta9.176 (1.2.9+ unified line · batch 9.176: i18n gaps closed · 2026-12-06)
+
+- Scans every `tr()/translate()` Chinese source string against the domain dictionaries and fills the 14 missing English keys for topology, project groups/archive, MfGitGraph and DSH plugin specs; the scan now reports zero gaps.
 ## 0.5.2-beta9.175 (1.2.9+ unified line · batch 9.175: smooth project DAG edges · 2026-12-06)
 
 - Project task-topology dependency edges now use smooth cubic S-curves instead of kinked orthogonal paths, with consistent source-bottom to target-top anchors to remove visual misalignment.
