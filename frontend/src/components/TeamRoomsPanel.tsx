@@ -27,6 +27,7 @@ import {
   buildTeamRoomIndex,
   filterAttributableRooms,
   groupTeamLevelRooms,
+  splitInvites,
   type AttributedRoom,
 } from "../lib/roomAttribution";
 import { useRoomJoin } from "./useRoomJoin";
@@ -96,6 +97,12 @@ export function TeamRoomsPanel(props: TeamRoomsPanelProps) {
     () => filterAttributableRooms(attributed),
     [attributed],
   );
+  // 邀请只展示有归属的（已归属项目房间 / 初始团队群）；未归属隐藏并计数
+  // （用户硬规则：没有归属的邀请不得出现）。索引与房间列表同一套权威源。
+  const inviteSplit = React.useMemo(
+    () => splitInvites(invites || [], projectIndex, teamIndex),
+    [invites, projectIndex, teamIndex],
+  );
   const filteredCount = attributed.length - attributable.length;
   const groups = React.useMemo(() => {
     const out = groupTeamLevelRooms(attributable).map((g) => ({
@@ -159,9 +166,26 @@ export function TeamRoomsPanel(props: TeamRoomsPanelProps) {
   );
 
   const inviteEl =
-    invites && invites.length > 0 ? (
+    inviteSplit.visible.length > 0 || inviteSplit.hidden.length > 0 ? (
       <div style={{ flexShrink: 0, padding: "6px 6px 0" }}>
-        <InviteSection invites={invites} onSettled={onInviteSettled} />
+        {inviteSplit.visible.length > 0 ? (
+          <InviteSection
+            invites={inviteSplit.visible}
+            onSettled={onInviteSettled}
+          />
+        ) : null}
+        {inviteSplit.hidden.length > 0 ? (
+          <div
+            style={{
+              fontSize: 10,
+              color: t.textSecondary,
+              padding: "4px 6px 0",
+              lineHeight: 1.5,
+            }}
+          >
+            {tr("已隐藏 {n} 条未归属房间的邀请", { n: inviteSplit.hidden.length })}
+          </div>
+        ) : null}
       </div>
     ) : null;
 

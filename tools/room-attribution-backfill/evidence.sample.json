@@ -1,0 +1,63 @@
+{
+  "_comment": "离线演练证据样例（结构 = {projects, metaDocs, roomsByProject}）。真实数据由 CLI --controller 采集，无需手工编辑。",
+  "projects": [
+    {
+      "projectId": "legacy-proj",
+      "projectKey": "legacy-proj",
+      "teamId": "team-a",
+      "title": "Legacy 项目"
+    },
+    {
+      "projectId": "new-proj",
+      "projectKey": "new-proj",
+      "teamId": "team-a",
+      "title": "New 项目"
+    },
+    {
+      "projectId": "conflict-a",
+      "projectKey": "conflict-a",
+      "teamId": "team-a",
+      "title": "Conflict A"
+    },
+    {
+      "projectId": "conflict-b",
+      "projectKey": "conflict-b",
+      "teamId": "team-a",
+      "title": "Conflict B"
+    }
+  ],
+  "metaDocs": {
+    "legacy-proj": {
+      "project_id": "legacy-proj",
+      "project_room_id": "!legacy-room:matrix.local",
+      "tasks": [
+        {
+          "task_id": "t1",
+          "room_id": "!legacy-task:matrix.local"
+        }
+      ]
+    },
+    "new-proj": {
+      "project_id": "new-proj",
+      "room_id": "!new-room:matrix.local"
+    },
+    "conflict-a": {
+      "project_id": "conflict-a",
+      "project_room_id": "!disputed:matrix.local"
+    },
+    "conflict-b": {
+      "project_id": "conflict-b",
+      "room_id": "!disputed:matrix.local"
+    }
+  },
+  "roomsByProject": {
+    "legacy-proj": {
+      "project_id": "legacy-proj",
+      "rooms": []
+    },
+    "new-proj": {
+      "project_id": "new-proj",
+      "rooms": []
+    }
+  }
+}

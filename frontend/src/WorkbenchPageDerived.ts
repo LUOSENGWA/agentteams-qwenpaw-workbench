@@ -46,7 +46,7 @@ export interface WorkbenchPageDerivedCtx {
 }
 
 export function useWorkbenchDerived(ctx: WorkbenchPageDerivedCtx) {
-  const { config, rooms, workflowEvents, workflowSource, adminData, tab, setTab, navigateTab, setActiveRoom, openRoom, handleDm, setGlobalSearchOpen, setJumpToEventId, refreshWorkflow, setWfMem, refreshRooms, refreshConfig, configLoadState, setConfigLoadState, closeChatRoom, chatWide, chatForceWide, setChatListHiddenPersist } = ctx;
+  const { config, rooms, workflowEvents, workflowSource, adminData, tab, setTab, navigateTab, openRoom, handleDm, setGlobalSearchOpen, setJumpToEventId, refreshWorkflow, setWfMem, refreshRooms, refreshConfig, configLoadState, setConfigLoadState, closeChatRoom, chatWide, chatForceWide, setChatListHiddenPersist } = ctx;
 
   // 自己的显示名：从房间成员里找 display_name，fallback MXID localpart。
   const selfDisplayName = React.useMemo(() => {
@@ -130,10 +130,6 @@ export function useWorkbenchDerived(ctx: WorkbenchPageDerivedCtx) {
     [setTab, openRoom],
   );
   const gotoApprovals = React.useCallback(() => setTab("home"), [setTab]);
-  const gotoInvites = React.useCallback(() => {
-    setActiveRoom(null);
-    setTab("projects");
-  }, [setTab]);
   const gotoSettings = React.useCallback(() => navigateTab("settings"), [navigateTab]);
   const handleWfRefresh = React.useCallback(
     () => void refreshWorkflow(),
@@ -263,7 +259,6 @@ export function useWorkbenchDerived(ctx: WorkbenchPageDerivedCtx) {
     handleGlobalSearchClose,
     handleGlobalSearchOpenRoomOnly,
     gotoApprovals,
-    gotoInvites,
     gotoSettings,
     handleWfRefresh,
     handleWfViewChange,

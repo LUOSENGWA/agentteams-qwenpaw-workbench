@@ -62,6 +62,12 @@ import { WorkflowOverviewDrawer } from "./components/WorkflowOverviewDrawer";
 import { TeamRoomsPanel } from "./components/TeamRoomsPanel";
 import { resolveTabRoute, type WbManageSection } from "./lib/tabRoute";
 import { normalizeRoomId } from "./lib/projectRooms";
+import {
+  buildProjectRoomIndex,
+  buildTeamRoomIndex,
+  extendProjectRoomIndex,
+  splitInvites,
+} from "./lib/roomAttribution";
 import { describeJoinFailure, roomServerMismatch } from "./lib/matrixRoomErrors";
 import { useWorkbenchDerived } from "./WorkbenchPageDerived";
 import {
@@ -714,7 +720,6 @@ export default function WorkbenchPage() {
     handleGlobalSearchClose,
     handleGlobalSearchOpenRoomOnly,
     gotoApprovals,
-    gotoInvites,
     gotoSettings,
     handleWfRefresh,
     handleWfViewChange,
@@ -980,6 +985,40 @@ export default function WorkbenchPage() {
   //（用户：不选择项目就看到所有房间 = 归属关系错）。
   // 项目存在时，未选项目不再渲染团队级房间/全局邀请：项目页必须先选项目。
   // 只有在完全没有项目的工作区才保留团队级房间作为入口。
+  // 邀请归属（用户硬规则：未归属邀请不得出现）：可见 = 已归属项目房间
+  // 或初始团队群（team.room_id）；其余隐藏并只上报计数。索引与
+  // TeamRoomsPanel / 房间列表同一套写入端权威源，不做名称推断。
+  const inviteAttribution = React.useMemo(() => {
+    // 回填后的 res.project_rooms 绑定只出现在权威 /rooms 读面，workflow
+    // 快照不会跟着变——把已取到的 /rooms 响应叠加进索引，避免刚回填的
+    // 项目房间邀请被误判未归属。
+    const extraRooms: Array<{
+      runId: string;
+      title: string;
+      teamId?: string;
+      kind: "project" | "source" | "task";
+      roomId: string;
+    }> = [];
+    for (const ev of workflowEvents) {
+      const data = roomsByProject[ev.runId];
+      if (!data) continue;
+      for (const rm of data.rooms) {
+        extraRooms.push({
+          runId: ev.runId,
+          title: ev.title || ev.runId,
+          ...(ev.team_id ? { teamId: ev.team_id } : {}),
+          kind: rm.kind,
+          roomId: rm.room_id,
+        });
+      }
+    }
+    const pidx = extendProjectRoomIndex(
+      buildProjectRoomIndex(workflowEvents),
+      extraRooms,
+    );
+    const tidx = buildTeamRoomIndex(workerTree);
+    return splitInvites(invites, pidx, tidx);
+  }, [invites, workflowEvents, workerTree, roomsByProject]);
   const teamRoomsEl = workflowEvents.length === 0 ? (
     <TeamRoomsPanel
       rooms={rooms}
@@ -1853,10 +1892,11 @@ export default function WorkbenchPage() {
                 onGotoApprovals={gotoApprovals}
                 onGotoRoom={handleGotoRoom}
                 refreshTick={notifyTick}
-                // 邀请区数据 + 跳团队概览（邀请接受/拒绝
-                // UI 在那里；chat tab 需无激活房间才显示 TeamOverview）。
-                invites={invites}
-                onGotoInvites={gotoInvites}
+                // 邀请：只传有归属的（已归属项目房间 / 初始团队群），
+                // 未归属邀请不渲染、只上报计数（用户硬规则）。
+                invites={inviteAttribution.visible}
+                hiddenInvitesCount={inviteAttribution.hidden.length}
+                onInviteSettled={handleInviteSettled}
                 // 子页签状态持久化刷新后保持。
                 attention={attention}
                 attentionSubTab={attentionSubTab}

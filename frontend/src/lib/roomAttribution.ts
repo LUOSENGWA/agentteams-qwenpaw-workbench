@@ -15,7 +15,7 @@
 //
 // 纯函数模块（node --test 直跑，见 frontend/tests/room-attribution.test.mts）。
 
-import type { TeamRoom, WorkflowEvent, WorkerTreeTeam } from "../api";
+import type { InviteRoom, TeamRoom, WorkflowEvent, WorkerTreeTeam } from "../api";
 import {
   authoritativeRoomIds,
   normalizeRoomId,
@@ -55,6 +55,10 @@ export interface TeamRoomIndexEntry {
   teamName: string;
   /** 归一化后的团队房/Worker 个人房 id。 */
   ids: string[];
+  /** 归一化后的**初始团队群**房间 id（团队创建时的 Team Room = team.room_id）。
+   *  邀请展示白名单只认这一条团队级条目（用户要求：未归属邀请不展示，
+   *  只有「已归属项目房间」或「初始团队群」允许出现邀请）。 */
+  mainIds: string[];
   /** 该团队 Worker 的 MXID（房间成员交集 → 团队归属）。 */
   memberMxids: string[];
 }
@@ -130,12 +134,15 @@ export function buildTeamRoomIndex(
       if (n && ids.indexOf(n) < 0) ids.push(n);
     };
     addId(team.room_id);
+    const mainIds: string[] = [];
+    const main = normalizeRoomId(team.room_id);
+    if (main) mainIds.push(main);
     const memberMxids: string[] = [];
     for (const w of team.workers || []) {
       addId(w.room_id);
       if (w.mxid && memberMxids.indexOf(w.mxid) < 0) memberMxids.push(w.mxid);
     }
-    out.push({ teamName, ids, memberMxids });
+    out.push({ teamName, ids, mainIds, memberMxids });
   }
   return out;
 }
@@ -212,6 +219,51 @@ export function attributeRooms(
   return (rooms || []).map((room) => attributeRoom(room, projectIndex, teamIndex));
 }
 
+/** 把权威 `/projects/{id}/rooms` 端点返回的房间叠加进项目索引。
+ *
+ * 为什么需要：回填（res.project_rooms 绑定）只更新服务读面，workflow 快照
+ * 的 project_room_id / taskDetails 不会跟着变——历史项目刚回填后，快照索引
+ * 仍缺房间，邀请会被误判未归属。已取到的权威 rooms 响应是更强的正源，
+ * 叠加后同一套索引同时服务房间列表与邀请过滤。
+ *
+ * 纯函数：输入索引不被修改；无有效新增时原样返回（引用稳定）。
+ */
+export function extendProjectRoomIndex(
+  index: ProjectRoomIndexEntry[],
+  extra: Array<{
+    runId: string;
+    title: string;
+    teamId?: string;
+    kind: ProjectRoomKind;
+    roomId: string;
+  }>,
+): ProjectRoomIndexEntry[] {
+  const rows = extra || [];
+  const valid = rows.filter((row) => row.runId && normalizeRoomId(row.roomId));
+  if (valid.length === 0) return index;
+  const byRun = new Map<string, ProjectRoomIndexEntry>();
+  for (const entry of index || []) {
+    byRun.set(entry.runId, {
+      ...entry,
+      ids: [...entry.ids],
+      kindById: { ...entry.kindById },
+    });
+  }
+  for (const row of valid) {
+    let entry = byRun.get(row.runId);
+    if (!entry) {
+      entry = { runId: row.runId, title: row.title || row.runId, ids: [], kindById: {} };
+      if (row.teamId) entry.teamId = row.teamId;
+      byRun.set(row.runId, entry);
+    }
+    const norm = normalizeRoomId(row.roomId);
+    if (!norm) continue;
+    if (!(norm in entry.kindById)) entry.kindById[norm] = row.kind;
+    if (entry.ids.indexOf(norm) < 0) entry.ids.push(norm);
+  }
+  return Array.from(byRun.values());
+}
+
 /** 过滤掉来源未知的房间（用户要求：agentteams-matrix 全量房间不直接展示）。 */
 export function filterAttributableRooms(rows: AttributedRoom[]): AttributedRoom[] {
   return (rows || []).filter((r) => !r.unattributed);
@@ -232,4 +284,82 @@ export function groupTeamLevelRooms(
   return Array.from(buckets.keys())
     .sort((a, b) => a.localeCompare(b))
     .map((teamName) => ({ teamName, rooms: buckets.get(teamName)! }));
+}
+
+// ── 邀请归属（用户硬规则：未归属邀请不展示） ────────────────────────
+//
+// 问题：待接受邀请（sync rooms.invite）此前无归属过滤——历史版本留下的
+// 房间、跨团队房间、已删除项目的房间都会以裸邀请卡片出现；用户要求
+// 「没有归属的邀请不得出现」。允许出现的只有两种**有正源归属**的邀请：
+//   ① 已归属项目房间：room_id ∈ 项目权威房间索引（projectIndex）；
+//   ② 初始团队群：room_id = 团队创建时的 Team Room（teamIndex.mainIds）。
+// Worker 个人房 / DM / 来源未知房间的邀请一律隐藏（仍可从 Matrix 客户端
+// 处理；工作台不提供无归属入口，避免把历史脏数据摊给用户）。
+//
+// 与房间列表过滤同一套权威索引——**不做名称/邀请人文案推断**。
+
+/** 邀请归属（null = 未归属，不展示）。 */
+export type InviteOwner =
+  | { kind: "project"; runId: string; title: string }
+  | { kind: "team"; teamName: string };
+
+/** 单条邀请的归属判定结果（hidden 行保留给统计/日志，不渲染）。 */
+export interface AttributedInvite {
+  invite: InviteRoom;
+  /** 归属；null = 未归属（隐藏）。 */
+  owner: InviteOwner | null;
+  /** UI 是否允许展示（项目房间 / 初始团队群 = true）。 */
+  visible: boolean;
+}
+
+/** 单条邀请归属：项目房间优先，其次初始团队群；其余 = 隐藏。 */
+export function attributeInvite(
+  invite: InviteRoom,
+  projectIndex: ProjectRoomIndexEntry[],
+  teamIndex: TeamRoomIndexEntry[],
+): AttributedInvite {
+  const norm = normalizeRoomId(invite.room_id);
+  if (norm) {
+    for (const p of projectIndex) {
+      if (p.ids.indexOf(norm) >= 0) {
+        return {
+          invite,
+          owner: { kind: "project", runId: p.runId, title: p.title },
+          visible: true,
+        };
+      }
+    }
+    for (const t of teamIndex) {
+      if (t.mainIds.indexOf(norm) >= 0) {
+        return {
+          invite,
+          owner: { kind: "team", teamName: t.teamName },
+          visible: true,
+        };
+      }
+    }
+  }
+  return { invite, owner: null, visible: false };
+}
+
+/** 批量邀请归属（输入顺序 = invites 顺序）。 */
+export function attributeInvites(
+  invites: InviteRoom[],
+  projectIndex: ProjectRoomIndexEntry[],
+  teamIndex: TeamRoomIndexEntry[],
+): AttributedInvite[] {
+  return (invites || []).map((inv) => attributeInvite(inv, projectIndex, teamIndex));
+}
+
+/** 邀请分流：visible = 有归属可展示；hidden = 未归属（计数/审计用）。 */
+export function splitInvites(
+  invites: InviteRoom[],
+  projectIndex: ProjectRoomIndexEntry[],
+  teamIndex: TeamRoomIndexEntry[],
+): { visible: InviteRoom[]; hidden: InviteRoom[]; rows: AttributedInvite[] } {
+  const rows = attributeInvites(invites, projectIndex, teamIndex);
+  const visible: InviteRoom[] = [];
+  const hidden: InviteRoom[] = [];
+  for (const row of rows) (row.visible ? visible : hidden).push(row.invite);
+  return { visible, hidden, rows };
 }

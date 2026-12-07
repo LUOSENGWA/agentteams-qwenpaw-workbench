@@ -1,3 +1,9 @@
+## 0.5.2-beta9.195（1.2.9+ 统一线 · 批次 9 子批 195：邀请归属过滤 + 历史房间归属回填 · 2026-12-07）
+
+- 邀请只展示有归属的：已归属项目房间（服务 `/projects/{id}/rooms` 权威索引）或初始团队群（team.room_id）；未归属邀请（历史残留/Worker 个人房/DM/跨团队房）隐藏，只披露条数。通知中心邀请区改为就地接受/拒绝（HEAD 起项目页不再渲染团队级邀请，旧跳转入口会落空）。
+- 新增 `tools/room-attribution-backfill/`：旧版本升级的房间归属回填工具（默认 dry-run、`--apply` 显式落库）。只认写入端字段（`meta.room_id` / 旧代际 `meta.project_room_id` / `meta.tasks[].room_id` + 服务已归属读面），跨项目冲突/已绑他项目/非法 room id 一律不写；恒 `is_primary=false`，幂等重跑新增 0。设计见 `state/r1-2/ROOM-ATTRIBUTION-INVITE-BACKFILL-20261207.md`。
+- 纯函数单测：邀请归属 10/10、房间归属回归 7/7、回填 planner 17/17、evidence 6/6；vite build 通过。
+
 ## 0.5.2-beta9.193（1.2.9+ 统一线 · 批次 9 子批 193：项目拖出分组可靠性 · 2026-12-06）
 
 - 项目分组支持拖出：新增“拖到这里移出分组”落区，项目行/未分组/分组头统一使用 dataTransfer fallback，避免 React 状态时序导致拖出失败。
