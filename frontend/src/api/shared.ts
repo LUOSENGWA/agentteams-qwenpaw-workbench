@@ -118,7 +118,8 @@ export async function requestJsonFull(
   }
   if (!response.ok) {
     // 错误体兼容三种来源：插件后端 FastAPI（{detail}）、Controller 透传
-    // （{message}，httputil.ErrorResponse）、Matrix（{errcode}/{error}）。
+    // （{code,message}，httputil.ErrorResponse——code 前缀进 detail）、
+    // Matrix（{errcode}/{error}）。
     let detail: unknown;
     if (payload && typeof payload === "object") {
       const p = payload as Record<string, unknown>;
@@ -131,7 +132,15 @@ export async function requestJsonFull(
         } catch {
           detail = String(p.detail);
         }
-      } else if (typeof p.message === "string") detail = p.message;
+      } else if (typeof p.message === "string")
+        // Controller 透传错误体 {code,message}（httputil.ErrorResponse）——
+        // code 是机器可读分类（如 upstream_unavailable），旧版整体丢弃 →
+        // 依赖 code 的下游分类器（kbProbe not-wired）永远收不到真因。
+        // 前缀进 detail：「HTTP 503: upstream_unavailable: <message>」。
+        detail =
+          typeof p.code === "string" && p.code
+            ? `${p.code}: ${p.message}`
+            : p.message;
       else if (typeof p.error === "string") detail = p.error;
       else if (typeof p.errcode === "string")
         detail = `${p.errcode}: ${String(p.error ?? "")}`.trim();
