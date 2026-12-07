@@ -1,3 +1,16 @@
+## 0.5.2-beta9.197（1.2.9+ 统一线 · 批次 9 子批 197：CHANGELOG 缺条目修复 + 推前面对账 · 2026-12-07）
+
+- 修复 CHANGELOG 缺 beta9.196 条目（上一轮版本号更新未同步 CHANGELOG = 更新日志 Modal 少一轮条目）。
+- 本轮 = 推前面全量对账（harness-pi / AgentTeams / harness-qwenpaw 三仓 ahead/behind 与内容核对，fork 模型确认）+ 黄灯台账 30 项复验确认 + d41 栈复探（service healthz OK / controller 守卫活 / LLM 双端点网关存活）。
+- UI 行为零变更；版本号前进标记本轮工作台 lane 状态。
+
+## 0.5.2-beta9.196（1.2.9+ 统一线 · 批次 9 子批 196：Controller 错误体 code 字段根因修复 · 2026-12-07）
+
+- 修复前端 requestJsonFull 结构性丢弃上游 `code` 字段：机器可读错误码（如 upstream_unavailable）现进入错误 detail，KB 探测分类器契约可达（此前 QP002 显示「暂不可用」而非「未接线」）。
+- B12 知识面接线双端 live 复验 PASS：QP002（L1 EN）= "Knowledge API not wired (indexer pending)"；QP003（L2 ZH）= 「知识库 L2 团队只读视图待接入」（设计行为）。
+- 全量回归复验 = 零回归（battery v10 28/28 双端 + API 读面 11/11 = 200）。
+- Commit `41f1ae8`（fix(api): prefix machine-readable code into HTTP error detail）。
+
 ## 0.5.2-beta9.195（1.2.9+ 统一线 · 批次 9 子批 195：邀请归属过滤 + 历史房间归属回填 · 2026-12-07）
 
 - 邀请只展示有归属的：已归属项目房间（服务 `/projects/{id}/rooms` 权威索引）或初始团队群（team.room_id）；未归属邀请（历史残留/Worker 个人房/DM/跨团队房）隐藏，只披露条数。通知中心邀请区改为就地接受/拒绝（HEAD 起项目页不再渲染团队级邀请，旧跳转入口会落空）。
