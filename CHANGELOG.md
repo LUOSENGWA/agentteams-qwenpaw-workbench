@@ -17,6 +17,11 @@
 - 新增 `tools/room-attribution-backfill/`：旧版本升级的房间归属回填工具（默认 dry-run、`--apply` 显式落库）。只认写入端字段（`meta.room_id` / 旧代际 `meta.project_room_id` / `meta.tasks[].room_id` + 服务已归属读面），跨项目冲突/已绑他项目/非法 room id 一律不写；恒 `is_primary=false`，幂等重跑新增 0。设计见 `state/r1-2/ROOM-ATTRIBUTION-INVITE-BACKFILL-20261207.md`。
 - 纯函数单测：邀请归属 10/10、房间归属回归 7/7、回填 planner 17/17、evidence 6/6；vite build 通过。
 
+## 0.5.2-beta9.194（1.2.9+ 统一线 · 批次 9 子批 194：项目页房间列表限定于所选项目 · 2026-12-06）
+
+- fix(projects): scope room list to selected project（Commit `350bfc4`）——项目页存在项目时不渲染团队级房间与全局邀请，要求显式选择项目，未绑定房间不能再伪装成项目房间（frontend/src/WorkbenchPage.tsx）。
+- 版本载体 plugin.json + frontend/package.json → 0.5.2-beta9.194；后续 beta9.195 commit（23f658e）body 确认「project page no longer renders team-level invite UI since beta9.194」。
+
 ## 0.5.2-beta9.193（1.2.9+ 统一线 · 批次 9 子批 193：项目拖出分组可靠性 · 2026-12-06）
 
 - 项目分组支持拖出：新增“拖到这里移出分组”落区，项目行/未分组/分组头统一使用 dataTransfer fallback，避免 React 状态时序导致拖出失败。
@@ -91,6 +96,12 @@
 - 拓扑方向改为按**画布自身比例**自动切换（ResizeObserver），宽画布横向、窄/高画布纵向；横向/纵向间距加大，项目块纵向堆叠。
 - 缩放滚轮锚点改为相对画布视口的公式，画布拖动/缩放/滚动后鼠标下的内容保持固定；自动 fit 下限 55%，避免窄屏缩到不可读。
 - Pi 配置卡文案接入 i18n（英文界面显示英文标题/说明/入口/个人房）。
+## 0.5.2-beta9.173（1.2.9+ 统一线 · 批次 9 子批 173：版本载体写入（commit 自述 .174 · .174–.176 标签停在 .173） · 2026-12-06）
+
+- 版本载体痕迹：commit `817b81c`（fix(workbench): make topology orientation and zoom canvas-aware）将 plugin.json + frontend/package.json 写入 0.5.2-beta9.173（172→173）；该 commit body 自述「Bumps to 0.5.2-beta9.174」。
+- commit 内容本体 = 拓扑方向跟随画布比例（ResizeObserver）+ 滚轮缩放锚定画布视口 + Pi 配置卡 i18n；该内容面在 changelog 对应 beta9.174 条目。
+- 按 beta9.177 条目（commit `64ed625`）：.174–.176 的版本字符串差异未命中，包标签实际停在 beta9.173；该轮统一 bump 到 beta9.177。
+
 ## 0.5.2-beta9.172（1.2.9+ 统一线 · 批次 9 子批 172：拓扑自适应方向 · 2026-12-06）
 
 - 工作流总图/项目拓扑按视口比例自动切换方向：宽屏从左到右分层，窄屏/竖屏从上到下分层，并自动适应视图。
@@ -121,6 +132,31 @@
 
 - 工作流拓扑连线流光由「重复小虚线 + 独立圆点」改为**单段归一化流光**：SVG `pathLength=100` + `strokeDasharray="8 92"`，`stroke-dashoffset` 0→-100 线性循环，整条正交连线同一时刻只有一段连续光带，不再是多段分离动画。
 - WorkflowDag 同步改为单段流光（6/94 归一化），与首页/项目页拓扑一致。
+## 0.5.2-beta9.162（1.2.9+ 统一线 · 批次 9 子批 162：新建项目 id 进入 intake 文本 · 2026-12-06）
+
+- feat(workbench): include the created project id in new-project intake（Commit `4ca60c6`）——捕获项目创建返回的 project_uid，在新任务 intake 文本中加一行 project-id，为 Leader 任务创建携带项目链接做准备。
+- 版本载体 plugin.json + frontend/package.json → 0.5.2-beta9.162；变更面 HomePageNewTask.tsx / newTaskWizard.ts / i18n。
+
+## 0.5.2-beta9.161（1.2.9+ 统一线 · 批次 9 子批 161：L2 知识面板诚实占位 · 2026-12-06）
+
+- fix(workbench): show an honest L2 knowledge placeholder instead of manager probes（Commit `90d0bad`）——L2 caller 不再触发 L1-only manager tree/graph 请求；面板说明 pending scoped knowledge surface，L1 保留 service 的诚实 503 标签。
+- 版本载体 plugin.json + frontend/package.json → 0.5.2-beta9.161；变更面 KnowledgeBase.tsx + i18n 文案。
+
+## 0.5.2-beta9.160（1.2.9+ 统一线 · 批次 9 子批 160：非管理员跳过 L1-only 知识预热 · 2026-12-06）
+
+- fix(workbench): skip L1-only knowledge prewarm for non-admin callers（Commit `f9de2f7`）——知识面板不再为 L2 caller 预热 manager tree/graph 数据；L1 知识路由现收到 service 的诚实 503 而非 404。
+- 版本载体 plugin.json + frontend/package.json → 0.5.2-beta9.160；变更面 WorkbenchPage.tsx / KnowledgeBase.tsx。
+
+## 0.5.2-beta9.159（1.2.9+ 统一线 · 批次 9 子批 159：任务卡操作改 dashboard 式图标按钮 · 2026-12-06）
+
+- feat(workbench): use dashboard-style icon actions on task cards（Commit `9cc3f44`）——Notes 与移出操作改为带 tooltip/ARIA label 的图标按钮，对齐 dashboard 卡操作行；新增 CommentIcon 与 ArchiveIcon。
+- 版本载体 plugin.json + frontend/package.json → 0.5.2-beta9.159；变更面 icons.tsx / BoardView.tsx。
+
+## 0.5.2-beta9.158（1.2.9+ 统一线 · 批次 9 子批 158：任务卡指派人/团队行对齐 dashboard · 2026-12-06）
+
+- feat(workbench): align task card assignee and team line with dashboard（Commit `cf5701c`）——看板卡指派人以纯 icon+name 行展示，workflow 事件携带团队时追加所属团队。
+- 版本载体 plugin.json + frontend/package.json → 0.5.2-beta9.158；变更面 BoardView.tsx / helpers.ts。
+
 ## 0.5.2-beta9.157（1.2.9+ 统一线 · 批次 9 子批 157：子项目树递归删除 · 2026-12-06）
 
 > 自 beta9.113 起的累计面：首页/项目页统一聚合拓扑、任务看板对齐 dashboard 版式、技能中心恢复、外部 Agent 管理、项目子项目树（读/建/删/嵌套）。本批补齐递归删除。
@@ -128,6 +164,44 @@
 - 子项目树：父节点删除二次确认显示「含子节点删除」，递归删除整棵子树；叶子仍单节点删除。
 - service/controller 支持 `?recursive=1` 显式级联（无参数时父节点删除返回 400，不隐式级联）。
 - 修复 native-operation plan 围栏：`started` 状态不再重开执行，防并发重复派发。
+## 0.5.2-beta9.156（1.2.9+ 统一线 · 批次 9 子批 156：工作台累计面发布（聚合拓扑/技能中心/看板/子项目树/外部 Agent） · 2026-12-06）
+
+- feat(workbench): release 0.5.2-beta9.156（Commit `311ef83`）——beta9.101 以来工作台累计面发布：首页/项目页共用聚合项目拓扑（AggregateTopology）、技能中心恢复、任务看板对齐 dashboard 版式、项目子项目树（基于 work project-nodes API）、外部 Agent 管理（externalAgent.ts + page-external.html + entry-external.tsx）。
+- Connector 侧新增 join_api.py / worker_dsh_plugins_api.py / worker_packages_api.py 等路由、attention_api.py 双域聚合重写；新增 tests/test_worker_dsh_plugins_api.py、tests/test_worker_packages_api.py。
+- 版本载体 plugin.json + frontend/package.json → 0.5.2-beta9.156；99 files changed（+8000/−748），含 CHANGELOG.md / CHANGELOG-en.md / README 更新。
+
+## 0.5.2-beta9.152（1.2.9+ 统一线 · 批次 9 子批 152：未见独立发布 commit（源码注释痕迹） · 2026-12-06）
+
+- 未见独立发布 commit（版本计数跳跃；beta9.152 仅见于 frontend/src/api/domains/workflow.ts 源码注释「0.5.2-beta9.152：项目子项目树（work.project_nodes，D141 work 权威；controller 代理 GET /api/v1/projects/{id}/nodes）」，由 beta9.156 发布 commit `311ef83` 引入）。
+
+## 0.5.2-beta9.132（1.2.9+ 统一线 · 批次 9 子批 132：未见独立发布 commit（源码注释痕迹） · 2026-12-06）
+
+- 未见独立发布 commit（版本计数跳跃；beta9.132 仅见于 frontend/src/i18n/domains/workflow.ts 源码注释「beta9.132：首页/项目页共用聚合拓扑（AggregateTopology）新增文案」（任务组/项目主房/未分配任务组等 i18n 条目），由 beta9.156 发布 commit `311ef83` 引入）。
+
+## 0.5.2-beta9.128（1.2.9+ 统一线 · 批次 9 子批 128：未见独立发布 commit（源码注释痕迹） · 2026-12-06）
+
+- 未见独立发布 commit（版本计数跳跃；beta9.128 仅见于源码注释：frontend/src/workflowboard/AggregateTopology.tsx 头注释「聚合拓扑（beta9.128：首页工作流页与项目页工作流共用同一实现，替换 HomeTopology + TopologyView 两套独立代码）」+ ProjectWorkflowPanel.tsx「beta9.128：项目页工作流与首页共用 AggregateTopology（单一实现）」，由 beta9.156 发布 commit `311ef83` 引入）。
+
+## 0.5.2-beta9.127（1.2.9+ 统一线 · 批次 9 子批 127：未见独立发布 commit（源码注释痕迹） · 2026-12-06）
+
+- 未见独立发布 commit（版本计数跳跃；beta9.127 仅见于 agentteams_connector/projects_workflow.py `_task_v1_to_detail` 源码注释「beta9.127：task/v1 → 旧 tasks_detail 契约补层级/房间字段——main_task_id/task_kind/room_id/room_title/origin_room_id 直接透传」，由 beta9.156 发布 commit `311ef83` 引入）。
+
+## 0.5.2-beta9.123（1.2.9+ 统一线 · 批次 9 子批 123：未见独立发布 commit（源码注释痕迹） · 2026-12-06）
+
+- 未见独立发布 commit（版本计数跳跃；beta9.123 仅见于 frontend/src/components/Artifacts.tsx 两处源码注释「beta9.123：产物树与项目左栏共用同一份 projectOrg 分组 / 归档（同步）」+「全局产物树项目节点先独立收集，再按 projectOrg 分组挂组头」，由 beta9.156 发布 commit `311ef83` 引入）。
+
+## 0.5.2-beta9.121（1.2.9+ 统一线 · 批次 9 子批 121：未见独立发布 commit（源码注释痕迹） · 2026-12-06）
+
+- 未见独立发布 commit（版本计数跳跃；beta9.121 仅见于源码注释：frontend/src/components/Artifacts.tsx「beta9.121：Tree/Graph 共用同一左栏——Graph 使用左树当前选中项目」+ frontend/src/components/MfGitGraph.tsx「beta9.121：项目选择由产物左树统一（Tree/Graph 共用同一左栏）」，由 beta9.156 发布 commit `311ef83` 引入）。
+
+## 0.5.2-beta9.118（1.2.9+ 统一线 · 批次 9 子批 118：未见独立发布 commit（源码注释痕迹） · 2026-12-06）
+
+- 未见独立发布 commit（版本计数跳跃；beta9.118 仅见于 frontend/src/workflowboard/TopologyView.tsx 两处源码注释「beta9.118：画布高度可调（拖底缘；localStorage 记忆）」+「beta9.118：拖动画布时不选中文字（用户要求）」，由 beta9.156 发布 commit `311ef83` 引入）。
+
+## 0.5.2-beta9.114（1.2.9+ 统一线 · 批次 9 子批 114：未见独立发布 commit（commit body 范围引用） · 2026-12-06）
+
+- 未见独立发布 commit（版本计数跳跃；beta9.114 仅见于 beta9.157 commit（`721ca0b`）body 的范围引用「the changelog records the accumulated beta9.114-beta9.157 workbench surface」，指 beta9.113 起的累计面区间）。
+
 ## 0.5.2-beta9.113（1.2.9+ 统一线 · 批次 9 子批 113：任务看板改底部上拉抽屉 · 2026-12-05）
 
 > **按用户要求**：首页「任务看板」不再是独立页，改为 **从下往上的 Drawer（88vh）**，
@@ -554,6 +628,99 @@
 
 `dist/index.js`（重建）/ kb 测试面（SWR probe hook 注册时序）/ `plugin.json` / `frontend/package.json`。
 
+## 0.5.2-beta9.78（1.2.9+ 统一线 · 批次 9 子批 78：纯版本推进 + dist 交付物物化 · 2026-11-29）
+
+- 版本 bump commit `5596aa1`（chore(plugin): bump version to 0.5.2-beta9.78）：plugin.json + frontend/package.json 版本字段 0.5.2-beta9.77→0.5.2-beta9.78，无其他文件变更（纯 b-bump）。
+- dist 交付物物化 commit `e3af42a`（chore(dist): rebuild dist artifact to materialize beta9.78）：重建 dist/index.js（vite build 782 模块、零错误）并将 0.5.2-beta9.78 嵌入两个 __PLUGIN_VERSION__ 注入点（pluginVersion fallback + controller badge fallback）；此前 dist/index.js 停留在 beta9.55 构建（Nov 27），版本文件经纯 file-only b-bump（beta9.56 起 repo 惯例）前进。LIVE 不受影响（容器装机副本保持 beta9.55 自洽）。
+
+## 0.5.2-beta9.77（1.2.9+ 统一线 · 批次 9 子批 77：纯版本推进（b-bump） · 2026-11-29）
+
+- 纯版本推进 commit `a44d87a`（chore(plugin): bump version to 0.5.2-beta9.77）：plugin.json + frontend/package.json 版本字段 0.5.2-beta9.76→0.5.2-beta9.77，无代码/内容变更。
+
+## 0.5.2-beta9.76（1.2.9+ 统一线 · 批次 9 子批 76：纯版本推进（b-bump） · 2026-11-29）
+
+- 纯版本推进 commit `22654a0`（chore(plugin): bump version to 0.5.2-beta9.76）：plugin.json + frontend/package.json 版本字段 0.5.2-beta9.75→0.5.2-beta9.76，无代码/内容变更。
+
+## 0.5.2-beta9.75（1.2.9+ 统一线 · 批次 9 子批 75：纯版本推进（b-bump） · 2026-11-29）
+
+- 纯版本推进 commit `2f6ddc1`（chore(plugin): bump version to 0.5.2-beta9.75）：plugin.json + frontend/package.json 版本字段 0.5.2-beta9.74→0.5.2-beta9.75，无代码/内容变更。
+
+## 0.5.2-beta9.74（1.2.9+ 统一线 · 批次 9 子批 74：纯版本推进（b-bump） · 2026-11-29）
+
+- 纯版本推进 commit `363d3a5`（chore(plugin): bump version to 0.5.2-beta9.74）：plugin.json + frontend/package.json 版本字段 0.5.2-beta9.73→0.5.2-beta9.74，无代码/内容变更。
+
+## 0.5.2-beta9.73（1.2.9+ 统一线 · 批次 9 子批 73：纯版本推进（b-bump） · 2026-11-29）
+
+- 纯版本推进 commit `6359e3e`（chore(plugin): bump version to 0.5.2-beta9.73）：plugin.json + frontend/package.json 版本字段 0.5.2-beta9.72→0.5.2-beta9.73，无代码/内容变更。
+
+## 0.5.2-beta9.72（1.2.9+ 统一线 · 批次 9 子批 72：纯版本推进（b-bump） · 2026-11-29）
+
+- 纯版本推进 commit `d9c3db5`（chore(plugin): bump version to 0.5.2-beta9.72）：plugin.json + frontend/package.json 版本字段 0.5.2-beta9.71→0.5.2-beta9.72，无代码/内容变更。
+
+## 0.5.2-beta9.71（1.2.9+ 统一线 · 批次 9 子批 71：纯版本推进（b-bump） · 2026-11-29）
+
+- 纯版本推进 commit `f1aaa15`（chore(plugin): bump version to 0.5.2-beta9.71）：plugin.json + frontend/package.json 版本字段 0.5.2-beta9.70→0.5.2-beta9.71，无代码/内容变更。
+
+## 0.5.2-beta9.70（1.2.9+ 统一线 · 批次 9 子批 70：纯版本推进（b-bump） · 2026-11-29）
+
+- 纯版本推进 commit `e45698f`（chore(plugin): bump version to 0.5.2-beta9.70）：plugin.json + frontend/package.json 版本字段 0.5.2-beta9.69→0.5.2-beta9.70，无代码/内容变更。
+
+## 0.5.2-beta9.69（1.2.9+ 统一线 · 批次 9 子批 69：纯版本推进（b-bump） · 2026-11-29）
+
+- 纯版本推进 commit `177bf8b`（chore(plugin): bump version to 0.5.2-beta9.69）：plugin.json + frontend/package.json 版本字段 0.5.2-beta9.68→0.5.2-beta9.69，无代码/内容变更。
+
+## 0.5.2-beta9.68（1.2.9+ 统一线 · 批次 9 子批 68：纯版本推进（b-bump） · 2026-11-29）
+
+- 纯版本推进 commit `d7ccbd9`（chore(plugin): bump version to 0.5.2-beta9.68）：plugin.json + frontend/package.json 版本字段 0.5.2-beta9.67→0.5.2-beta9.68，无代码/内容变更。
+
+## 0.5.2-beta9.67（1.2.9+ 统一线 · 批次 9 子批 67：纯版本推进（b-bump） · 2026-11-29）
+
+- 纯版本推进 commit `de7a5ec`（chore(plugin): bump version to 0.5.2-beta9.67）：plugin.json + frontend/package.json 版本字段 0.5.2-beta9.66→0.5.2-beta9.67，无代码/内容变更。
+
+## 0.5.2-beta9.66（1.2.9+ 统一线 · 批次 9 子批 66：纯版本推进（b-bump） · 2026-11-29）
+
+- 纯版本推进 commit `e30f32f`（chore(plugin): bump version to 0.5.2-beta9.66）：plugin.json + frontend/package.json 版本字段 0.5.2-beta9.65→0.5.2-beta9.66，无代码/内容变更。
+
+## 0.5.2-beta9.65（1.2.9+ 统一线 · 批次 9 子批 65：纯版本推进（b-bump） · 2026-11-29）
+
+- 纯版本推进 commit `976d780`（chore(plugin): bump version to 0.5.2-beta9.65）：plugin.json + frontend/package.json 版本字段 0.5.2-beta9.64→0.5.2-beta9.65，无代码/内容变更。
+
+## 0.5.2-beta9.64（1.2.9+ 统一线 · 批次 9 子批 64：纯版本推进（b-bump） · 2026-11-29）
+
+- 纯版本推进 commit `ea48bb7`（chore(plugin): bump version to 0.5.2-beta9.64）：plugin.json + frontend/package.json 版本字段 0.5.2-beta9.63→0.5.2-beta9.64，无代码/内容变更。
+
+## 0.5.2-beta9.63（1.2.9+ 统一线 · 批次 9 子批 63：纯版本推进（b-bump） · 2026-11-29）
+
+- 纯版本推进 commit `dcd88c6`（chore(plugin): bump version to 0.5.2-beta9.63）：plugin.json + frontend/package.json 版本字段 0.5.2-beta9.62→0.5.2-beta9.63，无代码/内容变更。
+
+## 0.5.2-beta9.62（1.2.9+ 统一线 · 批次 9 子批 62：纯版本推进（b-bump） · 2026-11-29）
+
+- 纯版本推进 commit `9b47eab`（chore(plugin): bump version to 0.5.2-beta9.62）：plugin.json + frontend/package.json 版本字段 0.5.2-beta9.61→0.5.2-beta9.62，无代码/内容变更。
+
+## 0.5.2-beta9.61（1.2.9+ 统一线 · 批次 9 子批 61：纯版本推进（b-bump） · 2026-11-29）
+
+- 纯版本推进 commit `e6bb778`（chore(plugin): bump version to 0.5.2-beta9.61）：plugin.json + frontend/package.json 版本字段 0.5.2-beta9.60→0.5.2-beta9.61，无代码/内容变更。
+
+## 0.5.2-beta9.60（1.2.9+ 统一线 · 批次 9 子批 60：纯版本推进（b-bump） · 2026-11-29）
+
+- 纯版本推进 commit `19e97cd`（chore(plugin): bump version to 0.5.2-beta9.60）：plugin.json + frontend/package.json 版本字段 0.5.2-beta9.59→0.5.2-beta9.60，无代码/内容变更。
+
+## 0.5.2-beta9.59（1.2.9+ 统一线 · 批次 9 子批 59：纯版本推进（b-bump） · 2026-11-29）
+
+- 纯版本推进 commit `6e4120d`（chore(plugin): bump version to 0.5.2-beta9.59）：plugin.json + frontend/package.json 版本字段 0.5.2-beta9.58→0.5.2-beta9.59，无代码/内容变更。
+
+## 0.5.2-beta9.58（1.2.9+ 统一线 · 批次 9 子批 58：纯版本推进（b-bump） · 2026-11-29）
+
+- 纯版本推进 commit `bd7819a`（chore(plugin): bump version to 0.5.2-beta9.58）：plugin.json + frontend/package.json 版本字段 0.5.2-beta9.57→0.5.2-beta9.58，无代码/内容变更。
+
+## 0.5.2-beta9.57（1.2.9+ 统一线 · 批次 9 子批 57：纯版本推进（b-bump） · 2026-11-29）
+
+- 纯版本推进 commit `a0941c8`（chore(plugin): bump version to 0.5.2-beta9.57）：plugin.json + frontend/package.json 版本字段 0.5.2-beta9.56→0.5.2-beta9.57，无代码/内容变更。
+
+## 0.5.2-beta9.56（1.2.9+ 统一线 · 批次 9 子批 56：纯版本推进（a.b infinite 'b' increment per goal directive） · 2026-11-29）
+
+- 纯版本推进 commit `a47f0fa`（0.5.2-beta9.56: version bump (a.b infinite 'b' increment per goal directive)）：plugin.json + frontend/package.json 版本字段 0.5.2-beta9.55→0.5.2-beta9.56，无代码/内容变更。
+
 ## 0.5.2-beta9.80（1.2.9+ 统一线 · 批次 9 子批 80：#1681 Phase 1「外部纳管 Agent 接入码」插件侧全量 + OBS-WB-ATTN-1 attention API 双域聚合重写 · 2026-12-01）
 
 > **起因**：#1681 Phase 1「外部纳管 Agent 接入码」controller 侧 d41 LIVE 全通（C-1~C-7 + 负路径，R240 窗）= 插件侧施工在范围 = backend + 管理页 UI + LIVE 闭环。同时落 OBS-WB-ATTN-1 读侧修复（R215 窗登记、R218 窗 adjudicate）。**注** = beta9.56–9.78 = repo 惯例纯 file-only b-bump（无功能变更，按惯例不逐条立条目），本条目 = beta9.55 以来的全量功能 delta。
@@ -628,6 +795,23 @@ ResourceCards.tsx（L1_ONLY_CARD_IDS + env，desc）/ WorkerWorkspaceFilesPanel.
 
 - bundle 标记核验：`1e12` 字面量计数 1 → 2（OBS-1 修复物化）+ `assigned_to`/`metadata_json` 读取面计数 5/6 → 25/9（G1 回退物化）；
 - 构建 = vite 5.4.21 / 782 模块 / 零错误，vite.config.ts 构建守卫通过（全量 minify）。
+
+## 0.5.2-beta9.52（1.2.9+ 统一线 · 批次 9 子批 52：formatChatTime 单位自动归一（OBS-1：host notifications 渲染成 1970-01-21） · 2026-11-27）
+
+- fix(inbox): formatChatTime 单位自动归一（Commit `780879a`）——qwenpaw console inbox 事件 created_at 为 Unix 秒浮点（如 1795751444.79 = 2026-11-27T03:50:44Z），formatChatTime 原按 Matrix 毫秒惯例（last_ts/origin_server_ts）设计、调用点混用两种单位惯例 → host notifications 日期列渲染成「01-21 19:49」（OBS-1）。
+- 修复 = 函数级归一，一处覆盖全部调用点：ts < 1e12（≈2001-09-09，按毫秒为不合理日期）判为秒 → ×1000；Matrix 毫秒值（≥1e12）原样；HomePage 房间行动态时间 / MemberDetail origin_server_ts / TeamOverviewCards last_ts（均毫秒）行为不变。
+- 新增 node:assert 单测 frontend/tests/util-format-chat-time.test.ts（4 case 组：空值 / 秒归一 + 非 01-21 回归断言 / 同一时刻秒 vs 毫秒输出一致 / 边界 1e12）；三门全绿：pytest 8/8、node 通道 33/33、vitest gate 64 文件 PASS；版本 bump 0.5.2-beta9.52（plugin.json + frontend/package.json）。
+
+## 0.5.2-beta9.51（1.2.9+ 统一线 · 批次 9 子批 51：指派身份契约缺口 G1 修复（consumer 层回退） · 2026-11-27）
+
+- LIVE 实测（2026-11-27，d41-e2e 栈 service 行）：顶层无 assignee_id/description/cancel_reason 投影，指派身份仅在 metadata_json.assigned_to，两形态并存（主行 = MXID、execution/子任务行 = 纯名）→ 前端 mergeServiceTaskRows / 插件聚合器 _task_v1_to_detail 均只读顶层 = service-domain 任务执行人恒空（拓扑 executor 节点缺失 + 看板负责人空）（Commit `a5f8958`）。
+- 修复（双端同语义，向后兼容零 API 变更）：workflow.ts 新增 normalizeMatrixHandle（MXID→纯名）+ mergeServiceTaskRows 顶层缺时回退 metadata_json.assigned_to + 归一（顶层值存在 = legacy 形态原样保留）；projects_workflow.py _normalize_matrix_handle + _task_v1_to_detail 同语义回退（metadata_json 对象/JSON 串双形态 + 坏形静默忽略）。
+- 测试三通道全绿：Python test_projects_workflow_taskv1_14_20.py += 4 用例 = 8/8 PASS；vitest 63 文件 / 801 测试 PASS（+6）；node 直跑通道 32/32 PASS；版本 bump beta9.50→beta9.51（一致性门 test_three_version_sources_agree PASS）。
+
+## 0.5.2-beta9.50（1.2.9+ 统一线 · 批次 9 子批 50：测试三通道全修（1632 测试全绿 · 7 项缺陷根因修复） · 2026-11-27）
+
+- 测试三通道全修 = Python 805/805 + vitest 63 文件/795 测试 + node 直跑 32/32 = 1632 测试全绿；版本三源一致性门 PASS（connector 报 0.5.2-beta9.50）（Commit `cc74c2d`）。
+- 回归 sweep 暴露 7 项缺陷根因修复：① frontend/package.json 落后 10 次 bump = 版本三源一致性门（test_version_consistency）失败，与 plugin.json/connector 一并升 beta9.50；② cluster-meta-api mock 陈旧（批次 4 etag 后 fetchControllerVersion 改走 requestJsonConditional，vi.mock factory 只导出 requestJson → 补 condMock + TTL 边界测试改写条件通道 + 新增 etag 回传/304 保旧值测试）；③ chat-room-isolation 整 suite 加载失败（WorkbenchPage.tsx 合法 import 仓库根 CHANGELOG.md?raw → vitest.config.ts 显式放行 ".."，生产 vite build 不走 fs.allow，零影响）；④ a1b-team-attention 断言过宽（收窄为「恰好一行且该行 = D8 cutoff」）；⑤ files-v3-4 F-COLS 段从未真正执行（FilesSection.tsx 含 JSX 而 node --experimental-strip-types 不能加载 .tsx → 拆出 vitest 通道 = 该段首次真正执行，暴露真实输入 bug type="dir" 非法值）；⑥ src/pending/parse.test.ts 遗留通道不可达（无扩展名 import → "./parse.ts"，20/20 PASS = P0 人工介入闭环 parse 套件首次可达）；⑦ test_d4_runtime_14_22 A6 期望陈旧（对齐 1.2.8+ 统一 Matrix 鉴权 L1/L2 身份文案）。
 
 ## 0.5.2-beta9.49（1.2.9+ 统一线 · 批次 9 子批 49：任务图房间归属（D1 rooms join）+ F4 数据面复活 · 2026-11-27）
 
@@ -1162,7 +1346,7 @@ gates 全过：tsc 0 / i18n DICT=3384 缺=0 重=0 / vitest topology-redesign 12/
 - 对照实验（QW2 容器内直打 d41 controller）：缺 key 双契约体 = 400；纯 service 字段体 = 201（project_uid 01M87FBD4Q032C3H476X2S3N2J 落库）。
 - 部署后 UI 路径创建回填见 TRACKING.md §0.27。
 
-## ## 0.5.2-beta9.23（1.2.8–1.2.9+ 统一线 · 批次 9 子批 23：新建任务向导项目创建体适配 service 数据面契约（双契约 body）——cutover 栈 workbench 项目创建 400 根因修复 · 2026-11-24）
+## 0.5.2-beta9.23（1.2.8–1.2.9+ 统一线 · 批次 9 子批 23：新建任务向导项目创建体适配 service 数据面契约（双契约 body）——cutover 栈 workbench 项目创建 400 根因修复 · 2026-11-24）
 
 > **起因**：d41 E2E 栈滚上 night/all-20261118（service 房间写路径 f488d7f98 + controller nil-gate b64ab7502）后的全量交叉验证发现设计流「先项目再房间」创建入口的跨契约断裂：向导 POST /api/v1/projects 请求体只带 controller 时代字段（title/source/requester/team_id），而 cutover 栈上该路由由 taskforge gateway 拥有并**逐字节透传**至 service /internal/v1/projects，service 必填字段是 name/owner_team_id（project_key）= 旧请求体在 cutover 栈恒 400（"uid, key and name are required"，d41 UI 路径实测复现）。旧栈本地 CreateProject 只认旧字段 = 单一请求体两头不兼容，项目创建在数据面迁移栈上不可用。
 
