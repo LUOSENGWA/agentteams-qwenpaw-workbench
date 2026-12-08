@@ -1,3 +1,9 @@
+## 0.5.2-beta9.205（1.2.9+ 统一线 · 批次 9 子批 205：OpsPanel 重武装接线修正 · 2026-12-08）
+
+- **修 beta9.204 P3 的接线漏洞**：集群管理宿主给 `OpsOverview` 传的 `active` 是**硬编码 true**，`opsActive` 因此恒真——上一版的 opsActive 上升沿重武装与轮询门实际都不生效（切走仍轮询、切回无上升沿）。改看宿主 tab 本身：新增 `manageTabActive = useTabActive("team")`，用作 SGLang 轮询门 + 切回重武装（复位暂停/隐藏态并重探）；`opsActive` 保留给其他调用点。
+- 效果：集群管理页的 SGLang 探测在离开管理 tab 时停止、切回时恰好重探一次（无 404 后永久隐藏），健康态也不会在别的 tab 后台空转。
+- 验证 = TSC 0 / MTS 11 组全绿（guard test 断言同步更新）/ i18n 门 ✓ / build PASS；双端实装 + 回归 runner 4/4。
+
 ## 0.5.2-beta9.204（1.2.9+ 统一线 · 批次 9 子批 204：轮询停车/重武装与 L2 同步降级修正 · 2026-12-08）
 
 - **修管理域深链另一半**：全局页头「重新登录/重新验证」使用的 `openManageSection` 仍是旧 state-only 通道（ManagePage 保活时不切换域）→ 改为委托 `requestManageSection`，与首页快捷卡/命令面板同一深链通道。
