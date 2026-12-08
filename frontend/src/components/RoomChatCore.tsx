@@ -891,8 +891,14 @@ export function useRoomChatCore(props: RoomChatProps) {
   // 立即拉；roomSeqRef 防旧房迟到响应（原码 dead flag 语义）。
   const roomId = room?.room_id;
   const roomSeqRef = React.useRef(0);
+  // 会话级 loop 状态的能力/退避门：非 qwenpaw runtime 返回 400（runtime-config
+  // 仅支持 qwenpaw）、旧 runtime 无该路由返回 404 → 本室内不再查询；连续 3 次
+  // 5xx/网络失败也暂停查询。换房/换 Worker（effect 重跑）时重新探测——避免对
+  // 不支持该能力的部署持续打印失败请求。
+  const loopPollOffRef = React.useRef(false);
+  const loopFailRef = React.useRef(0);
   const roomTick = React.useCallback(() => {
-    if (!roomWorkerName || !roomId) return;
+    if (!roomWorkerName || !roomId || loopPollOffRef.current) return;
     const seq = roomSeqRef.current;
     const sid = `matrix:${roomId}`;
     void fetchWorkerLoopStatusBySession(roomWorkerName, sid)
@@ -903,15 +909,26 @@ export function useRoomChatCore(props: RoomChatProps) {
  // 值未变 → 复用旧引用——
         // 15s 轮询每次拿**新对象**，直接 setRoomLoop 每 15s 击穿一次
         // RoomChat memo；state+mode 语义相等则保留 prev。
+        loopFailRef.current = 0;
         setRoomLoop((prev) => (sameLoopStatus(prev, next) ? prev : next));
       })
-      .catch(() => {
-        if (roomSeqRef.current === seq) setRoomLoop(null);
+      .catch((err: unknown) => {
+        if (roomSeqRef.current !== seq) return;
+        setRoomLoop(null);
+        const msg = err instanceof Error ? err.message : "";
+        if (/HTTP 40[04]/.test(msg)) {
+          loopPollOffRef.current = true;
+          return;
+        }
+        loopFailRef.current += 1;
+        if (loopFailRef.current >= 3) loopPollOffRef.current = true;
       });
   }, [roomWorkerName, roomId]);
   // 换房 → 清陈旧 chip + 立即拉（原码 effect 重跑时的 tick()）。
   React.useEffect(() => {
     roomSeqRef.current += 1;
+    loopPollOffRef.current = false;
+    loopFailRef.current = 0;
     setRoomLoop(null);
     void roomTick();
   }, [roomWorkerName, roomId, roomTick]);

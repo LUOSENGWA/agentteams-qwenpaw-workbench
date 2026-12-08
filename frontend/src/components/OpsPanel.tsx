@@ -282,7 +282,9 @@ export function OpsOverview({
   usePoller({
     fn: () => void refreshSglang(true),
     intervalMs: () => sgCadenceRef.current,
-    active: opsActive,
+    // 后端 404（SGLang 可选模块未启用）后停止轮询：卡片已隐藏，继续请求
+    // 只会让每次 tick 都打一条失败请求。切 Tab 回来由下方 refreshTick 重取。
+    active: opsActive && !sglangOff,
     minPokeMs: 800,
   });
 
