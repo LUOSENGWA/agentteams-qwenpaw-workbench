@@ -1,3 +1,13 @@
+## 0.5.2-beta9.204（1.2.9+ 统一线 · 批次 9 子批 204：轮询停车/重武装与 L2 同步降级修正 · 2026-12-08）
+
+- **修管理域深链另一半**：全局页头「重新登录/重新验证」使用的 `openManageSection` 仍是旧 state-only 通道（ManagePage 保活时不切换域）→ 改为委托 `requestManageSection`，与首页快捷卡/命令面板同一深链通道。
+- **修首页可选负载停车语义**：成功分支清零失败计数（阈值改为真「连续」）；关闭/卸载后的迟到失败不写状态；被 Tabs 保活时切回首页（homeActive 上升沿）重新武装并重探，不再整个会话永久冻结。
+- **修 OpsPanel 暂停后不恢复**：成功分支无条件复位暂停态（原 `if (sglangPaused)` 在 deps=[] 闭包里恒为假）；ops tab 切回（opsActive 上升沿）复位暂停/隐藏态并重探。
+- **修 L2 同步设置永挂「加载中…」**：`loadSync` 先复位再判 L1 权限并补 catch；弹窗新增 `syncAvailable`——L2 显示「需要 L1 管理员权限，L2 不读取同步状态」并禁用「立即同步」。
+- **修会话 loop 404 处理**：仅 400（runtime 不支持）视为能力信号立即停；404（端点/会话未建立）与 5xx 同走失败计数（连续 3 次才停），避免首次 tick 404 后永久不显 chip。
+- **清理死代码**：移除无引用的 `ProjectGroupManager.tsx`。
+- 新增 `frontend/tests/optional-poll-guards.test.mts`（7 用例，readSrc 锚点防回归）；TSC 0 / MTS 11 组全绿 / i18n 门缺=0 重=0 / build PASS。
+
 ## 0.5.2-beta9.203（1.2.9+ 统一线 · 批次 9 子批 203：L2 文件管理 403 去噪 + 首页快捷卡管理域深链 · 2026-12-08）
 
 - **修 L2 文件管理 403 噪声**：FilesSection 无条件请求 L1-only 的 `/humans/{name}/sync/status`（L2 恒 403 ×2）。改为仅 L1（hasToken）取同步状态，L2 以「无同步状态」降级——与命令面板文件组的权限口径一致。
