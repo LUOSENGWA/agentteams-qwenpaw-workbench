@@ -1,3 +1,13 @@
+## 0.5.2-beta9.198（1.2.9+ 统一线 · 批次 9 子批 198：前端深度回归修复包——TopologyView 潜在崩溃 + 死代码 + i18n 字典重复键 · 2026-12-08）
+
+- **修 TopologyView 潜在运行时崩溃**：beta9.178（cdf621e）引入正交路由时删除了贝塞尔控制点变量（dx/dy/c1x/c1y/c2x/c2y），但 JSX 渲染行仍引用旧贝塞尔表达式 = depends/executes 边渲染即抛 ReferenceError（TSC TS2304×8，此前 UI 电池未触发 = fixture 项目无此类边）。恢复正交路径变量 d 的渲染（cdf621e 原意），移除贝塞尔时代死变量。
+- **修 i18n 字典键失配 ×3**：WorkerDshPluginsPanel 安装/移除 + WorkerPackagesPanel 安装确认文案用字符串拼接（tr("前缀" + "后缀")），门只收前缀字面量 = 前缀不在字典（全句键在字典）→ 合并为单字面量，运行时语义不变。
+- **删 i18n 字典重复键 ×16**：workflow.ts 文件内 3 个重复键（打开房间/任务巡检/暂无拓扑数据）+ 跨域 13 个重复键（7 对 en 值相同直接删后出侧；6 对 en 值不同 = 按 i18n.ts 合并顺序（后者胜）保留运行时生效侧，运行时翻译输出零变化）。
+- **修 AggregateTopology run_id 属性错字**：WorkflowEvent 类型上不存在 ev.run_id（运行时恒 undefined = 回退 ev.runId 恒生效）→ 改 ev.runId。
+- **清死代码 ×18（TSC TS6133/TS6192）**：ProjectSidebar（未用导入 readProjectSort/writeProjectSort/ProjectGroupManager/deleteProjectGroup/moveProjectGroup/toggleProjectGroupPin/renameProjectGroup + `_unusedLegacyCustomOrderComment` + 只写不读 groupManagerOpen 状态 + 「管理分组」死菜单项 = f464085 工具栏紧凑化后此按钮为 NO-OP，分组管理操作已移入行级菜单）+ ProjectWorkflowPanel.events 未用解构 + SubprojectTree.ReReactNS 未用导入 + WorkflowDag.r 未用常量 + WorkflowOverviewDrawer（fetchProjectRooms/fetchProjectWorkflow 整导入未用 + detailByRun/roomNameByRun 从未被写入的水合机制状态 + displayEvents 恒等变换 memo）+ AggregateTopology.KIND_DEPTH 未用常量。
+- **tab-route.test.mts 陈旧断言更新**：beta9.156 起 skill-center/skills 收敛管理页并记忆 manageSection:"skills" 域（与 knowledge/models/selfcheck/settings 同模式），ops/audit 无对应管理域 = 纯落管理页；测试断言未跟上。
+- 全量验证 = TSC 0 错（原 22）+ MTS 10/10（原 9/10）+ i18n 门 缺=0 重=0 ✓（原 缺=3 重=16 红）+ vite build PASS（bundle 4,831.39 kB）。
+
 ## 0.5.2-beta9.197（1.2.9+ 统一线 · 批次 9 子批 197：CHANGELOG 缺条目修复 + 推前面对账 · 2026-12-07）
 
 - 修复 CHANGELOG 缺 beta9.196 条目（上一轮版本号更新未同步 CHANGELOG = 更新日志 Modal 少一轮条目）。
