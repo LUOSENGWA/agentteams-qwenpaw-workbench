@@ -124,6 +124,11 @@ export interface WorkflowEvent {
   /** 团队 id（正源列表条目 team_id；跨团队重名项目寻址 /events /history
  * 等裸 id 端点时 ?team= 的必填键——不带 = 409 ambiguous，同 workflow 契约）。 */
   team_id?: string;
+  /** 项目来源（controller workflowResponse.source = meta.json source，omitempty；
+  * 创建入口自由文本：Manager / matrix / qq / cron / subagent…）。：
+  * 项目分组用它派生固定来源分组（QwenPaw 会话 cron/subagents 分组等价物）。
+  * 缺省 = 来源未知——不猜，手动分组权威。 */
+  source?: string;
   /** 任务级明细（正源 tasks_detail，#1230 巡检数据面；steps 的强类型副本——
  * steps 保留 unknown[] 兼容既有消费方（卡片降级轨），新代码用 taskDetails）。 */
   taskDetails?: TaskDetail[];
@@ -932,6 +937,11 @@ function mapProjectWorkflow(
   });
   const wfTitle = typeof wf.title === "string" ? wf.title : "";
   const rawLoop = (wf.loop ?? {}) as Record<string, unknown>;
+  // 项目来源（meta.json source 自由文本；旧代际 workflowResponse.source，
+  // omitempty）。列表条目 proj 兜底（个别聚合形态把 source 放项目行）。
+  const wfSource = typeof wf.source === "string" ? wf.source.trim() : "";
+  const projSource = typeof proj.source === "string" ? proj.source.trim() : "";
+  const projectSource = wfSource || projSource;
   return {
     runId: String(proj.project_id || ""),
     title: wfTitle || String(proj.title || translate("未命名任务")),
@@ -1000,6 +1010,8 @@ function mapProjectWorkflow(
     sender: "",
     team_id:
       typeof proj.team_id === "string" && proj.team_id ? proj.team_id : undefined,
+    // 项目来源（缺省不落键 = 来源未知；固定来源分组据此分类）。
+    ...(projectSource ? { source: projectSource } : {}),
     // 正源映射补全（）：此前 coordinator/ts 从未映射，
     // 协调者/时间列恒空（即使 CreateProject API 建的项目 meta 里有值）。
     // 老项目 meta 无 requester/updated_at（v1.2.2 脚本模板不写）→ 仍为空，

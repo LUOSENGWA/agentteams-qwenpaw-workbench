@@ -14,7 +14,16 @@
 import type * as ReactNS from "react";
 import { type ProjectRoomsResponse, type TeamRoom, type WorkflowEvent } from "../api";
 import { useT, translate } from "../i18n";
-import { readProjectCustomOrder, writeProjectCustomOrder } from "../lib/projectSort";
+import {
+  moveBefore,
+  moveProjectWithinGroup,
+  orderGroupProjects,
+  readProjectCustomOrder,
+  readProjectGroupOrders,
+  writeProjectCustomOrder,
+  writeProjectGroupOrders,
+  type ProjectGroupOrders,
+} from "../lib/projectSort";
 import { TASK_STATUS_LABEL } from "../kanban/types";
 import { useThemeColors } from "../theme";
 import { MessageIcon, SearchIcon } from "./icons";
@@ -23,9 +32,12 @@ import { TopologyView } from "../workflowboard/TopologyView";
 import {
   assignProjectGroup,
   createProjectGroup,
+  effectiveProjectGroupOf,
   isProjectArchived,
-  projectGroupOf,
+  projectGroupBucketId,
+  projectGroupBuckets,
   setProjectArchived,
+  UNGROUPED_GROUP_ID,
   useProjectOrg,
 } from "../lib/projectOrg";
 
@@ -47,15 +59,6 @@ const NARROW_WIN = 768;
 // 的「自定义」排序共用 = 两端同一选择器语义（同一份用户顺序）。
 const readCustomOrder = readProjectCustomOrder;
 const writeCustomOrder = writeProjectCustomOrder;
-
-/** 把 fromId 移到 toId 之前（顺序数组）；toId 不在 = 移到末尾。 */
-function moveBefore(list: string[], fromId: string, toId: string): string[] {
-  const next = list.filter((x) => x !== fromId);
-  const idx = next.indexOf(toId);
-  if (idx >= 0) next.splice(idx, 0, fromId);
-  else next.push(fromId);
-  return next;
-}
 
 function fmtTime(ts?: number): string {
   if (!ts || !Number.isFinite(ts)) return "";
@@ -123,6 +126,15 @@ export function ProjectSidebar({
   // 自定义顺序（runId 数组，用户拖拽设定）；空 = 尚未重排 = custom 模式
   // 首次进入时按最近时间播种（下方 effect）。
   const [customOrder, setCustomOrder] = React.useState<string[]>(() => readCustomOrder());
+  // 组内顺序（）：groupId → runId 顺序；组内拖拽只写本组桶，
+  // 不写全局 customOrder（其他组显示顺序零变化）。
+  const [groupOrders, setGroupOrders] = React.useState<ProjectGroupOrders>(() =>
+    readProjectGroupOrders(),
+  );
+  const commitGroupOrders = React.useCallback((next: ProjectGroupOrders) => {
+    setGroupOrders(next);
+    writeProjectGroupOrders(next);
+  }, []);
   const [dragId, setDragId] = React.useState<string | null>(null);
   const dragIdRef = React.useRef<string | null>(null);
 
@@ -171,12 +183,27 @@ export function ProjectSidebar({
   const [orgFilter, setOrgFilter] = React.useState<string>("all");
   const [newGroupName, setNewGroupName] = React.useState<string | null>(null);
   const [collapsedGroups, setCollapsedGroups] = React.useState<Record<string, boolean>>({});
+  // 项目来源索引（固定来源分组 = project meta source 分类；快照已有字段，
+  // 零新增请求）。分组桶 id 一把尺 = projectGroupBucketId（手动/固定/未分组同源）。
+  const sourceByProject = React.useMemo(() => {
+    const m = new Map<string, string | undefined>();
+    projects.forEach((p) => m.set(p.runId, p.source));
+    return m;
+  }, [projects]);
+  const bucketIdOf = React.useCallback(
+    (pid: string) => projectGroupBucketId(pid, sourceByProject.get(pid), org.projectGroup),
+    [sourceByProject, org.projectGroup],
+  );
+  const scopeBuckets = React.useMemo(
+    () => projectGroupBuckets(scopedProjects, org),
+    [scopedProjects, org],
+  );
   const orgScoped = React.useMemo(() => {
     return scopedProjects.filter((p) => {
       if (orgTab === "archived" !== isProjectArchived(p.runId)) return false;
       if (orgFilter === "all") return true;
-      const gid = projectGroupOf(p.runId);
-      return orgFilter === "__none__" ? !gid : gid === orgFilter;
+      const gid = effectiveProjectGroupOf(p.runId, p.source);
+      return orgFilter === UNGROUPED_GROUP_ID ? !gid : gid === orgFilter;
     });
   }, [scopedProjects, orgTab, orgFilter, org]);
   const visible = React.useMemo(() => {
@@ -206,6 +233,14 @@ export function ProjectSidebar({
     return arr;
   }, [orgScoped, query, sort, customOrder]);
 
+  // 分组头渲染模式判定（与 groupedRows 同一判据）：无分组时列表保持平铺 =
+  // 拖拽仍走既有「全局自定义序」路径（D-SEL-1 行为不变）；有分组时才走组内序。
+  // 注意：必须放在 visible 之后（判据含搜索/分组过滤后的可见集）。
+  const groupHeaderMode = React.useMemo(() => {
+    const buckets = projectGroupBuckets(visible, org);
+    return org.groups.length > 0 || buckets.some((b) => b.fixed);
+  }, [visible, org]);
+
   // 首次切到自定义排序且无已存顺序 = 按最近时间播种（给用户一个可重排的
   // 起点，而不是空白）。
   React.useEffect(() => {
@@ -219,27 +254,48 @@ export function ProjectSidebar({
     writeCustomOrder(seeded);
   }, [sort, customOrder.length, projects]);
 
+  // 分组桶显示顺序 = 用户组 → 固定来源组 → 未分组；组内顺序 overlay：
+  // 自定义排序下先按该组显式组内序（未排项保持全局 customOrder 尾随），
+  // 其他排序模式保持时间/名称序（组内序不在用户选择的排序下硬插）。
   const groupedRows = React.useMemo(() => {
-    if (org.groups.length === 0) {
+    const buckets = projectGroupBuckets(visible, org);
+    if (!groupHeaderMode) {
       return visible.map((ev) => ({ kind: "project" as const, ev }));
     }
     const rows: Array<
-      | { kind: "group"; id: string; name: string; count: number }
+      | { kind: "group"; id: string; name: string; count: number; fixed?: boolean }
       | { kind: "project"; ev: (typeof visible)[number] }
     > = [];
-    const append = (id: string, name: string, items: typeof visible) => {
-      rows.push({ kind: "group", id, name, count: items.length });
-      if (!collapsedGroups[id]) {
-        for (const ev of items) rows.push({ kind: "project", ev });
+    for (const bucket of buckets) {
+      rows.push({
+        kind: "group",
+        id: bucket.id,
+        name: bucket.name,
+        count: bucket.count,
+        ...(bucket.fixed ? { fixed: true } : {}),
+      });
+      if (collapsedGroups[bucket.id]) continue;
+      const items = visible.filter(
+        (ev) => projectGroupBucketId(ev.runId, ev.source, org.projectGroup) === bucket.id,
+      );
+      for (const ev of orderGroupProjects(items, sort, groupOrders[bucket.id])) {
+        rows.push({ kind: "project", ev });
       }
-    };
-    const orderedGroups = [...org.groups].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
-    for (const group of orderedGroups) {
-      append(group.id, group.name, visible.filter((ev) => projectGroupOf(ev.runId) === group.id));
     }
-    append("__none__", tr("未分组"), visible.filter((ev) => !projectGroupOf(ev.runId)));
     return rows;
-  }, [org.groups, visible, collapsedGroups, tr]);
+  }, [org, visible, sort, groupOrders, collapsedGroups, groupHeaderMode]);
+
+  // 组内拖拽基线 = 该组当前显示顺序（仅自定义排序下有可见重排语义；
+  // recent/name 下拖拽只做跨组分配）。
+  const groupDisplayIds = React.useCallback(
+    (bucketId: string) => {
+      const items = visible.filter(
+        (ev) => projectGroupBucketId(ev.runId, ev.source, org.projectGroup) === bucketId,
+      );
+      return orderGroupProjects(items, sort, groupOrders[bucketId]).map((ev) => ev.runId);
+    },
+    [visible, sort, groupOrders, org.projectGroup],
+  );
 
   const selectedEv =
     projects.find((p) => p.runId === selectedProjectId) ?? null;
@@ -339,8 +395,13 @@ export function ProjectSidebar({
           style={{ width: 108 }}
           options={[
             { value: "all", label: tr("全部分组") },
-            { value: "__none__", label: tr("未分组") },
-            ...org.groups.map((g) => ({ value: g.id, label: g.name })),
+            { value: UNGROUPED_GROUP_ID, label: tr("未分组") },
+            ...scopeBuckets
+              .filter((b) => !b.fixed && b.id !== UNGROUPED_GROUP_ID)
+              .map((b) => ({ value: b.id, label: b.name })),
+            ...scopeBuckets
+              .filter((b) => b.fixed)
+              .map((b) => ({ value: b.id, label: tr(b.name) })),
           ]}
         />
         {newGroupName === null ? null : (
@@ -418,6 +479,7 @@ export function ProjectSidebar({
               return (
                 <div
                   key={"group:" + row.id}
+                  data-testid={"project-group-" + row.id}
                   onClick={() =>
                     setCollapsedGroups((prev) => ({ ...prev, [row.id]: !prev[row.id] }))
                   }
@@ -430,7 +492,10 @@ export function ProjectSidebar({
                     e.preventDefault();
                     const dragged = dragIdRef.current || e.dataTransfer.getData("text/plain");
                     if (!dragged) return;
-                    assignProjectGroup(dragged, row.id === "__none__" ? null : row.id);
+                    assignProjectGroup(
+                      dragged,
+                      row.id === UNGROUPED_GROUP_ID ? null : row.id,
+                    );
                     dragIdRef.current = null;
                     setDragId(null);
                   }}
@@ -448,7 +513,9 @@ export function ProjectSidebar({
                   }}
                 >
                   {collapsed ? <ChevronRightIcon size={11} /> : <ChevronDownIcon size={11} />}
-                  <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{row.name}</span>
+                  <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {row.fixed || row.id === UNGROUPED_GROUP_ID ? tr(row.name) : row.name}
+                  </span>
                   <span>{row.count}</span>
                 </div>
               );
@@ -464,7 +531,7 @@ export function ProjectSidebar({
                   onClick={() =>
                     selected ? onClearSelection() : onSelectProject(ev.runId)
                   }
-                  draggable={sort === "custom" || org.groups.length > 0}
+                  draggable={sort === "custom" || groupHeaderMode}
                   onDragStart={(e) => {
                     dragIdRef.current = ev.runId;
                     setDragId(ev.runId);
@@ -472,30 +539,60 @@ export function ProjectSidebar({
                     e.dataTransfer.setData("text/plain", ev.runId);
                   }}
                   onDragOver={(e) => {
-                    // 自定义排序：悬停他行 = 拖动行移到该行之前（实时重排
-                    // 预览）；moveBefore 幂等 + join 守卫防同位反复触发渲染。
+                    // 组内排序（）：同组悬停他行 = 拖动行移到该行
+                    // 之前（实时预览，只写本组桶）；跨组悬停不重排（drop 时
+                    // 分配 + 插入目标组），其他组顺序零变化。
                     if (!dragId || dragId === ev.runId) return;
                     e.preventDefault();
                     e.dataTransfer.dropEffect = "move";
-                    const base =
-                      customOrder.length > 0
-                        ? customOrder
-                        : visible.map((p) => p.runId);
-                    const moved = moveBefore(base, dragId, ev.runId);
-                    if (moved.join("\u0000") === base.join("\u0000")) return;
-                    setCustomOrder(moved);
-                    writeCustomOrder(moved);
+                    if (sort !== "custom") return;
+                    if (!groupHeaderMode) {
+                      // 平铺模式（无分组）= 既有全局自定义序拖拽（行为不变）。
+                      const base =
+                        customOrder.length > 0
+                          ? customOrder
+                          : visible.map((p) => p.runId);
+                      const moved = moveBefore(base, dragId, ev.runId);
+                      if (moved.join("\u0000") === base.join("\u0000")) return;
+                      setCustomOrder(moved);
+                      writeCustomOrder(moved);
+                      return;
+                    }
+                    const gid = bucketIdOf(ev.runId);
+                    if (bucketIdOf(dragId) !== gid) return;
+                    const next = moveProjectWithinGroup(
+                      groupOrders,
+                      gid,
+                      groupDisplayIds(gid),
+                      dragId,
+                      ev.runId,
+                    );
+                    if (next !== groupOrders) commitGroupOrders(next);
                   }}
                   onDrop={(e) => {
                     e.preventDefault();
                     const dragged = dragIdRef.current || e.dataTransfer.getData("text/plain");
                     if (!dragged || dragged === ev.runId) return;
-                    const targetGroup = projectGroupOf(ev.runId) || null;
-                    if ((projectGroupOf(dragged) || null) !== targetGroup) {
-                      assignProjectGroup(dragged, targetGroup);
-                      dragIdRef.current = null;
-                      setDragId(null);
+                    const targetBucket = bucketIdOf(ev.runId);
+                    if (bucketIdOf(dragged) === targetBucket) return;
+                    // 跨组 drop：手动分配到目标组（固定来源组也可手动钉入 =
+                    // 手动权威），自定义排序下同时插入该组顺序的悬停行之前。
+                    assignProjectGroup(
+                      dragged,
+                      targetBucket === UNGROUPED_GROUP_ID ? null : targetBucket,
+                    );
+                    if (sort === "custom") {
+                      const next = moveProjectWithinGroup(
+                        groupOrders,
+                        targetBucket,
+                        groupDisplayIds(targetBucket),
+                        dragged,
+                        ev.runId,
+                      );
+                      if (next !== groupOrders) commitGroupOrders(next);
                     }
+                    dragIdRef.current = null;
+                    setDragId(null);
                   }}
                   onDragEnd={() => {
                     dragIdRef.current = null;
@@ -602,6 +699,17 @@ export function ProjectSidebar({
                           label: <span data-testid={"row-move-group-" + g.id}>{g.name}</span>,
                           onClick: () => assignProjectGroup(ev.runId, g.id),
                         })),
+                        ...scopeBuckets
+                          .filter((b) => b.fixed)
+                          .map((b) => ({
+                            key: "g:" + b.id,
+                            label: (
+                              <span data-testid={"row-move-group-" + b.id}>
+                                {tr(b.name)}
+                              </span>
+                            ),
+                            onClick: () => assignProjectGroup(ev.runId, b.id),
+                          })),
                         {
                           key: "__none__",
                           label: <span data-testid="row-move-none">{tr("未分组")}</span>,
@@ -701,7 +809,7 @@ export function ProjectSidebar({
               </div>
             );
           })}
-          {visible.some((ev) => projectGroupOf(ev.runId)) ? (
+          {visible.some((ev) => effectiveProjectGroupOf(ev.runId, ev.source)) ? (
             <div
               data-testid="ungroup-drop-zone"
               onDragOver={(e) => {

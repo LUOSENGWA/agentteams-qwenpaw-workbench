@@ -710,6 +710,11 @@ export const workflowDict: Record<string, { en: string }> = {
   "分组": { en: "Group" },
   "分组名称": { en: "Group name" },
   "移入分组": { en: "Move to group" },
+  // ：固定来源分组（QwenPaw 会话 cron/subagents 分组等价物；
+  // 来自 project meta source 分类，无来源/歧义不归组）。
+  "定时任务": { en: "Cron" },
+  "子代理": { en: "Subagents" },
+  "Manager 派发": { en: "Manager dispatch" },
   "归档": { en: "Archive" },
   "取消归档": { en: "Unarchive" },
 };
