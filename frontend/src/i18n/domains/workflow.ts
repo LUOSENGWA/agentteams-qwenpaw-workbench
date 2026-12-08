@@ -717,4 +717,51 @@ export const workflowDict: Record<string, { en: string }> = {
   "Manager 派发": { en: "Manager dispatch" },
   "归档": { en: "Archive" },
   "取消归档": { en: "Unarchive" },
+  // ── 项目页右栏「历史」：快照历史 + 任务转换事件（两个独立数据源）──
+  "历史": { en: "History" },
+  "项目历史": { en: "Project history" },
+  "快照历史": { en: "Snapshot history" },
+  "转换事件": { en: "Transition events" },
+  "操作人": { en: "Operator" },
+  "原始 JSON（只读）": { en: "Raw JSON (read-only)" },
+  "（内容过长，已截断显示）": { en: "(Content too long — truncated)" },
+  "该快照没有可显示的摘要字段——下面是原始 JSON": {
+    en: "This snapshot has no summary fields to display — the raw JSON follows",
+  },
+  "该控制器未提供项目历史读取端点——快照历史不可用": {
+    en: "This Controller does not expose the project history read endpoint — snapshot history is unavailable",
+  },
+  "该项目不在快照历史存储中——服务域项目不写干预快照，以下方任务转换事件为准": {
+    en: "This project is not in the snapshot history store — service-backed projects do not write intervention snapshots; use the task transition events below",
+  },
+  "项目不在快照历史存储中，无法读取快照": {
+    en: "The project is not in the snapshot history store; the snapshot cannot be read",
+  },
+  "项目 id 跨团队重名——请带上团队信息后重试": {
+    en: "Project ID is ambiguous across teams — retry with the team information",
+  },
+  "该快照已不存在——可能已被清理": { en: "The snapshot no longer exists — it may have been pruned" },
+  "该控制器未提供单快照读取端点": {
+    en: "This Controller does not expose the single-snapshot read endpoint",
+  },
+  "快照历史加载失败：{e}": { en: "Failed to load snapshot history: {e}" },
+  "快照详情加载失败：{e}": { en: "Failed to load the snapshot detail: {e}" },
+  "事件流加载失败：{e}": { en: "Failed to load the event timeline: {e}" },
+  "暂无快照——项目干预（暂停/恢复/重规划等）写入后会出现在这里": {
+    en: "No snapshots yet — they appear here once a project intervention (pause/resume/replan/…) is recorded",
+  },
+  "选中左侧项目后，这里显示该项目的快照历史与任务转换事件": {
+    en: "Select a project in the left column to show its snapshot history and task transition events here",
+  },
+  "数据来源：快照历史 = 项目干预前写入对象存储的元数据快照（仅旧代际项目）；任务转换事件 = 服务域项目的任务状态事件流（服务域项目不写快照）": {
+    en: "Sources: snapshot history = object-storage metadata snapshots written before each project intervention (legacy projects only); task transition events = the service-domain task status event stream (service-backed projects do not write snapshots)",
+  },
+  "隐藏项目右栏（工作流/产物/历史）": {
+    en: "Hide project side rail (workflow / artifacts / history)",
+  },
+  "显示项目右栏（工作流/产物/历史）": {
+    en: "Show project side rail (workflow / artifacts / history)",
+  },
+  "收起项目右栏": { en: "Collapse project side rail" },
+  "展开项目右栏": { en: "Expand project side rail" },
 };

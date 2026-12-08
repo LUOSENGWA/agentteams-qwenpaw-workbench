@@ -2,21 +2,21 @@
 //
 // 布局权威 = UI 规格 20261117 + 02-UI规格 §窗口模型（每个顶 tab = 独立窗口，
 // 按屏宽适配）。项目 tab 窗口 = 左栏两列（col1 项目 / col2 该项目群）+ 中栏
-// 聊天 + 右栏「工作流 / 产物」：
+// 聊天 + 右栏「工作流 / 产物 / 历史」：
 // - 宽屏（≥1280）：四区并排；右栏常驻侧栏；
 // - 中屏（768–1279）：收右栏为 Drawer（悬浮钮开合）；左栏两列保留；
 // - 窄屏（<768）：单窗全屏 back-stack——项目列表 → 项目群（selectedProjectNode）
 //   → 全屏聊天（center）；右栏 Drawer。
 // 聊天自身分栏阈值（800）与窗口 tier 阈值不同源——本壳只用 tier。
 //
-// 槽位（left/center/selectedProjectNode/workflow/artifacts）由 WorkbenchPage
+// 槽位（left/center/selectedProjectNode/workflow/artifacts/history）由 WorkbenchPage
 // 注入现有组件，本壳不取数、不改业务状态。
 
 import type * as ReactNS from "react";
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
 import { PRIMARY } from "./RoomChatShared";
-import { BoxIcon, CloseIcon, TopologyIcon } from "./icons";
+import { BoxIcon, CloseIcon, HistoryIcon, TopologyIcon } from "./icons";
 import type { WbRightTab } from "../lib/tabRoute";
 
 const host = window.QwenPaw.host;
@@ -37,6 +37,8 @@ export interface ProjectWorkspaceProps {
   workflow: ReactNS.ReactNode;
   /** 右栏：产物。 */
   artifacts: ReactNS.ReactNode;
+  /** 右栏：项目历史（快照历史 + 任务转换事件）。 */
+  history: ReactNS.ReactNode;
   /** 右栏子 tab（持久化于 WorkbenchPage ui-state）。 */
   rightTab: WbRightTab;
   onRightTabChange: (next: WbRightTab) => void;
@@ -75,6 +77,7 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
     placeholder,
     workflow,
     artifacts,
+    history,
     rightTab,
     onRightTabChange,
     railOpen,
@@ -126,7 +129,7 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
   // 由 WorkbenchPage 负责；本壳只按 tier 决定侧栏 vs Drawer 形态）。
   const railVisible = sideRail && railOpen;
   // beta9.30 T5：右栏面板「展开」大窗口（Drawer 宽 min(960px,68vw)）——
-  // 内容 = 同一面板节点（workflow/artifacts 按 rightTab），不复制实现。
+  // 内容 = 同一面板节点（workflow/artifacts/history 按 rightTab），不复制实现。
   // 收起 = 回侧栏/常规 Drawer 形态；关闭面板仍走既有 X。tier=narrow
   // （右栏本来就是近全屏 Drawer）不显示展开入口。
   const [railExpanded, setRailExpanded] = React.useState(false);
@@ -210,6 +213,7 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
       >
         {railTabBtn("workflow", tr("工作流"), TopologyIcon)}
         {railTabBtn("artifacts", tr("产物"), BoxIcon)}
+        {railTabBtn("history", tr("历史"), HistoryIcon)}
         <div style={{ flex: 1 }} />
         {/* beta9.30 T5：展开大窗口 / 收起回面板（narrow tier 不显示展开—— 
             右栏已是近全屏 Drawer，无更大形态）。文案各一个字。 */}
@@ -274,7 +278,7 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
         </button>
       </div>
       <div style={{ flex: "1 1 auto", minHeight: 0, overflow: "auto" }}>
-        {rightTab === "workflow" ? workflow : artifacts}
+        {rightTab === "workflow" ? workflow : rightTab === "artifacts" ? artifacts : history}
       </div>
     </div>
   );

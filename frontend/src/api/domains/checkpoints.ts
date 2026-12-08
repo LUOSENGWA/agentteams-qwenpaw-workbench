@@ -5,7 +5,7 @@ import { cachedRequest } from "../../requestCache";
 
 // ── 项目干预时间线 + Worker 检查点（端点，合并部署后生效）──────────
 
-interface ProjectHistorySnapshot {
+export interface ProjectHistorySnapshot {
   /** unixNano 文件名；字符串——19 位纳秒超出 JS 安全整数。 */
   timestamp: string;
 }
@@ -66,10 +66,20 @@ export function checkpointRouteMissing(e: unknown): boolean {
   return status === 404 || status === 405;
 }
 
-/** 30s 缓存（列表类；key 含 projectId+teamId）。 */
+/** 30s 缓存（列表类；key 含 projectId+teamId）。
+ *
+ * 契约边界（与 Controller 实现一致）：
+ * - 端点只返回快照时间戳（后端 projectSnapshot 仅 timestamp 字段），不携带
+ *   摘要；摘要需点开单快照端点读取 meta JSON 后抽取。
+ * - 快照存放在对象存储的项目 meta 目录旁（history/{unixNano}.json），只覆盖
+ *   带对象存储元数据的旧代际项目。服务域托管的项目没有 meta，列表端点返回
+ *   404 {"message":"project not found"}（路由存在、项目不在该存储），与旧版
+ *   Controller 的纯文本 404（路由缺失）语义不同——调用方按错误消息区分
+ *   （分类纯函数见 lib/projectHistory.ts classifyProjectHistoryError）。 */
 export function fetchProjectHistory(
   projectId: string,
   teamId?: string,
+  force = false,
 ): Promise<ProjectHistoryResponse> {
   // teamId 可选：跨团队重名项目不带 = 409 ambiguous（同 /workflow 契约）。
   const teamQ = teamId ? `?team=${encodeURIComponent(teamId)}` : "";
@@ -92,7 +102,7 @@ export function fetchProjectHistory(
           .filter((s): s is ProjectHistorySnapshot => s !== null),
       };
     },
-    { tags: ["checkpoints"] },
+    { tags: ["checkpoints"], force },
   );
 }
 

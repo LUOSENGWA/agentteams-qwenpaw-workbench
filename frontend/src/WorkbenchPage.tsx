@@ -58,6 +58,7 @@ import { ProjectOverview } from "./components/ProjectOverview";
 import { ProjectSidebar } from "./components/ProjectSidebar";
 import { ProjectRoomsColumn } from "./components/ProjectRoomsColumn";
 import { ProjectWorkflowPanel } from "./components/ProjectWorkflowPanel";
+import { ProjectHistoryPanel } from "./components/ProjectHistoryPanel";
 import { WorkflowOverviewDrawer } from "./components/WorkflowOverviewDrawer";
 import { TeamRoomsPanel } from "./components/TeamRoomsPanel";
 import { resolveTabRoute, type WbManageSection } from "./lib/tabRoute";
@@ -1152,6 +1153,10 @@ export default function WorkbenchPage() {
       </antd.Typography.Text>
     </div>
   );
+  // 右栏「历史」= 当前项目的快照历史（对象存储干预快照，旧代际项目）与
+  // 任务转换事件（服务域项目）。面板只在切到「历史」tab 时挂载，打开即回源，
+  // 未选中项目 = 诚实空态（面板内处理）。
+  const historyRailEl = <ProjectHistoryPanel project={selectedProjectEv} />;
   // beta9.17：看板 = 独立顶层视图（所有项目与任务 = 全局 WorkflowBoard 全宽渲染，
   // 看板/拓扑双视图 + 项目轨；此前塞在项目页右栏的全局板移到这里）。
   const boardTabChildren = (
@@ -1185,6 +1190,10 @@ export default function WorkbenchPage() {
       onBack={() => setSelProject("")}
       onOpenRoom={(rid) => {
         void openRoomScoped(rid);
+      }}
+      onOpenHistory={() => {
+        setRightTab("history");
+        setRailOpen(true);
       }}
       onJoinRoom={handleJoinRoom}
     />
@@ -1249,6 +1258,7 @@ export default function WorkbenchPage() {
       placeholder={chatPlaceholderEl}
       workflow={workflowRailEl}
       artifacts={artifactsRailEl}
+      history={historyRailEl}
       rightTab={rightTab}
       onRightTabChange={setRightTab}
       railOpen={railOpen}
@@ -1767,14 +1777,16 @@ export default function WorkbenchPage() {
             </button>
           );
         })}
-        {/* beta9.17：顶部显式按钮 = 项目页右栏（工作流/产物）开合入口——
+        {/* beta9.17：顶部显式按钮 = 项目页右栏（工作流/产物/历史）开合入口——
             替代已退役的右下角悬浮钮（用户指令「顶部加按钮」）。仅项目 tab
             显示：右栏只存在于项目页。 */}
         {tab === "projects" ? (
           <button
             type="button"
             data-rail-toggle="1"
-            aria-label={railOpen ? tr("隐藏工作流/产物") : tr("显示工作流/产物")}
+            aria-label={
+              railOpen ? tr("隐藏项目右栏（工作流/产物/历史）") : tr("显示项目右栏（工作流/产物/历史）")
+            }
             onClick={() => setRailOpen(!railOpen)}
             style={{
               marginLeft: "auto",
@@ -1793,7 +1805,7 @@ export default function WorkbenchPage() {
             }}
           >
             <TopologyIcon size={12} />
-            {railOpen ? tr("收起工作流/产物") : tr("展开工作流/产物")}
+            {railOpen ? tr("收起项目右栏") : tr("展开项目右栏")}
           </button>
         ) : null}
       </div>

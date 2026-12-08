@@ -26,8 +26,8 @@
  * beta9.19 起 = 4 key：任务看板移出顶层 = 首页入口独立页（见 openTaskBoard）。 */
 export type WbTabKey = "home" | "projects" | "team" | "inbox";
 
-/** 项目页右栏子 tab。 */
-export type WbRightTab = "workflow" | "artifacts";
+/** 项目页右栏子 tab（工作流 / 产物 / 历史——三者都是选中项目的次级只读面）。 */
+export type WbRightTab = "workflow" | "artifacts" | "history";
 
 /** 管理页域（P0-B item4：5→9，与 ManagePage/useManageNav 同构——
  * 前 5 为 ManageRail 栏内域，后 4 为全页域；原 P0 临时入口行已删。
@@ -50,7 +50,7 @@ export type WbManageSection =
  * beta9.19 起任务看板 = 首页入口，不在顶层）。 */
 export const WB_TAB_KEYS: readonly WbTabKey[] = ["home", "projects", "team", "inbox"];
 
-export const WB_RIGHT_TABS: readonly WbRightTab[] = ["workflow", "artifacts"];
+export const WB_RIGHT_TABS: readonly WbRightTab[] = ["workflow", "artifacts", "history"];
 
 export const WB_MANAGE_SECTIONS: readonly WbManageSection[] = [
   "team",

@@ -33,6 +33,8 @@ interface ProjectOverviewProps {
   /** 返回项目列表（清除选中——窄屏下从概览退回列表的钻取返回键）。 */
   onBack: () => void;
   onOpenRoom: (roomId: string) => void;
+  /** 打开右栏「历史」面（项目快照历史 + 任务转换事件）。 */
+  onOpenHistory: () => void;
   /** beta9.28：未加入房间的显式 Join 动作（Matrix join → 打开；失败行内给原因）。 */
   onJoinRoom: (roomId: string) => Promise<void>;
 }
@@ -45,6 +47,7 @@ export function ProjectOverview({
   roomsData,
   onBack,
   onOpenRoom,
+  onOpenHistory,
   onJoinRoom,
 }: ProjectOverviewProps) {
   const t = useThemeColors();
@@ -137,6 +140,9 @@ export function ProjectOverview({
         >
           {project.title || project.runId}
         </antd.Typography.Title>
+        <antd.Button type="text" size="small" onClick={onOpenHistory}>
+          {tr("项目历史")}
+        </antd.Button>
         <antd.Tag style={{ marginRight: 0 }}>{project.status || "—"}</antd.Tag>
       </div>
 
@@ -323,4 +329,3 @@ export function ProjectOverview({
     </div>
   );
 }
-
