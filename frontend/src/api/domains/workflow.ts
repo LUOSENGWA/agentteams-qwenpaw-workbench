@@ -297,7 +297,7 @@ export async function fetchProjectSummaries(
     // workflow/artifact 端点只能裸 id 寻址 → 重复 id 裸调 = 409 ambiguous，
     // 两行指向同一可寻址对象。前端每 id 留一条：优先带 team_id 的记录
     // （它是 ?team= 寻址的有效键）。根因在数据侧重复注册（环境清理 + 上游
-    // 候选 PR，见 memory 2026-08-22 笔记）。
+    // 候选 PR；本函数只做前端去重兜底）。
     // 新代际（project_uid 面）条目先归一化——去重键与下游寻址键同源
     // （normalizeProjectSummary；旧代际条目不受影响）。
     const byId = new Map<string, Record<string, unknown>>();
