@@ -1,3 +1,9 @@
+## 0.5.2-beta9.206（1.2.9+ 统一线 · 批次 9 子批 206：代码注释卫生 + 交付一致性 · 2026-12-08）
+
+- **注释卫生**：清理 49 个组件/工具文件中的 83 行内部任务书编号引用（`任务书 Bx`、`（B3）` 等），只保留描述性说明；纯注释，无行为变化。
+- **交付一致性**：随本轮 AgentTeams 1.2.9+ 栈的注释清理一起收口，保持 workbench 源码不携带内部协作编号；版本三源（frontend/package.json、plugin.json、dist 构建产物）同步到 9.206。
+- 验证 = TSC 0 / MTS 全绿 / i18n 门 ✓ / a11y 静态门 ✓ / vite build PASS；构建产物 dist/index.js(.map) 同批更新。
+
 ## 0.5.2-beta9.205（1.2.9+ 统一线 · 批次 9 子批 205：OpsPanel 重武装接线修正 · 2026-12-08）
 
 - **修 beta9.204 P3 的接线漏洞**：集群管理宿主给 `OpsOverview` 传的 `active` 是**硬编码 true**，`opsActive` 因此恒真——上一版的 opsActive 上升沿重武装与轮询门实际都不生效（切走仍轮询、切回无上升沿）。改看宿主 tab 本身：新增 `manageTabActive = useTabActive("team")`，用作 SGLang 轮询门 + 切回重武装（复位暂停/隐藏态并重探）；`opsActive` 保留给其他调用点。
