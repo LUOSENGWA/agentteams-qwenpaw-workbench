@@ -686,7 +686,10 @@ export default function WorkbenchPage() {
     (rawKey: string) => {
       const route = resolveTabRoute(rawKey);
       if (route.rightTab) setRightTab(route.rightTab);
-      if (route.manageSection) setManageSection(route.manageSection);
+      // 管理域深链走 sectionRequest 通道：ManagePage 已挂载时只改 state 不会
+      // 切换域（useManageNav 仅在挂载时消费 initialSection），首页快捷卡
+      // 连点「知识库→技能中心→快速配置」曾因此停留在上一个域。
+      if (route.manageSection) requestManageSection(route.manageSection);
       // beta9.19 F2：旧顶层 board key = 首页 + 任务看板独立页（openTaskBoard）。
       if (route.openTaskBoard) {
         void refreshWorkflow(true);
@@ -695,7 +698,7 @@ export default function WorkbenchPage() {
       setTab(route.tab);
       scrollTabIntoView(route.tab);
     },
-    [setRightTab, setManageSection, setTab, scrollTabIntoView, refreshWorkflow],
+    [setRightTab, requestManageSection, setTab, scrollTabIntoView, refreshWorkflow],
   );
   const openManageSection = React.useCallback(
     (section: WbManageSection) => {

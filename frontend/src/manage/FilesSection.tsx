@@ -6158,10 +6158,12 @@ export default function FilesSection({ nav, cols, data, variant }: ManageSection
   const [st, setSt] = React.useState<SyncStatus | null>(null);
   const [syncModalOpen, setSyncModalOpen] = React.useState(false);
   const loadSync = React.useCallback(() => {
-    if (!humanName) return;
+    // 文件域是 L1 管理面：sync/status 对 L2 恒 403（与命令面板文件组同一
+    // 权限口径），L2 会话不发该请求——栏内以「无同步状态」降级呈现。
+    if (!humanName || !data.hasToken) return;
     setSt(null);
     void getSyncStatus(humanName).then(setSt);
-  }, [humanName]);
+  }, [humanName, data.hasToken]);
   React.useEffect(() => {
     loadSync();
   }, [loadSync]);
