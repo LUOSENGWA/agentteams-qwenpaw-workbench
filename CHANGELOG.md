@@ -1,3 +1,9 @@
+## 0.5.2-beta9.200（1.2.9+ 统一线 · 批次 9 子批 200：可选能力探测降噪——SGLang 轮询止于 404、会话 loop 状态按能力/失败退避 · 2026-12-08）
+
+- **修 OpsPanel 的 SGLang 轮询**：SGLang 可选模块未启用时后端返回 404，卡片按设计隐藏（`sglangOff=true`），但轮询 `active: opsActive` 仍在跑——每次 tick 都发一次失败请求。改为 `active: opsActive && !sglangOff`：404 后停止轮询，切 Tab 回来仍会重取。
+- **修 RoomChatCore 的会话 loop 状态轮询**：新增能力/退避门——`HTTP 400`（runtime-config 仅支持 qwenpaw 运行时）/ `HTTP 404`（旧 runtime 无该路由）→ 本室内不再查询；连续 3 次 5xx/网络失败 → 暂停查询；换房间/换 Worker（effect 重跑）时重新探测。避免对不支持该能力的部署（如 host-side worker 的 502）持续打印失败请求。
+- 全量验证：TSC 0 错 + MTS 10/10 + i18n 门 缺=0 重=0 ✓ + vite build PASS。
+
 ## 0.5.2-beta9.199（1.2.9+ 统一线 · 批次 9 子批 199：ManagerInfo 类型补全（去除 `as any` 类型逃逸）· 2026-12-08）
 
 - **修 `ManagerDetailPane` 的 `as any` 类型逃逸**：`currentSubagentModel={(manager as any).subagentModel}` → 在 `ManagerInfo` 接口补声明 `subagentModel?: string`（Controller `ManagerResponse.subagentModel` 透传；注释说明空/undefined = 未设），组件改直取字段。运行时行为零变化，类型面 TSC 仍 0 错。
