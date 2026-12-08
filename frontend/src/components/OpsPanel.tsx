@@ -260,7 +260,9 @@ export function OpsOverview({
       setSglangOff(false);
       setSglangError("");
       sgFailRef.current = 0;
-      if (sglangPaused) setSglangPaused(false);
+      // 无条件放开暂停（同值 setState 自动 bail；refreshSglang deps=[] 内读
+      // 不到最新 sglangPaused，原 if 门会永久为假）。
+      setSglangPaused(false);
     } catch (e) {
       if (e instanceof Error && e.message.includes("HTTP 404")) {
         setSglangOff(true); // 模块未启用——不显示卡片
@@ -281,6 +283,21 @@ export function OpsOverview({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // 停车后重新武装：rc-tabs 保活不会重跑挂载 effect，refreshTick 默认 0 也
+  // 不会触发下方重取——ops 页切回（opsActive 上升沿）时复位暂停/隐藏态并
+  // 重探一次，否则 404 后卡片本会话不再出现、3 次失败暂停后也不再恢复。
+  const opsActivePrevRef = React.useRef(opsActive);
+  React.useEffect(() => {
+    const wasActive = opsActivePrevRef.current;
+    opsActivePrevRef.current = opsActive;
+    if (!opsActive || wasActive) return;
+    sgFailRef.current = 0;
+    setSglangPaused(false);
+    setSglangOff(false);
+    void refreshSglang(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opsActive]);
+
   // 集群负载静默轮询（v1/loads 读 SHM 快照）。
   // → usePoller（ops tab 激活；切走即停 + 可见性
   // 内置——原「rc-tabs 保活切走也续」的每 1s 常驻开销由此消除）。
@@ -298,7 +315,7 @@ export function OpsOverview({
     minPokeMs: 800,
   });
 
-  // 切 Tab 回来时（refreshTick 变化）重取——rc-tabs 保活不会重跑挂载 effect。
+  // 显式刷新信号（refreshTick 变化）重取；opsActive 上升沿的自动重武装见上。
   React.useEffect(() => {
     if (!refreshTick) return;
     sgFailRef.current = 0;

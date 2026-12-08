@@ -135,6 +135,8 @@ export interface SyncSettingsModalProps {
   st: SyncStatus | null;
   /** st.state === "ok"（容器用 syncCardVisible 判定）。 */
   syncOk: boolean;
+  /** L1 管理员 token 可用；false = L2 会话（sync/status 恒 403，不读取状态）。 */
+  syncAvailable?: boolean;
   onClose: () => void;
   /** 「立即同步」成功 / 已最新 → 容器刷新状态与文件列表。 */
   onSynced: () => void;
@@ -155,6 +157,7 @@ export default function SyncSettingsModal({
   open,
   st,
   syncOk,
+  syncAvailable = true,
   onClose,
   onSynced,
 }: SyncSettingsModalProps) {
@@ -590,7 +593,13 @@ export default function SyncSettingsModal({
         {/* 同步状态（条目 / 墓碑 / 代数 / 最后写入者 / 更新时间）。 */}
         <div style={{ display: "grid", gap: 4 }}>
           <span style={labelStyle(t)}>{tr("同步状态")}</span>
-          {st === null ? (
+          {!syncAvailable ? (
+            <antd.Alert
+              type="info"
+              showIcon
+              message={tr("需要 L1 管理员权限，L2 不读取同步状态")}
+            />
+          ) : st === null ? (
             <span style={valueStyle(t)}>{tr("加载中…")}</span>
           ) : syncOk ? (
             <>
@@ -710,7 +719,7 @@ export default function SyncSettingsModal({
           <antd.Button
             type="primary"
             loading={runBusy}
-            disabled={runUnsupported}
+            disabled={runUnsupported || !syncAvailable}
             style={btnTouch}
             onClick={() => void doRun()}
           >

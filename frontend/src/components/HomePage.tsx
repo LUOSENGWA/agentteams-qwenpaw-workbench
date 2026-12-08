@@ -289,6 +289,20 @@ function HomePage(props: HomePageProps) {
     sgStoppedRef.current = false;
     setSglangStopped(false);
   }, [sglangEnabled]);
+  // 停车后重新武装：HomePage 被 Tabs 保活，切回本 tab（homeActive 上升沿）
+  // 时重探一次——模块可能在此后启用，不能整个会话永久冻结；仍失败则再次
+  // 停车。首次激活跳过（挂载 effect 已首拉）。
+  const homeActivePrevRef = React.useRef(false);
+  React.useEffect(() => {
+    const wasActive = homeActivePrevRef.current;
+    homeActivePrevRef.current = homeActive;
+    if (!homeActive || wasActive) return;
+    sgFailRef.current = 0;
+    sgStoppedRef.current = false;
+    setSglangStopped(false);
+    void pullSglang();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [homeActive]);
   // 自适应节奏（与 OpsPanel 同名卡对齐，14.26 修复）：负载在变=1s 快档
   // （实时感），连续 2 周期不变（空闲）=5s 慢档。15s 慢档是「15s 一帧」
   // 被感知为「刷新慢几乎不刷」的真凶（14.26 在 OpsPanel 侧实证 15s→5s；
@@ -305,6 +319,8 @@ function HomePage(props: HomePageProps) {
       const d = await fetchSglangLoads();
       if (!sglangAliveRef.current) return;
       const ranks = d.ranks || [];
+      // 成功即清零失败计数——阈值语义是「连续失败」，不是累计。
+      sgFailRef.current = 0;
       // 脉冲点每轮必刷（独立于下方 diff 门——空闲数值不变时
       // 也 ping，刷新可感知）。
       setSgLocalAt(Date.now());
@@ -321,6 +337,8 @@ function HomePage(props: HomePageProps) {
         if (sgStableRef.current >= 2) sgCadenceRef.current = SG_SLOW_MS;
       }
     } catch (e) {
+      // 关闭/卸载后的迟到失败不写状态（与成功分支同款门）。
+      if (!sglangEnabledRef.current || !sglangAliveRef.current) return;
       // 404 = the optional module is not deployed behind this gateway: stop
       // polling. Other failures retry, but three in a row also park polling.
       sgFailRef.current += 1;

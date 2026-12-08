@@ -6158,11 +6158,14 @@ export default function FilesSection({ nav, cols, data, variant }: ManageSection
   const [st, setSt] = React.useState<SyncStatus | null>(null);
   const [syncModalOpen, setSyncModalOpen] = React.useState(false);
   const loadSync = React.useCallback(() => {
-    // 文件域是 L1 管理面：sync/status 对 L2 恒 403（与命令面板文件组同一
-    // 权限口径），L2 会话不发该请求——栏内以「无同步状态」降级呈现。
-    if (!humanName || !data.hasToken) return;
+    // 先复位再判权限：L1→L2 切换（isAdmin 晚到翻转）不能残留上一轮 L1 状态。
     setSt(null);
-    void getSyncStatus(humanName).then(setSt);
+    // 文件域是 L1 管理面：sync/status 对 L2 恒 403（与命令面板文件组同一
+    // 权限口径），L2 会话不发该请求——弹窗内以「需要 L1 管理员」显式降级。
+    if (!humanName || !data.hasToken) return;
+    void getSyncStatus(humanName)
+      .then(setSt)
+      .catch(() => setSt(null));
   }, [humanName, data.hasToken]);
   React.useEffect(() => {
     loadSync();
@@ -6732,6 +6735,7 @@ export default function FilesSection({ nav, cols, data, variant }: ManageSection
           open={syncModalOpen}
           st={st}
           syncOk={syncOk}
+          syncAvailable={!!data.hasToken}
           onClose={() => setSyncModalOpen(false)}
           onSynced={() => {
             loadSync();

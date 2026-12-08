@@ -498,6 +498,9 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   // ── 文件域 v3（F-V3-1 回收站独立页 + 同步设置弹窗）──
   "原路径": { en: "Original path" },
   "同步设置": { en: "Sync settings" },
+  "需要 L1 管理员权限，L2 不读取同步状态": {
+    en: "L1 administrator required; L2 does not read sync status",
+  },
   "立即同步": { en: "Sync now" },
   "控制器未提供清单接口": {
     en: "Controller provides no manifest API",

@@ -701,12 +701,11 @@ export default function WorkbenchPage() {
     [setRightTab, requestManageSection, setTab, scrollTabIntoView, refreshWorkflow],
   );
   const openManageSection = React.useCallback(
-    (section: WbManageSection) => {
-      setManageSection(section);
-      setTab("team");
-      scrollTabIntoView("team");
-    },
-    [setManageSection, setTab, scrollTabIntoView],
+    // 与 navigateToTab 同一条 sectionRequest 深链通道：ManagePage 被 rc-tabs
+    // 保活时只改 manageSection state 不会切换域（useManageNav 仅挂载时消费
+    // initialSection）。全局页头「重新登录/重新验证」等入口依赖本函数。
+    (section: WbManageSection) => requestManageSection(section),
+    [requestManageSection],
   );
   const openSettings = React.useCallback(
     () => openManageSection("settings"),

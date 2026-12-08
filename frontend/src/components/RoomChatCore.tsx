@@ -916,7 +916,11 @@ export function useRoomChatCore(props: RoomChatProps) {
         if (roomSeqRef.current !== seq) return;
         setRoomLoop(null);
         const msg = err instanceof Error ? err.message : "";
-        if (/HTTP 40[04]/.test(msg)) {
+        // 400 = runtime 不支持（runtime-config 仅 qwenpaw）= 能力信号，本室立即停；
+        // 404 = 端点/会话尚未建立（旧 controller 无端点、1:1 房 session 未建），
+        // 与 5xx/网络同走失败计数（连续 3 次 ≈45s 才停），避免首次 tick 404 后
+        // 用户发起 loop 也永远不显示 chip。
+        if (/HTTP 400/.test(msg)) {
           loopPollOffRef.current = true;
           return;
         }
