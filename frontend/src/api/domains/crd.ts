@@ -184,6 +184,8 @@ export interface ManagerInfo {
    * Higress APIG Model API 名；空=跟随默认）。多 provider 部署下只改 model
    * 不改 provider = 仍走旧 provider。 */
   modelProvider?: string;
+  /** 子代理模型（ManagerResponse.subagentModel 透传；空/undefined = 未设）。 */
+  subagentModel?: string;
   /* ManagerResponse 已有 runtime/image 字段（omitempty），前端补声明。 */
   runtime?: string;
   image?: string;

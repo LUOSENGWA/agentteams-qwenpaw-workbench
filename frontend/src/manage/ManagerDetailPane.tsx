@@ -890,7 +890,7 @@ export default function ManagerDetailPane({
         currentModel={manager.model ?? ""}
         currentProvider={baselineProv}
         runtime={manager.runtime}
-        currentSubagentModel={(manager as any).subagentModel ?? ""}
+        currentSubagentModel={manager.subagentModel ?? ""}
         union={union}
         saving={modelSaving}
         onCancel={() => setModelModal(false)}
