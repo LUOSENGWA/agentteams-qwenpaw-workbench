@@ -1,7 +1,7 @@
-// Knowledge API（W4）探测纯函数（P0-B 硬约束；1412-02 §4.2 契约）。
+// Knowledge API探测纯函数（P0-B 硬约束；1412-02 §4.2 契约）。
 // 零 import → node --test 直导；kb.ts re-export 探测+分类面。
 
-// ── Knowledge API（W4）可用性探测（P0-B 硬约束）──────────────────
+// ── Knowledge API可用性探测（P0-B 硬约束）──────────────────
 // 契约：GET /api/v1/knowledge/scopes（agentteams-service knowledge
 // 模块，1412-02 §4.2；scopes[] 冻结字段 id/kind/label/parent/stale/
 // indexed_at/capabilities）。投影后端默认未接线（UnwiredSource）→

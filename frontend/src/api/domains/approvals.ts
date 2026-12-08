@@ -66,7 +66,7 @@ export async function setApprovalLevel(
 
 // ── #1216 Controller 审批端点（L1/L2 统一主路径）────
 // 走 catch-all 透传（agentteams-proxy/controller/api/v1/...）：admin
-// token 在 → Bearer admin token（L1）；空 → Matrix access_token（L2
+// token 在 → Bearer admin token；空 → Matrix access_token（L2
 // team-scoped 可读写本团队 Worker；OFF 需 approval_policy capability
 // #1273→403 透传；team leader 只读→PUT 403；跨团队→404）。
 // 旧 Controller（< 含 #1216 版本）→ 404 = 版本门控，调用方回退旧

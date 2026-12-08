@@ -537,7 +537,7 @@ export const WB_MAIN_CSS = `
         @media (hover: none) {
           .wb-main .wb-hover-only-action { opacity: 1 !important; }
         }
-        /* 7) tab 栏横滚渐隐（P1）：11 tab 窄屏只装 ~4 个，可滚但无
+        /* 7) tab 栏横滚渐隐：11 tab 窄屏只装 ~4 个，可滚但无
   视觉提示 → mask-image 边缘渐变（业界 scroll-fade 的兼容版——
   animation-timeline iOS Safari 支持太晚）。JS scroll 事件切四态：
   both=两侧可滚 / l=仅左可滚（已滚到最右）/ r=仅右可滚（最左）/
@@ -558,7 +558,7 @@ export const WB_MAIN_CSS = `
           -webkit-mask-image: none;
           mask-image: none;
         }
-        /* 8) 表格右缘渐隐（P3）：WbTableFade 包装器挂类——窄屏下
+        /* 8) 表格右缘渐隐：WbTableFade 包装器挂类——窄屏下
   scroll.x 表格恒可横滚，右缘 16px 灰透明渐变提示「还有更多」；
   bottom 留 17px 不盖横滚条。灰透明（128 系 12%）双主题通用。 */
         .wb-main .wb-table-fade-r { position: relative; }

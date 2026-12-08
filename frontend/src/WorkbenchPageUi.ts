@@ -200,7 +200,7 @@ export function useWorkbenchUi() {
     [activeRoom, writeUiState],
   );
 
-  // ══ tab 栏窄屏横滚渐隐（P1）══
+  // ══ tab 栏窄屏横滚渐隐══
   // 11 个 tab 在 390px 竖屏只装 ~4 个——overflowX 横滚本已有但无任何
   // 视觉提示（scrollbar 隐藏）→ 用户不知道后面还有。业界做法
   // （shadcn scroll-fade / 各 tab 库）= 边缘渐隐；scroll-driven

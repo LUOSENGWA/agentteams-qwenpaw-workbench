@@ -379,7 +379,7 @@ function PeopleDetail({ nav, data, t, tr }: SubProps) {
   // 工作区访问弹窗（H2 #1502）——按需挂载（waOpen 才拨号，不预取）。
   const [waOpen, setWaOpen] = React.useState(false);
   // 重置密码（1.2.8 #1665）：入口显隐 = passwordResetAvailable（服务端列表行
-  // omitempty：部署已启用 且 账号可重置）+ canControl（L1）；权限由服务端
+  // omitempty：部署已启用 且 账号可重置）+ canControl；权限由服务端
   // 独立核（平台 Admin），403 照实呈现。换人即关弹窗、清草稿。
   const [resetOpen, setResetOpen] = React.useState(false);
   const [resetPw, setResetPw] = React.useState("");

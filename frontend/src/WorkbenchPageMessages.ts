@@ -141,8 +141,8 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
   }, [rooms]);
 
   // ── 消息窗口同步（开房 / 状态恢复 / 静默刷新）────────────────────
-  // 收敛：窗口游标（I1）/ 预取单槽（I3）/ 在飞闸（I5）
- // / 空页走查（I4）全部收敛进 RoomHistory 状态机（不变量与溯源见
+  // 收敛：窗口游标/ 预取单槽/ 在飞闸
+ // / 空页走查全部收敛进 RoomHistory 状态机（不变量与溯源见
   // roomHistory.ts 模块头）。本函数是**唯一的窗口建立路径**——13.19 的
   // 状态恢复内联块已退役（它曾是第 4 条分叉路径：无 I2 合并 / 无 I1 窗口
   // 游标 / 缓存被浅页覆盖 → 深历史蒸发 + 游标回退家族）。
@@ -275,8 +275,8 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
     }
   }, [activeRoom, messagesEnd, cacheAccount]);
 
-  // ── 「加载原消息」= 本地缓存 / /context 直接建窗口（R3）────────
-  // 旧版（R2）：串行翻页直到目标进窗口（上限 ORIGINAL_PAGE_CAP=20 页），
+  // ── 「加载原消息」= 本地缓存 / /context 直接建窗口────────
+  // 旧版：串行翻页直到目标进窗口（上限 ORIGINAL_PAGE_CAP=20 页），
   // 深层目标慢且易 exhausted。新版定位优先级：
   //   ① 目标已在窗口 → 就地定位（零网络）；
   //   ② 本地库（cache/chat.db）命中 → 目标 ±25 条注入时间线（零网络）；

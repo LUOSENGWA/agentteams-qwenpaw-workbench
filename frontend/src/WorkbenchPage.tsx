@@ -84,7 +84,7 @@ const antd = host.antd;
 
 /**
  * 17.6 补刀：minWindowTops 按房打标判定（与 messages 换房处理同一原则——
- * 跨房值不同房消费）。remount 首渲染（C1）时父侧 minWindowTops 还是旧房值
+ * 跨房值不同房消费）。remount 首渲染时父侧 minWindowTops 还是旧房值
  * （reset 在 C1 父 layout 才落地），而 RoomChatCore 棘轮单向（只升不降）→
  * 旧值放行会永久抬高新房渲染窗（windowLimit）。仅当 messagesRoomId
  * （所属房标）与当前房一致时传原值，否则传 0。
@@ -461,7 +461,7 @@ export default function WorkbenchPage() {
       ),
     [attention],
   );
-  // 房间卡徽章（L2）：room_id → 待决策条数（resolveAttentionRoom 解析，
+  // 房间卡徽章：room_id → 待决策条数（resolveAttentionRoom 解析，
   // payload 自带 room_id 优先；解析不到的项不进任何卡片）。
   const attentionPendingByRoom = React.useMemo(() => {
     const m: Record<string, number> = {};
@@ -907,7 +907,7 @@ export default function WorkbenchPage() {
   // 不跨房残留）；draft 已有 per-room localStorage 持久化
   // （room-draft:${room_id}），无回归。
   // 17.6 补刀：minWindowTops 按房打标（同 messages 原则——跨房值不同房消费）：
-  // remount 首渲染（C1）父侧 state 尚是旧房值（reset 在 C1 父 layout 才落地），
+  // remount 首渲染父侧 state 尚是旧房值（reset 在 C1 父 layout 才落地），
   // 子侧棘轮单向（只升不降）→ 不打标会永久抬高新房渲染窗（windowLimit）。
   const chatMinWindowTops = scopedMinWindowTops(
     messagesRoomId,

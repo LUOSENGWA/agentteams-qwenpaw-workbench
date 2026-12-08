@@ -152,7 +152,7 @@ export default function ModelEditModal({
 
   // C2：fail-closed（locked 整个弹窗只读）+ main/spawn surface 授予集
   //（空 = 无授予集 → 候选/校验均按现状，兼容旧控制器）。
-  // 管理员（L1）不受人员授权表约束：控制器对 SA/管理员返回的是 locked
+  // 管理员不受人员授权表约束：控制器对 SA/管理员返回的是 locked
   // 占位（stub），不能据此把管理员挡在「未授予任何模型」后面——L1 一律
   // 空授予集（候选/校验无限制），与控制器写路径跳过 admin/manager grant
   // 校验对齐。
@@ -496,7 +496,7 @@ function accessBadge(
 // 多 provider 同模型名时 baseUrl 是消歧键，见 lib/codingCliModel 头注）。
 // 数据：listCodingCli（探针，只列 installed）→ 逐个 getCliSettings；
 // 保存 = putCliSettings(buildCliModelPatch(...)) + 重拉该 CLI 设置。
-// provider 定义键（新增 modelProviders 条目）不在本单 → Coding CLI 面板维护（L1）。
+// provider 定义键（新增 modelProviders 条目）不在本单 → Coding CLI 面板维护。
 
 function CodingCliModelSection({
   workerName,
@@ -768,7 +768,7 @@ function CliModelEditDialog({
   /** C2（#1513）：该 CLI surface 的授予 (provider, model) 对（空 = 无授予集 → 现状）。 */
   pairs: ModelAccessPair[];
   /** Worker 主模型 Provider 目录（可选；缺省 = 不列 Worker 目录候选）。
-   * 有授予集（L2）时不列——授予对是唯一候选源（语义不变）。 */
+   * 有授予集时不列——授予对是唯一候选源（语义不变）。 */
   workerProviders?: ModelPickerProvider[];
   onClose: () => void;
   onSaved: () => void;

@@ -57,7 +57,7 @@ interface CrdTeamFormProps {
     role: string,
     onLoaded: (text: string) => void,
   ) => void;
-  /** 千锻段（B）——折叠区状态 + pre/post 钩子由父组件持有。 */
+  /** 千锻段——折叠区状态 + pre/post 钩子由父组件持有。 */
   millforge?: MfCreate | null;
   tr: TrFn;
   t: ThemeColors;

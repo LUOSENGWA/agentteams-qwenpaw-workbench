@@ -7,8 +7,8 @@
  *          「未分组」固定置底且同等管理）；
  *          否则 → 团队拓扑（节点 = 名字+头像+状态灯，细节进右栏；
  *          头部 = 团队名+成员数+团队设置齿轮；齿轮下 = 千锻入口卡）。
- * - right: teamView==="worker" → Worker 详情（P2）；
- *          teamView==="settings" → 团队设置内联（P3）；
+ * - right: teamView==="worker" → Worker 详情；
+ * teamView==="settings" → 团队设置内联；
  *          列表态右栏留空（用户明确要求）
  * - full:  团队域不用（集群域专属覆盖栏）
  *
@@ -373,7 +373,7 @@ function TeamListPane({
   );
 }
 
-/** 列表底部：「未归属团队的 Worker（N）」可折叠行（独立 Worker 可见性；
+/** 列表底部：「未归属团队的 Worker」可折叠行（独立 Worker 可见性；
 点开列名字，点名字进 Worker 详情——复用 nav.openWorker，不做新页面）。 */
 function StandaloneWorkersRow({
   names,
@@ -1039,7 +1039,7 @@ export default function TeamSection({ nav, cols, data, variant }: ManageSectionP
           </div>
         )
       ) : nav.teamView === "settings" ? (
-        // 团队设置内联（P3）：真 Team CR → CrdCfgForm；未分组 → 引导+弹窗。
+        // 团队设置内联：真 Team CR → CrdCfgForm；未分组 → 引导+弹窗。
         <TeamSettingsPane
           teamName={nav.selectedTeam ?? ""}
           data={data}

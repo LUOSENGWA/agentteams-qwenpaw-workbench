@@ -1,4 +1,4 @@
-// MobileQuickBar.tsx — ≤600px 底部固定快捷条（R2）。
+// MobileQuickBar.tsx — ≤600px 底部固定快捷条。
 //
 // 四项固定 首页/项目/管理/通知（tab key 与 WorkbenchPage 顶层一致；
 // beta9.19 起看板移出顶层 = 首页「任务看板」卡入口），44px 高 +

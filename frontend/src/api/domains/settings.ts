@@ -474,7 +474,7 @@ export async function testAddresses(
  * JSON 化即可复制保存；与 GET /config 的脱敏输出（展示面）区分。
  * 注意：返回含凭据——只可保存到可信位置。
  * 需 exportPassword（门密码，X-Export-Password 头）——宿主鉴权可关 + 8088
- * 绑 0.0.0.0 时防匿名局域网 dump 整集群凭据（P0）。 */
+ * 绑 0.0.0.0 时防匿名局域网 dump 整集群凭据。 */
 export async function exportFullConfig(
   exportPassword?: string,
 ): Promise<Record<string, unknown>> {

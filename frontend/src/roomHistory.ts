@@ -16,7 +16,7 @@
  * - 组件 React state = 消息数组的唯一持有者（send 乐观回显 / m.replace
  * 编辑 / 撤回标记不经过本模块——模块不复制消息对象，杜绝双份对象
  * 引用漂移）。
- * - 落盘（I6）由组件在每次窗口变更后显式调用 setCachedMessages(全量
+ * - 落盘由组件在每次窗口变更后显式调用 setCachedMessages(全量
  * 窗口, 窗口游标)——grep 可审的纪律点，不做隐式副作用。
  *
  * 不变量（验收语义，非降格——括注来源）：
@@ -74,7 +74,7 @@ interface PrefetchSlot {
 
 /**
  * 群消息历史窗口状态机（纯 TS，无 React/宿主依赖——可在 node 里单测）。
- * 组件在每次窗口变更后调用 commit（I1）；loadOlder 前检查 busy（I5）。
+ * 组件在每次窗口变更后调用 commit；loadOlder 前检查 busy。
  */
 export class RoomHistory {
   private room: string | null = null;
@@ -87,7 +87,7 @@ export class RoomHistory {
 
   constructor(private fetchPage: PageFetcher) {}
 
-  /** 当前窗口游标（I1）。组件侧 messagesEnd 的镜像源。 */
+  /** 当前窗口游标。组件侧 messagesEnd 的镜像源。 */
   get cursor(): string {
     return this.end;
   }
@@ -125,7 +125,7 @@ export class RoomHistory {
       : (this.end || pageEnd);
   }
 
-  /** 窗口游标落账（I1）——sync / loadOlder 成功后组件调用。 */
+  /** 窗口游标落账——sync / loadOlder 成功后组件调用。 */
   commit(roomId: string, end: string): void {
     this.room = roomId;
     this.end = end;

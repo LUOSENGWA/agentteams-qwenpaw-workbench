@@ -600,7 +600,7 @@ try {
 
 // 入口分流（两轴模型，hostEnv.ts）：轴 A 独立宿主（kind='local'，旧 shell
 // 回退 isOffline）挂独立配置页（数据域不挂载，配置域走 localStorage 模拟
-// 层）；caps.net 端侧桥落地后 local+数据面可达改挂完整工作台（P2）。
+// 层）；caps.net 端侧桥落地后 local+数据面可达改挂完整工作台。
 // console/远端宿主（server）照旧挂全量工作台。分流在渲染时读 host 标志——
 // 同一份产物两端通用，console 路径零改动。
 function WorkbenchEntry() {

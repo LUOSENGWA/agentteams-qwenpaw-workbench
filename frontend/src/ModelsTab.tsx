@@ -68,7 +68,7 @@ function routeRowOf(r: AiRouteLite): RouteRow {
   const ups = (r.upstreams || [])
     .map((u) => fmtUpstream(u))
     .join("、");
- // （P7）：preds 原先是 join("、") 后的字符串，下面
+ //：preds 原先是 join("、") 后的字符串，下面
   // [...preds] spread 字符串 = 逐字符拆开（"d、e、p、s、k、-"）。
   // 拆成 predsArr（数组）+ 显示串两段，spread 用数组。
   const predsArr = (r.modelPredicates || []).map(

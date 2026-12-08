@@ -1,6 +1,6 @@
 /**
  * ClusterMetaCard — 集群页顶「控制器」卡：Controller /api/v1/status 计数 +
- * /api/v1/version 版本（P1）。
+ * /api/v1/version 版本。
  *
  * 取数：挂载时并行拉一次（域层 60s 缓存，无轮询）；失败静默降级——状态/
  * 版本各自失败只让对应格显 "—"，页面其余内容不受影响；/status 401/403

@@ -154,7 +154,7 @@ function ProjectTopologyBody(
   // 一次往返（fetchProjectServiceTasks 30s 缓存），未选项目零额外请求；失败/空
   // = 静默回退 legacy 投影（诚实，不造数据）。baseProject = 下游全部消费方
   // （F4 作用域 / TopologyView / NodeDetailPanel / TaskInspectionDrawer）的
-  // 单一数据源 = room_id 进 tasks_detail 后 F4 房间作用域自动复活（D4）。
+  // 单一数据源 = room_id 进 tasks_detail 后 F4 房间作用域自动复活。
   const [serviceRows, setServiceRows] = React.useState<ServiceTaskRow[] | null>(null);
   React.useEffect(() => {
     let dead = false;

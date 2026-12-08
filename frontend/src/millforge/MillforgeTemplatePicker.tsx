@@ -1,4 +1,4 @@
-// 千锻模板选择（任务书 B3）——industry 单选 + domains 多选 + 可选整队
+// 千锻模板选择——industry 单选 + domains 多选 + 可选整队
 // 组合（INDEX teams，选中自动填 members 比例/domains）+ members 成员数 +
 // lang。附紧凑浏览：四组 INDEX 条目点选 → 单文件只读预览
 // （GET /millforge/packs/{pack}/file，原 TemplatesCard 能力内嵌保留）。

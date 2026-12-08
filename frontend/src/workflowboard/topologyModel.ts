@@ -64,7 +64,7 @@ function emptyCounts(): TopoStatusCounts {
   return { running: 0, blocked: 0, done: 0, planned: 0, total: 0 };
 }
 
-/** beta9.48 T3（D2）：卡住判定 = blocked/failed 关键词，或 assigned/running
+/** beta9.48 T3：卡住判定 = blocked/failed 关键词，或 assigned/running
  * + 租约已过期。Go zero time（0001-01-01T00:00:00Z = lease_until 未设）
  * 按「无租约」处理——2000-01-01 之前的时间戳视为未设，防误判全栈过期。 */
 const EPOCH_2000_MS = 946684800000;
@@ -234,7 +234,7 @@ export function buildProjectGraph(ev: WorkflowEvent): TopoGraph {
       status: tk.status || "planned",
       taskId: tk.task_id,
       projectId: ev.runId,
-      // beta9.48 T3（D2）：执行高亮 + 卡住标记（纯数据面，渲染在 TopologyView）。
+      // beta9.48 T3：执行高亮 + 卡住标记（纯数据面，渲染在 TopologyView）。
       active: classifyStatus(tk.status) === "running",
       stuck: isStuckTask(tk),
       // beta9.49（指令②房间归属上图面）：任务房归属（mergeServiceTaskRows
@@ -254,7 +254,7 @@ export function buildProjectGraph(ev: WorkflowEvent): TopoGraph {
       edges.push({ id: taskNodeId + "->" + eid, from: taskNodeId, to: eid, kind: "executes" });
     }
   });
-  // beta9.48 T3（D2）：任务→任务依赖边 = execution→main 任务正源（服务域
+  // beta9.48 T3：任务→任务依赖边 = execution→main 任务正源（服务域
   // main_task_id；exec 节点依赖 main 节点，方向与 DAG 语义一致）。孤儿边
   // 直接丢弃（与上方 depends_on 分支同一纪律：两端节点都在图内才留边）。
   const taskNodeIds = new Set(tasks.map((tk) => "task:" + tk.task_id));

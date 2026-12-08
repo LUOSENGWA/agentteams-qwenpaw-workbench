@@ -55,7 +55,7 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "LLM 重试": { en: "LLM retry" },
   "LLM 限流": { en: "LLM rate limiter" },
 
-  // ── 页壳 / 导航（P0）──
+  // ── 页壳 / 导航──
   "管理": { en: "Manage" },
   "管理导航": { en: "Manage navigation" },
   "收起左栏": { en: "Collapse rail" },
@@ -177,7 +177,7 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
     en: "…plus {n} more (full list in Worker status)",
   },
 
-  // ── CRD 域（P4）──
+  // ── CRD 域──
   "创建团队": { en: "Create Team" },
   "员工入职": { en: "Onboard Human" },
   "管理数据加载中…": { en: "Loading admin data…" },
@@ -194,7 +194,7 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
     en: "Pick an entry card in the middle column to show its form here",
   },
 
-  // ── 人员域（P5）──
+  // ── 人员域──
   "人员管理需要 Controller 管理员 token（L1）": {
     en: "People management requires the Controller admin token (L1)",
   },
@@ -224,7 +224,7 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "搜索账号 / 显示名…": { en: "Search account / display name…" },
   "搜索账号 / 显示名": { en: "Search account / display name" },
 
-  // ── 集群域（P6）──
+  // ── 集群域──
   "查看组件日志": { en: "View component logs" },
   "Controller 容器日志（Docker API 代理）": { en: "Controller container logs (Docker API proxy)" },
   "查看审计": { en: "View audit" },

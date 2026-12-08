@@ -80,7 +80,7 @@
  *   取 trashId 后立即 purgeTrash；不做前端角色门（403 → hfErrorText
  *   「无权限」，不预判角色）。
  *
- * 降级：列表 404 = 「无权限或不存在」（任务书 UI 规则）→ 占位卡。
+ * 降级：列表 404 = 「无权限或不存在」（I 规则）→ 占位卡。
  *
  * #1669（动作与触控，用户实测三项）：
  *   - 上传入口唯一：全页只有一个 input[type=file] + 一个 onPickFiles（模块级
@@ -5634,7 +5634,7 @@ export default function FilesSection({ nav, cols, data, variant }: ManageSection
         const is404 = e instanceof HumanFilesError && e.status === 404;
         const applied = dirGuard.applyError(tag, is404 ? 404 : 0, is404 ? "" : hfErrorText(e, tr));
         if (!applied) return; // 目录标签过期 → 新请求接管状态
-        // 404 = 无权限或不存在（任务书 UI 规则）→ 占位卡，轮询停重试；
+        // 404 = 无权限或不存在（I 规则）→ 占位卡，轮询停重试；
         // 非 404 = 清空列表（根治「列表停在上一目录」）+ 暴露错误文案。
         setFiles(applied.entries);
         setNextKey(applied.nextKey);

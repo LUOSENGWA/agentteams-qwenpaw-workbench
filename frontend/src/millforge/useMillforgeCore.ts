@@ -1,7 +1,7 @@
-// 千锻（Millforge）内嵌流程共享状态 hook——建队表单折叠区（B）与
+// 千锻（Millforge）内嵌流程共享状态 hook——建队表单折叠区与
 // 团队管理「千锻注入」对话框（C/D）各持一个实例，互不串扰。
-// 覆盖：源配置持久化（A）→ 导入/pack（B2）→ 模板 spec（B3）→ 编译
-// 预览（B4）→ 注入（B5）→ 自定义 LLM 二次生成（D）→ 注入历史。
+// 覆盖：源配置持久化→ 导入/pack→ 模板 spec→ 编译
+// 预览→ 注入→ 自定义 LLM 二次生成→ 注入历史。
 // React 一律经 host.React（插件零裸 import 教训）。
 
 import type * as ReactNS from "react";

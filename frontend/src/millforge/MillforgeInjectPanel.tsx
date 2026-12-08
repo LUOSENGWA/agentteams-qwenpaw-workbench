@@ -1,8 +1,8 @@
-// 千锻注入面板（任务书 B5）——注入模式（更新已选 Worker / 新建 Worker
+// 千锻注入面板——注入模式（更新已选 Worker / 新建 Worker
 // 并注入）+ mapping 逐角色选现有 worker / create_workers 行（name/role/
 // model）+ core skill/apply soul 开关 + 注入按钮；结果表逐 worker 状态
-// （souls/created 逐项 + core_skill + partial）。建队表单（B）与「千锻
-// 注入」对话框（C）共用。
+// （souls/created 逐项 + core_skill + partial）。建队表单与「千锻
+// 注入」对话框共用。
 
 import type * as ReactNS from "react";
 

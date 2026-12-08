@@ -319,7 +319,7 @@ export function useTeamCrd({ teams, workers, onRefresh, tr, catalog, registerHan
       antd.message.warning(tr("团队 ID 不能为空"));
       return;
     }
-    // 千锻前置（B6）：启用时编译（若未编译）→ 注入；返回值覆盖成员行
+    // 千锻前置：启用时编译（若未编译）→ 注入；返回值覆盖成员行
     // （workerMembers = 选中/新建的 worker 名）；抛错 = 中止（已 toast）。
     let mfRows: WorkerRow[] | null = null;
     if (millforgePreCreate) {
@@ -462,7 +462,7 @@ export function useTeamCrd({ teams, workers, onRefresh, tr, catalog, registerHan
           heartbeatEvery: tForm.heartbeatEvery.trim() || undefined,
           peerMentions: tForm.peerMentions,
         });
-        // 千锻后置（B6）：复位千锻段（清 build/注入结果/自定义；源保留）；
+        // 千锻后置：复位千锻段（清 build/注入结果/自定义；源保留）；
         // 返回 core 技能结果摘要——成功消息带出（C 建队流程结果可见）。
         const mfNote = millforgePostCreate?.() ?? null;
         antd.message.success(

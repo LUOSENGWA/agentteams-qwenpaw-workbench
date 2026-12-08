@@ -1,4 +1,4 @@
-// 建队表单千锻段（任务书 B 的包装层）——useMillforgeCore 实例 + 启用开关
+// 建队表单千锻段（ 的包装层）——useMillforgeCore 实例 + 启用开关
 // + preCreate（提交建队前置：编译（若未编译）→ 注入 → 返回覆盖成员行）+
 // postCreate（建队成功复位）。workerMembers = 选中/新建的 worker 名。
 

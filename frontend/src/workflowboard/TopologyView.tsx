@@ -210,7 +210,7 @@ export function TopologyView(props: TopologyViewProps) {
   }, [selected, graph, byId]);
 
   const hasDepends = graph.edges.some((e) => e.kind === "depends");
-  // beta9.48 T4（D2）：真实边型存在（依赖或执行）才渲染图例。
+  // beta9.48 T4：真实边型存在（依赖或执行）才渲染图例。
   const hasRealEdgeTypes =
     hasDepends || graph.edges.some((e) => e.kind === "executes");
 
@@ -379,7 +379,7 @@ export function TopologyView(props: TopologyViewProps) {
     );
   }
 
-  // beta9.48 T4（D6）：0 任务项目 = 明确空态（图标 + 指引），不再是旧的
+  // beta9.48 T4：0 任务项目 = 明确空态（图标 + 指引），不再是旧的
   // 「1 个孤点 / 1 条线」（用户原话「这么小一条给谁看啊」= 本空态的靶子）。
   const onlyProjectRoot =
     graph.nodes.length === 1 &&
@@ -499,7 +499,7 @@ export function TopologyView(props: TopologyViewProps) {
               const x2 = horizontalFlow ? b.x : b.x + nodeW / 2;
               const y2 = horizontalFlow ? b.y + nodeH / 2 : b.y;
               const hot = activeId && (e.from === activeId || e.to === activeId);
-              // beta9.48 T4（D2）：边三型（LangGraph Edge.conditional 三分对应）=
+              // beta9.48 T4：边三型（LangGraph Edge.conditional 三分对应）=
               // depends 实线蓝（依赖）/ executes 实线主色（任务→执行者）/
               // belongs 灰虚线（归属）；hover 高亮语义不变。
               const stroke =
@@ -547,7 +547,7 @@ export function TopologyView(props: TopologyViewProps) {
             const isHot = activeId === n.id;
             if (narrow) {
               const d = 18;
-              // beta9.48 T4（D2）：激活态 = 主色描边（执行当前在哪）；卡住 =
+              // beta9.48 T4：激活态 = 主色描边（执行当前在哪）；卡住 =
               // 红色光环（dashboard 卡住节点原义）；选中态优先于两者。
               return (
                 <button

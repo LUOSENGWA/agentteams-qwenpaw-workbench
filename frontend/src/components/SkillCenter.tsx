@@ -10,7 +10,7 @@
  * 勾选 → PUT /workers/{name} {skills:[...]}（整字段替换语义）。
  * L2 无权限（L2 白名单外）→ 403 → 明确 toast
  * （P3 的角色反馈自动生效，前端无需写死角色判断）。
- * ③ MCP Servers（P1）——行=Worker，行内编辑 mcpServers。
+ * ③ MCP Servers——行=Worker，行内编辑 mcpServers。
  * 契约 = Go MCPServer {name,url,transport?}（transport: http 默认|sse；
  * authType 不存在——别加回来）。
  *
@@ -84,7 +84,7 @@ function triggerSkillSave(blob: Blob, filename: string): void {
  * （白名单唯一字段；remoteSkills/mcpServers 400 待 elevated
  * capability 设计）；
  * ③ MCP = 只读（写权限同上待设计）。
- * 铁律（P0）：L2 路径不走 admin token——代理链在 router.py
+ * 铁律：L2 路径不走 admin token——代理链在 router.py
  * catch-all 已实现（admin token 空 → Matrix access_token）。
  */
 export default function SkillCenter({

@@ -1,5 +1,5 @@
 /**
- * ManageRail.tsx — 「管理」页左栏十域导航（L0）。
+ * ManageRail.tsx — 「管理」页左栏十域导航。
  *
  * P0-B item4 正式并入：团队 / CRD / 人员 / 文件 / 集群（原有五域）+
  * 知识库 / 模型（仅管理员）/ 自检 / 配置（原独立 tab，WorkbenchPage
@@ -83,7 +83,7 @@ export default function ManageRail({
 }: {
   section: ManageSection;
   onSelect: (s: ManageSection) => void;
-  /** L1 门控：非 L1（L2）隐藏全部 adminOnly 行（模型/CRD/人员/集群）。
+  /** L1 门控：非 L1隐藏全部 adminOnly 行（模型/CRD/人员/集群）。
    *  默认 true（内部调用者都是 WorkbenchPage 门控后的上下文；显式传 false 时行级过滤）。 */
   isAdmin?: boolean;
   /** 四栏收起态（16.30）：icon-only，按钮居中（56px 栏），

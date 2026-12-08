@@ -886,7 +886,7 @@ export function useRoomChatCore(props: RoomChatProps) {
     return memberWorkerNames?.[mxid];
   }, [workerMxids, memberWorkerNames]);
   const [roomLoop, setRoomLoop] = React.useState<WorkerLoopStatus | null>(null);
- // 旧定时器 → usePoller（15s——任务书 E 表规范值；
+ // 旧定时器 → usePoller（15s——表规范值；
   // 原码实况 10000，按任务书实施并已在报告列明）。换房时清陈旧 chip +
   // 立即拉；roomSeqRef 防旧房迟到响应（原码 dead flag 语义）。
   const roomId = room?.room_id;

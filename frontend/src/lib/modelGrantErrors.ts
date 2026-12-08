@@ -62,7 +62,7 @@ export function classifyModelGrantError(e: unknown): ModelGrantErrorKind {
 }
 
 /**
- * 分类 → 统一文案（任务书 B 四条）；"other" 返回 null（调用方回退
+ * 分类 → 统一文案（ 四条）；"other" 返回 null（调用方回退
  * 原有错误文本展示，不吞错）。
  */
 export function modelGrantErrorText(

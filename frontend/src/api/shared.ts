@@ -258,7 +258,7 @@ export async function postController(
   });
 }
 
-// ── CRD 管理（L1）——走现有通用 Controller 代理（PUT/DELETE 已支持）──
+// ── CRD 管理——走现有通用 Controller 代理（PUT/DELETE 已支持）──
 
 export async function controllerRequest(
   method: "GET" | "POST" | "PUT" | "DELETE" | "PATCH",
