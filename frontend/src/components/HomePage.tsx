@@ -277,6 +277,18 @@ function HomePage(props: HomePageProps) {
       sglangAliveRef.current = false;
     };
   }, []);
+  // Backend-missing guard: when the optional load module is configured but the
+  // gateway does not expose it (404), polling forever only repeats failing
+  // requests. Stop on the first missing-endpoint response, or after three
+  // consecutive failures; re-arm when the config flips.
+  const sgFailRef = React.useRef(0);
+  const sgStoppedRef = React.useRef(false);
+  const [sglangStopped, setSglangStopped] = React.useState(false);
+  React.useEffect(() => {
+    sgFailRef.current = 0;
+    sgStoppedRef.current = false;
+    setSglangStopped(false);
+  }, [sglangEnabled]);
   // 自适应节奏（与 OpsPanel 同名卡对齐，14.26 修复）：负载在变=1s 快档
   // （实时感），连续 2 周期不变（空闲）=5s 慢档。15s 慢档是「15s 一帧」
   // 被感知为「刷新慢几乎不刷」的真凶（14.26 在 OpsPanel 侧实证 15s→5s；
@@ -288,7 +300,7 @@ function HomePage(props: HomePageProps) {
   const sgRanksRef = React.useRef<SglangRank[] | null>(null);
   const pullSglang = React.useCallback(async () => {
     // 关闭后在飞请求不写状态（原 cancelled flag 语义）。
-    if (!sglangEnabledRef.current || !sglangAliveRef.current) return;
+    if (!sglangEnabledRef.current || !sglangAliveRef.current || sgStoppedRef.current) return;
     try {
       const d = await fetchSglangLoads();
       if (!sglangAliveRef.current) return;
@@ -308,8 +320,15 @@ function HomePage(props: HomePageProps) {
         sgStableRef.current += 1;
         if (sgStableRef.current >= 2) sgCadenceRef.current = SG_SLOW_MS;
       }
-    } catch {
-      /* 404/网络失败 → 保持未加载 */
+    } catch (e) {
+      // 404 = the optional module is not deployed behind this gateway: stop
+      // polling. Other failures retry, but three in a row also park polling.
+      sgFailRef.current += 1;
+      const msg = e instanceof Error ? e.message : "";
+      if (msg.includes("HTTP 404") || sgFailRef.current >= 3) {
+        sgStoppedRef.current = true;
+        setSglangStopped(true);
+      }
     }
   }, []);
   // 首拉（enabled 门走 ref 不进 deps——假→真切换由 usePoller 的 poke 覆盖，
@@ -323,7 +342,7 @@ function HomePage(props: HomePageProps) {
     // 自适应节奏（getter 档；sgCadenceRef 在
     // pullSglang 内按 ranks 指纹切 1s/5s）。
     intervalMs: () => sgCadenceRef.current,
-    active: homeActive && sglangEnabled,
+    active: homeActive && sglangEnabled && !sglangStopped,
     minPokeMs: 800,
   });
 

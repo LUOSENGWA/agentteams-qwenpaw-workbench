@@ -184,6 +184,12 @@ export function OpsOverview({
   const [sglangOff, setSglangOff] = React.useState(false);
   const [sglangLoading, setSglangLoading] = React.useState(false);
   const [sglangError, setSglangError] = React.useState("");
+  // Consecutive-failure guard: keep the adaptive cadence while healthy, but
+  // park the poller after three failures in a row so a broken endpoint does
+  // not keep emitting failing requests. Re-armed when the tab is re-entered
+  // or the card is refreshed manually.
+  const sgFailRef = React.useRef(0);
+  const [sglangPaused, setSglangPaused] = React.useState(false);
 
   // silent=true：后台轮询不闪 loading（手动刷新按钮走非 silent）。
   // 刷新感知（14.34）：最后成功轮询时刻——每轮必刷（独立于
@@ -253,12 +259,16 @@ export function OpsOverview({
       setSglangLocalAt(Date.now());
       setSglangOff(false);
       setSglangError("");
+      sgFailRef.current = 0;
+      if (sglangPaused) setSglangPaused(false);
     } catch (e) {
       if (e instanceof Error && e.message.includes("HTTP 404")) {
         setSglangOff(true); // 模块未启用——不显示卡片
       } else {
         setSglangError(e instanceof Error ? e.message : "");
         setSglangOff(false);
+        sgFailRef.current += 1;
+        if (sgFailRef.current >= 3) setSglangPaused(true);
       }
     } finally {
       if (!silent) setSglangLoading(false);
@@ -284,13 +294,15 @@ export function OpsOverview({
     intervalMs: () => sgCadenceRef.current,
     // 后端 404（SGLang 可选模块未启用）后停止轮询：卡片已隐藏，继续请求
     // 只会让每次 tick 都打一条失败请求。切 Tab 回来由下方 refreshTick 重取。
-    active: opsActive && !sglangOff,
+    active: opsActive && !sglangOff && !sglangPaused,
     minPokeMs: 800,
   });
 
   // 切 Tab 回来时（refreshTick 变化）重取——rc-tabs 保活不会重跑挂载 effect。
   React.useEffect(() => {
     if (!refreshTick) return;
+    sgFailRef.current = 0;
+    setSglangPaused(false);
     void refreshStatus();
     void refreshSglang(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
