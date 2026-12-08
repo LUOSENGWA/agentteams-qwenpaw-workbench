@@ -1,3 +1,8 @@
+## 0.5.2-beta9.199（1.2.9+ 统一线 · 批次 9 子批 199：ManagerInfo 类型补全（去除 `as any` 类型逃逸）· 2026-12-08）
+
+- **修 `ManagerDetailPane` 的 `as any` 类型逃逸**：`currentSubagentModel={(manager as any).subagentModel}` → 在 `ManagerInfo` 接口补声明 `subagentModel?: string`（Controller `ManagerResponse.subagentModel` 透传；注释说明空/undefined = 未设），组件改直取字段。运行时行为零变化，类型面 TSC 仍 0 错。
+- 全量验证：TSC 0 错 + MTS 10/10 + i18n 门 缺=0 重=0 ✓ + vite build PASS。
+
 ## 0.5.2-beta9.198（1.2.9+ 统一线 · 批次 9 子批 198：前端深度回归修复包——TopologyView 潜在崩溃 + 死代码 + i18n 字典重复键 · 2026-12-08）
 
 - **修 TopologyView 潜在运行时崩溃**：beta9.178（cdf621e）引入正交路由时删除了贝塞尔控制点变量（dx/dy/c1x/c1y/c2x/c2y），但 JSX 渲染行仍引用旧贝塞尔表达式 = depends/executes 边渲染即抛 ReferenceError（TSC TS2304×8，此前 UI 电池未触发 = fixture 项目无此类边）。恢复正交路径变量 d 的渲染（cdf621e 原意），移除贝塞尔时代死变量。
