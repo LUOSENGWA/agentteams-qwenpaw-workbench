@@ -223,9 +223,10 @@ export function TopologyView(props: TopologyViewProps) {
     }
     setSelectedId(n.id);
     if (n.kind === "project" && n.projectId) {
+      const projectId = n.projectId;
       if (expandProjects) {
         // 首页工作流页面：单击 = 展开/收起项目拓扑；双击 = 跳转项目页。
-        setExpandedProjectId((prev) => (prev === n.projectId ? null : n.projectId));
+        setExpandedProjectId((prev) => (prev === projectId ? null : projectId));
       } else {
         // 项目页 group 面：不再内联展开（避免双图），单击 = 下钻项目。
         onSelectProject?.(n.projectId);
@@ -513,6 +514,8 @@ export function TopologyView(props: TopologyViewProps) {
                       : t.border;
               // Orthogonal routing keeps the final segment collinear with the
               // arrow marker, so project/task topology edges do not look crooked.
+              // The final segment retreats 7px so the marker does not slip under
+              // the target node card.
               const mid = horizontalFlow ? (x1 + x2) / 2 : (y1 + y2) / 2;
               const d = horizontalFlow
                 ? "M " + x1 + " " + y1 + " L " + mid + " " + y1 + " L " + mid + " " + y2 + " L " + (x2 - 7) + " " + y2
@@ -523,17 +526,10 @@ export function TopologyView(props: TopologyViewProps) {
                   : e.kind === "executes"
                     ? "url(#topo-arrow-executes)"
                     : undefined;
-              // 箭头端回退 7px，避免 marker 叠进目标节点卡片下面。
-              const back = markerId ? 7 : 0;
-              const len = Math.max(1, Math.hypot(dx, dy));
-              const endX = x2 - (dx / len) * back;
-              const endY = y2 - (dy / len) * back;
               return (
                 <path
                   key={e.id}
-                  d={
-                    "M " + x1 + " " + y1 + " C " + c1x + " " + c1y + ", " + c2x + " " + c2y + ", " + endX + " " + endY
-                  }
+                  d={d}
                   fill="none"
                   stroke={stroke}
                   strokeWidth={e.kind === "depends" || e.kind === "executes" ? (hot ? 1.8 : 1.4) : hot ? 1.6 : 1}

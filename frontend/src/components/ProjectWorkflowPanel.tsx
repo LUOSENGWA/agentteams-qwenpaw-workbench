@@ -144,7 +144,7 @@ export function ProjectWorkflowPanel(props: ProjectWorkflowPanelProps) {
 function ProjectTopologyBody(
   props: ProjectWorkflowPanelProps & { project: WorkflowEvent },
 ) {
-  const { project, events, scopeRoomId, scopeRoomName, projectRooms, onOpenProject, onGotoRoom, onOpenArtifacts } = props;
+  const { project, scopeRoomId, scopeRoomName, projectRooms, onOpenProject, onGotoRoom, onOpenArtifacts } = props;
   const t = useThemeColors();
   const tr = useT();
 

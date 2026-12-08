@@ -184,7 +184,6 @@ export const credsDict: Record<string, { en: string; zh?: string }> = {
   "忽略宽窄判定：房间列表与聊天框始终左右分栏、各自独立滚动。窄面板下可用拖动条调宽、⟨ 可收起列表。": {
     en: "Ignore aspect-ratio heuristic: room list and chat pane always split left/right with independent scrolling. On narrow panels drag the handle to resize; ⟨ collapses the list.",
   },
-  "spec": { en: "Spec" },
   "管理数据获取失败（连续 {n} 次）": {
     en: "Admin data fetch failed ({n} consecutive)",
   },
@@ -298,7 +297,6 @@ export const credsDict: Record<string, { en: string; zh?: string }> = {
   "Worker 状态（Controller CR phase）": { en: "Worker status (Controller CR phase)" },
   "Worker 运行时（Controller CR runtime）": { en: "Worker runtime (Controller CR runtime)" },
   // #1233 事件流时间线（WorkflowEventsTimeline）。
-  "事件流": { en: "Event stream" },
   // AgentActivityTrack（composer 上方任务进度+HITL 内联轨）。
   "点击打开项目工作流": { en: "Click to open the project workflow" },
   "任务 {done}/{total}": { en: "Tasks {done}/{total}" },

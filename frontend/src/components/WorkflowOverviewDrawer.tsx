@@ -5,8 +5,7 @@
 // B 面，本面不受 levels 限制）。数据 = 全局快照 workflowEvents（零额外
 // 请求）；空快照 = TopologyView 自带诚实空态。大窗口契约 = P7 同款
 // min(960px, 68vw) 全高 Drawer。
-import type { TaskDetail, WorkflowEvent } from "../api";
-import { fetchProjectRooms, fetchProjectWorkflow } from "../api/domains/workflow";
+import type { WorkflowEvent } from "../api";
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
 import { AggregateTopology } from "../workflowboard/AggregateTopology";
@@ -69,23 +68,9 @@ export function WorkflowOverviewDrawer(props: WorkflowOverviewDrawerProps) {
     id: string;
     title: string;
   } | null>(null);
-  // The aggregate snapshot carries workflow nodes only; hydrate the task rows
-  // for the visible projects so task groups and room attribution stay live.
-  const [detailByRun, setDetailByRun] = React.useState<Record<string, TaskDetail[]>>({});
-  const [roomNameByRun, setRoomNameByRun] = React.useState<Record<string, string>>({});
-  const displayEvents = React.useMemo(
-    () =>
-      filteredEvents.map((ev) => {
-        const details = (ev.taskDetails || []).length
-          ? ev.taskDetails
-          : detailByRun[ev.runId];
-        const roomName = roomNameByRun[ev.runId] || ev.room_name;
-        return details?.length || roomName !== ev.room_name
-          ? { ...ev, taskDetails: details || ev.taskDetails, room_name: roomName }
-          : ev;
-      }),
-    [filteredEvents, detailByRun, roomNameByRun],
-  );
+  // Aggregate snapshot already carries taskDetails (task rows hydrate on the
+  // API side); the drawer renders the filtered snapshot directly.
+  const displayEvents = filteredEvents;
   const inspectEv = React.useMemo(() => {
     if (!inspectTaskId) return null;
     return (

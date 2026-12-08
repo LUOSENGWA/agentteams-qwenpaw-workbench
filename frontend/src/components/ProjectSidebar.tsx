@@ -14,22 +14,17 @@
 import type * as ReactNS from "react";
 import { type ProjectRoomsResponse, type TeamRoom, type WorkflowEvent } from "../api";
 import { useT, translate } from "../i18n";
-import { readProjectCustomOrder, writeProjectCustomOrder, readProjectSort, writeProjectSort } from "../lib/projectSort";
+import { readProjectCustomOrder, writeProjectCustomOrder } from "../lib/projectSort";
 import { TASK_STATUS_LABEL } from "../kanban/types";
 import { useThemeColors } from "../theme";
 import { MessageIcon, SearchIcon } from "./icons";
 import { ProjectRoomsColumn } from "./ProjectRoomsColumn";
-import ProjectGroupManager from "./ProjectGroupManager";
 import { TopologyView } from "../workflowboard/TopologyView";
 import {
   assignProjectGroup,
   createProjectGroup,
-  deleteProjectGroup,
   isProjectArchived,
-  moveProjectGroup,
   projectGroupOf,
-  toggleProjectGroupPin,
-  renameProjectGroup,
   setProjectArchived,
   useProjectOrg,
 } from "../lib/projectOrg";
@@ -52,14 +47,6 @@ const NARROW_WIN = 768;
 // 的「自定义」排序共用 = 两端同一选择器语义（同一份用户顺序）。
 const readCustomOrder = readProjectCustomOrder;
 const writeCustomOrder = writeProjectCustomOrder;
-
-function _unusedLegacyCustomOrderComment(order: string[]): void {
-  try {
-    window.localStorage.setItem("__never__", JSON.stringify(order));
-  } catch {
-    // 隐私模式 / 存储满 = 丢持久化不丢交互
-  }
-}
 
 /** 把 fromId 移到 toId 之前（顺序数组）；toId 不在 = 移到末尾。 */
 function moveBefore(list: string[], fromId: string, toId: string): string[] {
@@ -183,7 +170,6 @@ export function ProjectSidebar({
   const [orgTab, setOrgTab] = React.useState<"active" | "archived">("active");
   const [orgFilter, setOrgFilter] = React.useState<string>("all");
   const [newGroupName, setNewGroupName] = React.useState<string | null>(null);
-  const [groupManagerOpen, setGroupManagerOpen] = React.useState(false);
   const [collapsedGroups, setCollapsedGroups] = React.useState<Record<string, boolean>>({});
   const orgScoped = React.useMemo(() => {
     return scopedProjects.filter((p) => {
@@ -380,7 +366,6 @@ export function ProjectSidebar({
           menu={{
             items: [
               { key: "new", label: tr("新建分组"), onClick: () => setNewGroupName("") },
-              { key: "manage", label: tr("管理分组"), onClick: () => setGroupManagerOpen(true) },
             ],
           }}
         >

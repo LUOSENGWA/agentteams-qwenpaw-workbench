@@ -283,7 +283,6 @@ export function WorkflowDagSvg(props: {
         const y1 = orientation === "vertical" ? a.y + H / 2 : a.y + H;
         const x2 = orientation === "vertical" ? b.x : b.x + W / 2;
         const y2 = orientation === "vertical" ? b.y + H / 2 : b.y;
-        const r = 10;
         const off = 6;
         let d: string;
         if (orientation === "vertical") {

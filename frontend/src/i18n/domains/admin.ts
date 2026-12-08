@@ -47,7 +47,6 @@ export const adminDict: Record<string, { en: string; zh?: string }> = {
   "条未读": { en: "unread" },
   "提到我": { en: "mentions" },
   "任务进展": { en: "Tasks" },
-  "阻塞": { en: "Blocked" },
   // ── CRD 管理（L1）+ L2 room-fallback 警示 ──
   "CRD 管理（L1 管理员）": { en: "CRD management (L1 admin)" },
   "员工入职（Human CRD）": { en: "Onboard human (Human CRD)" },
@@ -124,7 +123,6 @@ export const adminDict: Record<string, { en: string; zh?: string }> = {
   "人员列表": { en: "People" },
   "团队列表": { en: "Teams list" },
   "Leader": { en: "Leader" },
-  "就绪": { en: "Ready" },
   "心跳": { en: "Heartbeat" },
   "配置团队": { en: "Configure team" },
   "确认删除该团队？（不可恢复）": {

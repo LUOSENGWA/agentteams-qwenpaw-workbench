@@ -44,7 +44,6 @@ export const chatDict: Record<string, { en: string }> = {
   "审": { en: "C" },
   "待命": { en: "Idle" },
   "进行中": { en: "Running" },
-  "已完成": { en: "Done" },
   "未获取到团队数据——检查 Controller 地址与 token": {
     en: "No team data — check the Controller address and token",
   },
@@ -74,7 +73,6 @@ export const chatDict: Record<string, { en: string }> = {
   "空闲": { en: "Idle" },
   "排队": { en: "Queued" },
   "运行": { en: "Running" },
-  "运行中": { en: "Active" },
   "吞吐": { en: "Throughput" },
   "暂无负载数据": { en: "No load data" },
   "显存：权重 {a}G · KV {b}G · 图 {c}G": { en: "VRAM: weights {a}G · KV {b}G · graph {c}G" },
@@ -175,7 +173,6 @@ export const chatDict: Record<string, { en: string }> = {
   "内置工具加载失败": { en: "Failed to load built-in tools" },
   "会话": { en: "Chats" },
   "会话列表": { en: "Chat list" },
-  "活跃": { en: "Active" },
   "当前账号在此 Worker 的可见范围内没有活跃会话（L2 仅自己所在房间）": {
     en: "No active sessions visible to this account for this worker (L2 is limited to your own rooms)",
   },

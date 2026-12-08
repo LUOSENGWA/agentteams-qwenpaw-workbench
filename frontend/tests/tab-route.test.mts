@@ -65,7 +65,12 @@ test("旧待决策 tab 落通知页待决策子页", () => {
 });
 
 test("更早下线 tab（技能中心/运维/审计）落管理页", () => {
-  for (const legacy of ["skill-center", "skills", "ops", "audit"]) {
+  // 技能中心 = 管理页 skills 域深链（beta9.156 起管理页域记忆模式，同 knowledge/models/selfcheck/settings）。
+  for (const legacy of ["skill-center", "skills"]) {
+    assert.deepEqual(resolveTabRoute(legacy), { tab: "team", manageSection: "skills" });
+  }
+  // 运维/审计 = 无对应管理域 = 纯落管理页（不记忆域）。
+  for (const legacy of ["ops", "audit"]) {
     assert.deepEqual(resolveTabRoute(legacy), { tab: "team" });
   }
 });

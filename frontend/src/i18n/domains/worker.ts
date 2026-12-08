@@ -65,7 +65,6 @@ export const workerDict: Record<string, { en: string }> = {
     en: "Updating all declared packages of worker \"{w}\" (skipped worker-side in offline mode).",
   },
   "操作成功": { en: "Operation succeeded" },
-  "操作失败": { en: "Operation failed" },
   "共 {n} 个 · 声明层 {m} 个": { en: "{n} total · {m} in the declared layer" },
   "当前 controller 未提供 worker 包端点（需 controller 版本支持）": {
     en: "The current controller does not provide the worker packages endpoint (a controller version with this endpoint is required)",

@@ -128,8 +128,7 @@ function WorkerPackagesPanel({
     antd.Modal.confirm({
       title: tr("安装扩展包？"),
       content: tr(
-        "将向 worker「{w}」安装来源「{s}」。白名单裁决在 worker 侧" +
-          "（不在白名单 → 403 source_not_allowed）。",
+        "将向 worker「{w}」安装来源「{s}」。白名单裁决在 worker 侧（不在白名单 → 403 source_not_allowed）。",
         { w: worker.name, s: src },
       ),
       okText: tr("安装"),

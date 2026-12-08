@@ -47,7 +47,6 @@ export type AggregateTopologyProps = {
 
 const COL_W = 224;
 const ROW_H = 54;
-const KIND_DEPTH: Record<AggKind, number> = { project: 0, subproject: 1, room: 2, workflow: 3 };
 const PAD = 20;
 const CARD_H = 50;
 const CARD_W: Record<AggKind, number> = {
@@ -133,7 +132,7 @@ export function buildAggTree(
       id: projId,
       kind: "project",
       label: ev.title || ev.runId,
-      sub: ev.run_id || ev.runId,
+      sub: ev.runId,
       status: ev.status || "active",
       children: [],
       projectId: ev.runId,
@@ -849,7 +848,6 @@ export function AggregateTopology(props: AggregateTopologyProps) {
                   overflow: "hidden",
                   boxShadow: isSel ? "0 0 0 2px rgba(255,127,22,0.25)" : isHover ? "0 2px 8px rgba(0,0,0,0.16)" : "none",
                   userSelect: "none",
-                  overflow: "hidden",
                 }}
               >
                 <span

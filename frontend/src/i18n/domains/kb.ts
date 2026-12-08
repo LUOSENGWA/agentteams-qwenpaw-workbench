@@ -111,7 +111,6 @@ export const kbDict: Record<string, { en: string }> = {
   "自动记忆": { en: "Auto-memory" },
   "开": { en: "on" },
   "关": { en: "off" },
-  "错误": { en: "Error" },
   "参数": { en: "Args" },
   "Agent Loop": { en: "Agent Loop" },
   "默认": { en: "default" },

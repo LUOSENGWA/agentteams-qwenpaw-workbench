@@ -98,7 +98,6 @@ export const upgradeDict: Record<string, { en: string }> = {
   },
   "当前角色仅可查看，不能修改编码 CLI": { en: "Your role can only view coding CLIs, not modify them" },
   "当前角色仅可查看，不能修改编码 CLI。": { en: "Your role can only view coding CLIs, not modify them." },
-  "已安装": { en: "Installed" },
   "未安装": { en: "Not installed" },
   "鉴权已配置": { en: "Auth configured" },
   "容器重建后需重新安装；已保存的鉴权可保留": {

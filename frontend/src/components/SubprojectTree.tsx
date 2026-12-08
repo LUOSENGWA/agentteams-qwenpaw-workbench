@@ -4,8 +4,6 @@
  * 数据面：controller 代理 GET/POST/DELETE /api/v1/projects/{id}/nodes；
  * 404 = 端点未部署 → 诚实空态；有子节点的父节点删除由后端拒绝，UI 展示错误。
  */
-import type * as ReactNS from "react";
-
 import {
   createProjectNode,
   deleteProjectNode,

@@ -223,8 +223,7 @@ function WorkerDshPluginsPanel({
     antd.Modal.confirm({
       title: tr("安装 DSH 插件？"),
       content: tr(
-        "将向 worker「{w}」的 DSH headless profile 安装「{s}」（pnpm add）。" +
-          "操作完成后 worker 容器会重启以应用新 profile（分钟级，期间任务可能中断）。",
+        "将向 worker「{w}」的 DSH headless profile 安装「{s}」（pnpm add）。操作完成后 worker 容器会重启以应用新 profile（分钟级，期间任务可能中断）。",
         { w: worker.name, s: spec },
       ),
       okText: tr("安装"),
@@ -243,8 +242,7 @@ function WorkerDshPluginsPanel({
     antd.Modal.confirm({
       title: tr("移除 DSH 插件？"),
       content: tr(
-        "将从 worker「{w}」的 DSH headless profile 移除「{s}」（pnpm remove）。" +
-          "操作完成后 worker 容器会重启以应用新 profile（分钟级，期间任务可能中断）。",
+        "将从 worker「{w}」的 DSH headless profile 移除「{s}」（pnpm remove）。操作完成后 worker 容器会重启以应用新 profile（分钟级，期间任务可能中断）。",
         { w: worker.name, s: name },
       ),
       okText: tr("移除"),
