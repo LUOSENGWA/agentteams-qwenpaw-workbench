@@ -33,7 +33,8 @@ test("HomePage：成功清零失败计数 + 迟到失败门 + 切回重武装", 
 test("OpsPanel：暂停态无条件复位 + opsActive 上升沿重探", () => {
   const op = src("components/OpsPanel.tsx");
   assert.match(op, /无条件放开暂停[\s\S]{0,200}setSglangPaused\(false\);/);
-  assert.match(op, /opsActivePrevRef[\s\S]{0,600}setSglangOff\(false\)/);
+  assert.match(op, /manageTabActive[\s\S]{0,600}setSglangOff\(false\)/);
+  assert.match(op, /active: manageTabActive && !sglangOff && !sglangPaused/);
 });
 
 test("FilesSection：loadSync 先复位再判 L1 + 弹窗传 syncAvailable", () => {

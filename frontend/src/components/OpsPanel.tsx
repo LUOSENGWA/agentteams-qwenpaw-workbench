@@ -178,6 +178,10 @@ export function OpsOverview({
   // P6：|| active——顶层「运维」tab 下线后旧门恒 false，宿主
   // （集群管理域中栏）显式传激活，轮询才续。
   const opsActive = useTabActive("ops") || active;
+  // 宿主 tab 活跃快照：OpsPanel 只挂在「管理」宿主（tab=team）内，ClusterSection
+  // 传的 active 是硬编码 true，opsActive 因此恒真——轮询门/重武装必须看宿主
+  // tab 本身，否则切走仍轮询、切回也没有上升沿可重探。
+  const manageTabActive = useTabActive("team");
 
   // 可选模块：集群负载（L1 专属）。未启用时后端 404 → sglangOff=true 不渲染卡片。
   const [sglang, setSglang] = React.useState<SglangLoads | null>(null);
@@ -286,17 +290,17 @@ export function OpsOverview({
   // 停车后重新武装：rc-tabs 保活不会重跑挂载 effect，refreshTick 默认 0 也
   // 不会触发下方重取——ops 页切回（opsActive 上升沿）时复位暂停/隐藏态并
   // 重探一次，否则 404 后卡片本会话不再出现、3 次失败暂停后也不再恢复。
-  const opsActivePrevRef = React.useRef(opsActive);
+  const manageActivePrevRef = React.useRef(manageTabActive);
   React.useEffect(() => {
-    const wasActive = opsActivePrevRef.current;
-    opsActivePrevRef.current = opsActive;
-    if (!opsActive || wasActive) return;
+    const wasActive = manageActivePrevRef.current;
+    manageActivePrevRef.current = manageTabActive;
+    if (!manageTabActive || wasActive) return;
     sgFailRef.current = 0;
     setSglangPaused(false);
     setSglangOff(false);
     void refreshSglang(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opsActive]);
+  }, [manageTabActive]);
 
   // 集群负载静默轮询（v1/loads 读 SHM 快照）。
   // → usePoller（ops tab 激活；切走即停 + 可见性
@@ -311,11 +315,11 @@ export function OpsOverview({
     intervalMs: () => sgCadenceRef.current,
     // 后端 404（SGLang 可选模块未启用）后停止轮询：卡片已隐藏，继续请求
     // 只会让每次 tick 都打一条失败请求。切 Tab 回来由下方 refreshTick 重取。
-    active: opsActive && !sglangOff && !sglangPaused,
+    active: manageTabActive && !sglangOff && !sglangPaused,
     minPokeMs: 800,
   });
 
-  // 显式刷新信号（refreshTick 变化）重取；opsActive 上升沿的自动重武装见上。
+  // 显式刷新信号（refreshTick 变化）重取；管理宿主 tab 切回的自动重武装见上。
   React.useEffect(() => {
     if (!refreshTick) return;
     sgFailRef.current = 0;
