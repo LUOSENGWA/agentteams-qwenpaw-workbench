@@ -180,8 +180,8 @@ export interface TeamAttentionRow {
   resolvedAt?: string | null;
   /** 解决结果（所选项 / 自由文本）。 */
   resolution?: string | null;
-  /** 自由文本问句。 */
-  freeform?: string | null;
+  /** freeform 标志（controller teamAttentionRow.Freeform bool = 问句是否自由文本型；非文本体）。 */
+  freeform?: boolean | null;
   /** 最新通知日志；null = 未发送（不得由 room 接受推断）。 */
   notified?: TeamAttentionNotified | null;
   roomId?: string | null;
@@ -388,10 +388,16 @@ export async function fetchTeamAttention(
     `?status=${encodeURIComponent(status)}&limit=${encodeURIComponent(String(limit))}`;
   try {
     const { payload, response } = await requestJsonFull(path, undefined, 30000);
-    // 契约未固定信封：裸数组或 {rows:[...]} 都接受。
-    const rows: TeamAttentionRow[] = Array.isArray(payload)
-      ? (payload as TeamAttentionRow[])
-      : ((payload as { rows?: TeamAttentionRow[] } | null)?.rows ?? []);
+    // 控制器现役信封 = {team_id, items, count, truncated}（attention_team.go
+    // GetTeamAttention）；兼容裸数组 / {rows}（#1503 旧假设）。
+    // items 优先（现役），rows 回退（旧形态）。
+    const p = payload as
+      | TeamAttentionRow[]
+      | { items?: TeamAttentionRow[]; rows?: TeamAttentionRow[] }
+      | null;
+    const rows: TeamAttentionRow[] = Array.isArray(p)
+      ? p
+      : (p?.items ?? p?.rows ?? []);
     const header = response?.headers.get("X-Attention-Skipped");
     const parsed = header ? Number.parseInt(header, 10) : 0;
     return {
@@ -435,7 +441,8 @@ export function teamRowToAttentionItem(row: TeamAttentionRow): AttentionItem {
     resolvedBy: row.resolvedBy ?? undefined,
     resolvedAt: row.resolvedAt ?? undefined,
     resolution: row.resolution ?? undefined,
-    freeform: row.freeform ?? undefined,
+    // row.freeform = bool 标志（非文本体），无对应 AttentionItem 字段承载；
+    // 自由文本与否由 options 缺席判定（AttentionDecisionModal），不在此透传。
     notified: row.notified ?? null,
     url: row.url ?? undefined,
     // NMH 双轨归一：团队行 camelCase（nmh/nmhLock）→ 聚合视图
