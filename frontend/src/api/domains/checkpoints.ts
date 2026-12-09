@@ -1,6 +1,6 @@
 // 检查点域（controller /projects/*/history、/workers/*/checkpoints/*）：项目干预时间线 + Worker 检查点。
 
-import { httpErrorStatus, requestJson } from "../shared";
+import { httpErrorStatus, requestJson, requestJsonFull } from "../shared";
 import { cachedRequest } from "../../requestCache";
 
 // ── 项目干预时间线 + Worker 检查点（端点，合并部署后生效）──────────
@@ -66,6 +66,17 @@ export function checkpointRouteMissing(e: unknown): boolean {
   return status === 404 || status === 405;
 }
 
+/** SPA catch-all 识别（pre-#1186 旧控制器）：console 静态兜底对未知
+ * /api/v1 路径返回 HTTP 200 + Content-Type text/html（而非 Go 的
+ * 404/405 纯文本）。requestJson 对 JSON 解析失败静默返回 payload=null
+ * （shared.ts），「路由缺失」与「空对象」在 payload 层不可区分——
+ * 故必须在 shape 回退之前按 content-type 识别能力缺口。 */
+export function checkpointHtmlResponse(response: Response | null): boolean {
+  if (!response || response.status !== 200) return false;
+  const ct = response.headers.get("content-type") || "";
+  return ct.toLowerCase().includes("text/html");
+}
+
 /** 30s 缓存（列表类；key 含 projectId+teamId）。
  *
  * 契约边界（与 Controller 实现一致）：
@@ -129,9 +140,13 @@ export function fetchWorkerCheckpointGraph(
     30_000,
     async () => {
       try {
-        const raw = (await requestJson(
+        const { payload: raw, response } = await requestJsonFull(
           `/agentteams-proxy/controller/api/v1/workers/${encodeURIComponent(workerName)}/checkpoints/graph?limit=${limit}`,
-        )) as unknown;
+        );
+        // 200 + text/html = 旧控制器 SPA catch-all（路由缺失的另一种皮）。
+        if (checkpointHtmlResponse(response)) {
+          throw new CheckpointNotSupportedError("checkpoint route missing (SPA catch-all)");
+        }
         const obj = (raw ?? {}) as Record<string, unknown>;
         const nodes = (Array.isArray(obj.nodes) ? obj.nodes : []) as Record<
           string,
@@ -192,9 +207,13 @@ export function fetchWorkerCheckpointStatus(
     30_000,
     async () => {
       try {
-        const raw = (await requestJson(
+        const { payload: raw, response } = await requestJsonFull(
           `/agentteams-proxy/controller/api/v1/workers/${encodeURIComponent(workerName)}/checkpoints/status`,
-        )) as unknown;
+        );
+        // 200 + text/html = 旧控制器 SPA catch-all（路由缺失的另一种皮）。
+        if (checkpointHtmlResponse(response)) {
+          throw new CheckpointNotSupportedError("checkpoint route missing (SPA catch-all)");
+        }
         const obj = (raw ?? {}) as Record<string, unknown>;
         return {
           auto_enabled: Boolean(obj.auto_enabled),
