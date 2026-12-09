@@ -1102,12 +1102,15 @@ export async function renameRoom(
 }
 
 /** 房间权限诊断（改名 403 根因展示）。
- * 实测：Controller/Manager 创建的房间 m.room.power_levels 状态
- * 内容为 null（上游 power_level_content_override 在 Tuwunel 落库异常）→
- * Tuwunel 按默认严格表（m.room.name 需 50）→ L2/普通成员恒 403，
- * Element 同名输入框也是灰色（非 Element 问题）。 */
+ * 2026-12-09 live 复验（d41 房间）推翻旧「平台侧已知问题」判断：
+ * CS-API state-event 端点按 Matrix 规范直接返回 power-level 内容
+ * （顶层平铺 users/events/... 键，非 {type,state_key,origin_server_ts,
+ * content} 事件信封）——旧版按信封读 raw.content 恒得 null，误判为
+ * 「Tuwunel 落库异常」，并因此在实际允许改名的房间永久禁用改名
+ * 保存按钮（RoomChatSidebar okButtonProps.disabled）+ 误导性告警。
+ * 现双形态兼容（平铺 canonical + 信封回退）。 */
 export interface RoomPowerInfo {
-  /** null = 权限表内容缺失（平台侧已知问题） */
+  /** null = 状态事件缺席或形态不可识别 */
   content: Record<string, unknown> | null;
   myLevel: number;
   nameRequired: number;
@@ -1123,7 +1126,16 @@ export async function fetchRoomPowerInfo(
       roomId,
     )}/state/m.room.power_levels`,
   )) as Record<string, unknown>;
-  const c = (raw.content ?? null) as Record<string, unknown> | null;
+  // canonical CS-API 响应 = 顶层平铺（users/users_default/events_default
+  // 键）；个别代理可能包一层 {content:{...}}。双形态兼容。
+  const c =
+    "content" in raw &&
+    raw.content !== null &&
+    typeof raw.content === "object"
+      ? (raw.content as Record<string, unknown>)
+      : "users" in raw || "users_default" in raw || "events_default" in raw
+        ? raw
+        : null;
   if (!c) {
     return { content: null, myLevel: 0, nameRequired: 50, canRename: false };
   }
