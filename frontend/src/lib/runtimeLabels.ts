@@ -10,7 +10,9 @@
 // - 词典仅覆盖 openclaw/hermes 两个运行时；其余运行时的 face 走 fallback 链
 //   回落上游下发的英文 label（或原 id）——诚实降级，不是翻译遗漏。
 
-import { translate } from "../i18n";
+import { translate } from "../i18n.ts";
+// 显式 .ts：node --experimental-strip-types 直跑通道（tests/runtime-labels.test.ts）
+// 依赖扩展名解析；vite 两风格等价（repo 混用先例 = i18n.ts 自身 domains import）。
 
 export type RuntimeName = "openclaw" | "hermes" | string;
 
