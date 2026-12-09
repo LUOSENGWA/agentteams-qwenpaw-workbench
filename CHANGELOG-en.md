@@ -1,3 +1,9 @@
+## 0.5.2-beta9.213 (1.2.9+ unified line · batch 9.213: front-back contract regression fixes x3 · 2026-12-09)
+
+- Team attention data restored: fetchTeamAttention now accepts the controller's current {team_id, items, count, truncated} envelope (items preferred, rows/bare-array fallback); previously the team view silently rendered 0 rows.
+- Checkpoint unsupported detection: 200 + text/html responses from old-controller deployments are now classified as route-not-supported (notSupported placeholder) instead of a silent empty object.
+- Room rename restored: the CS-API state-event endpoint returns power-level content flat at the top level (canonical Matrix semantics); the old envelope-shaped read always yielded null, permanently disabling the rename save button. Both shapes accepted now.
+
 ## 0.5.2-beta9.193 (1.2.9+ unified line · batch 9.193: reliable drag-out of project groups · 2026-12-06)
 
 - Adds an explicit "drop here to remove from group" target and a dataTransfer fallback for project rows, group headers and ungrouped sections so drag-out no longer depends on React state timing.
