@@ -1,3 +1,26 @@
+## 0.5.2-beta9.216（1.2.9+ 统一线 · 批次 9 子批 216：正源收口发布 · 2026-12-11）
+
+> **背景（版本线审计结论）**：guide repo（git 正源）止于 beta9.213；用户实例（QP002/QP003）活体跑 beta9.215——.214/.215 两轮 bump 从未提交进 git，源码真相漂移。本子批 = 收口发布：把活体 .215 的唯一真实代码变更（useMediaObjectUrl ref-count 泄漏修复）+ .214 拍板但从未执行的死代码删除（GAP-23）一并落进正源并重建 dist。
+
+- **GAP-23 死代码删除执行**（.214 拍板「删死代码」，当时因「dist 重建待依赖安装」未落地）：`chat.ts` m.reaction 聚合块整体移除（proxy 对房间 /messages 默认注入 `filter={types:[m.room.message]}`，m.reaction 事件永远到不了前端 = 死代码）。`Message.reactions` 类型字段 + `ReactionChips` 显示组件保留（无数据时渲染空）；`sendReaction` 快捷表情发送面 = 独立产品面，不动。
+- **useMediaObjectUrl ref-count 泄漏修复**（活体 .215 的唯一真实代码变更，经 bundle 反汇编定位）：非缓存媒体 objectURL 的引用计数自增移进 `alive` 守卫。旧版（= .213/.214 bundle 语义）在 `.then` 回调里先无条件自增、后判 alive——组件在 in-flight 期间卸载时 cleanup 已跑（计数未动），回调随后仍自增 → `nonCachedOwners` 计数永不归零 → objectURL 永不 revoke（媒体 blob 长驻，长会话单调爬坡）。现卸载后到达的回调整体 no-op。
+- **版本与文档收口**：.214/.215 补记条目（见下）；`plugin.json` + `frontend/package.json` → 0.5.2-beta9.216（版本真相源 = plugin.json，connector /health 动态读取）；dist 重建 = 本条目首个被完整重建的收口 bundle。
+- **部署**：QP002（L1）+ QP003（L2）双实例更新（旧 dist 备份 `index.js.bak-beta9.215`）；前后端联合回归（post-switch RustFS 栈）随发布执行。
+
+## 0.5.2-beta9.215（1.2.9+ 统一线 · 批次 9 子批 215：媒体 objectURL ref-count 泄漏修复 · 2026-12-10，补记）
+
+> 本条目为**补记**：.215 于 2026-12-10 直接在实例侧就地构建部署，从未提交进 guide repo（源码真相漂移，beta9.216 收口）。修复内容经活体 bundle 反汇编（minified shape 对比 .214）定位，语义如下：
+
+- **useMediaObjectUrl ref-count 泄漏修复**：非缓存（超 300 cap）媒体 objectURL 的引用计数（`nonCachedOwners`）自增移进 alive 守卫——in-flight 期间卸载的组件不再虚增计数（旧版计数永不归零 → objectURL 永不 revoke = 媒体 blob 长驻泄漏）。详见 beta9.216 条目。
+
+## 0.5.2-beta9.214（1.2.9+ 统一线 · 批次 9 子批 214：删除 m.reaction 聚合死代码 · 2026-12-09，补记）
+
+> 本条目原文自活体 .214 bundle 内嵌 CHANGELOG 文本提取（`WorkbenchPage.tsx` 构建期 `?raw` 内联机制）。
+
+- 删除 chat.ts 中不可达的 m.reaction 聚合逻辑（GAP-23，用户拍板「删死代码」）：proxy 对房间 /messages 默认注入 filter={types:[m.room.message]}，m.reaction 事件永远到不了前端，聚合 = 死代码。Message.reactions 类型字段 + ReactionChips 显示组件保留（无数据时渲染空；快捷表情发送面 = 独立产品面，不动）。
+- dist 重建 = 待依赖安装（pnpm store on NTFS 边界）；版本号 + CHANGELOG 先行。
+- **执行状态（补记澄清）**：死代码删除当时**未实际执行**（dist 未重建，代码未删）——.213/.214/.215 三代 bundle 均仍含聚合代码；由 beta9.216 收口执行。
+
 ## 0.5.2-beta9.213（1.2.9+ 统一线 · 批次 9 子批 213：前后端契约回归修复 ×3 · 2026-12-09）
 
 - **团队 Attention 数据恢复**（round-118 F-1）：`fetchTeamAttention` 旧版只认 `rows` 信封，controller 现役契约 = `{team_id, items, count, truncated}` ⇒ NotificationCenter 团队视图恒渲染 0 行（静默数据丢失）。现 `items` 优先 + `rows`/裸数组回退。

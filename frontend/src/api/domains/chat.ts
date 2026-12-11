@@ -773,29 +773,12 @@ export async function fetchRoomMessages(
         ...(redacted ? { redacted: true } : {}),
       };
     });
-  // m.reaction 聚合（Element 同款交互，独立实现）：m.annotation rel_type
-  // 的独立事件，按 event_id 聚合 emoji → 计数附加到对应消息。
-  const reactionsMap = new Map<string, Record<string, number>>();
-  for (const ev of payload.chunk || []) {
-    if (typeof ev !== "object" || ev === null) continue;
-    const e = ev as Record<string, unknown>;
-    if (e.type !== "m.reaction") continue;
-    const content = (e.content as Record<string, unknown>) || {};
-    const relates = content["m.relates_to"] as
-      | Record<string, unknown>
-      | undefined;
-    if (!relates || relates.rel_type !== "m.annotation") continue;
-    const targetId = String(relates.event_id || "");
-    const key = String(relates.key || "");
-    if (!targetId || !key) continue;
-    if (!reactionsMap.has(targetId)) reactionsMap.set(targetId, {});
-    const counts = reactionsMap.get(targetId)!;
-    counts[key] = (counts[key] || 0) + 1;
-  }
-  for (const m of messages) {
-    const r = reactionsMap.get(m.event_id);
-    if (r && Object.keys(r).length > 0) m.reactions = r;
-  }
+  // GAP-23（0.5.2-beta9.214 用户拍板「删死代码」，beta9.216 收口执行）：
+  // 旧版此处有 m.reaction 聚合（按 event_id 聚合 emoji → 计数）——但 proxy
+  // 对房间 /messages 默认注入 filter={types:[m.room.message]}，m.reaction
+  // 事件永远到不了前端 = 死代码，已删。Message.reactions 类型字段 +
+  // ReactionChips 显示组件保留（无数据时渲染空）；快捷表情发送面 = 独立
+  // 产品面（sendReaction），不动。
   // 显式按时间升序——此前顺序完全依赖 Matrix /messages chunk 的
   // 原始返回序，话题面板（replies 是 visibleMessages 子集）出现"从上到下
   // 不是从旧到新"（反馈）。JS sort 稳定：同 ts 保持 chunk 相对序。

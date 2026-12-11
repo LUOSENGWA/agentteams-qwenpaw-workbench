@@ -1,3 +1,26 @@
+## 0.5.2-beta9.216 (1.2.9+ unified line · batch 9.216: canonical-source convergence release · 2026-12-11)
+
+> **Background (version-line audit)**: the guide repo (canonical git source) stopped at beta9.213 while the live user instances (QP002/QP003) ran beta9.215 — the .214/.215 bumps were never committed, leaving the source of truth drift. This release converges: it lands the only real code change from live .215 (useMediaObjectUrl ref-count leak fix) plus the .214 dead-code removal (GAP-23) that was decided but never executed, into the canonical source with a fully rebuilt dist.
+
+- **GAP-23 dead-code removal executed** (decided at .214 as "remove dead code" but never landed because the dist rebuild was deferred): the m.reaction aggregation block in chat.ts is removed entirely (the proxy injects filter={types:[m.room.message]} on room /messages by default, so m.reaction events never reach the frontend = dead code). The Message.reactions type field + ReactionChips display component are kept (they render empty with no data); the sendReaction quick-emoji send path is an independent product surface and is untouched.
+- **useMediaObjectUrl ref-count leak fix** (the only real code change in live .215, located by reverse-reading the minified bundle): the ref-count increment for non-cached media objectURLs now happens inside the alive guard. The old semantics (all of .213/.214 bundles) incremented unconditionally in the .then callback before checking alive — a component unmounted while the fetch was in flight left its cleanup already run, then the callback still incremented, so nonCachedOwners never reached zero and the objectURL was never revoked (media blobs stayed resident, monotonically climbing in long sessions).
+- **Version + docs convergence**: retroactive .214/.215 entries added; plugin.json + frontend/package.json → 0.5.2-beta9.216 (plugin.json is the version source of truth, read dynamically by the connector /health endpoint); dist fully rebuilt as the first complete convergence bundle.
+- **Deployment**: QP002 (L1) + QP003 (L2) both updated (previous dist backed up as index.js.bak-beta9.215); the front-back combined regression on the post-switch RustFS stack ships with this release.
+
+## 0.5.2-beta9.215 (1.2.9+ unified line · batch 9.215: media objectURL ref-count leak fix · 2026-12-10, retroactive entry)
+
+> Retroactive entry: .215 was built and deployed in-place on the instances on 2026-12-10 and was never committed to the guide repo (source-of-truth drift, converged by beta9.216). The fix was located by comparing the minified bundle shape against .214.
+
+- **useMediaObjectUrl ref-count leak fix**: the ref-count increment for non-cached (over-300-cap) media objectURLs now happens only while the component is alive — a component unmounted while the fetch is in flight no longer inflates the count (previously the count never reached zero → objectURL never revoked = resident media-blob leak).
+
+## 0.5.2-beta9.214 (1.2.9+ unified line · batch 9.214: remove m.reaction aggregation dead code · 2026-12-09, retroactive entry)
+
+> Entry text recovered from the .214 live bundle's embedded CHANGELOG (WorkbenchPage.tsx inlines CHANGELOG.md via ?raw at build time).
+
+- Removed the unreachable m.reaction aggregation logic in chat.ts (GAP-23, user decision "remove dead code"): the proxy injects filter={types:[m.room.message]} on room /messages by default, so m.reaction events never reach the frontend; the aggregation was dead code. The Message.reactions type field + ReactionChips display component are kept (render empty with no data); the quick-emoji send path is an independent product surface and was untouched.
+- dist rebuild was deferred (pnpm store on the NTFS boundary); version + CHANGELOG went first.
+- **Execution status (retroactive clarification)**: the dead-code removal was **never actually executed** at the time (no dist rebuild, no code removal) — all three .213/.214/.215 bundles still contain the aggregation; beta9.216 executes it.
+
 ## 0.5.2-beta9.213 (1.2.9+ unified line · batch 9.213: front-back contract regression fixes x3 · 2026-12-09)
 
 - Team attention data restored: fetchTeamAttention now accepts the controller's current {team_id, items, count, truncated} envelope (items preferred, rows/bare-array fallback); previously the team view silently rendered 0 rows.
