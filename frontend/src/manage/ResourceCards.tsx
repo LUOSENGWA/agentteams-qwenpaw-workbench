@@ -35,7 +35,12 @@ import { isQwenpawOnlyDisabled } from "../runtimeGuard";
 import NarrowSheet from "../components/NarrowSheet";
 import WorkerRuntimeConfig from "../components/WorkerRuntimeConfig";
 import WorkerRuntimeConfigSurface from "../components/WorkerRuntimeConfigSurface";
-import { fetchRuntimeSurface, probeWorkspaceFilesSupported } from "../api";
+import {
+  fetchMemberConfig,
+  fetchRuntimeSurface,
+  MemberConfigError,
+  probeWorkspaceFilesSupported,
+} from "../api";
 import WorkerEnvPanel from "../components/WorkerEnvPanel";
 import WorkerCodingCliPanel from "../components/WorkerCodingCliPanel";
 import WorkerWorkspaceFilesPanel from "../components/WorkerWorkspaceFilesPanel";
@@ -125,6 +130,49 @@ export default function ResourceCards({
       alive = false;
     };
   }, [nonQwenpawRuntime, worker.runtime]);
+
+  // 配置读写平面探测（1.2.9 surface 卡诚实降级）：controller 的 member-config
+  // 读写平面只接受其注册的运行时（当前 controller = hermes/openclaw）；
+  // DSH/Pi 等已声明 surface 但读写未接通 → GET /config 返 runtime_unknown
+  // (409 + supported 列表) → 把 cfg/mcp/tools/skills/channels/approval 六张
+  // 卡置「禁用 + 说明」（与 Chats 入口卡同款惯用法：disabled + not-allowed +
+  // desc 换禁用原因）。qwenpaw 不探测（六卡走独立面板，与 member-config
+  // 无关）；其他错误（503 kube 模式 / 老 controller 无此端点 / 403）维持
+  // 现状不误标。pi 的 cfg 卡走 PiConfigCard（只读信息 + 跳转，不拨
+  // member-config）→ 保持可用。
+  const [cfgPlaneUnsupported, setCfgPlaneUnsupported] = React.useState<string[] | null>(null);
+  React.useEffect(() => {
+    if (!nonQwenpawRuntime || !worker.name) {
+      setCfgPlaneUnsupported(null);
+      return;
+    }
+    let alive = true;
+    setCfgPlaneUnsupported(null);
+    void fetchMemberConfig(worker.name)
+      .then(() => {
+        if (alive) setCfgPlaneUnsupported(null);
+      })
+      .catch((e) => {
+        if (!alive) return;
+        if (e instanceof MemberConfigError && e.code === "runtime_unknown") {
+          const sup = (e.detail as { supported?: unknown } | undefined)?.supported;
+          setCfgPlaneUnsupported(
+            Array.isArray(sup) ? (sup as string[]) : ["hermes", "openclaw"],
+          );
+        }
+      });
+    return () => {
+      alive = false;
+    };
+  }, [nonQwenpawRuntime, worker.name]);
+
+  // 读写平面未接通 → 禁用的 surface 卡集合（cfg 仅对非 pi 运行时禁用）。
+  const disabledSurfaceCards = React.useMemo(() => {
+    if (!cfgPlaneUnsupported) return new Set<string>();
+    const s = new Set<string>(["mcp", "tools", "skills", "channels", "approval"]);
+    if ((worker.runtime ?? "").trim().toLowerCase() !== "pi") s.add("cfg");
+    return s;
+  }, [cfgPlaneUnsupported, worker.runtime]);
 
   // 「工作区文件」版本门（QwenPaw ≥ 2.1 / 新控制器才有路由）：探测通过才出卡
   // （404 老控制器 / 503 kube 模式 / W8 越权 → 隐藏，不报错）。仅 qwenpaw /
@@ -538,29 +586,35 @@ export default function ResourceCards({
 
   return (
     <div style={{ display: "grid", gap: 8 }}>
-      {cards.map((c) => (
-        <button
-          key={c.id}
-          type="button"
-          onClick={() => setOpenCard(c.id)}
-          onMouseEnter={() => setHoverId(c.id)}
-          onMouseLeave={() => setHoverId(null)}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            width: "100%",
-            minHeight: 44,
-            padding: "8px 12px",
-            textAlign: "left",
-            border: `1px solid ${t.border}`,
-            borderRadius: 8,
-            background: hoverId === c.id ? t.hoverBg : t.cardBg,
-            color: "inherit",
-            cursor: "pointer",
-            font: "inherit",
-          }}
-        >
+      {cards.map((c) => {
+        const cardDisabled = disabledSurfaceCards.has(c.id);
+        return (
+          <button
+            key={c.id}
+            type="button"
+            disabled={cardDisabled}
+            onClick={() => {
+              if (!cardDisabled) setOpenCard(c.id);
+            }}
+            onMouseEnter={() => setHoverId(c.id)}
+            onMouseLeave={() => setHoverId(null)}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              width: "100%",
+              minHeight: 44,
+              padding: "8px 12px",
+              textAlign: "left",
+              border: `1px solid ${t.border}`,
+              borderRadius: 8,
+              background: hoverId === c.id && !cardDisabled ? t.hoverBg : t.cardBg,
+              color: "inherit",
+              cursor: cardDisabled ? "not-allowed" : "pointer",
+              font: "inherit",
+              opacity: cardDisabled ? 0.65 : 1,
+            }}
+          >
           <c.icon size={15} style={{ color: t.textSecondary, flexShrink: 0 }} />
           <span style={{ flex: 1, minWidth: 0, display: "grid", gap: 1 }}>
             <span style={{ fontSize: 12.5, fontWeight: 600, color: t.text }}>
@@ -575,14 +629,19 @@ export default function ResourceCards({
                 whiteSpace: "nowrap",
               }}
             >
-              {c.desc}
+              {cardDisabled
+                ? tr("当前 controller 配置读写平面仅支持 {list}（surface 已声明，读写未接通）", {
+                    list: cfgPlaneUnsupported?.join("、") ?? "",
+                  })
+                : c.desc}
             </span>
           </span>
           <span style={{ color: t.textSecondary, fontSize: 15, flexShrink: 0 }}>
             ›
           </span>
-        </button>
-      ))}
+          </button>
+        );
+      })}
 
       {narrow ? (
         <NarrowSheet

@@ -166,6 +166,11 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "该运行时的审批配置面（surface 驱动）": {
     en: "This runtime's approval config surface (surface-driven)",
   },
+  // 1.2.9：surface 卡「读写平面未接通」禁用态 desc（controller member-config
+  // 读写只接受其注册的运行时；DSH/Pi 的 surface 已声明但读写未接通）
+  "当前 controller 配置读写平面仅支持 {list}（surface 已声明，读写未接通）": {
+    en: "This controller's config read/write plane supports only {list} (surface declared, not yet wired)",
+  },
   // ── 技能装载/启用异常（1.2.8 运行时自报，非阻塞）──
   "技能异常": { en: "Skill failures" },
   "{n} 项加载异常": { en: "{n} load failure(s)" },

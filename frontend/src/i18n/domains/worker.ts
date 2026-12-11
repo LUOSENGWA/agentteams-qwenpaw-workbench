@@ -688,6 +688,9 @@ export const workerDict: Record<string, { en: string }> = {
   "此功能仅支持 QwenPaw 运行时的 Worker": {
     en: "This feature only supports workers on the QwenPaw runtime",
   },
+  "部分功能仅支持 QwenPaw 运行时的 Worker": {
+    en: "Some features only support workers on the QwenPaw runtime",
+  },
   "Legacy · 建议升级 QwenPaw": {
     en: "Legacy · upgrade to QwenPaw recommended",
   },
