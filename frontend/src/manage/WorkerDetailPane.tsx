@@ -68,7 +68,7 @@ import {
   isStateConsistent,
   phaseMeta,
 } from "../components/WorkerManageShared";
-import { RuntimeNotice } from "../runtimeGuard";
+import { RuntimeNotice, isQwenpawOnlyDisabled } from "../runtimeGuard";
 import { BulbIcon, MessageIcon, PlayIcon } from "../components/icons";
 import { SessionDot } from "../components/WorkerSessionDot";
 import { WbTooltip } from "../components/WbTooltip";
@@ -193,6 +193,10 @@ export default function WorkerDetailPane({
   const [ensureReadyUnsupported, setEnsureReadyUnsupported] = React.useState(false);
   // 会话弹窗（WorkerChatsModal）：关闭即卸载 WorkerChats。
   const [chatsOpen, setChatsOpen] = React.useState(false);
+  // Controller /chats 端点仅支持 QwenPaw worker（非 qwenpaw 运行时恒 400 =
+  // 重试无意义）→ 入口禁用 + 不发起拨号（CheckpointCard gated 同款惯用法），
+  // 副标题换成说明；页面顶部 RuntimeNotice 已给出运行时上下文。
+  const chatsGated = isQwenpawOnlyDisabled(worker.runtime);
 
   // 容器内运行时版本（L1-only 拨号；旧 WorkerManageInfo 同款模式）。
   const [nodeVer, setNodeVer] = React.useState<NodeVersion | null>(null);
@@ -784,7 +788,10 @@ export default function WorkerDetailPane({
           聊天页同一个 WorkerChats，智能体会话 / 子代理会话双 tab 由它提供）。 */}
       <button
         type="button"
-        onClick={() => setChatsOpen(true)}
+        disabled={chatsGated}
+        onClick={() => {
+          if (!chatsGated) setChatsOpen(true);
+        }}
         aria-label={tr("会话")}
         style={{
           display: "flex",
@@ -798,8 +805,9 @@ export default function WorkerDetailPane({
           borderRadius: 8,
           background: t.cardBg,
           color: "inherit",
-          cursor: "pointer",
+          cursor: chatsGated ? "not-allowed" : "pointer",
           font: "inherit",
+          opacity: chatsGated ? 0.65 : 1,
         }}
       >
         <MessageIcon size={15} style={{ color: t.textSecondary, flexShrink: 0 }} />
@@ -816,7 +824,9 @@ export default function WorkerDetailPane({
               whiteSpace: "nowrap",
             }}
           >
-            {tr("智能体会话")} / {tr("子代理会话")}
+            {chatsGated
+              ? tr("仅 QwenPaw 运行时可用")
+              : tr("智能体会话") + " / " + tr("子代理会话")}
           </span>
         </span>
         <span style={{ color: t.textSecondary, fontSize: 15, flexShrink: 0 }}>›</span>

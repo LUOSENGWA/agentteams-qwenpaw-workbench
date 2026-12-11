@@ -79,6 +79,10 @@ async function main(): Promise<void> {
     const txt = c.textContent || "";
     check("S-B 页面含 worker 名", txt.includes("dsh-lab-lead"));
     check("S-B 有 QwenPaw-only 提示（8面板矩阵 banner）", txt.includes("QwenPaw"), txt.slice(0, 400));
+    // 「会话」卡 = 非 qwenpaw 运行时禁用入口 + 副标题换说明（CheckpointCard 同款惯用法）。
+    const chatBtn = c.querySelector("button[aria-label='会话']");
+    check("S-B 「会话」卡禁用（非 qwenpaw）", chatBtn !== null && (chatBtn as HTMLButtonElement).disabled === true);
+    check("S-B 「会话」卡说明文案", txt.includes("仅 QwenPaw 运行时可用"), txt.slice(0, 400));
     root.unmount();
     c.remove();
   }
