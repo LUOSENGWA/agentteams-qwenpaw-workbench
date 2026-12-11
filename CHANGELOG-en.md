@@ -1,3 +1,13 @@
+## 0.5.2-beta9.217 (1.2.9+ unified line · batch 9.217: non-QwenPaw runtime "chats" crash fix + entry-card gating · 2026-12-11)
+
+> **Background (user report)**: clicking the "Chats" card on a deepseek-harness worker blanked the whole page. Root cause = Controller `/workers/{name}/chats` permanently returns 400 for non-qwenpaw workers ("worker chats are only supported for qwenpaw workers") → WorkerChats `load()` catch → `setGate("err")` → the re-render hit one of the 4 gate early-returns before the remaining 3 hooks (useMemo + 2×useCallback) = React "Rendered fewer hooks than expected" = component-tree unmount. Latent for months because QwenPaw workers always get 200 from /chats, so the gate stays empty and the early returns never fire.
+
+- **Fix 1**: moved WorkerChats' 4 gate early-return block below the last hook (copyParts) = all hooks run unconditionally, hook count constant; zero UI behavior change (same states render the same Alert/ChatDetail).
+- **Fix 2**: WorkerDetailPane "Chats" entry card disabled for non-QwenPaw runtimes (same idiom as the sibling CheckpointCard, per the runtimeGuard v2 8-panel spec "disable + explain" mode): disabled + onClick guard (no dial) + subtitle swapped to "QwenPaw runtime only" + not-allowed cursor + opacity 0.65; the gate Alert inside WorkerChatsModal is kept = defense in depth.
+- **Verification**: jsdom live-data harness DSH scenarios 12/12 PASS (incl. chats-card disabled + explanatory-text assertions) + original 20/20 UI harness no regression + tsc --noEmit clean; front-wide scan = only real instance of this violation class.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.217; dist rebuilt = first complete bundle containing both fixes.
+- **Deployment**: pending user decision (U-5) = update plugin files in the container + restart the QwenPaw host process (brief workbench downtime).
+
 ## 0.5.2-beta9.216 (1.2.9+ unified line · batch 9.216: canonical-source convergence release · 2026-12-11)
 
 > **Background (version-line audit)**: the guide repo (canonical git source) stopped at beta9.213 while the live user instances (QP002/QP003) ran beta9.215 — the .214/.215 bumps were never committed, leaving the source of truth drift. This release converges: it lands the only real code change from live .215 (useMediaObjectUrl ref-count leak fix) plus the .214 dead-code removal (GAP-23) that was decided but never executed, into the canonical source with a fully rebuilt dist.

@@ -1,3 +1,13 @@
+## 0.5.2-beta9.217（1.2.9+ 统一线 · 批次 9 子批 217：非 QwenPaw 运行时「会话」崩溃修复 + 入口卡禁用 · 2026-12-11）
+
+> **背景（用户报）**：deepseek-harness worker 点「会话」卡整页白屏（「会话甚至会崩溃」）。根因 = Controller `/workers/{name}/chats` 对非 qwenpaw worker 恒 400（"worker chats are only supported for qwenpaw workers"）→ 前端 WorkerChats `load()` catch → `setGate("err")` → 重渲染命中 4 个 gate 早退 return 先于剩余 3 个 hooks（useMemo + useCallback×2）= React「Rendered fewer hooks than expected」= 组件树卸载白屏。潜伏数月原因 = QwenPaw worker /chats 恒 200，gate 恒空，早退永不命中。
+
+- **修一**：WorkerChats 4 个 gate 早退块整体下移至最后一个 hook（copyParts）之后 = 所有 hooks 无条件执行、hook 数恒定；UI 行为零变化（同状态渲染同 Alert/ChatDetail）。
+- **修二**：WorkerDetailPane「会话」入口卡在非 QwenPaw 运行时禁用（矩阵兄弟面板 CheckpointCard 同款惯用法，对 runtimeGuard v2 8 面板规格「禁用+说明」口径）：disabled + onClick 守卫（不发起拨号）+ 副标题换「仅 QwenPaw 运行时可用」+ not-allowed cursor + opacity 0.65；WorkerChatsModal 内 gate Alert 保留 = 纵深防御。
+- **验证**：jsdom live-data harness DSH 场景 12/12 PASS（含「会话」卡禁用 + 说明文案断言）+ 原 20/20 UI harness 无回归 + tsc --noEmit clean；全前端扫描 = 唯一同类违规实例子（CommandPalette 候选 = 误报）。
+- **版本**：plugin.json + frontend/package.json → 0.5.2-beta9.217；dist 重建 = 首个含上述双修复的完整 bundle。
+- **部署**：等用户拍板（U-5）= 更新容器插件文件 + 重启 QwenPaw host 进程（workbench 短暂不可用）。
+
 ## 0.5.2-beta9.216（1.2.9+ 统一线 · 批次 9 子批 216：正源收口发布 · 2026-12-11）
 
 > **背景（版本线审计结论）**：guide repo（git 正源）止于 beta9.213；用户实例（QP002/QP003）活体跑 beta9.215——.214/.215 两轮 bump 从未提交进 git，源码真相漂移。本子批 = 收口发布：把活体 .215 的唯一真实代码变更（useMediaObjectUrl ref-count 泄漏修复）+ .214 拍板但从未执行的死代码删除（GAP-23）一并落进正源并重建 dist。
