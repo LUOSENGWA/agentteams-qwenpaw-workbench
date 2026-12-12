@@ -185,6 +185,20 @@ export const workerDict: Record<string, { en: string }> = {
   "探测成功": { en: "Probe succeeded" },
   "探测失败": { en: "Probe failed" },
   "{consumer} · {ms} ms": { en: "{consumer} · {ms} ms" },
+  // ── PR #1721 harness 健康契约：queued model-probe 诚实状态机（D4 修复）──
+  "模型检查已入队（request {id}），等待 Worker 镜像回报…": {
+    en: "Model check queued (request {id}); waiting for the Worker image to report…",
+  },
+  "请求窗口至 {t}（harness 轮询周期 ≤30s）": {
+    en: "Request window until {t} (harness poll cycle ≤30s)",
+  },
+  "请求窗口已到期，Worker 镜像未回报健康报告（request {id}）": {
+    en: "The request window expired without a harness health report (request {id})",
+  },
+  "该镜像可能早于 harness 健康契约（上游 PR #1721）——Controller 不会回退为直接拨号模型": {
+    en: "The Worker image may predate the harness health contract (upstream PR #1721) — the Controller does not fall back to direct model calls",
+  },
+  "原因：{r}": { en: "Reason: {r}" },
   // ── 模型连通性（Manager，1.2.8 #1650）+ 自主检查（OpenClaw LLM 心跳，1.2.8 #252）──
   "模型连通性": { en: "Model Connectivity" },
   "探测 = 以 Manager 已保存的模型/身份向网关发一次最小请求（服务端 20s 超时，不改任何配置）。探测失败/恢复由 Controller 在 Matrix 房间通告，本面板不另显。": {

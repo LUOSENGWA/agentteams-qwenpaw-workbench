@@ -34,6 +34,7 @@ import type * as ReactNS from "react";
 import {
   updateWorker,
   probeWorkerGateway,
+  fetchWorkerHealth,
   bindWorkerGatewayConsumer,
   fetchWorkerRuntimeEnv,
   fetchWorkerDetail,
@@ -41,6 +42,7 @@ import {
   httpErrorDetail,
   type WorkerInfo,
   type WorkerRuntimeEnv,
+  type WorkerHealthReport,
 } from "../api";
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
@@ -166,6 +168,12 @@ function WorkerEnvPanel({
     ok: boolean;
     text: string;
     sub?: string;
+    /** PR #1721 queued 协议相位（kind=model harness 路径）：waiting =
+     * 请求文件已写、等 harness 回报；expired = 请求窗口已过期、无回报
+     * （镜像可能早于健康契约 = 诚实终态，不再显「— · — ms」）。 */
+    phase?: "waiting" | "expired";
+    requestId?: string;
+    expiresAt?: string;
   } | null>(null);
 
   // 自主检查（OpenClaw LLM 心跳，1.2.8 #252）：写 = PUT /workers/{name}
@@ -364,16 +372,95 @@ function WorkerEnvPanel({
     }
   };
 
+  // ── PR #1721 harness 健康契约：kind=model 探测 = AgentFS 请求文件队列 ──
+  // Controller 写 health-request.json（expires_at=+2min）；harness 每 30s
+  // 轮询并回写 health.json。客户端契约（docs/design/harness-health.md）=
+  // 读 GET /workers/{name}/health 直到有结果确认该 request_id 或请求过期；
+  // Controller 绝不回退为直接拨号模型。pre-#1721 镜像 = 无 harness-health
+  // 适配器 = 请求窗口内无回报 = 诚实到期终态（D4 修复）。
+  const pollGen = React.useRef(0);
+  const stopHealthPoll = React.useCallback(() => {
+    pollGen.current += 1;
+  }, []);
+  // 卸载 = 停止一切进行中轮询（防卸载后 setState）。
+  React.useEffect(() => () => stopHealthPoll(), [stopHealthPoll]);
+
+  const startHealthPoll = (requestId: string, expiresAt: string) => {
+    if (!requestId || !expiresAt) return;
+    const deadline = new Date(expiresAt).getTime();
+    if (!Number.isFinite(deadline)) return;
+    const gen = ++pollGen.current;
+    const tick = async () => {
+      if (gen !== pollGen.current) return; // 已被取代（新探测/卸载/用户关闭）
+      let rep: WorkerHealthReport | null = null;
+      try {
+        rep = await fetchWorkerHealth(worker.name);
+      } catch {
+        rep = null;
+      }
+      if (gen !== pollGen.current) return;
+      if (rep && rep.request_id === requestId) {
+        // 结果确认本次探测请求 = 终态（ok / failed / unknown 带原因）
+        setProbeRes({
+          kind: "model",
+          ok: rep.status === "ok",
+          text: rep.status === "ok" ? tr("探测成功") : tr("探测失败"),
+          sub: rep.reason ? tr("原因：{r}", { r: rep.reason }) : undefined,
+        });
+        return;
+      }
+      if (Date.now() >= deadline) {
+        // 请求窗口到期、harness 未回报 = 诚实终态（不再「— · — ms」）
+        setProbeRes({
+          kind: "model",
+          ok: true,
+          phase: "expired",
+          requestId,
+          text: tr("请求窗口已到期，Worker 镜像未回报健康报告（request {id}）", {
+            id: requestId.slice(0, 8),
+          }),
+          sub: tr("该镜像可能早于 harness 健康契约（上游 PR #1721）——Controller 不会回退为直接拨号模型"),
+        });
+        return;
+      }
+      window.setTimeout(tick, 5000);
+    };
+    window.setTimeout(tick, 5000);
+  };
+
+
   const probe = async (kind: "model" | "mcp") => {
     const server = kind === "mcp" ? probeMcpSel : undefined;
     if (kind === "mcp" && !server) {
       setProbeRes({ kind, ok: false, text: tr("请先选择要探测的 MCP 端点") });
       return;
     }
+    stopHealthPoll();
     setProbeBusy(kind);
     setProbeRes(null);
     try {
       const r = await probeWorkerGateway(worker.name, kind, server);
+      if (r.queued === true) {
+        // PR #1721：harness runtime 的 model 探测 = 202 队列响应
+        // {status:"pending", queued, request_id, expires_at, message}
+        setProbeRes({
+          kind: "model",
+          ok: true,
+          phase: "waiting",
+          requestId: r.request_id ?? "",
+          expiresAt: r.expires_at ?? "",
+          text: tr("模型检查已入队（request {id}），等待 Worker 镜像回报…", {
+            id: (r.request_id ?? "").slice(0, 8),
+          }),
+          sub: r.expires_at
+            ? tr("请求窗口至 {t}（harness 轮询周期 ≤30s）", {
+                t: r.expires_at.replace("T", " ").replace("Z", " UTC"),
+              })
+            : undefined,
+        });
+        startHealthPoll(r.request_id ?? "", r.expires_at ?? "");
+        return;
+      }
       setProbeRes({
         kind: r.kind as "model" | "mcp",
         ok: r.success === true,
@@ -826,12 +913,23 @@ function WorkerEnvPanel({
       </div>
       {probeRes ? (
         <antd.Alert
-          type={probeRes.ok ? "success" : "error"}
+          type={
+            probeRes.phase === "waiting"
+              ? "info"
+              : probeRes.phase === "expired"
+                ? "warning"
+                : probeRes.ok
+                  ? "success"
+                  : "error"
+          }
           showIcon
           message={probeRes.text}
           description={probeRes.sub}
           closable
-          onClose={() => setProbeRes(null)}
+          onClose={() => {
+            stopHealthPoll();
+            setProbeRes(null);
+          }}
         />
       ) : null}
     </WorkerCollapseCard>

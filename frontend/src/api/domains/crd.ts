@@ -400,6 +400,54 @@ interface GatewayProbeResult {
   latencyMs: number;
   consumer: string;
   kind: "model" | "mcp";
+  /** PR #1721 harness 健康契约（unify health contracts）：harness runtime 的
+   * kind=model 探测 = 202 队列响应（非同步拨号）：Controller 写
+   * agents/{member}/runtime/health-request.json（AgentFS），harness 每 30s
+   * 轮询并回写 health.json；Controller 绝不回退为直接拨号模型。
+   * 客户端契约（docs/design/harness-health.md）= 读 GET
+   * /workers/{name}/health 直到有结果确认该 request_id 或请求过期。 */
+  status?: string;
+  queued?: boolean;
+  request_id?: string;
+  expires_at?: string;
+}
+
+/** Member harness 健康报告（GET /api/v1/workers/{name}/health，PR #1721）。
+ * Harness 自有的模型检查（Controller 只读报告，从不调模型 API）：
+ * status = ok | failed | unknown；unknown 的 reason ∈ missing_report /
+ * invalid_report / stale_report / configuration / disabled / unsupported；
+ * failed 的 reason ∈ authentication / billing_or_quota / model_or_endpoint /
+ * rate_limit_or_quota / upstream_unavailable / configuration / timeout /
+ * network / invalid_response / empty_response。request_id = 该报告确认的
+ * 探测请求 ID（空 = 例行报告，非探测触发）。旧 Controller 无此端点 = 404
+ * → null（调用方按「无报告」诚实降级）。 */
+export interface WorkerHealthReport {
+  version: number;
+  runtime?: string;
+  member?: string;
+  configuration?: string;
+  status: string;
+  reason?: string;
+  checked_at?: string;
+  request_id?: string;
+}
+/** Member harness 健康报告读取（只读、无副作用）。404（旧 Controller）与
+ * 任意读失败 = null（本轮无报告；轮询方按「未回报」继续或按窗口过期收场）。 */
+export async function fetchWorkerHealth(
+  name: string,
+): Promise<WorkerHealthReport | null> {
+  try {
+    const r = (await controllerRequest(
+      "GET",
+      `workers/${encodeURIComponent(name)}/health`,
+    )) as unknown;
+    if (r && typeof r === "object" && "status" in (r as object)) {
+      return r as WorkerHealthReport;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 export const probeWorkerGateway = (
   name: string,
