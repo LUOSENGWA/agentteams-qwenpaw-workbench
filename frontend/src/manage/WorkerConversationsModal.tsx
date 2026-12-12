@@ -252,14 +252,15 @@ export default function WorkerConversationsModal({
             <span style={{ fontSize: 12, color: t.textSecondary }}>{tr("选择左侧会话查看对话内容")}</span>
           ) : (
             <div style={{ display: "grid", gap: 8 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span style={{ fontSize: 13, fontWeight: 600 }}>{shortId(selected.id)}</span>
-                {canDelete && selected.id ? (
-                  <antd.Button size="small" danger loading={deleting} onClick={() => confirmDelete(selected)}>
-                    {tr("删除")}
-                  </antd.Button>
-                ) : null}
-              </div>
+              <div style={{ display: "grid", gap: 2 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span style={{ fontSize: 13, fontWeight: 600 }}>{shortId(selected.id)}</span>
+                  {canDelete && selected.id ? (
+                    <antd.Button size="small" danger loading={deleting} onClick={() => confirmDelete(selected)}>
+                      {tr("删除")}
+                    </antd.Button>
+                  ) : null}
+                </div>
                 <span style={{ fontSize: 11, color: t.textSecondary }}>
                   {(selected.model || "") + " · " + (selected.role || "") + " · " + (selected.events ?? 0) + " " + tr("事件")}
                   {selected.parentSession ? " · " + tr("父会话") + " " + shortId(selected.parentSession) : ""}
