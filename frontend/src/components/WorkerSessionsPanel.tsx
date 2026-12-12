@@ -27,6 +27,10 @@ interface SessionRoom {
 interface SessionEntry {
   id?: string;
   name?: string;
+  parentSession?: string;
+  origin?: string;
+  label?: string;
+  sessionVersion?: number;
   path?: string;
   size?: number;
   events?: number;
