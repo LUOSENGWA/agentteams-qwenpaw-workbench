@@ -777,6 +777,45 @@ export async function removeWorkerPackage(
   return r;
 }
 
+
+/** POST /workers/{worker}/packages/enable（body {source}）。
+ *  Pi 的 enable/disable 无 CLI 动词：worker 侧改写个人 settings.json 的
+ *  包声明（文件仍在盘但不加载/加载），房间进程重启后生效。 */
+export async function enableWorkerPackage(
+  worker: string,
+  source: string,
+): Promise<Record<string, unknown>> {
+  const r = (await requestJson(
+    `/agentteams-proxy/workers/${encodeURIComponent(worker)}/packages/enable`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source }),
+    },
+    660_000,
+  )) as Record<string, unknown>;
+  invalidateTags(["worker-packages"]);
+  return r;
+}
+
+/** POST /workers/{worker}/packages/disable（body {source}）。语义同上。 */
+export async function disableWorkerPackage(
+  worker: string,
+  source: string,
+): Promise<Record<string, unknown>> {
+  const r = (await requestJson(
+    `/agentteams-proxy/workers/${encodeURIComponent(worker)}/packages/disable`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source }),
+    },
+    660_000,
+  )) as Record<string, unknown>;
+  invalidateTags(["worker-packages"]);
+  return r;
+}
+
 /** POST /workers/{worker}/packages/update（无参，worker 全量更新）。
  * 透传语义同 installWorkerPackage。 */
 export async function updateWorkerPackages(

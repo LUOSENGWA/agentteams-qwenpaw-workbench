@@ -22,6 +22,8 @@
 import type * as ReactNS from "react";
 
 import {
+  disableWorkerPackage,
+  enableWorkerPackage,
   fetchWorkerPackages,
   httpErrorDetail,
   installWorkerPackage,
@@ -157,6 +159,28 @@ function WorkerPackagesPanel({
     });
   };
 
+  /** 启用/停用声明层包（Pi settings.json；房间进程重启后生效）。 */
+  const confirmSetEnabled = (row: WorkerPackageEntry, enabled: boolean): void => {
+    const src = textOf(row.source) || textOf(row.id);
+    if (!src || acting) return;
+    antd.Modal.confirm({
+      title: tr(enabled ? "启用扩展包？" : "停用扩展包？"),
+      content: tr(
+        enabled
+          ? "将在 worker「{w}」启用「{s}」（改写 settings.json 声明，房间进程重启后生效）。"
+          : "将在 worker「{w}」停用「{s}」（文件保留但不加载，房间进程重启后生效）。",
+        { w: worker.name, s: src },
+      ),
+      okText: tr(enabled ? "启用" : "停用"),
+      cancelText: tr("取消"),
+      onOk: () =>
+        runOp(() =>
+          enabled
+            ? enableWorkerPackage(worker.name, src)
+            : disableWorkerPackage(worker.name, src),
+        ),
+    });
+  };
   /** v1 信任闸：全量 update 二次确认。 */
   const confirmUpdateAll = (): void => {
     if (acting) return;
@@ -243,21 +267,35 @@ function WorkerPackagesPanel({
         title: tr("操作"),
         key: "actions",
         width: 84,
-        render: (_v: unknown, row: WorkerPackageEntry) =>
-          textOf(row.origin) === "runtime-installed" ? (
-            <antd.Button
-              size="small"
-              danger
-              loading={acting}
-              onClick={() => confirmRemove(row)}
-            >
-              {tr("移除")}
-            </antd.Button>
-          ) : (
-            <span style={{ color: t.textSecondary, fontSize: 10 }}>
-              {tr("内置不可移除")}
-            </span>
-          ),
+        render: (_v: unknown, row: WorkerPackageEntry) => {
+          if (textOf(row.origin) !== "runtime-installed") {
+            return (
+              <span style={{ color: t.textSecondary, fontSize: 10 }}>
+                {tr("内置不可移除")}
+              </span>
+            );
+          }
+          const on = Boolean((row as { enabled?: unknown }).enabled);
+          return (
+            <antd.Space size={4}>
+              <antd.Button
+                size="small"
+                loading={acting}
+                onClick={() => confirmSetEnabled(row, !on)}
+              >
+                {tr(on ? "停用" : "启用")}
+              </antd.Button>
+              <antd.Button
+                size="small"
+                danger
+                loading={acting}
+                onClick={() => confirmRemove(row)}
+              >
+                {tr("移除")}
+              </antd.Button>
+            </antd.Space>
+          );
+        },
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
