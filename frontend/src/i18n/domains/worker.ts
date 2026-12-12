@@ -3,7 +3,12 @@
 export const workerDict: Record<string, { en: string }> = {
   "Matrix 房间会话（会话按房间持久化）": { en: "Matrix room conversations (sessions persist per room)" },
   "该运行时无检查点平面——会话按 Matrix 房间恢复（见「会话」）": { en: "This runtime has no checkpoint plane — sessions resume per Matrix room (see Conversations)" },
-  "DSH 角色技能（适配器按角色投影 · 只读）": { en: "DSH role skills (projected per role by the adapter · read-only)" },  "技能（DSH 角色投影 · 只读）": { en: "Skills (DSH role projection · read-only)" },  "DSH 的技能不是配置面：TeamHarness 适配器每 turn 按角色从 plugin.yaml 投影到 runtime/dsh-skills（cordis.patch.yml 的 skill-filesystem 指向该目录）。此处只读展示。": { en: "DSH skills are not a config surface: the TeamHarness adapter projects them per role from plugin.yaml into runtime/dsh-skills every turn (the cordis.patch.yml skill-filesystem plugin points at that directory). Read-only view." },  "读取 Worker 技能失败": { en: "Failed to read worker skills" },  "该 Worker 暂无投影技能": { en: "No projected skills for this worker" },  "技能根": { en: "Skill root" },
+  "DSH 角色技能（适配器按角色投影 · 只读）": { en: "DSH role skills (projected per role by the adapter · read-only)" },
+"技能（DSH 角色投影 · 只读）": { en: "Skills (DSH role projection · read-only)" },
+"DSH 的技能不是配置面：TeamHarness 适配器每 turn 按角色从 plugin.yaml 投影到 runtime/dsh-skills（cordis.patch.yml 的 skill-filesystem 指向该目录）。此处只读展示。": { en: "DSH skills are not a config surface: the TeamHarness adapter projects them per role from plugin.yaml into runtime/dsh-skills every turn (the cordis.patch.yml skill-filesystem plugin points at that directory). Read-only view." },
+"读取 Worker 技能失败": { en: "Failed to read worker skills" },
+"该 Worker 暂无投影技能": { en: "No projected skills for this worker" },
+"技能根": { en: "Skill root" },
   "个人房间（DM）": { en: "Personal room (DM)" },
   "Leader↔Admin DM": { en: "Leader↔Admin DM" },
   "无可用房间": { en: "No room available" },
@@ -13,7 +18,18 @@ export const workerDict: Record<string, { en: string }> = {
   "Matrix 房间会话（DSH 会话按房间持久化）": { en: "Matrix room conversations (DSH sessions persist per room)" },
   "Headless Matrix 桥运行时（DSH / Pi）按 Matrix 房间持久化会话；Controller 的 /chats 端点仅支持 QwenPaw worker，此处显示房间消息历史。": { en: "Headless Matrix-bridged runtimes (DSH / Pi) persist one session per Matrix room; the Controller /chats endpoint only supports QwenPaw workers, so this shows the room message history." },
   "DSH 无检查点平面——会话按 Matrix 房间恢复（见「会话」）": { en: "DSH has no checkpoint plane — sessions resume per Matrix room (see Conversations)" },
-  "审批模式（DSH 权限预设）": { en: "Approval mode (DSH permission preset)" },  "DSH 权限预设（容器 env DSH_PERMISSION_MODE）": { en: "DSH permission preset (container env DSH_PERMISSION_MODE)" },  "DSH 的审批模式 = 权限预设，由容器环境变量 DSH_PERMISSION_MODE 决定；适配器每 turn（含恢复会话）重新应用。": { en: "DSH approval mode is a permission preset driven by the container env DSH_PERMISSION_MODE; the adapter re-applies it every turn (including resumed sessions)." },  "保存会触发容器重建（spec 变更），进行中的任务会被中断；重建后该预设对每一 turn 生效。": { en: "Saving recreates the container (spec change) and interrupts running tasks; the preset applies to every turn afterwards." },  "未设置（DSH 默认）": { en: "Not set (DSH default)" },  "不注入 DSH_PERMISSION_MODE，由镜像/预设表默认值决定": { en: "DSH_PERMISSION_MODE is not injected; the image/preset-table default applies" },  "仅工作区写入；更广的操作需审批（sandbox=workspace-write + approval=ask）": { en: "Workspace writes only; wider actions require approval (sandbox=workspace-write + approval=ask)" },  "完全文件访问，不弹审批（sandbox=danger-full-access + approval=never）": { en: "Full file access without approval prompts (sandbox=danger-full-access + approval=never)" },  "已保存——容器重建后生效（DSH 每 turn 重新应用该预设）": { en: "Saved — effective after container recreation (DSH re-applies the preset every turn)" },  "读取 Worker 配置失败": { en: "Failed to read the worker configuration" },  "重新读取": { en: "Reload" },  "当前值": { en: "Current value" },  "未设置": { en: "not set" },  "自定义环境变量共 {n} 项（整块写回，不改动其它键）": { en: "{n} custom env vars (written back as a whole map; other keys untouched)" },
+  "审批模式（DSH 权限预设）": { en: "Approval mode (DSH permission preset)" },
+"DSH 权限预设（容器 env DSH_PERMISSION_MODE）": { en: "DSH permission preset (container env DSH_PERMISSION_MODE)" },
+"DSH 的审批模式 = 权限预设，由容器环境变量 DSH_PERMISSION_MODE 决定；适配器每 turn（含恢复会话）重新应用。": { en: "DSH approval mode is a permission preset driven by the container env DSH_PERMISSION_MODE; the adapter re-applies it every turn (including resumed sessions)." },
+"保存会触发容器重建（spec 变更），进行中的任务会被中断；重建后该预设对每一 turn 生效。": { en: "Saving recreates the container (spec change) and interrupts running tasks; the preset applies to every turn afterwards." },
+"未设置（DSH 默认）": { en: "Not set (DSH default)" },
+"不注入 DSH_PERMISSION_MODE，由镜像/预设表默认值决定": { en: "DSH_PERMISSION_MODE is not injected; the image/preset-table default applies" },
+"仅工作区写入；更广的操作需审批（sandbox=workspace-write + approval=ask）": { en: "Workspace writes only; wider actions require approval (sandbox=workspace-write + approval=ask)" },
+"完全文件访问，不弹审批（sandbox=danger-full-access + approval=never）": { en: "Full file access without approval prompts (sandbox=danger-full-access + approval=never)" },
+"已保存——容器重建后生效（DSH 每 turn 重新应用该预设）": { en: "Saved — effective after container recreation (DSH re-applies the preset every turn)" },
+  // 读取 Worker 配置失败 / 重新读取 / 当前值 / 未设置 已由 chat.ts、manage.ts、
+  // missing.ts 定义（i18n 门「重」判定），此处不重复。
+"自定义环境变量共 {n} 项（整块写回，不改动其它键）": { en: "{n} custom env vars (written back as a whole map; other keys untouched)" },
   // ── Worker MCP 面板（CRD 声明 + worker 自注册合并视图，只读）──
   "Worker MCP": { en: "Worker MCP" },
   "declared": { en: "declared" },
