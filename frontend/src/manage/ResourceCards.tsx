@@ -44,6 +44,7 @@ import {
   probeWorkspaceFilesSupported,
 } from "../api";
 import WorkerEnvPanel from "../components/WorkerEnvPanel";
+import WorkerHeartbeatPanel from "../components/WorkerHeartbeatPanel";
 import WorkerCodingCliPanel from "../components/WorkerCodingCliPanel";
 import WorkerWorkspaceFilesPanel from "../components/WorkerWorkspaceFilesPanel";
 import WorkerMcpPanel from "../components/WorkerMcpPanel";
@@ -349,6 +350,17 @@ export default function ResourceCards({
         qwenpawOnly: true,
       });
     }
+    // 自主检查卡（heartbeat）：Worker 字段驱动，pi/dsh 共用（其余 runtime 无此字段投影）。
+    const heartbeatRuntime = (worker.runtime ?? "").trim().toLowerCase();
+    if (heartbeatRuntime === "pi" || heartbeatRuntime === "deepseek-harness") {
+      list.push({
+        id: "heartbeat",
+        title: tr("自主检查"),
+        desc: tr("模型心跳（Worker 字段，异步生效）"),
+        icon: BrainIcon,
+        width: 480,
+      });
+    }
     // 环境变量卡——仅 envEditable 明确 false（L2 遮蔽）隐藏；undefined
     // （旧 Controller / 列表投影丢字段）照常出卡，面板内 detail 降级。
     if (worker.envEditable !== false) {
@@ -439,6 +451,8 @@ export default function ResourceCards({
               sheet
             />
           );
+        case "heartbeat":
+          return <WorkerHeartbeatPanel worker={worker} sheet />;
         case "env":
           return (
             <WorkerEnvPanel
