@@ -879,6 +879,48 @@ export interface WorkerDshPluginTaskView {
   finishedAt?: string;
 }
 
+export interface WorkerSessionRoom {
+  role?: string;
+  roomId?: string;
+  sessionId?: string;
+}
+
+export interface WorkerSessionEntry {
+  id?: string;
+  name?: string;
+  path?: string;
+  size?: number;
+  events?: number;
+  createdAt?: number | string;
+  modifiedAt?: number;
+  model?: string;
+  provider?: string;
+  firstMessage?: string;
+  roomId?: string;
+  role?: string;
+  delegationDepth?: number;
+  subagent?: boolean;
+}
+
+export interface WorkerSessionsResult {
+  available?: boolean;
+  reason?: string;
+  worker?: string;
+  runtime?: string;
+  rooms?: WorkerSessionRoom[];
+  sessions?: WorkerSessionEntry[];
+}
+
+/** GET /workers/{worker}/sessions：headless 运行时（DSH/Pi）每 Matrix 房间
+ *  一个会话的只读库存（含 delegationDepth 子代理标记与模型信息）。 */
+export function fetchWorkerSessions(
+  worker: string,
+): Promise<WorkerSessionsResult> {
+  return requestJson(
+    `/agentteams-proxy/workers/${encodeURIComponent(worker)}/sessions`,
+  ) as Promise<WorkerSessionsResult>;
+}
+
 /** GET /workers/{worker}/dsh-plugins：Controller 端点 404 时后端返回
  * {available:false, reason:"controller_too_old"}（HTTP 200，不抛错）。
  * 30s 缓存（面板挂载拉取 + 操作完成后失效刷新）。 */

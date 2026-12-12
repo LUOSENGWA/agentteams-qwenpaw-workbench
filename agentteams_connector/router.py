@@ -594,6 +594,7 @@ from .routers import (  # noqa: E402
     worker_dsh_plugins_api,
     worker_mcp_api,
     worker_packages_api,
+    worker_sessions_api,
     worker_plugins_api,
 )
 # attention 决策域（包根模块，函数内惰性导入 router——无模块级反向依赖，
@@ -688,6 +689,9 @@ def build_router() -> APIRouter:
     # 执行 dsh plugin CLI。须在 catch-all 之前，固定路径优先）。
     router.include_router(
         worker_dsh_plugins_api.build_worker_dsh_plugins_router())
+
+    # Worker 会话清单（headless 运行时 DSH/Pi：每 Matrix 房间一个会话；只读库存，含子代理深度）。
+    router.include_router(worker_sessions_api.build_worker_sessions_router())
     # 工作区文件镜像同步域（/sync/state 只读 + /sync/run 手动触发；
     # 引擎为同步函数，handler 内经 asyncio.to_thread 跑工作线程。
     # 须在 catch-all 之前，固定路径优先）。
