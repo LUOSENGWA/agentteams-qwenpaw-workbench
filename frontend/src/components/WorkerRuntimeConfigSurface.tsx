@@ -309,6 +309,25 @@ export default function WorkerRuntimeConfigSurface(props: {
 
   if (gone) return null;
 
+  // 只读绑定摘要：即使 surface 没有可编辑字段（Pi），也让卡片给出模型/网关/审批
+  // 的实际绑定，避免出现一张纯空面板。
+  const summaryRows = React.useMemo(() => {
+    const values = (config?.values ?? {}) as Record<string, unknown>;
+    const model = (values.model as Record<string, unknown> | undefined)?.model;
+    const baseUrl = (values.model as Record<string, unknown> | undefined)?.baseUrl;
+    const rows = [
+      { label: tr("模型"), value: typeof model === "string" ? model : "—" },
+      { label: tr("网关"), value: typeof baseUrl === "string" ? baseUrl : "—" },
+    ];
+    if (runtime === "pi") {
+      rows.push({ label: tr("审批"), value: tr("固定 --no-approve（RPC 模式）") });
+      rows.push({ label: tr("插件/包"), value: tr("使用 Worker Plugins 卡管理") });
+    } else if (runtime === "deepseek-harness") {
+      rows.push({ label: tr("审批"), value: tr("DSH_PERMISSION_MODE（Approval mode 卡）") });
+    }
+    return rows;
+  }, [config, runtime, tr]);
+
   return (
     <WorkerCollapseCard
       open={open}
@@ -407,6 +426,7 @@ export default function WorkerRuntimeConfigSurface(props: {
                 errors={fieldErrors}
                 values={config?.values}
                 tr={tr}
+                summaryRows={summaryRows}
               />
             ) : null}
             {config ? (

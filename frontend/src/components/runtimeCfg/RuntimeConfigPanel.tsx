@@ -177,6 +177,8 @@ export interface RuntimeConfigPanelProps {
   values?: Record<string, unknown>;
   /** 全部文案经此 tr（缺省 identity）。 */
   tr?: Tr;
+  /** 只读运行时绑定摘要（模型/网关/审批等；无字段时仍给出可读信息）。 */
+  summaryRows?: { label: string; value: string }[];
 }
 
 export default function RuntimeConfigPanel(props: RuntimeConfigPanelProps): JSX.Element {
@@ -190,6 +192,7 @@ export default function RuntimeConfigPanel(props: RuntimeConfigPanelProps): JSX.
     disabled,
     errors,
     values,
+    summaryRows,
   } = props;
   const translate: Tr = props.tr ?? ((text: string) => text);
   const t = useThemeColors();
@@ -305,9 +308,21 @@ export default function RuntimeConfigPanel(props: RuntimeConfigPanelProps): JSX.
       : tabs.reduce((n, tab) => n + tab.fields.length, 0)
     : tabs.reduce((n, tab) => n + tab.fields.length, 0);
 
+  const summaryBlock = summaryRows?.length ? (
+    <div style={{ display: "grid", gap: 2, padding: "6px 8px", border: "1px solid " + t.border, borderRadius: 6, marginBottom: 8 }}>
+      <span style={{ fontSize: 11, fontWeight: 600, color: t.text }}>{translate("运行时绑定（只读）")}</span>
+      {summaryRows.map((row) => (
+        <span key={row.label} style={{ fontSize: 11, color: t.textSecondary }}>
+          {row.label}：{row.value || "—"}
+        </span>
+      ))}
+    </div>
+  ) : null;
+
   if (faceCount === 0 && !faceMode) {
     return (
       <div style={{ padding: 12, fontSize: 12, color: t.textSecondary, display: "grid", gap: 6 }}>
+        {summaryBlock}
         <span>{translate("暂无可配置字段")}</span>
         <span>{translate("该运行时的运行配置面暂无可编辑字段；请使用「Env vars & gateway」「Worker Plugins」「Approval mode」或模型卡进行设置。")}</span>
       </div>
@@ -325,6 +340,7 @@ export default function RuntimeConfigPanel(props: RuntimeConfigPanelProps): JSX.
 
   return (
     <div style={{ display: "grid", gap: 10, minWidth: 0, maxWidth: "100%" }}>
+      {summaryBlock}
       {/* 工具行：搜索 + 显示高级 + 已改计数 + 重置 */}
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         <antd.Input
