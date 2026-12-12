@@ -278,6 +278,17 @@ export function faceBucket(runtime: string, faceId: string): CapabilityBucket {
     if (id === "approvals" || id === "approval" || id.includes("approval")) return "approval";
     return "config";
   }
+  if (rt === "deepseek-harness" || rt === "pi") {
+    // DSH / Pi headless 配置平面（controller SurfaceVersion 2026-12-11）：
+    // face = model / runtime / plugins / mcp / sessions。mcp face 有可写字段
+    // （mcp.servers，逐项 schema 校验），须进独立 MCP 卡而非吞进 config 桶。
+    if (id === "mcp" || id.startsWith("mcp")) return "mcp";
+    if (id === "tools" || id === "toolsets") return "tools";
+    if (id === "skills" || id.startsWith("skill")) return "skills";
+    if (id === "channels" || id === "messaging") return "channels";
+    if (id === "approval" || id === "approvals" || id.includes("approval")) return "approval";
+    return "config";
+  }
   return "config";
 }
 
