@@ -171,7 +171,7 @@ export const chatDict: Record<string, { en: string }> = {
     en: "The current Controller (pre-#1255) has no such API, or the current account has no access to this worker. This section activates automatically after upgrading the Controller.",
   },
   "内置工具加载失败": { en: "Failed to load built-in tools" },
-  "会话": { en: "Chats" },
+  "会话": { en: "Conversations" },
   "会话列表": { en: "Chat list" },
   "当前账号在此 Worker 的可见范围内没有活跃会话（L2 仅自己所在房间）": {
     en: "No active sessions visible to this account for this worker (L2 is limited to your own rooms)",
