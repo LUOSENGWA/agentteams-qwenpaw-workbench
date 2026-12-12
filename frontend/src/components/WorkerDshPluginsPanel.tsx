@@ -268,7 +268,17 @@ function WorkerDshPluginsPanel({
     setCfgErr("");
     try {
       const detail = await fetchWorkerDshPluginDetail(worker.name, plugin);
-      const config = (detail.config ?? {}) as Record<string, unknown>;
+      // detail.config = loader patch 条目 {id, config}；编辑面只露出 config 本体，
+      // 避免保存时把条目结构再包一层（控制器写入 entry.config = 提交的 config）。
+      const raw = detail.config;
+      const entry =
+        raw && typeof raw === "object" && !Array.isArray(raw)
+          ? (raw as { config?: unknown })
+          : undefined;
+      const config =
+        entry && entry.config && typeof entry.config === "object" && !Array.isArray(entry.config)
+          ? (entry.config as Record<string, unknown>)
+          : ((raw ?? {}) as Record<string, unknown>);
       setCfgCtx({ plugin, text: JSON.stringify(config, null, 2), schema: detail.configSchema });
     } catch (e) {
       antd.message.error(httpErrorDetail(e) || tr("读取插件配置失败"));
