@@ -46,6 +46,7 @@ import { useThemeColors } from "../theme";
 import { useForceReload } from "../lib/useForceReload";
 import { PackageIcon } from "./icons";
 import { WorkerCollapseCard } from "./WorkerPanelsShared";
+import DshPluginConfigForm, { dshSchemaFields } from "./DshPluginConfigForm";
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
@@ -375,6 +376,20 @@ function WorkerDshPluginsPanel({
     [tr, t, acting],
   );
 
+  // 插件即 surface：schema 驱动的动态表单项 + 当前 JSON 文本解析出的值。
+  const cfgSchema = dshSchemaFields(cfgCtx?.schema) ? cfgCtx?.schema : null;
+  const cfgValue = React.useMemo<Record<string, unknown>>(() => {
+    if (!cfgCtx) return {};
+    try {
+      const parsed: unknown = JSON.parse(cfgCtx.text || "{}");
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : {};
+    } catch {
+      return {};
+    }
+  }, [cfgCtx]);
+
   return (
     <WorkerCollapseCard
       open={open}
@@ -568,10 +583,17 @@ function WorkerDshPluginsPanel({
           }}
         >
           <div style={{ display: "grid", gap: 8 }}>
-            {cfgCtx.schema ? (
-              <pre style={{ margin: 0, maxHeight: 140, overflow: "auto", fontSize: 11, color: t.textSecondary }}>
-                {JSON.stringify(cfgCtx.schema, null, 2)}
-              </pre>
+            {cfgSchema ? (
+              <DshPluginConfigForm
+                schema={cfgSchema}
+                value={cfgValue}
+                onChange={(next) =>
+                  setCfgCtx((prev) =>
+                    prev ? { ...prev, text: JSON.stringify(next, null, 2) } : prev,
+                  )
+                }
+                textSecondary={t.textSecondary}
+              />
             ) : null}
             <antd.Input.TextArea
               rows={14}
