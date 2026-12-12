@@ -48,6 +48,7 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "已改 {n} 项": { en: "{n} changed" },
   "{n} 个命中": { en: "{n} matches" },
   "暂无可配置字段": { en: "No configurable fields" },
+  "核心适配器不可移除": { en: "Core adapter cannot be removed" },
   "读取插件配置失败": { en: "Failed to read plugin configuration" },
   "配置必须是合法 JSON 对象": { en: "Configuration must be a valid JSON object" },
   "已保存：需重启 DSH 进程加载新配置": { en: "Saved: restart the DSH process to load the new configuration" },

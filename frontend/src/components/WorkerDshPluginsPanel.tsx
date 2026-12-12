@@ -359,7 +359,11 @@ function WorkerDshPluginsPanel({
         title: tr("操作"),
         key: "actions",
         width: 150,
-        render: (_v: unknown, row: WorkerDshPluginEntry) => (
+        render: (_v: unknown, row: WorkerDshPluginEntry) => {
+          // 核心适配器（agentteams-teamharness*）是 worker 运行契约的一部分：
+          // 移除会让 worker 失去 TeamHarness adapter，禁止从 UI 卸载。
+          const coreAdapter = textOf(row?.name).startsWith("agentteams-teamharness");
+          return (
           <antd.Space size={4}>
             <antd.Button
               size="small"
@@ -373,13 +377,15 @@ function WorkerDshPluginsPanel({
               size="small"
               danger
               loading={acting}
-              disabled={acting}
+              disabled={acting || coreAdapter}
+              title={coreAdapter ? tr("核心适配器不可移除") : undefined}
               onClick={() => confirmRemove(row)}
             >
               {tr("移除")}
             </antd.Button>
           </antd.Space>
-        ),
+          );
+        },
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
