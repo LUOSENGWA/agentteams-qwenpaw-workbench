@@ -307,8 +307,9 @@ export default function RuntimeConfigPanel(props: RuntimeConfigPanelProps): JSX.
 
   if (faceCount === 0 && !faceMode) {
     return (
-      <div style={{ padding: 12, fontSize: 12, color: t.textSecondary }}>
-        {translate("暂无可配置字段")}
+      <div style={{ padding: 12, fontSize: 12, color: t.textSecondary, display: "grid", gap: 6 }}>
+        <span>{translate("暂无可配置字段")}</span>
+        <span>{translate("该运行时的运行配置面暂无可编辑字段；请使用「Env vars & gateway」「Worker Plugins」「Approval mode」或模型卡进行设置。")}</span>
       </div>
     );
   }
