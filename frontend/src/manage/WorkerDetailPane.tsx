@@ -79,6 +79,7 @@ import ModelEditModal from "./ModelEditModal";
 import CheckpointCard from "./CheckpointCard";
 import RuntimeHandoffCard from "./RuntimeHandoffCard";
 import WorkerChatsModal from "./WorkerChatsModal";
+import WorkerDshChatsModal from "./WorkerDshChatsModal";
 import { dmTargetFor } from "./dmTarget";
 import ResourceCards from "./ResourceCards";
 
@@ -193,10 +194,14 @@ export default function WorkerDetailPane({
   const [ensureReadyUnsupported, setEnsureReadyUnsupported] = React.useState(false);
   // 会话弹窗（WorkerChatsModal）：关闭即卸载 WorkerChats。
   const [chatsOpen, setChatsOpen] = React.useState(false);
+  const [dshChatsOpen, setDshChatsOpen] = React.useState(false);
   // Controller /chats 端点仅支持 QwenPaw worker（非 qwenpaw 运行时恒 400 =
   // 重试无意义）→ 入口禁用 + 不发起拨号（CheckpointCard gated 同款惯用法），
   // 副标题换成说明；页面顶部 RuntimeNotice 已给出运行时上下文。
-  const chatsGated = isQwenpawOnlyDisabled(worker.runtime);
+  // DSH：Controller /chats 仅支持 qwenpaw worker（恒 400），但 DSH 会话 = Matrix 房间
+  // 历史（适配器按房间持久化 DSH 会话）→ 入口不禁用，改开房间时间线弹窗。
+  const dshChats = (worker.runtime ?? "").trim().toLowerCase() === "deepseek-harness";
+  const chatsGated = isQwenpawOnlyDisabled(worker.runtime) && !dshChats;
 
   // 容器内运行时版本（L1-only 拨号；旧 WorkerManageInfo 同款模式）。
   const [nodeVer, setNodeVer] = React.useState<NodeVersion | null>(null);
@@ -790,7 +795,8 @@ export default function WorkerDetailPane({
         type="button"
         disabled={chatsGated}
         onClick={() => {
-          if (!chatsGated) setChatsOpen(true);
+          if (dshChats) setDshChatsOpen(true);
+          else if (!chatsGated) setChatsOpen(true);
         }}
         aria-label={tr("会话")}
         style={{
@@ -826,7 +832,9 @@ export default function WorkerDetailPane({
           >
             {chatsGated
               ? tr("仅 QwenPaw 运行时可用")
-              : tr("智能体会话") + " / " + tr("子代理会话")}
+              : dshChats
+                ? tr("Matrix 房间会话（DSH 会话按房间持久化）")
+                : tr("智能体会话") + " / " + tr("子代理会话")}
           </span>
         </span>
         <span style={{ color: t.textSecondary, fontSize: 15, flexShrink: 0 }}>›</span>
@@ -835,6 +843,11 @@ export default function WorkerDetailPane({
         worker={worker}
         open={chatsOpen}
         onClose={() => setChatsOpen(false)}
+      />
+      <WorkerDshChatsModal
+        worker={worker}
+        open={dshChatsOpen}
+        onClose={() => setDshChatsOpen(false)}
       />
       {/* 模型编辑弹窗（响应式：宽屏左右/窄屏上下；与 Manager 详情面板共用）。 */}
       <ModelEditModal

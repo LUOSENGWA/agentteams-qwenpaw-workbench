@@ -32,6 +32,8 @@ import { useT } from "../i18n";
 import { useWbViewport } from "../WbViewportContext";
 import { invalidateTags } from "../requestCache";
 import { isQwenpawOnlyDisabled } from "../runtimeGuard";
+import { filterByBucket, type CapabilityBucket } from "../lib/configSectionModel";
+import type { RuntimeSurface } from "../api/domains/memberConfig";
 import NarrowSheet from "../components/NarrowSheet";
 import WorkerRuntimeConfig from "../components/WorkerRuntimeConfig";
 import WorkerRuntimeConfigSurface from "../components/WorkerRuntimeConfigSurface";
@@ -47,6 +49,7 @@ import WorkerWorkspaceFilesPanel from "../components/WorkerWorkspaceFilesPanel";
 import WorkerMcpPanel from "../components/WorkerMcpPanel";
 import WorkerPluginsPanel from "../components/WorkerPluginsPanel";
 import WorkerDshPluginsPanel from "../components/WorkerDshPluginsPanel";
+import WorkerDshApprovalPanel from "../components/WorkerDshApprovalPanel";
 import WorkerPackagesPanel from "../components/WorkerPackagesPanel";
 import PiConfigCard from "../components/PiConfigCard";
 import SkillCenter from "../components/SkillCenter";
@@ -77,7 +80,13 @@ const antd = host.antd;
  * env = runtime-env 端点 L1-only（服务端对 L2 身份 403/502 显式拒绝），且 L2 的
  * worker 对象走 slim 列表投影（envEditable 恒 undefined，`envEditable !== false`
  * 门永不命中）→ 必须入此集合整卡隐藏，否则 L2 展开即 502。 */
-const L1_ONLY_CARD_IDS = new Set(["cfg", "llm", "upgrade", "env"]);
+const L1_ONLY_CARD_IDS = new Set(["cfg", "llm", "upgrade", "env", "dsh-approval"]);
+
+/** 能力卡（surface 驱动）：非 qwenpaw 运行时仅当该运行时 surface 的对应
+ *  能力桶至少声明一个字段时才出卡。DSH 实盘（surface v3）只声明 model
+ *  面——tools/skills/channels/approval 四卡点开只有「该运行时没有这部分
+ *  配置面」的空态 = 死路，故按 surface 过滤（卡面文案本就自称 surface 驱动）。 */
+const CAPABILITY_CARD_IDS = new Set(["mcp", "tools", "skills", "channels", "approval"]);
 
 interface ResourceCardDef {
   id: string;
@@ -113,23 +122,44 @@ export default function ResourceCards({
   // 有 → 显示「运行配置」卡（surface 驱动）；404/405 → 不显示该卡。
   const nonQwenpawRuntime = isQwenpawOnlyDisabled(worker.runtime);
   const [surfaceReady, setSurfaceReady] = React.useState(false);
+  const [surface, setSurface] = React.useState<RuntimeSurface | null>(null);
   React.useEffect(() => {
     if (!nonQwenpawRuntime || !worker.runtime) {
       setSurfaceReady(false);
+      setSurface(null);
       return;
     }
     let alive = true;
     void fetchRuntimeSurface(worker.runtime)
-      .then(() => {
-        if (alive) setSurfaceReady(true);
+      .then((s) => {
+        if (!alive) return;
+        setSurface(s);
+        setSurfaceReady(true);
       })
       .catch(() => {
-        if (alive) setSurfaceReady(false);
+        if (!alive) return;
+        setSurface(null);
+        setSurfaceReady(false);
       });
     return () => {
       alive = false;
     };
   }, [nonQwenpawRuntime, worker.runtime]);
+
+  // 能力桶 → 该 surface 是否至少声明一个字段（surface 未载入时全 false：
+  // 能力卡先不渲染，载入后按声明出现，避免「点开即空态」的死路卡）。
+  const bucketHasFields = React.useMemo(() => {
+    const out: Record<string, boolean> = {};
+    if (!surface) return out;
+    for (const id of CAPABILITY_CARD_IDS) {
+      out[id] = filterByBucket(
+        worker.runtime ?? "",
+        surface,
+        id as CapabilityBucket,
+      ).some((face) => face.fields.length > 0);
+    }
+    return out;
+  }, [surface, worker.runtime]);
 
   // 配置读写平面探测（1.2.9 surface 卡诚实降级）：controller 的 member-config
   // 读写平面只接受其注册的运行时（当前 controller = hermes/openclaw）；
@@ -222,6 +252,17 @@ export default function ResourceCards({
     // → Coding CLI → 环境变量 → LLM 调优 → Worker 插件 → 运行时升级）。
     // 非 QwenPaw 时五张能力卡的 desc 换「配置面（surface 驱动）」口径，
     // QwenPaw 保持原文案（面板实现不变，见 renderContent）。
+    // DSH 审批模式 = 权限预设（容器 env DSH_PERMISSION_MODE；surface v3 不声明
+    // approval 面 → 通用 approval 卡按 surface 过滤不出现，此卡是真控制面）。
+    if ((worker.runtime ?? "").trim().toLowerCase() === "deepseek-harness") {
+      list.push({
+        id: "dsh-approval",
+        title: tr("审批模式"),
+        desc: tr("DSH 权限预设（容器 env DSH_PERMISSION_MODE）"),
+        icon: ShieldIcon,
+        width: 720,
+      });
+    }
     list.push(
       {
         id: "mcp",
@@ -350,10 +391,15 @@ export default function ResourceCards({
     // 16.31 运行时过滤：非 qwenpaw → 去掉 QwenPaw-only 卡（通用卡保留；
     // 极端组合下全空 = 空 grid，布局自适应不塌，面板内部 gate 仍兜底）。
     // 0.5.1-beta1.3：L2（!hasToken）再滤掉 L1 管理面卡（cfg/llm/upgrade）。
-    return (nonQwenpaw ? list.filter((c) => !c.qwenpawOnly) : list).filter(
-      (c) => (canManage || hasToken) || !L1_ONLY_CARD_IDS.has(c.id),
-    );
-  }, [worker.envEditable, worker.env, worker.mcpServers, worker.skills, worker.runtime, worker.name, envCount, tr, nonQwenpawRuntime, surfaceReady, wfilesSupported, hasToken]);
+    return (nonQwenpaw ? list.filter((c) => !c.qwenpawOnly) : list)
+      .filter(
+        (c) =>
+          !nonQwenpaw ||
+          !CAPABILITY_CARD_IDS.has(c.id) ||
+          bucketHasFields[c.id] === true,
+      )
+      .filter((c) => (canManage || hasToken) || !L1_ONLY_CARD_IDS.has(c.id));
+  }, [worker.envEditable, worker.env, worker.mcpServers, worker.skills, worker.runtime, worker.name, envCount, tr, nonQwenpawRuntime, surfaceReady, bucketHasFields, wfilesSupported, hasToken]);
 
   // 16.31：切 worker（运行时/envEditable 变化）后已打开的卡若被过滤掉
   // → 关掉弹窗（防 openCard 悬空 = 空标题空内容 Modal）。
@@ -442,6 +488,15 @@ export default function ResourceCards({
             />
           ) : (
             <WorkerMcpPanel worker={worker} sheet />
+          );
+        case "dsh-approval":
+          return (
+            <WorkerDshApprovalPanel
+              key={`dsh-approval-${worker.name}`}
+              name={worker.name}
+              sheet
+              onChanged={() => invalidateTags(["admin", "teams"])}
+            />
           );
         case "plugins": {
           const pRuntime = (worker.runtime ?? "").trim().toLowerCase();

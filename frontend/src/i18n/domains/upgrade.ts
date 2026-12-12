@@ -231,8 +231,8 @@ export const upgradeDict: Record<string, { en: string }> = {
     en: "Save timed out and read-back failed — retry",
   },
   "检查更新失败": { en: "Update check failed" },
-  "注意：Controller 当前不回显已保存的自定义变量（保存=整块替换写 CRD）——已保存值以下方「运行时环境」为准（容器重建后生效）。": {
-    en: "Note: the Controller currently does not echo back saved custom variables (save = whole-map replace on the CRD) — consult the “Runtime environment” section below for saved values (effective after container recreation).",
+  "注意：保存=整块替换写 CRD（删行=删键）；已保存值由 Worker 详情回显，容器重建后生效——下方「运行时环境」为容器实际生效值。": {
+    en: "Note: saving replaces the whole map on the CRD (removing a row deletes the key); saved values are echoed back by the Worker detail and take effect after container recreation — the “Runtime environment” section below shows the effective container values.",
   },
   "点击展开 / 收起": { en: "Click to expand / collapse" },
   "版本列表加载失败": { en: "Failed to load version list" },

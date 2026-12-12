@@ -34,6 +34,11 @@ from ..router import (
 # through the plugin. Same intent as the Controller's qrcodeStatusTimeout.
 _LONG_POLL_TIMEOUT = httpx.Timeout(connect=5.0, read=45.0, write=10.0, pool=5.0)
 
+# Coding-CLI settings write = Controller 同步写（exec 读 → merge → mkdir →
+# archive 写 → exec mv → 审计落盘），慢盘/审计尾延迟下实测 240s+ 才返回；
+# 前端已按 180s 等待，通用 6s 读超时会让代理先 502（写其实已成功）。
+_CLI_WRITE_TIMEOUT = httpx.Timeout(connect=5.0, read=180.0, write=10.0, pool=5.0)
+
 
 def _is_controller_file_io(method: str, path: str) -> bool:
     """Controller 文件读写判定（PATCH-1666b）：PUT/POST /humans/…/files/…
@@ -45,6 +50,13 @@ def _is_controller_file_io(method: str, path: str) -> bool:
     return ("/humans/" in path and m in ("PUT", "POST")) or (
         "/files/" in path and m == "GET"
     )
+
+
+def _is_controller_slow_write(method: str, path: str) -> bool:
+    """Controller 同步慢写判定：coding-cli settings PUT（及 install 启动）。
+    纯函数（method+path 无副作用）便于单测；调用方以 target == "controller" 门控。"""
+    m = (method or "").upper()
+    return m in ("PUT", "POST") and "/coding-cli" in (path or "")
 
 
 def _rewrite_location(
@@ -718,7 +730,14 @@ def build_approval_router(kb_shared: Dict[str, Any]) -> APIRouter:
                                 and _is_controller_file_io(
                                     request.method, full_path
                                 )
-                                else _PROXY_TIMEOUT
+                                else (
+                                    _CLI_WRITE_TIMEOUT
+                                    if target == "controller"
+                                    and _is_controller_slow_write(
+                                        request.method, full_path
+                                    )
+                                    else _PROXY_TIMEOUT
+                                )
                             )
                         )
                         async with GatedAsyncClient(

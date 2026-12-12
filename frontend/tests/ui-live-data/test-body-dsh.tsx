@@ -79,10 +79,14 @@ async function main(): Promise<void> {
     const txt = c.textContent || "";
     check("S-B 页面含 worker 名", txt.includes("dsh-lab-lead"));
     check("S-B 有 QwenPaw-only 提示（8面板矩阵 banner）", txt.includes("QwenPaw"), txt.slice(0, 400));
-    // 「会话」卡 = 非 qwenpaw 运行时禁用入口 + 副标题换说明（CheckpointCard 同款惯用法）。
+    // DSH：「会话」入口不再禁用——Controller /chats 仅支持 qwenpaw worker，但 DSH
+    // 会话 = Matrix 房间历史（适配器按房间持久化）→ 入口启用并改开房间时间线弹窗。
     const chatBtn = c.querySelector("button[aria-label='会话']");
-    check("S-B 「会话」卡禁用（非 qwenpaw）", chatBtn !== null && (chatBtn as HTMLButtonElement).disabled === true);
-    check("S-B 「会话」卡说明文案", txt.includes("仅 QwenPaw 运行时可用"), txt.slice(0, 400));
+    check("S-B 「会话」卡启用（DSH = Matrix 房间会话）", chatBtn !== null && (chatBtn as HTMLButtonElement).disabled === false);
+    check("S-B 「会话」卡说明文案", txt.includes("Matrix 房间会话"), txt.slice(0, 400));
+    // 能力卡按 surface 过滤：DSH surface v3 只声明 model 面 → 无 MCP/工具/技能/频道卡。
+    check("S-B 无 MCP 能力卡（surface 未声明）", !txt.includes("该运行时的 MCP 配置面"));
+    check("S-B 有 DSH 审批模式卡（env 真控制面）", txt.includes("DSH 权限预设"));
     root.unmount();
     c.remove();
   }

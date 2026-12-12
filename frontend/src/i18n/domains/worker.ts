@@ -1,6 +1,16 @@
 // worker 域 i18n 字典（自 i18n.ts 按域拆分）：Worker 运行时（环境变量/网关探测/运行配置/技能/模型页/LLM 调优）。
 
 export const workerDict: Record<string, { en: string }> = {
+  "个人房间（DM）": { en: "Personal room (DM)" },
+  "Leader↔Admin DM": { en: "Leader↔Admin DM" },
+  "无可用房间": { en: "No room available" },
+  "最近 {n} 条": { en: "latest {n}" },
+  "读取房间消息失败": { en: "Failed to read room messages" },
+  "该房间暂无可见消息": { en: "No visible messages in this room" },
+  "Matrix 房间会话（DSH 会话按房间持久化）": { en: "Matrix room conversations (DSH sessions persist per room)" },
+  "DSH 会话按 Matrix 房间持久化（适配器为每个房间分配稳定 DSH 会话）；Controller 的 /chats 端点仅支持 QwenPaw worker，此处显示房间消息历史。": { en: "DSH sessions persist per Matrix room (the adapter assigns a stable DSH session to each room); the Controller /chats endpoint only supports QwenPaw workers, so this shows the room message history." },
+  "DSH 无检查点平面——会话按 Matrix 房间恢复（见「会话」）": { en: "DSH has no checkpoint plane — sessions resume per Matrix room (see Conversations)" },
+  "审批模式（DSH 权限预设）": { en: "Approval mode (DSH permission preset)" },  "DSH 权限预设（容器 env DSH_PERMISSION_MODE）": { en: "DSH permission preset (container env DSH_PERMISSION_MODE)" },  "DSH 的审批模式 = 权限预设，由容器环境变量 DSH_PERMISSION_MODE 决定；适配器每 turn（含恢复会话）重新应用。": { en: "DSH approval mode is a permission preset driven by the container env DSH_PERMISSION_MODE; the adapter re-applies it every turn (including resumed sessions)." },  "保存会触发容器重建（spec 变更），进行中的任务会被中断；重建后该预设对每一 turn 生效。": { en: "Saving recreates the container (spec change) and interrupts running tasks; the preset applies to every turn afterwards." },  "未设置（DSH 默认）": { en: "Not set (DSH default)" },  "不注入 DSH_PERMISSION_MODE，由镜像/预设表默认值决定": { en: "DSH_PERMISSION_MODE is not injected; the image/preset-table default applies" },  "仅工作区写入；更广的操作需审批（sandbox=workspace-write + approval=ask）": { en: "Workspace writes only; wider actions require approval (sandbox=workspace-write + approval=ask)" },  "完全文件访问，不弹审批（sandbox=danger-full-access + approval=never）": { en: "Full file access without approval prompts (sandbox=danger-full-access + approval=never)" },  "已保存——容器重建后生效（DSH 每 turn 重新应用该预设）": { en: "Saved — effective after container recreation (DSH re-applies the preset every turn)" },  "读取 Worker 配置失败": { en: "Failed to read the worker configuration" },  "重新读取": { en: "Reload" },  "当前值": { en: "Current value" },  "未设置": { en: "not set" },  "自定义环境变量共 {n} 项（整块写回，不改动其它键）": { en: "{n} custom env vars (written back as a whole map; other keys untouched)" },
   // ── Worker MCP 面板（CRD 声明 + worker 自注册合并视图，只读）──
   "Worker MCP": { en: "Worker MCP" },
   "declared": { en: "declared" },

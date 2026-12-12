@@ -512,3 +512,27 @@ export function getSpawnMessages(
     { tags: ["spawn-messages"] },
   );
 }
+
+// ── 房间消息时间线（DSH 会话视图用）──────────────────────────────
+
+export interface RoomTimelineMessage {
+  event_id: string;
+  sender: string;
+  body: string;
+  msgtype: string;
+  origin_server_ts: number;
+}
+
+/** 房间最近消息（全 sender，dir=b 单页，上限 100）。
+ *  后端 = GET /agentteams-proxy/matrix/rooms/{roomId}/messages（connector
+ *  matrix_api.room_messages）。DSH worker 的「会话」= Matrix 房间（Controller
+ *  /chats 仅支持 qwenpaw worker），故 DSH 会话视图走本端点。 */
+export async function fetchRoomMessages(
+  roomId: string,
+  limit = 50,
+): Promise<{ ok: boolean; room_id: string; messages: RoomTimelineMessage[] }> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  return requestJson(
+    `/agentteams-proxy/matrix/rooms/${encodeURIComponent(roomId)}/messages?${params.toString()}`,
+  ) as Promise<{ ok: boolean; room_id: string; messages: RoomTimelineMessage[] }>;
+}
