@@ -940,6 +940,27 @@ export interface WorkerSessionDetail {
   error?: string;
 }
 
+export interface WorkerSessionDeleteResult {
+  deleted?: boolean;
+  restarted?: boolean;
+  restartError?: string;
+  sessionId?: string;
+  clearedRooms?: string[];
+}
+
+/** DELETE /workers/{worker}/sessions/{sessionId}: delete the session directory,
+ *  clear the room mapping, and let the controller restart the worker. */
+export function deleteWorkerSession(
+  worker: string,
+  sessionId: string,
+): Promise<WorkerSessionDeleteResult> {
+  return requestJson(
+    "/agentteams-proxy/workers/" + encodeURIComponent(worker) +
+      "/sessions/" + encodeURIComponent(sessionId),
+    { method: "DELETE" },
+  ) as Promise<WorkerSessionDeleteResult>;
+}
+
 /** GET /workers/{worker}/sessions/{sessionId}：单个会话头 + 事件时间线尾部
  *  （只读），供工作台会话详情模态展示。 */
 export function fetchWorkerSessionDetail(

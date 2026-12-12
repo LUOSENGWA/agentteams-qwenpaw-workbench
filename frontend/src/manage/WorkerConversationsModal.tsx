@@ -8,6 +8,7 @@
 import type * as ReactNS from "react";
 
 import {
+  deleteWorkerSession,
   fetchWorkerSessionDetail,
   fetchWorkerSessions,
   httpErrorDetail,
@@ -49,10 +50,12 @@ export default function WorkerConversationsModal({
   worker,
   open,
   onClose,
+  canDelete,
 }: {
   worker: WorkerInfo;
   open: boolean;
   onClose: () => void;
+  canDelete?: boolean;
 }) {
   const tr = useT();
   const t = useThemeColors();
@@ -63,6 +66,8 @@ export default function WorkerConversationsModal({
   const [detail, setDetail] = React.useState<WorkerSessionDetail | null>(null);
   const [detailLoading, setDetailLoading] = React.useState(false);
   const [detailErr, setDetailErr] = React.useState("");
+  const [deleting, setDeleting] = React.useState(false);
+  const [deleteErr, setDeleteErr] = React.useState("");
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -101,6 +106,32 @@ export default function WorkerConversationsModal({
       setDetailLoading(false);
     }
   }, [worker.name, tr]);
+
+  const confirmDelete = React.useCallback((session: WorkerSessionEntry) => {
+    if (!session.id) return;
+    antd.Modal.confirm({
+      title: tr("删除会话"),
+      content: tr("删除后该会话的事件时间线不可恢复；worker 会重启以重建房间映射。"),
+      okText: tr("删除"),
+      okType: "danger",
+      cancelText: tr("取消"),
+      onOk: async () => {
+        setDeleting(true);
+        setDeleteErr("");
+        try {
+          await deleteWorkerSession(worker.name, session.id as string);
+          setSelectedId("");
+          setDetail(null);
+          await load();
+        } catch (e) {
+          setDeleteErr(httpErrorDetail(e) || tr("删除会话失败"));
+          throw e;
+        } finally {
+          setDeleting(false);
+        }
+      },
+    });
+  }, [worker.name, load, tr]);
 
   const sessions = data?.sessions ?? [];
   const childrenByParent = new Map<string, WorkerSessionEntry[]>();
@@ -221,8 +252,14 @@ export default function WorkerConversationsModal({
             <span style={{ fontSize: 12, color: t.textSecondary }}>{tr("选择左侧会话查看对话内容")}</span>
           ) : (
             <div style={{ display: "grid", gap: 8 }}>
-              <div style={{ display: "grid", gap: 2 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <span style={{ fontSize: 13, fontWeight: 600 }}>{shortId(selected.id)}</span>
+                {canDelete && selected.id ? (
+                  <antd.Button size="small" danger loading={deleting} onClick={() => confirmDelete(selected)}>
+                    {tr("删除")}
+                  </antd.Button>
+                ) : null}
+              </div>
                 <span style={{ fontSize: 11, color: t.textSecondary }}>
                   {(selected.model || "") + " · " + (selected.role || "") + " · " + (selected.events ?? 0) + " " + tr("事件")}
                   {selected.parentSession ? " · " + tr("父会话") + " " + shortId(selected.parentSession) : ""}
@@ -230,6 +267,7 @@ export default function WorkerConversationsModal({
               </div>
               {detailLoading ? <antd.Spin size="small" /> : null}
               {detailErr ? <antd.Alert type="warning" showIcon message={detailErr} /> : null}
+              {deleteErr ? <antd.Alert type="warning" showIcon message={deleteErr} /> : null}
               {(detail?.events ?? []).map((event, index) => (
                 <div key={index} style={{ display: "grid", gap: 2, padding: "5px 7px", border: "1px solid " + t.border, borderRadius: 5 }}>
                   <div style={{ display: "flex", gap: 8, fontSize: 10, color: t.textSecondary }}>

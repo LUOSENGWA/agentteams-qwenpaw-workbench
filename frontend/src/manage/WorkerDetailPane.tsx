@@ -850,6 +850,7 @@ export default function WorkerDetailPane({
       <WorkerConversationsModal
         worker={worker}
         open={conversationsOpen}
+        canDelete={l1 === true}
         onClose={() => setConversationsOpen(false)}
       />
       {/* 模型编辑弹窗（响应式：宽屏左右/窄屏上下；与 Manager 详情面板共用）。 */}
