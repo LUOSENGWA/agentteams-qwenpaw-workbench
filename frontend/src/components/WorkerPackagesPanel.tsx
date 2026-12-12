@@ -96,7 +96,28 @@ function WorkerPackagesPanel({
     if (open && !data && !loading) void load();
   }, [open, data, loading, load]);
 
-  const packages = data?.packages ?? [];
+  // 停用后 Pi bridge 不再列出该包（它只列 settings.json 声明），但文件仍在盘上；
+  // 本会话内保留停用行以便重新启用（刷新后需要等 bridge 支持 present-but-disabled 视图）。
+  const [disabledSources, setDisabledSources] = React.useState<string[]>([]);
+  const declaredPackages = data?.packages ?? [];
+  const declaredSources = new Set(
+    declaredPackages
+      .filter((p) => textOf(p?.origin) === "runtime-installed")
+      .map((p) => textOf(p?.source) || textOf(p?.id)),
+  );
+  const disabledRows = disabledSources
+    .filter((src) => src && !declaredSources.has(src))
+    .map(
+      (src) =>
+        ({
+          id: src,
+          name: src.replace(/\/+$/, "").split("/").pop() || src,
+          origin: "runtime-installed",
+          source: src,
+          enabled: false,
+        }) as unknown as WorkerPackageEntry,
+    );
+  const packages = [...declaredPackages, ...disabledRows];
   const runtimeInstalledCount = packages.filter(
     (p) => textOf(p?.origin) === "runtime-installed",
   ).length;
@@ -173,12 +194,16 @@ function WorkerPackagesPanel({
       ),
       okText: tr(enabled ? "启用" : "停用"),
       cancelText: tr("取消"),
-      onOk: () =>
-        runOp(() =>
+      onOk: async () => {
+        await runOp(() =>
           enabled
             ? enableWorkerPackage(worker.name, src)
             : disableWorkerPackage(worker.name, src),
-        ),
+        );
+        setDisabledSources((prev) =>
+          enabled ? prev.filter((x) => x !== src) : prev.includes(src) ? prev : [...prev, src],
+        );
+      },
     });
   };
   /** v1 信任闸：全量 update 二次确认。 */
