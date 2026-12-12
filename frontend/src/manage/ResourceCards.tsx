@@ -45,7 +45,6 @@ import {
 } from "../api";
 import WorkerEnvPanel from "../components/WorkerEnvPanel";
 import WorkerHeartbeatPanel from "../components/WorkerHeartbeatPanel";
-import WorkerSessionsPanel from "../components/WorkerSessionsPanel";
 import WorkerCodingCliPanel from "../components/WorkerCodingCliPanel";
 import WorkerWorkspaceFilesPanel from "../components/WorkerWorkspaceFilesPanel";
 import WorkerMcpPanel from "../components/WorkerMcpPanel";
@@ -355,15 +354,6 @@ export default function ResourceCards({
     const heartbeatRuntime = (worker.runtime ?? "").trim().toLowerCase();
     if (heartbeatRuntime === "pi" || heartbeatRuntime === "deepseek-harness") {
       list.push({
-        id: "sessions",
-        title: tr("会话（Sessions）"),
-        desc: tr("每 Matrix 房间一个会话 · 含子代理深度（只读）"),
-        icon: BrainIcon,
-        width: 720,
-      });
-    }
-    if (heartbeatRuntime === "pi" || heartbeatRuntime === "deepseek-harness") {
-      list.push({
         id: "heartbeat",
         title: tr("自主检查"),
         desc: tr("模型心跳（Worker 字段，异步生效）"),
@@ -461,8 +451,6 @@ export default function ResourceCards({
               sheet
             />
           );
-        case "sessions":
-          return <WorkerSessionsPanel worker={worker} sheet />;
         case "heartbeat":
           return <WorkerHeartbeatPanel worker={worker} sheet />;
         case "env":
