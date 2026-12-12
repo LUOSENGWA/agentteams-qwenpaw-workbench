@@ -316,6 +316,7 @@ export default function WorkerRuntimeConfigSurface(props: {
       icon={runtime === "openclaw" ? <OpenClawIcon size={13} /> : <SettingsIcon size={13} />}
       title={tr(titleKey)}
       headerExtra={
+        fields.length === 0 ? null : (
         <>
           <div style={{ flex: 1 }} />
           <antd.Button
@@ -336,6 +337,7 @@ export default function WorkerRuntimeConfigSurface(props: {
             {tr("保存")}
           </antd.Button>
         </>
+        )
       }
       onExpand={() => setOpen(true)}
       onCollapse={() => setOpen(false)}
