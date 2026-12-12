@@ -23,6 +23,7 @@ import { useT } from "../i18n";
 import {
   BoltIcon,
   BrainIcon,
+  CodeIcon,
   BoxIcon,
   DocIcon,
   FolderIcon,
@@ -73,6 +74,8 @@ const RAIL_ITEMS: {
   // #1681 Phase 1：外部纳管 Agent / 接入码管理面（L1-only；C-1/C-2/C-3/C-7
   // 走既有通用 Controller 代理）。
   { key: "external", label: "外部 Agent", Icon: RobotIcon, adminOnly: true },
+  // 全局编码执行记录（dashboard 对齐项：仅 L1；数据面 = Controller /api/v1/coding-runs 只读）。
+  { key: "codingruns", label: "编码执行", Icon: CodeIcon, adminOnly: true },
 ];
 
 export default function ManageRail({

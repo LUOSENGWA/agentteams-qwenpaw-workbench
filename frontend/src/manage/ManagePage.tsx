@@ -44,6 +44,7 @@ import TeamSection from "./TeamSection";
 import CrdSection from "./CrdSection";
 import PeopleSection from "./PeopleSection";
 import ExternalSection from "./ExternalSection";
+import CodingRunsPanel from "../components/CodingRunsPanel";
 import FilesSection from "./FilesSection";
 import ClusterSection from "./ClusterSection";
 import Artifacts from "../components/Artifacts";
@@ -122,6 +123,7 @@ const SECTION_TITLE: Record<ManageSection, string> = {
   artifacts: "产物管理",
   external: "外部 Agent",
   skills: "技能中心",
+  codingruns: "编码执行",
 };
 
 function ManagePage(props: ManagePageProps) {
@@ -314,7 +316,12 @@ function ManagePage(props: ManagePageProps) {
   }, [isAdmin, controllerAuth]);
 
   const renderFullPage = () =>
-    section === "external" ? (
+    section === "codingruns" ? (
+      // 全局编码执行记录（dashboard coding-runs 页对齐；只读；L1 路径）。
+      <div style={{ padding: 12, height: "100%", minHeight: 0, overflowY: "auto" }}>
+        <CodingRunsPanel />
+      </div>
+    ) : section === "external" ? (
       // #1681 Phase 1 管理面：外部纳管 Agent / 接入码（L1-only，
       // 复用通用 Controller 代理；组件自取数，不依赖 ManageData）。
       <ExternalSection isAdmin={!!isAdmin} />

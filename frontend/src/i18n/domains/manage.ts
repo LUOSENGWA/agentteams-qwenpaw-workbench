@@ -988,6 +988,8 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
 
   // ── #1681 Phase 1: external-Agent domain (L1-only admin face)──
   "外部 Agent": { en: "External Agent" },
+  // 全局编码执行记录（dashboard coding-runs 页对齐面，L1）。
+  "编码执行": { en: "Coding runs" },
   "需要 L1 管理员身份才能管理外部 Agent": { en: "L1 admin identity required to manage external Agents" },
   "本机绑定态（外部纳管 Agent 视角）": { en: "Local binding state (external managed-Agent view)" },
   "本机已绑定为": { en: "This machine is bound as" },

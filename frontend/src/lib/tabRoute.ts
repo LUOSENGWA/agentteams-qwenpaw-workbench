@@ -44,6 +44,7 @@ export type WbManageSection =
   | "settings"
   | "artifacts"
   | "external"
+  | "codingruns"
   | "skills";
 
 /** 顶层 tab 顺序 = 顶栏/移动端快捷条渲染顺序（权威 IA：首页/项目/管理/通知；
@@ -64,6 +65,7 @@ export const WB_MANAGE_SECTIONS: readonly WbManageSection[] = [
   "settings",
   "artifacts",
   "external",
+  "codingruns",
   "skills",
 ];
 
