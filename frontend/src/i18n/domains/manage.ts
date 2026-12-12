@@ -48,6 +48,7 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "已改 {n} 项": { en: "{n} changed" },
   "{n} 个命中": { en: "{n} matches" },
   "暂无可配置字段": { en: "No configurable fields" },
+  "父会话": { en: "Parent session" },
   "会话（Sessions）": { en: "Sessions" },
   "读取会话失败": { en: "Failed to read sessions" },
   "当前 controller 版本不支持会话清单": { en: "This controller version does not expose the session inventory" },

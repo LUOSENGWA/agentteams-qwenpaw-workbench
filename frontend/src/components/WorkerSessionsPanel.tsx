@@ -170,12 +170,20 @@ function WorkerSessionsPanel({
                   {tr("子代理")} · {session.delegationDepth ?? 1}
                 </antd.Tag>
               ) : null}
+              {session.label ? (
+                <span style={{ fontSize: 11, color: t.textSecondary }}>{session.label}</span>
+              ) : null}
               {session.model ? <span style={{ color: t.textSecondary }}>{session.model}</span> : null}
               <span style={{ color: t.textSecondary }}>{tr("{n} 条事件", { n: session.events ?? 0 })}</span>
               <span style={{ color: t.textSecondary, marginInlineStart: "auto" }}>
                 {formatTime(session.modifiedAt || session.createdAt)}
               </span>
             </div>
+            {session.parentSession ? (
+              <span style={{ fontSize: 10, color: t.textSecondary }}>
+                {tr("父会话")} · {shortId(session.parentSession)}
+              </span>
+            ) : null}
             {session.firstMessage ? (
               <span style={{ fontSize: 11, color: t.textSecondary }}>{session.firstMessage}</span>
             ) : null}
