@@ -50,6 +50,7 @@ import WorkerMcpPanel from "../components/WorkerMcpPanel";
 import WorkerPluginsPanel from "../components/WorkerPluginsPanel";
 import WorkerDshPluginsPanel from "../components/WorkerDshPluginsPanel";
 import WorkerDshApprovalPanel from "../components/WorkerDshApprovalPanel";
+import WorkerDshSkillsPanel from "../components/WorkerDshSkillsPanel";
 import WorkerPackagesPanel from "../components/WorkerPackagesPanel";
 import PiConfigCard from "../components/PiConfigCard";
 import SkillCenter from "../components/SkillCenter";
@@ -260,6 +261,15 @@ export default function ResourceCards({
         title: tr("审批模式"),
         desc: tr("DSH 权限预设（容器 env DSH_PERMISSION_MODE）"),
         icon: ShieldIcon,
+        width: 720,
+      });
+    }
+    if ((worker.runtime ?? "").trim().toLowerCase() === "deepseek-harness") {
+      list.push({
+        id: "dsh-skills",
+        title: tr("技能"),
+        desc: tr("DSH 角色技能（适配器按角色投影 · 只读）"),
+        icon: BrainIcon,
         width: 720,
       });
     }
@@ -496,6 +506,14 @@ export default function ResourceCards({
               name={worker.name}
               sheet
               onChanged={() => invalidateTags(["admin", "teams"])}
+            />
+          );
+        case "dsh-skills":
+          return (
+            <WorkerDshSkillsPanel
+              key={`dsh-skills-${worker.name}`}
+              name={worker.name}
+              sheet
             />
           );
         case "plugins": {

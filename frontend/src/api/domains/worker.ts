@@ -890,3 +890,37 @@ export function fetchWorkerDshPluginTask(
     `/agentteams-proxy/workers/${encodeURIComponent(worker)}/dsh-plugins/operations/${encodeURIComponent(taskId)}`,
   ) as Promise<WorkerDshPluginTaskView>;
 }
+
+export interface WorkerDshSkillEntry {
+  dir: string;
+  name: string;
+  description: string;
+}
+
+export interface WorkerDshSkillsResult {
+  ok: boolean;
+  worker: string;
+  available: boolean;
+  root: string;
+  count: number;
+  skills: WorkerDshSkillEntry[];
+}
+
+/** GET /workers/{worker}/dsh-skills：DSH 角色技能清单（只读，L1）。
+ *  DSH 技能不是配置面（controller surface v3 不声明 skills face），而是
+ *  TeamHarness 适配器每 turn 按角色从 plugin.yaml 投影到
+ *  <worker home>/runtime/dsh-skills 的只读技能根；本端点经 docker exec 读
+ *  SKILL.md front-matter。30s 缓存（面板挂载拉取 + 手动刷新失效）。 */
+export function fetchWorkerDshSkills(
+  worker: string,
+): Promise<WorkerDshSkillsResult> {
+  return cachedRequest(
+    `worker:dsh-skills:${worker}`,
+    30_000,
+    () =>
+      requestJson(
+        `/agentteams-proxy/workers/${encodeURIComponent(worker)}/dsh-skills`,
+      ) as Promise<WorkerDshSkillsResult>,
+    { tags: ["worker-dsh-skills"] },
+  );
+}

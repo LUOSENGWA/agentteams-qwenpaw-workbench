@@ -1,6 +1,7 @@
 // worker 域 i18n 字典（自 i18n.ts 按域拆分）：Worker 运行时（环境变量/网关探测/运行配置/技能/模型页/LLM 调优）。
 
 export const workerDict: Record<string, { en: string }> = {
+  "DSH 角色技能（适配器按角色投影 · 只读）": { en: "DSH role skills (projected per role by the adapter · read-only)" },  "技能（DSH 角色投影 · 只读）": { en: "Skills (DSH role projection · read-only)" },  "DSH 的技能不是配置面：TeamHarness 适配器每 turn 按角色从 plugin.yaml 投影到 runtime/dsh-skills（cordis.patch.yml 的 skill-filesystem 指向该目录）。此处只读展示。": { en: "DSH skills are not a config surface: the TeamHarness adapter projects them per role from plugin.yaml into runtime/dsh-skills every turn (the cordis.patch.yml skill-filesystem plugin points at that directory). Read-only view." },  "读取 Worker 技能失败": { en: "Failed to read worker skills" },  "该 Worker 暂无投影技能": { en: "No projected skills for this worker" },  "技能根": { en: "Skill root" },
   "个人房间（DM）": { en: "Personal room (DM)" },
   "Leader↔Admin DM": { en: "Leader↔Admin DM" },
   "无可用房间": { en: "No room available" },

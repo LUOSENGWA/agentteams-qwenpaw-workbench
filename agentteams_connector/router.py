@@ -652,6 +652,11 @@ def build_router() -> APIRouter:
     # 15.27 Worker 运行时环境（PID 1 env 预填充正源，只读 L1）。
     from .routers import runtime_env_api
     router.include_router(runtime_env_api.build_runtime_env_router())
+    # DSH 角色技能域（适配器投影技能根，只读 L1；须在 catch-all 之前）。
+    from .routers import worker_dsh_skills_api
+    router.include_router(
+        worker_dsh_skills_api.build_worker_dsh_skills_router()
+    )
     # attention 决策域（读聚合 + 人类身份答回；固定路径，须在 catch-all 前）。
     router.include_router(attention_api.build_attention_router())
     # 千锻模板导入域（git clone templates → 本地 pack 浏览/预览/删除；
