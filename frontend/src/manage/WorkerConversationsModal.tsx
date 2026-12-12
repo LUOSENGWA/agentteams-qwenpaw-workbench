@@ -68,6 +68,7 @@ export default function WorkerConversationsModal({
   const [detailErr, setDetailErr] = React.useState("");
   const [deleting, setDeleting] = React.useState(false);
   const [deleteErr, setDeleteErr] = React.useState("");
+  const [confirming, setConfirming] = React.useState<WorkerSessionEntry | null>(null);
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -107,31 +108,22 @@ export default function WorkerConversationsModal({
     }
   }, [worker.name, tr]);
 
-  const confirmDelete = React.useCallback((session: WorkerSessionEntry) => {
-    if (!session.id) return;
-    antd.Modal.confirm({
-      title: tr("删除会话"),
-      content: tr("删除后该会话的事件时间线不可恢复；worker 会重启以重建房间映射。"),
-      okText: tr("删除"),
-      okType: "danger",
-      cancelText: tr("取消"),
-      onOk: async () => {
-        setDeleting(true);
-        setDeleteErr("");
-        try {
-          await deleteWorkerSession(worker.name, session.id as string);
-          setSelectedId("");
-          setDetail(null);
-          await load();
-        } catch (e) {
-          setDeleteErr(httpErrorDetail(e) || tr("删除会话失败"));
-          throw e;
-        } finally {
-          setDeleting(false);
-        }
-      },
-    });
-  }, [worker.name, load, tr]);
+  const doDelete = React.useCallback(async () => {
+    if (!confirming || !confirming.id) return;
+    setDeleting(true);
+    setDeleteErr("");
+    try {
+      await deleteWorkerSession(worker.name, confirming.id);
+      setConfirming(null);
+      setSelectedId("");
+      setDetail(null);
+      await load();
+    } catch (e) {
+      setDeleteErr(httpErrorDetail(e) || tr("删除会话失败"));
+    } finally {
+      setDeleting(false);
+    }
+  }, [confirming, worker.name, load, tr]);
 
   const sessions = data?.sessions ?? [];
   const childrenByParent = new Map<string, WorkerSessionEntry[]>();
@@ -256,7 +248,7 @@ export default function WorkerConversationsModal({
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <span style={{ fontSize: 13, fontWeight: 600 }}>{shortId(selected.id)}</span>
                   {canDelete && selected.id ? (
-                    <antd.Button size="small" danger loading={deleting} onClick={() => confirmDelete(selected)}>
+                    <antd.Button size="small" danger loading={deleting} onClick={() => setConfirming(selected)}>
                       {tr("删除")}
                     </antd.Button>
                   ) : null}
@@ -283,6 +275,23 @@ export default function WorkerConversationsModal({
               ) : null}
             </div>
           )}
+          <antd.Modal
+            open={Boolean(confirming)}
+            title={tr("删除会话")}
+            okText={tr("删除")}
+            cancelText={tr("取消")}
+            okButtonProps={{ danger: true, loading: deleting }}
+            onOk={() => void doDelete()}
+            onCancel={() => setConfirming(null)}
+            destroyOnClose
+          >
+            <span style={{ fontSize: 12 }}>
+              {tr("删除后该会话的事件时间线不可恢复；worker 会重启以重建房间映射。")}
+            </span>
+            {confirming ? (
+              <div style={{ marginTop: 6, fontSize: 11, color: t.textSecondary }}>{shortId(confirming.id)}</div>
+            ) : null}
+          </antd.Modal>
         </div>
       </div>
     </antd.Modal>
