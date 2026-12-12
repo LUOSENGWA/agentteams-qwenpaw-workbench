@@ -731,8 +731,8 @@ export const workflowDict: Record<string, { en: string }> = {
   "该控制器未提供项目历史读取端点——快照历史不可用": {
     en: "This Controller does not expose the project history read endpoint — snapshot history is unavailable",
   },
-  "该项目不在快照历史存储中——服务域项目不写干预快照，以下方任务转换事件为准": {
-    en: "This project is not in the snapshot history store — service-backed projects do not write intervention snapshots; use the task transition events below",
+  "该项目不在快照历史存储中——可能是不存在或快照已被清理；服务域项目的快照由服务面读取": {
+    en: "This project is not in the snapshot history store — it may not exist or its snapshots were pruned; service-plane snapshots are read from the service",
   },
   "项目不在快照历史存储中，无法读取快照": {
     en: "The project is not in the snapshot history store; the snapshot cannot be read",
@@ -747,14 +747,14 @@ export const workflowDict: Record<string, { en: string }> = {
   "快照历史加载失败：{e}": { en: "Failed to load snapshot history: {e}" },
   "快照详情加载失败：{e}": { en: "Failed to load the snapshot detail: {e}" },
   "事件流加载失败：{e}": { en: "Failed to load the event timeline: {e}" },
-  "暂无快照——项目干预（暂停/恢复/重规划等）写入后会出现在这里": {
-    en: "No snapshots yet — they appear here once a project intervention (pause/resume/replan/…) is recorded",
+  "暂无快照——项目创建与干预（暂停/恢复/重规划等）写入后会出现在这里": {
+    en: "No snapshots yet — they appear here once a project is created or an intervention (pause/resume/replan/…) is recorded",
   },
   "选中左侧项目后，这里显示该项目的快照历史与任务转换事件": {
     en: "Select a project in the left column to show its snapshot history and task transition events here",
   },
-  "数据来源：快照历史 = 项目干预前写入对象存储的元数据快照（仅旧代际项目）；任务转换事件 = 服务域项目的任务状态事件流（服务域项目不写快照）": {
-    en: "Sources: snapshot history = object-storage metadata snapshots written before each project intervention (legacy projects only); task transition events = the service-domain task status event stream (service-backed projects do not write snapshots)",
+  "数据来源：快照历史 = 对象存储的干预快照（旧代际项目）+ 服务域的 project_history_snapshots（project.created 与状态转换）；任务转换事件 = 服务域任务状态事件流": {
+    en: "Sources: snapshot history = object-storage intervention snapshots (legacy projects) + service-plane project_history_snapshots (project.created and state transitions); task transition events = the service-domain task status event stream",
   },
   "隐藏项目右栏（工作流/产物/历史）": {
     en: "Hide project side rail (workflow / artifacts / history)",

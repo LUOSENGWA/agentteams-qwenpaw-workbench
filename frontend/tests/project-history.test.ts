@@ -9,9 +9,13 @@ import assert from "node:assert/strict";
 import {
   classifyProjectHistoryError,
   formatHistoryTimestamp,
+  formatSnapshotTime,
   historySnapshotMs,
+  isServiceSnapshot,
   orderTransitionEventsNewestFirst,
   snapshotRawJson,
+  snapshotRowKey,
+  snapshotTimeMs,
   sortHistorySnapshotsNewestFirst,
   summarizeSnapshotMeta,
 } from "../src/lib/projectHistory.ts";
@@ -154,4 +158,44 @@ test("orderTransitionEventsNewestFirst：新→旧，同秒按 seq 降序", () =
     ["b", "c", "a", "d"],
   );
   assert.deepEqual(orderTransitionEventsNewestFirst([]), []);
+});
+
+test("isServiceSnapshot/snapshotRowKey：两代契约判定与行键", () => {
+  assert.equal(isServiceSnapshot({ timestamp: "1723785123456789020" }), false);
+  assert.equal(
+    isServiceSnapshot({ snapshotId: 3, eventType: "project.created", createdAt: "2026-12-12T15:06:04Z" }),
+    true,
+  );
+  assert.equal(isServiceSnapshot({ createdAt: "2026-12-12T15:06:04Z" }), true);
+  assert.equal(isServiceSnapshot({}), false);
+  assert.equal(snapshotRowKey({ timestamp: "1723785123456789020" }), "1723785123456789020");
+  assert.equal(
+    snapshotRowKey({ snapshotId: 3, eventType: "project.created", createdAt: "2026-12-12T15:06:04Z" }),
+    "service:3:project.created:2026-12-12T15:06:04Z",
+  );
+});
+
+test("snapshotTimeMs/formatSnapshotTime：legacy 纳秒与 service created_at 统一换算", () => {
+  assert.equal(snapshotTimeMs({ timestamp: "1723785123456789020" }), 1723785123456);
+  assert.equal(
+    snapshotTimeMs({ createdAt: "2026-12-12T15:06:04Z" }),
+    Date.parse("2026-12-12T15:06:04Z"),
+  );
+  assert.equal(snapshotTimeMs({}), null);
+  assert.equal(snapshotTimeMs({ timestamp: "abc" }), null);
+  assert.equal(formatSnapshotTime({}), "—");
+  assert.equal(formatSnapshotTime({ timestamp: "abc" }), "—");
+});
+
+test("sortHistorySnapshotsNewestFirst：legacy 与 service 混合按时间倒序、脏时间留尾部", () => {
+  const legacyNewer = { timestamp: "1723785123456789020" };
+  const legacyOlder = { timestamp: "1723785000000000000" };
+  const svc = {
+    snapshotId: 1,
+    eventType: "project.created",
+    createdAt: "2026-12-12T15:06:04Z",
+  };
+  const junk = { timestamp: "not-a-time" };
+  const sorted = sortHistorySnapshotsNewestFirst([legacyOlder, junk, svc, legacyNewer]);
+  assert.deepEqual(sorted, [svc, legacyNewer, legacyOlder, junk]);
 });

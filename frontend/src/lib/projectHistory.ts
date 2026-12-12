@@ -18,9 +18,30 @@
 /** 快照文件名契约：恰好 19 位数字（unixNano）。 */
 const SNAPSHOT_TS_RE = /^[0-9]{19}$/;
 
-/** 历史快照最小形状（列表端点只返回 timestamp）。 */
+/** 历史快照条目。两代契约并存，前端按来源分支渲染、不合并形状：
+ *  - legacy（OSS 干预快照）：`timestamp` = history/{unixNano}.json 的 19 位纳秒名；
+ *  - service（project_history_snapshots 行）：`snapshotId`/`eventType`/`createdAt`/`state`
+ *    （迁移 0061 起，服务域项目的 project.created 与状态转换快照）。 */
 export interface HistorySnapshotRef {
-  timestamp: string;
+  /** legacy 快照文件名（19 位纳秒）。 */
+  timestamp?: string;
+  /** service 快照主键（project_history_snapshots.snapshot_id）。 */
+  snapshotId?: number;
+  /** service 事件类型（project.created / project.updated / task.transitioned …）。 */
+  eventType?: string;
+  actorType?: string;
+  actorId?: string;
+  /** service 快照时间（ISO-8601 created_at）。 */
+  createdAt?: string;
+  /** service 快照的状态载荷（项目行 JSON）。 */
+  state?: Record<string, unknown>;
+}
+
+/** service 域快照判定：有 snapshotId/eventType，或只有 createdAt 且无 legacy 时间戳。 */
+export function isServiceSnapshot(s: HistorySnapshotRef | null | undefined): boolean {
+  if (!s) return false;
+  if (typeof s.snapshotId === 'number' || typeof s.eventType === 'string') return true;
+  return !s.timestamp && typeof s.createdAt === 'string' && s.createdAt !== '';
 }
 
 /** 快照时间戳 → 本地毫秒时间；非法输入返回 null（不猜测）。 */
@@ -58,25 +79,79 @@ export function formatHistoryTimestamp(timestamp: string): string {
   );
 }
 
-/** 快照列表倒序（新→旧）。19 位定长数字串的字典序即时间序；非法时间戳
- *  留在尾部并保持原相对顺序（不丢数据、不假装它有时间）。 */
+/** 快照排序时间（毫秒）：legacy 纳秒名换算，service created_at 解析；非法 → null。 */
+export function snapshotTimeMs(s: HistorySnapshotRef | null | undefined): number | null {
+  if (!s) return null;
+  if (typeof s.timestamp === "string" && SNAPSHOT_TS_RE.test(s.timestamp)) {
+    const ms = Number(BigInt(s.timestamp) / 1000000n);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (typeof s.createdAt === "string" && s.createdAt !== "") {
+    const ms = Date.parse(s.createdAt);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  return null;
+}
+
+/** 快照条目展示时间（本地 YYYY-MM-DD HH:mm:ss）；无合法时间 → 破折号。 */
+export function formatSnapshotTime(s: HistorySnapshotRef): string {
+  if (typeof s.timestamp === "string" && SNAPSHOT_TS_RE.test(s.timestamp)) {
+    return formatHistoryTimestamp(s.timestamp);
+  }
+  const ms = snapshotTimeMs(s);
+  if (ms === null) return "—";
+  const d = new Date(ms);
+  return (
+    d.getFullYear() +
+    "-" +
+    pad2(d.getMonth() + 1) +
+    "-" +
+    pad2(d.getDate()) +
+    " " +
+    pad2(d.getHours()) +
+    ":" +
+    pad2(d.getMinutes()) +
+    ":" +
+    pad2(d.getSeconds())
+  );
+}
+
+/** 行键：legacy 用纳秒名，service 用 snapshotId/eventType+created_at（列表不重复）。 */
+export function snapshotRowKey(s: HistorySnapshotRef): string {
+  if (typeof s.timestamp === "string" && s.timestamp !== "") return s.timestamp;
+  const id = typeof s.snapshotId === "number" ? String(s.snapshotId) : "";
+  return "service:" + id + ":" + (s.eventType ?? "") + ":" + (s.createdAt ?? "");
+}
+
+/** 排序键（纳秒精度）：legacy 直接用 19 位纳秒值；service created_at 解析为毫秒
+ *  后 ×1e6 对齐到纳秒。BigInt 保住 legacy 同毫秒内的先后（19 位纳秒超 Number
+ *  精度，纯毫秒比较会把相邻纳秒当相等）。 */
+export function snapshotSortKey(s: HistorySnapshotRef | null | undefined): bigint | null {
+  if (!s) return null;
+  if (typeof s.timestamp === "string" && SNAPSHOT_TS_RE.test(s.timestamp)) {
+    return BigInt(s.timestamp);
+  }
+  if (typeof s.createdAt === "string" && s.createdAt !== "") {
+    const ms = Date.parse(s.createdAt);
+    return Number.isFinite(ms) ? BigInt(ms) * 1000000n : null;
+  }
+  return null;
+}
+
+/** 快照列表倒序（新→旧）。两代契约统一按纳秒序；无合法时间留在尾部并
+ *  保持原相对顺序（不丢数据、不假装它有时间）。 */
 export function sortHistorySnapshotsNewestFirst<T extends HistorySnapshotRef>(
   snapshots: readonly T[],
 ): T[] {
-  const valid: T[] = [];
+  const valid: { s: T; key: bigint; i: number }[] = [];
   const invalid: T[] = [];
-  for (const s of snapshots || []) {
-    if (s && typeof s.timestamp === "string" && SNAPSHOT_TS_RE.test(s.timestamp)) {
-      valid.push(s);
-    } else {
-      invalid.push(s);
-    }
-  }
-  valid.sort((a, b) => {
-    if (a.timestamp === b.timestamp) return 0;
-    return a.timestamp > b.timestamp ? -1 : 1;
+  (snapshots || []).forEach((s, i) => {
+    const key = snapshotSortKey(s);
+    if (key === null) invalid.push(s);
+    else valid.push({ s, key, i });
   });
-  return [...valid, ...invalid];
+  valid.sort((a, b) => (a.key === b.key ? a.i - b.i : a.key > b.key ? -1 : 1));
+  return [...valid.map((v) => v.s), ...invalid];
 }
 
 /** 历史读取错误分类（界面按类给出不同诚实文案，不把降级当故障）。 */

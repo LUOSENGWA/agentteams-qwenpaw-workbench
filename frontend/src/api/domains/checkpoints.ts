@@ -6,8 +6,17 @@ import { cachedRequest } from "../../requestCache";
 // ── 项目干预时间线 + Worker 检查点（端点，合并部署后生效）──────────
 
 export interface ProjectHistorySnapshot {
-  /** unixNano 文件名；字符串——19 位纳秒超出 JS 安全整数。 */
-  timestamp: string;
+  /** legacy 快照 = unixNano 文件名；字符串——19 位纳秒超出 JS 安全整数。 */
+  timestamp?: string;
+  /** service 快照 = project_history_snapshots 行（迁移 0061 起）。 */
+  snapshotId?: number;
+  eventType?: string;
+  actorType?: string;
+  actorId?: string;
+  /** ISO-8601 created_at。 */
+  createdAt?: string;
+  /** 服务域快照的状态载荷（项目行 JSON）。 */
+  state?: Record<string, unknown>;
 }
 
 interface ProjectHistoryResponse {
@@ -104,11 +113,32 @@ export function fetchProjectHistory(
       const obj = (raw ?? {}) as Record<string, unknown>;
       const list = Array.isArray(obj.snapshots) ? obj.snapshots : [];
       return {
-        project_id: typeof obj.project_id === "string" ? obj.project_id : projectId,
+        project_id:
+          typeof obj.project_id === "string"
+            ? obj.project_id
+            : typeof obj.project_uid === "string"
+              ? obj.project_uid
+              : projectId,
+        // 两代契约并存：legacy 条目只带 timestamp；service 条目带
+        // snapshot_id/event_type/created_at/state（controller fixb8 起服务面优先）。
         snapshots: list
-          .map((s) => {
+          .map((s): ProjectHistorySnapshot | null => {
             const o = (s ?? {}) as Record<string, unknown>;
-            return typeof o.timestamp === "string" ? { timestamp: o.timestamp } : null;
+            if (typeof o.timestamp === "string") return { timestamp: o.timestamp };
+            const snapshotId = typeof o.snapshot_id === "number" ? o.snapshot_id : undefined;
+            const eventType = typeof o.event_type === "string" ? o.event_type : undefined;
+            if (snapshotId === undefined && eventType === undefined) return null;
+            return {
+              snapshotId,
+              eventType,
+              actorType: typeof o.actor_type === "string" ? o.actor_type : undefined,
+              actorId: typeof o.actor_id === "string" ? o.actor_id : undefined,
+              createdAt: typeof o.created_at === "string" ? o.created_at : undefined,
+              state:
+                o.state && typeof o.state === "object"
+                  ? (o.state as Record<string, unknown>)
+                  : undefined,
+            };
           })
           .filter((s): s is ProjectHistorySnapshot => s !== null),
       };

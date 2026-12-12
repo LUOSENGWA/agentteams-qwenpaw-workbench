@@ -26,8 +26,11 @@ import { HistoryIcon } from "./icons";
 import {
   classifyProjectHistoryError,
   formatHistoryTimestamp,
+  formatSnapshotTime,
+  isServiceSnapshot,
   orderTransitionEventsNewestFirst,
   snapshotRawJson,
+  snapshotRowKey,
   sortHistorySnapshotsNewestFirst,
   summarizeSnapshotMeta,
   type HistorySnapshotRef,
@@ -151,6 +154,20 @@ export function ProjectHistoryPanel({ project }: ProjectHistoryPanelProps) {
     [projectId, teamId],
   );
 
+  // 行点击：legacy 走单快照端点；service 快照直接把行内 state 交给详情区
+  // （服务域没有单快照 HTTP 面，状态载荷已在列表响应里，不再发请求）。
+  const openRow = React.useCallback(
+    (s: HistorySnapshotRef) => {
+      if (isServiceSnapshot(s)) {
+        detailSeq.current += 1;
+        setDetailState({ status: "ok", timestamp: snapshotRowKey(s), raw: s.state ?? {} });
+        return;
+      }
+      if (s.timestamp) openSnapshot(s.timestamp);
+    },
+    [openSnapshot],
+  );
+
   if (!project) {
     return (
       <div
@@ -223,7 +240,7 @@ export function ProjectHistoryPanel({ project }: ProjectHistoryPanelProps) {
       case "project-not-found":
         return hint(
           tr(
-            "该项目不在快照历史存储中——服务域项目不写干预快照，以下方任务转换事件为准",
+            "该项目不在快照历史存储中——可能是不存在或快照已被清理；服务域项目的快照由服务面读取",
           ),
           "warn",
         );
@@ -250,19 +267,26 @@ export function ProjectHistoryPanel({ project }: ProjectHistoryPanelProps) {
       case "ok":
         if (listState.snapshots.length === 0) {
           return hint(
-            tr("暂无快照——项目干预（暂停/恢复/重规划等）写入后会出现在这里"),
+            tr("暂无快照——项目创建与干预（暂停/恢复/重规划等）写入后会出现在这里"),
           );
         }
         return (
           <div style={{ display: "grid", gap: 4 }}>
             {listState.snapshots.map((s) => {
+              const rowKey = snapshotRowKey(s);
+              const service = isServiceSnapshot(s);
+              // service 快照没有单快照时间戳，行 identity = rowKey；选中态同键。
               const selected =
-                detailState.status !== "idle" && detailState.timestamp === s.timestamp;
+                detailState.status !== "idle" && detailState.timestamp === rowKey;
+              const actor =
+                service && (s.actorType || s.actorId)
+                  ? (s.actorType ?? "") + (s.actorId ? ":" + s.actorId : "")
+                  : "";
               return (
                 <button
-                  key={s.timestamp}
+                  key={rowKey}
                   type="button"
-                  onClick={() => openSnapshot(s.timestamp)}
+                  onClick={() => openRow(s)}
                   aria-current={selected ? "true" : undefined}
                   title={tr("点击查看快照详情")}
                   style={{
@@ -280,7 +304,7 @@ export function ProjectHistoryPanel({ project }: ProjectHistoryPanelProps) {
                   }}
                 >
                   <span style={{ fontSize: 12, fontWeight: 600 }}>
-                    {formatHistoryTimestamp(s.timestamp)}
+                    {formatSnapshotTime(s)}
                   </span>
                   <span
                     style={{
@@ -291,8 +315,9 @@ export function ProjectHistoryPanel({ project }: ProjectHistoryPanelProps) {
                       textOverflow: "ellipsis",
                       whiteSpace: "nowrap",
                     }}
+                    title={service ? actor : s.timestamp}
                   >
-                    {s.timestamp}
+                    {service ? (s.eventType ?? "") + (actor ? " · " + actor : "") : s.timestamp}
                   </span>
                 </button>
               );
@@ -572,7 +597,7 @@ export function ProjectHistoryPanel({ project }: ProjectHistoryPanelProps) {
       <div style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", padding: "8px 10px 14px" }}>
         {hint(
           tr(
-            "数据来源：快照历史 = 项目干预前写入对象存储的元数据快照（仅旧代际项目）；任务转换事件 = 服务域项目的任务状态事件流（服务域项目不写快照）",
+            "数据来源：快照历史 = 对象存储的干预快照（旧代际项目）+ 服务域的 project_history_snapshots（project.created 与状态转换）；任务转换事件 = 服务域任务状态事件流",
           ),
         )}
 
