@@ -222,9 +222,7 @@ export default function CheckpointCard({
 
   const expanded = open && !gated;
   const subtitle = gated
-    ? (runtime ?? "").trim().toLowerCase() === "deepseek-harness"
-      ? tr("DSH 无检查点平面——会话按 Matrix 房间恢复（见「会话」）")
-      : tr("仅 QwenPaw 运行时可用")
+    ? tr("该运行时无检查点平面——会话按 Matrix 房间恢复（见「会话」）")
     : state.kind === "idle"
       ? tr("展开后加载")
       : state.kind === "loading"

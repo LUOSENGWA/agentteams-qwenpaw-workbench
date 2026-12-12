@@ -1,6 +1,6 @@
-// WorkerDshChatsModal — DSH worker 的「会话」视图（Matrix 房间历史）。
+// WorkerMatrixChatsModal — headless Matrix 桥运行时（DSH / Pi）的「会话」视图（房间历史）。
 //
-// 证据（2026-12-12 实盘）：DSH worker 无 QwenPaw app → Controller /chats 恒 400
+// 证据（2026-12-12 实盘）：DSH / Pi worker 无 QwenPaw app → Controller /chats 恒 400
 // 「worker chats are only supported for qwenpaw workers」；适配器为每个 Matrix
 // 房间分配稳定 DSH 会话并持久化到对象存储（runtime/.dsh/sessions），恢复走
 // agents.resume。故 DSH 的会话 = 房间历史，本弹窗读 connector
@@ -35,7 +35,7 @@ function fmtTs(ts: number): string {
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
-export default function WorkerDshChatsModal({
+export default function WorkerMatrixChatsModal({
   worker,
   open,
   onClose,
@@ -114,7 +114,7 @@ export default function WorkerDshChatsModal({
         type="info"
         showIcon
         message={tr(
-          "DSH 会话按 Matrix 房间持久化（适配器为每个房间分配稳定 DSH 会话）；Controller 的 /chats 端点仅支持 QwenPaw worker，此处显示房间消息历史。",
+          "Headless Matrix 桥运行时（DSH / Pi）按 Matrix 房间持久化会话；Controller 的 /chats 端点仅支持 QwenPaw worker，此处显示房间消息历史。",
         )}
       />
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
