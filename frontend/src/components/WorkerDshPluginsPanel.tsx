@@ -30,8 +30,10 @@
 import type * as ReactNS from "react";
 
 import {
+  fetchWorkerDshPluginDetail,
   fetchWorkerDshPlugins,
   fetchWorkerDshPluginTask,
+  updateWorkerDshPluginConfig,
   httpErrorDetail,
   startWorkerDshPluginOperation,
   type WorkerDshPluginEntry,
@@ -252,6 +254,55 @@ function WorkerDshPluginsPanel({
     });
   };
 
+  // 插件配置编辑（GET detail -> JSON 编辑 -> PUT config）。
+  const [cfgCtx, setCfgCtx] = React.useState<{ plugin: string; text: string; schema?: unknown } | null>(null);
+  const [cfgLoading, setCfgLoading] = React.useState(false);
+  const [cfgSaving, setCfgSaving] = React.useState(false);
+  const [cfgErr, setCfgErr] = React.useState("");
+
+  const openPluginConfig = async (row: WorkerDshPluginEntry): Promise<void> => {
+    const plugin = textOf(row?.name);
+    if (!plugin) return;
+    setCfgLoading(true);
+    setCfgErr("");
+    try {
+      const detail = await fetchWorkerDshPluginDetail(worker.name, plugin);
+      const config = (detail.config ?? {}) as Record<string, unknown>;
+      setCfgCtx({ plugin, text: JSON.stringify(config, null, 2), schema: detail.configSchema });
+    } catch (e) {
+      antd.message.error(httpErrorDetail(e) || tr("读取插件配置失败"));
+    } finally {
+      setCfgLoading(false);
+    }
+  };
+
+  const savePluginConfig = async (): Promise<void> => {
+    if (!cfgCtx) return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(cfgCtx.text || "{}");
+    } catch {
+      setCfgErr(tr("配置必须是合法 JSON 对象"));
+      return;
+    }
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      setCfgErr(tr("配置必须是合法 JSON 对象"));
+      return;
+    }
+    setCfgSaving(true);
+    setCfgErr("");
+    try {
+      const r = await updateWorkerDshPluginConfig(worker.name, cfgCtx.plugin, parsed as Record<string, unknown>);
+      const needRestart = r.restartRequired === true || r.restart_required === true;
+      antd.message.success(needRestart ? tr("已保存：需重启 DSH 进程加载新配置") : tr("已保存"));
+      setCfgCtx(null);
+    } catch (e) {
+      setCfgErr(httpErrorDetail(e) || tr("保存插件配置失败"));
+    } finally {
+      setCfgSaving(false);
+    }
+  };
+
   const columns = React.useMemo(
     () => [
       {
@@ -296,17 +347,27 @@ function WorkerDshPluginsPanel({
       {
         title: tr("操作"),
         key: "actions",
-        width: 84,
+        width: 150,
         render: (_v: unknown, row: WorkerDshPluginEntry) => (
-          <antd.Button
-            size="small"
-            danger
-            loading={acting}
-            disabled={acting}
-            onClick={() => confirmRemove(row)}
-          >
-            {tr("移除")}
-          </antd.Button>
+          <antd.Space size={4}>
+            <antd.Button
+              size="small"
+              loading={cfgLoading}
+              disabled={acting}
+              onClick={() => void openPluginConfig(row)}
+            >
+              {tr("配置")}
+            </antd.Button>
+            <antd.Button
+              size="small"
+              danger
+              loading={acting}
+              disabled={acting}
+              onClick={() => confirmRemove(row)}
+            >
+              {tr("移除")}
+            </antd.Button>
+          </antd.Space>
         ),
       },
     ],
@@ -489,6 +550,41 @@ function WorkerDshPluginsPanel({
           pagination={false}
           scroll={{ x: 620 }}
         />
+      ) : null}
+      {cfgCtx ? (
+        <antd.Modal
+          open
+          title={tr("插件配置：{p}", { p: cfgCtx.plugin })}
+          width={720}
+          okText={tr("保存")}
+          cancelText={tr("取消")}
+          confirmLoading={cfgSaving}
+          onOk={() => void savePluginConfig()}
+          onCancel={() => {
+            if (!cfgSaving) {
+              setCfgCtx(null);
+              setCfgErr("");
+            }
+          }}
+        >
+          <div style={{ display: "grid", gap: 8 }}>
+            {cfgCtx.schema ? (
+              <pre style={{ margin: 0, maxHeight: 140, overflow: "auto", fontSize: 11, color: t.textSecondary }}>
+                {JSON.stringify(cfgCtx.schema, null, 2)}
+              </pre>
+            ) : null}
+            <antd.Input.TextArea
+              rows={14}
+              value={cfgCtx.text}
+              onChange={(e: { target: { value: string } }) => setCfgCtx({ ...cfgCtx, text: e.target.value })}
+              style={{ fontFamily: "monospace", fontSize: 12 }}
+            />
+            <span style={{ fontSize: 11, color: t.textSecondary }}>
+              {tr("写入控制器可见的 loader 补丁条目；headless profile 在下次 DSH 进程启动时生效（操作会重启 worker）。")}
+            </span>
+            {cfgErr ? <antd.Alert type="error" showIcon message={cfgErr} /> : null}
+          </div>
+        </antd.Modal>
       ) : null}
     </WorkerCollapseCard>
   );

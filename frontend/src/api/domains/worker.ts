@@ -896,6 +896,47 @@ export function fetchWorkerDshPlugins(
   );
 }
 
+export interface WorkerDshPluginDetail {
+  plugin?: string;
+  name?: string;
+  config?: Record<string, unknown>;
+  configSchema?: unknown;
+  [key: string]: unknown;
+}
+
+/** GET /workers/{worker}/dsh-plugins/{plugin}：单插件视图（当前 loader
+ *  补丁条目 config + 可选 configSchema）。headless profile 无管理端口，
+ *  这是控制器可见的唯一插件配置面。 */
+export function fetchWorkerDshPluginDetail(
+  worker: string,
+  plugin: string,
+): Promise<WorkerDshPluginDetail> {
+  return requestJson(
+    `/agentteams-proxy/workers/${encodeURIComponent(worker)}/dsh-plugins/${encodeURIComponent(plugin)}`,
+  ) as Promise<WorkerDshPluginDetail>;
+}
+
+/** PUT /workers/{worker}/dsh-plugins/config（body {plugin, config}）：写控制器
+ *  可见的 loader 补丁条目并持久化 profile-patch；headless profile 在下次
+ *  DSH 启动时加载（响应 restartRequired=true 时须重启 worker）。 */
+export async function updateWorkerDshPluginConfig(
+  worker: string,
+  plugin: string,
+  config: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const r = (await requestJson(
+    `/agentteams-proxy/workers/${encodeURIComponent(worker)}/dsh-plugins/config`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ plugin, config }),
+    },
+    120_000,
+  )) as Record<string, unknown>;
+  invalidateTags(["worker-dsh-plugins"]);
+  return r;
+}
+
 /** POST /workers/{worker}/dsh-plugins/operations（body
  * {action:"install"|"remove", spec?|package?}）→ 202 + {task_id,...}。
  * Controller 立即返回（异步执行，分钟级 pnpm 操作），短拨号超时足够。
