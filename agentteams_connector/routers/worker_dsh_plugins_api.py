@@ -12,6 +12,10 @@
        → profile 库存（initialized/plugins/bundles/patchLayer 字段直传）
 - POST ``/workers/{worker}/dsh-plugins/operations``
        → ``{action: "install"|"remove", spec?|package?}`` → 202 + {task_id,...}
+- GET  ``/workers/{worker}/dsh-plugins/{plugin}``
+       → 单插件详情（当前 loader patch 条目 + configSchema + manifest/interfaces）
+- PUT  ``/workers/{worker}/dsh-plugins/config``
+       → ``{plugin, config}`` 写 loader patch 配置（headless 下次启动生效）
 - GET  ``/workers/{worker}/dsh-plugins/operations/{task_id}``
        → 任务状态（running/restarting/done/failed + exitCode + output 尾）
 
@@ -77,6 +81,16 @@ def _check_task_id(task_id: str) -> str:
         raise HTTPException(status_code=400, detail="task_id 格式非法")
     return task_id
 
+
+# 插件 = npm 包名（scoped 或 unscoped，小写）；与 Controller dshPluginNamePattern 同源。
+_PLUGIN_RE = re.compile(r"^(?:@[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*/)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*$")
+
+
+def _check_plugin(plugin: str) -> str:
+    plugin = (plugin or "").strip()
+    if not _PLUGIN_RE.match(plugin):
+        raise HTTPException(status_code=400, detail="插件名称非法")
+    return plugin
 
 def _require_token() -> str:
     token = _token_or_none(config_mod.load_config())
@@ -174,4 +188,53 @@ def build_worker_dsh_plugins_router() -> APIRouter:
         return {"worker": worker,
                 **(data if isinstance(data, dict) else {})}
 
+    @router.get("/workers/{worker}/dsh-plugins/{plugin}")
+    async def worker_dsh_plugin_detail(
+            worker: str, plugin: str) -> Dict[str, Any]:
+        """单插件详情（当前 loader patch 条目 + configSchema + manifest/interfaces）。
+        Controller 只读代理；插件名按 npm 包名门控。"""
+        worker = _check_name(worker)
+        plugin = _check_plugin(plugin)
+        token = _token_or_none(config_mod.load_config())
+        if not token:
+            raise HTTPException(status_code=502, detail="未配置 controller 凭据")
+        st, data, _text = await _ctl_json(
+            "GET", f"/api/v1/workers/{worker}/dsh-plugins/{plugin}", token)
+        if st == 0:
+            raise HTTPException(
+                status_code=502,
+                detail="Controller 不可达（无可用地址或拨号失败）")
+        if st != 200:
+            raise HTTPException(status_code=st, detail=_detail_of(st, data))
+        return data if isinstance(data, dict) else {"plugin": plugin}
+
+    @router.put("/workers/{worker}/dsh-plugins/config")
+    async def worker_dsh_plugin_config(
+            worker: str,
+            payload: Dict[str, Any] = Body(default={})) -> Dict[str, Any]:
+        """写插件 loader patch 配置（body {plugin, config}）。headless profile
+        在下次 DSH 进程启动时加载，Controller 响应含 restartRequired。"""
+        worker = _check_name(worker)
+        plugin = _check_plugin(str(payload.get("plugin") or ""))
+        config = payload.get("config")
+        if not isinstance(config, dict):
+            raise HTTPException(status_code=400, detail="config 必须是 JSON 对象")
+        token = _require_token()
+        st, data, _text = await _ctl_json(
+            "PUT", f"/api/v1/workers/{worker}/dsh-plugins/config",
+            token, json_body={"plugin": plugin, "config": config})
+        if st == 0:
+            raise HTTPException(
+                status_code=502,
+                detail="Controller 不可达（无可用地址或拨号失败）")
+        if st == 404:
+            raise HTTPException(
+                status_code=502,
+                detail="当前 controller 版本不支持 DSH 插件配置写入")
+        if st != 200:
+            raise HTTPException(
+                status_code=st if st < 500 else 502,
+                detail=_detail_of(st, data))
+        return {"worker": worker,
+                **(data if isinstance(data, dict) else {})}
     return router
