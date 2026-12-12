@@ -275,7 +275,11 @@ function WorkerPackagesPanel({
               </span>
             );
           }
-          const on = Boolean((row as { enabled?: unknown }).enabled);
+          // 运行时声明层条目（origin=runtime-installed）只在 settings.json 声明存在时
+          // 出现：Pi bridge 目前不回 enabled 字段（null），其语义就是「已声明=已启用」；
+          // 显式 false 才表示停用（届时条目本应消失，保留兜底）。
+          const rawEnabled = (row as { enabled?: unknown }).enabled;
+          const on = rawEnabled === false ? false : true;
           return (
             <antd.Space size={4}>
               <antd.Button
