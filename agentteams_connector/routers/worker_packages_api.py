@@ -159,4 +159,22 @@ def build_worker_packages_router() -> APIRouter:
         token = _require_token()
         return await _write_pass_through(worker, "update", {}, token)
 
+    @router.post("/workers/{worker}/packages/enable")
+    async def worker_packages_enable(
+            worker: str,
+            payload: Dict[str, Any] = Body(default={})):
+        """启用已声明扩展包（body {"source": ...}；重写 settings.json 声明）。"""
+        worker = _check_name(worker)
+        token = _require_token()
+        return await _write_pass_through(worker, "enable", payload, token)
+
+    @router.post("/workers/{worker}/packages/disable")
+    async def worker_packages_disable(
+            worker: str,
+            payload: Dict[str, Any] = Body(default={})):
+        """停用已声明扩展包（移除声明、文件保留不加载）。"""
+        worker = _check_name(worker)
+        token = _require_token()
+        return await _write_pass_through(worker, "disable", payload, token)
+
     return router
