@@ -48,6 +48,8 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "已改 {n} 项": { en: "{n} changed" },
   "{n} 个命中": { en: "{n} matches" },
   "暂无可配置字段": { en: "No configurable fields" },
+  "读取会话详情失败": { en: "Failed to read the session detail" },
+  "会话详情": { en: "Session detail" },
   "父会话": { en: "Parent session" },
   "会话（Sessions）": { en: "Sessions" },
   "读取会话失败": { en: "Failed to read sessions" },

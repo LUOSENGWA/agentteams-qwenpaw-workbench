@@ -7,7 +7,7 @@
  */
 import type * as ReactNS from "react";
 
-import { fetchWorkerSessions, httpErrorDetail, type WorkerInfo } from "../api";
+import { fetchWorkerSessionDetail, fetchWorkerSessions, httpErrorDetail, type WorkerInfo } from "../api";
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
 import { useForceReload } from "../lib/useForceReload";
@@ -84,6 +84,9 @@ function WorkerSessionsPanel({
   const [data, setData] = React.useState<SessionsResult | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [err, setErr] = React.useState("");
+  const [detail, setDetail] = React.useState<import("../api").WorkerSessionDetail | null>(null);
+  const [detailLoading, setDetailLoading] = React.useState(false);
+  const [detailErr, setDetailErr] = React.useState("");
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -94,6 +97,20 @@ function WorkerSessionsPanel({
       setErr(httpErrorDetail(e) || tr("读取会话失败"));
     } finally {
       setLoading(false);
+    }
+  }, [worker.name, tr]);
+
+  const openDetail = React.useCallback(async (session: SessionEntry) => {
+    if (!session.id) return;
+    setDetail({ id: session.id });
+    setDetailLoading(true);
+    setDetailErr("");
+    try {
+      setDetail(await fetchWorkerSessionDetail(worker.name, session.id));
+    } catch (e) {
+      setDetailErr(httpErrorDetail(e) || tr("读取会话详情失败"));
+    } finally {
+      setDetailLoading(false);
     }
   }, [worker.name, tr]);
 
@@ -162,7 +179,8 @@ function WorkerSessionsPanel({
         {sessions.map((session) => (
           <div
             key={(session.id || "") + (session.path || "")}
-            style={{ display: "grid", gap: 2, padding: "6px 8px", border: "1px solid " + t.border, borderRadius: 6 }}
+            onClick={() => void openDetail(session)}
+            style={{ display: "grid", gap: 2, padding: "6px 8px", border: "1px solid " + t.border, borderRadius: 6, cursor: "pointer" }}
           >
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 12 }}>
               <span style={{ fontFamily: "monospace" }}>{shortId(session.id)}</span>
@@ -194,6 +212,35 @@ function WorkerSessionsPanel({
           </div>
         ))}
       </div>
+      <antd.Modal
+        open={detail !== null}
+        title={detail ? tr("会话详情") + " · " + shortId(detail.id) : tr("会话详情")}
+        footer={null}
+        width={760}
+        onCancel={() => setDetail(null)}
+        destroyOnClose
+      >
+        <div style={{ display: "grid", gap: 6, maxHeight: 520, overflow: "auto" }}>
+          {detailLoading ? <antd.Spin size="small" /> : null}
+          {detailErr ? <antd.Alert type="warning" showIcon message={detailErr} /> : null}
+          {detail?.session ? (
+            <div style={{ fontSize: 12, color: t.textSecondary }}>
+              {detail.session.model || ""} · {detail.session.role || ""} · {detail.session.events || 0} events
+              {detail.session.parentSession ? " · " + tr("父会话") + " · " + shortId(detail.session.parentSession) : ""}
+            </div>
+          ) : null}
+          {(detail?.events ?? []).map((event, index) => (
+            <div key={index} style={{ display: "grid", gap: 2, padding: "4px 6px", border: "1px solid " + t.border, borderRadius: 4 }}>
+              <div style={{ display: "flex", gap: 8, fontSize: 11, color: t.textSecondary }}>
+                <span style={{ fontFamily: "monospace" }}>{event.type || "event"}</span>
+                <span>{event.seq ?? ""}</span>
+                <span style={{ marginInlineStart: "auto" }}>{formatTime(event.time)}</span>
+              </div>
+              {event.text ? <span style={{ fontSize: 12 }}>{event.text}</span> : null}
+            </div>
+          ))}
+        </div>
+      </antd.Modal>
     </WorkerCollapseCard>
   );
 }

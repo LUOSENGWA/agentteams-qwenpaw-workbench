@@ -925,6 +925,33 @@ export function fetchWorkerSessions(
   ) as Promise<WorkerSessionsResult>;
 }
 
+export interface WorkerSessionEvent {
+  seq?: number | null;
+  type?: string;
+  time?: number | string | null;
+  text?: string;
+}
+
+export interface WorkerSessionDetail {
+  id?: string;
+  found?: boolean;
+  session?: WorkerSessionEntry;
+  events?: WorkerSessionEvent[];
+  error?: string;
+}
+
+/** GET /workers/{worker}/sessions/{sessionId}：单个会话头 + 事件时间线尾部
+ *  （只读），供工作台会话详情模态展示。 */
+export function fetchWorkerSessionDetail(
+  worker: string,
+  sessionId: string,
+): Promise<WorkerSessionDetail> {
+  return requestJson(
+    "/agentteams-proxy/workers/" + encodeURIComponent(worker) +
+      "/sessions/" + encodeURIComponent(sessionId),
+  ) as Promise<WorkerSessionDetail>;
+}
+
 /** GET /workers/{worker}/dsh-plugins：Controller 端点 404 时后端返回
  * {available:false, reason:"controller_too_old"}（HTTP 200，不抛错）。
  * 30s 缓存（面板挂载拉取 + 操作完成后失效刷新）。 */
