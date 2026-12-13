@@ -39,7 +39,7 @@ interface ProjectOverviewProps {
   onJoinRoom: (roomId: string) => Promise<void>;
 }
 
-type RoomRowData = { room_id: string; kind: "project" | "source" | "task"; task_id?: string; title?: string };
+type RoomRowData = { room_id: string; kind: string; task_id?: string; title?: string };
 
 export function ProjectOverview({
   project,

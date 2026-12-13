@@ -1,3 +1,12 @@
+## 0.5.2-beta9.261（1.2.9+ 统一线 · 批次 9 子批 261：新项目走项目房创建接口，DM 不再当项目房 · 2026-12-13）
+
+> 背景：架构审查确认 beta9.254–.256 把新建项目向导的 DM 绑成项目房，违反「团队房/worker 房/DM 禁止作项目房」。项目创建必须走项目创建接口，项目房由 service 创建事务登记；工作台只负责在 Matrix 平面建项目房（room.meta roomKind=project_room）并调用创建接口。
+
+- **新项目向导**：改为插件后端 `POST /api/agentteams-proxy/projects/create`：先建项目房（邀请所选 Leader/Manager）→ 再调控制器项目创建接口带 `project_room_id`；不再调用 `bindProjectRoom(DM)`。DM/注册 Leader DM 只作为 `source_room_id`（provenance），intake 发进项目房。
+- **项目房列表**：服务端 `rooms` 只返回权威 `project_rooms` 绑定；legacy meta/origin/task origin 移入独立 `provenance` 字段，UI 不再把 DM 显示成项目房。
+- **版本**：plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.261。
+- **验证**：`tsc --noEmit` / wizard 23 项纯函数测试 / 插件后端 2 项新路由测试 / vite build 通过；待 live 部署后补 QP002/003 UI 截图。
+
 ## 0.5.2-beta9.260（1.2.9+ 统一线 · 批次 9 子批 260：拓扑纵向行距放宽，箭头脱离分支线 · 2026-12-14）
 
 > 背景：.259 箭头仍在分支线附近——纵向行距 CARD_H+22 下，分支到子卡的可用高度不足以同时容纳 marker 与间距。

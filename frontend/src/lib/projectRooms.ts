@@ -28,7 +28,7 @@ export interface ProjectRoomSource {
  *  未归一——直接用于 Matrix 寻址与房间缓存查找）。 */
 export interface ProjectRoomRef {
   roomId: string;
-  kind: "project" | "source" | "task";
+  kind: string;
   taskId?: string;
   title?: string;
 }
@@ -171,4 +171,3 @@ export function roomMatchesProject(
   }
   return false;
 }
-

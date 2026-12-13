@@ -1217,6 +1217,38 @@ export async function createProject(
   return r;
 }
 
+/** Create a project and its project-owned Matrix room in the designed order:
+ * the plugin backend creates the room (room.meta roomKind=project_room) and
+ * then calls the controller/service create API with project_room_id, so the
+ * binding is written by the service create transaction. Never pass a DM or a
+ * runtime team/worker room as the project room. */
+export interface CreateProjectWithRoomInput {
+  name: string;
+  team?: string;
+  project_key?: string;
+  source_room_id?: string;
+  invite?: string[];
+  topic?: string;
+}
+
+export interface CreateProjectWithRoomResult {
+  project: Record<string, unknown>;
+  room_id: string;
+  project_key: string;
+}
+
+export async function createProjectWithRoom(
+  body: CreateProjectWithRoomInput,
+): Promise<CreateProjectWithRoomResult> {
+  const r = (await requestJson("/agentteams-proxy/projects/create", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  })) as CreateProjectWithRoomResult;
+  invalidateTags(["workflow", "projects"]);
+  return r;
+}
+
 // --- 阶段 1「项目→房间」导航：权威房间列表端点（controller ≥ rooms 分支）---
 
 /** 项目的一个权威关联房间（controller GET /api/v1/projects/{id}/rooms）。
@@ -1225,7 +1257,7 @@ export async function createProject(
  * room_id 为原始 Matrix room id（寻址用，勿归一）。 */
 export interface ProjectRoomInfo {
   room_id: string;
-  kind: "project" | "source" | "task";
+  kind: "project" | "source" | "task" | "legacy_room" | "legacy_project_room" | "task_origin" | string;
   task_id?: string;
   title?: string;
 }
@@ -1234,6 +1266,9 @@ export interface ProjectRoomsResponse {
   project_id: string;
   team_id?: string;
   rooms: ProjectRoomInfo[];
+  /** Provenance-only rooms (legacy meta / origin / task origin); explicitly
+   * not project rooms. The UI must label them as "来源房". */
+  provenance?: ProjectRoomInfo[];
 }
 
 /** 项目权威房间列表（只读）。404 = 端点未部署（旧 Controller）→ 返回 null，
@@ -1309,7 +1344,12 @@ export async function bindProjectRoom(
     {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ room_id: roomId, role, is_primary: isPrimary }),
+      body: JSON.stringify({
+        room_id: roomId,
+        role,
+        is_primary: isPrimary,
+        room_kind: role === "project" ? "project_room" : role === "task" ? "task_room" : undefined,
+      }),
     },
   );
   invalidateTags(["workflow", "projects", `project:${projectId}`]);

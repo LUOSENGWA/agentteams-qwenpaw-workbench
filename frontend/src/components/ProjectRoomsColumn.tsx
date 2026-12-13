@@ -36,14 +36,14 @@ type RoomSort = "recent" | "name";
 /** 权威 rooms（snake_case）与快照派生（ProjectRoomRef）的统一行源。 */
 type RoomRef = {
   roomId: string;
-  kind: "project" | "source" | "task";
+  kind: string;
   taskId?: string;
   title?: string;
 };
 
 interface RoomRow {
   roomId: string;
-  kind: "project" | "source" | "task";
+  kind: string;
   taskId?: string;
   name: string;
   lastTs: number;

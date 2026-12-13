@@ -584,6 +584,7 @@ from .routers import (  # noqa: E402
     live_api,
     matrix_api,
     node_version_api,
+    projects_api,
     status_api,
     storage_api,
     sync_api,
@@ -626,6 +627,7 @@ def build_router() -> APIRouter:
     router.include_router(config_api.build_config_router())
     router.include_router(gateway_api.build_gateway_router())
     router.include_router(matrix_api.build_matrix_router())
+    router.include_router(projects_api.build_projects_router())
     _kb_router, _kb_shared = kb_api.build_kb_router(
         _kb_ws_cache, _kb_docker_ok_cache, _kb_inflight
     )

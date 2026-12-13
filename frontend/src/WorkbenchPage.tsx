@@ -999,7 +999,7 @@ export default function WorkbenchPage() {
       runId: string;
       title: string;
       teamId?: string;
-      kind: "project" | "source" | "task";
+      kind: string;
       roomId: string;
     }> = [];
     for (const ev of workflowEvents) {

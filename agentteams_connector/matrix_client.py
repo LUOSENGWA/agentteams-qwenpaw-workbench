@@ -225,6 +225,38 @@ def send_message(
     )
 
 
+def create_room(
+    homeserver: str,
+    token: str,
+    *,
+    name: str,
+    topic: str = "",
+    invite: Optional[List[str]] = None,
+    initial_state: Optional[List[Dict[str, Any]]] = None,
+    preset: str = "trusted_private_chat",
+) -> Dict[str, Any]:
+    """Create a project-owned room (no DM reuse, no implicit binding).
+
+    The caller passes the room.meta state event explicitly so the room's
+    roomKind/projectId identify it before any service-side registration.
+    """
+    body: Dict[str, Any] = {
+        "preset": preset,
+        "name": name,
+        "topic": topic,
+        "invite": [mxid for mxid in (invite or []) if mxid],
+    }
+    if initial_state:
+        body["initial_state"] = initial_state
+    return _request(
+        "POST",
+        homeserver,
+        "/_matrix/client/v3/createRoom",
+        token,
+        json_body=body,
+    )
+
+
 def create_dm(
     homeserver: str,
     token: str,
