@@ -369,6 +369,7 @@ export const workflowDict: Record<string, { en: string }> = {
   "所选项目无关联房间（无法发送需求）": { en: "The selected project has no linked room (cannot send the requirement)" },
   "intake 消息发送失败：{e}（房间已就绪，可手动补发）": { en: "Intake message send failed: {e} (the room is ready — you can resend manually)" },
   "项目创建失败：{e}（可重试——房间会复用）": { en: "Project creation failed: {e} (retry — the room is reused)" },
+  "注册要求": { en: "Registration requirement" },
   "项目创建端点不可用（controller 未部署 /api/v1/projects）": { en: "Project create endpoint unavailable (controller has no /api/v1/projects)" },
   "项目已存在（id 冲突）": { en: "Project already exists (id conflict)" },
   "无该团队访问权限（项目创建被拒）": { en: "No access to this team (project create rejected)" },

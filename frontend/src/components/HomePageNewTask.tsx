@@ -281,7 +281,7 @@ export function NewTaskWizard({
         }
         if (projectError) {
           setConfirmError(
-            tr("项目创建失败：{e}（可重试——项目房会复用/补绑）", { e: projectError }),
+            tr("项目创建失败：{e}（可重试——房间会复用）", { e: projectError }),
           );
           return;
         }
