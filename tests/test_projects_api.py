@@ -19,7 +19,7 @@ def test_create_project_creates_project_room_then_calls_api(monkeypatch: Any) ->
     monkeypatch.setattr(projects_api, "_pick_address", lambda cfg, kind: "http://matrix")
     calls: Dict[str, Any] = {}
 
-    async def fake_create_room(homeserver: str, token: str, **kwargs: Any) -> Dict[str, Any]:
+    def fake_create_room(homeserver: str, token: str, **kwargs: Any) -> Dict[str, Any]:
         calls["room"] = (homeserver, token, kwargs)
         return {"room_id": "!new:matrix"}
 

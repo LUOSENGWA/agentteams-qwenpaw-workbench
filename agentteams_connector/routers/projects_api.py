@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import secrets
 import time
+import asyncio
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException
@@ -108,14 +109,19 @@ def build_projects_router() -> APIRouter:
                 "createdBy": "qwenpaw-workbench",
                 "projectId": key,
             }
-            created = await matrix_client.create_room(
-                homeserver,
-                token,
-                name="PROJECT: " + name[:80],
-                topic=(body.topic or "Project room for " + name)[:400],
-                invite=[mxid for mxid in body.invite if mxid],
-                initial_state=[{"type": "room.meta", "state_key": "", "content": room_meta}],
-            )
+            try:
+                created = await asyncio.to_thread(
+                    matrix_client.create_room,
+                    homeserver,
+                    token,
+                    name="PROJECT: " + name[:80],
+                    topic=(body.topic or "Project room for " + name)[:400],
+                    invite=[mxid for mxid in body.invite if mxid],
+                    initial_state=[{"type": "room.meta", "state_key": "", "content": room_meta}],
+                )
+            except Exception as exc:  # noqa: BLE001 - Matrix failure is retryable
+                logger.exception("project room create failed")
+                raise HTTPException(status_code=502, detail={"message": str(exc), "room_id": "", "retryable": True}) from exc
             room_id = str(created.get("room_id") or "")
             if not room_id.startswith("!"):
                 raise HTTPException(status_code=502, detail="Matrix createRoom 未返回 room_id")
@@ -139,6 +145,13 @@ def build_projects_router() -> APIRouter:
             detail = exc.detail if isinstance(exc.detail, str) else str(exc.detail)
             raise HTTPException(status_code=exc.status_code, detail={
                 "message": detail,
+                "room_id": room_id,
+                "retryable": True,
+            }) from exc
+        except Exception as exc:  # noqa: BLE001 - surface the upstream detail
+            logger.exception("project create failed")
+            raise HTTPException(status_code=500, detail={
+                "message": str(exc),
                 "room_id": room_id,
                 "retryable": True,
             }) from exc
