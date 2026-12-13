@@ -238,7 +238,7 @@ export function layoutAggTree(
     if (!n.parent && visible.has(n.id)) roots.push(n.id);
   });
   const vertical = orientation === "vertical";
-  const rowStep = vertical ? CARD_H + 22 : ROW_H;
+  const rowStep = vertical ? CARD_H + 36 : ROW_H;
   const colStep = vertical ? CARD_W.workflow + 24 : COL_W;
   let cursor = 0;
   const place = (id: string, depth: number): number => {
@@ -260,10 +260,6 @@ export function layoutAggTree(
     pos.set(id, vertical ? { x: lane, y: PAD + depth * rowStep } : { x: PAD + depth * COL_W, y: lane });
     return lane;
   };
-  roots.forEach((r) => {
-    cursor += 0.35;
-    place(r, 0);
-  });
   if (vertical) {
     let nextRootY = PAD;
     let maxX = PAD;
@@ -297,6 +293,11 @@ export function layoutAggTree(
     });
     return { pos, edges, width: Math.max(PAD * 2, maxX + PAD), height: nextRootY };
   }
+  // Horizontal layout only: the vertical branch above owns its own edge pass.
+  roots.forEach((r) => {
+    cursor += 0.35;
+    place(r, 0);
+  });
   const maxDepth = 3;
   const height = PAD * 2 + Math.max(1, cursor) * ROW_H;
   const width = PAD * 2 + maxDepth * COL_W + CARD_W.workflow;
@@ -304,7 +305,10 @@ export function layoutAggTree(
 }
 
 function verticalPath(x1: number, y1: number, x2: number, y2: number): string {
-  const midY = (y1 + y2) / 2;
+  // Keep the horizontal branch close to the parent. With compact row heights the
+  // midpoint leaves only ~4px before the child, which is shorter than the arrow
+  // marker; the marker then straddles the branch line and reads as a funnel.
+  const midY = y1 + Math.min(8, Math.max(2, (y2 - y1) / 3));
   return "M " + x1 + " " + y1 + " L " + x1 + " " + midY + " L " + x2 + " " + midY + " L " + x2 + " " + (y2 - 7);
 }
 

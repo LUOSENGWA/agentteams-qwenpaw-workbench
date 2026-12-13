@@ -1,3 +1,24 @@
+## 0.5.2-beta9.260（1.2.9+ 统一线 · 批次 9 子批 260：拓扑纵向行距放宽，箭头脱离分支线 · 2026-12-14）
+
+> 背景：.259 箭头仍在分支线附近——纵向行距 CARD_H+22 下，分支到子卡的可用高度不足以同时容纳 marker 与间距。
+
+- **纵向行距 22→36**（`rowStep = CARD_H + 36`），`verticalPath` 分支偏移 min(8, gap/3)；箭头 marker 与横向分支线之间留出明确间距，视觉上落在子卡上方。
+- **版本**：plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.260。
+- **验证**：项目页 DAG 箭头不再与分支横线相交。
+## 0.5.2-beta9.259（1.2.9+ 统一线 · 批次 9 子批 259：拓扑箭头不再压分支线 · 2026-12-14）
+
+> 背景：。258 去掉重复边后箭头仍呈漏斗——纵向布局紧凑行距下 midY 到子节点只剩 4px，短于 marker 长度，箭头基座穿过横向分支线。
+
+- **纵向分支线靠近父节点**：`verticalPath` 的 midY 改为 `y1 + min(6, max(2, gap/3))`，末端到子节点保留 ≥ 7px，箭头 marker 完整落在分支线下方。
+- **版本**：plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.259。
+- **验证**：项目页 DAG 箭头位于子卡上方、不再与横向分支线相交。
+## 0.5.2-beta9.258（1.2.9+ 统一线 · 批次 9 子批 258：项目拓扑重复边/箭头漏斗修复 · 2026-12-14）
+
+> 背景：项目页右侧工作流拓扑里，父子连线中点的箭头看起来像"漏斗/位置错位"。根因 = `layoutAggTree` 纵向分支在通用布局 `roots.forEach(place)` 之后又执行 `placeRoot`，同一批边被 push 两次（6 条边渲染成 12 个 path），箭头 marker 重复叠加在分支线上。
+
+- **去重纵向布局边**：纵向分支独占自己的 `placeRoot` 边生成；通用 `place` 仅用于横向布局。拓扑每条边只渲染一次。
+- **版本**：plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.258。
+- **验证**：项目页 DAG 的 SVG `path[marker-end]` 数量 = 边数（不再 ×2）；箭头不再叠成漏斗。
 ## 0.5.2-beta9.257（1.2.9+ 统一线 · 批次 9 子批 257：runtime config 重开保留 pending restart · 2026-12-14）
 
 > 背景：DSH/Pi runtime config 写值后返回 pendingRestart，但关闭 Worker 详情再打开时卡片只留 footer 一行「待生效」，pending 键清单与「立即重启」按钮消失（load() 把 pendingKeys 重置为空，未读取 GET /config 的 pendingRestart）。用户会以为保存丢失或无法完成重启生效。
