@@ -13,6 +13,7 @@ import type * as ReactNS from "react";
 
 import {
   type WorkbenchConfig,
+  bindProjectRoom,
   createProject,
   fetchProjectRooms,
   fetchProjectSummaries,
@@ -252,6 +253,19 @@ export function NewTaskWizard({
           createdProjectUid = String(
             c.project_uid || c.project_id || c.project?.project_uid || c.project?.project_id || "",
           );
+          // ③ 项目↔房间绑定：POST /projects 的 source_room_id 只落 provenance，
+          // project_rooms 才是项目页/任务归属的事实源。绑定失败不阻塞向导
+          // （项目已建、房间已开，可在项目页手动补绑）。
+          if (createdProjectUid && dm.room_id) {
+            try {
+              await bindProjectRoom(createdProjectUid, dm.room_id);
+            } catch (e) {
+              const msg = e instanceof Error ? e.message : String(e);
+              antd.message.warning(
+                tr("项目房间绑定失败：{e}（项目已创建，可在项目页手动绑定）", { e: msg }),
+              );
+            }
+          }
         } catch (e) {
           const st = httpErrorStatus(e) ?? 0;
           projectError =

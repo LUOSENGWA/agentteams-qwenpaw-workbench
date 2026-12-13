@@ -1294,6 +1294,27 @@ export async function fetchProjectRooms(
 }
 
 
+/** 把房间绑定为项目的权威房间（controller PUT /api/v1/projects/{id}/rooms）。
+ * 新任务向导在建项目后调用：source_room_id 只是 provenance，project_rooms 才是
+ * 项目→房间的事实源；不绑定则项目页为空、任务归属也反查不到项目。
+ * 201 = 新建绑定；409 = 房间已绑到别的项目（调用方按警告处理，不阻塞项目创建）。 */
+export async function bindProjectRoom(
+  projectId: string,
+  roomId: string,
+  role: "project" | "task" | "review" | "handoff" | "notification" = "project",
+  isPrimary = true,
+): Promise<void> {
+  await requestJson(
+    `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/rooms`,
+    {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ room_id: roomId, role, is_primary: isPrimary }),
+    },
+  );
+  invalidateTags(["workflow", "projects", `project:${projectId}`]);
+}
+
 /** 任务执行时间线（controller GET /api/v1/tasks/{id}/timeline；work.task_events 读面）。 */
 export interface TaskTimelineEvent {
   EventID: string;

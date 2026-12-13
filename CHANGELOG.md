@@ -1,3 +1,12 @@
+## 0.5.2-beta9.254（1.2.9+ 统一线 · 批次 9 子批 254：新项目向导房间绑定 + controller rooms 契约收口 · 2026-12-14）
+
+> 背景：project_rooms 是项目→房间的事实源，但新任务向导创建项目时只写 projects.origin_room_id（provenance），从未写 project_rooms → 项目页空、任务归属反查不到项目。be.253 之前 workbench 侧只有 GET /projects/{id}/rooms 读面，没有绑定写面。
+
+- **新项目向导绑定 intake 房间**：HomePageNewTask 在 POST /projects 成功后调用新增的 bindProjectRoom(project_uid, dm.room_id, role=project, is_primary=true)（PUT /api/v1/projects/{id}/rooms）；失败仅告警不阻塞（项目/房间已就绪，可手动补绑）。绑定后项目页 rail 立即有房间，任务 intake 可从 project_rooms 反查项目。
+- **controller rooms 契约**：service 修 putProjectRoom/deleteProjectRoom 的 ref 解析顺序（先 GetProjectByRef 再按 UID 授权），project_key 寻址不再 404；by-UID/by-key 均 201/200（r182 实测）。
+- **版本**：plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.254。
+- **部署**：QP002（L1）/ QP003（L2）双实例部署 .254，health/UI 冒烟与前后端回归随发布执行。
+
 ## 0.5.2-beta9.253（1.2.9+ 统一线 · 版本线补齐 · 2026-12-14）
 
 > 说明：.218-.252 的逐项变更记录见 AgentTeamGuide/state/r1-2/PROGRESS（items 946-1221）；本条补当前版本线顶值，避免 CHANGELOG 停在 .217 与活体版本脱节。
