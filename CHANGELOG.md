@@ -1,3 +1,11 @@
+## 0.5.2-beta9.257（1.2.9+ 统一线 · 批次 9 子批 257：runtime config 重开保留 pending restart · 2026-12-14）
+
+> 背景：DSH/Pi runtime config 写值后返回 pendingRestart，但关闭 Worker 详情再打开时卡片只留 footer 一行「待生效」，pending 键清单与「立即重启」按钮消失（load() 把 pendingKeys 重置为空，未读取 GET /config 的 pendingRestart）。用户会以为保存丢失或无法完成重启生效。
+
+- **load() 回填 pendingRestart**：GET /api/members/{name}/config 成功后 `setPendingKeys(config.pendingRestart)`；重开卡片仍显示待生效键与「立即重启」。
+- **版本**：plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.257。
+- **部署**：QP002（L1）/ QP003（L2）热部署 .257；用 DSH worker 的 pending 状态验证重开卡片仍有重启入口。
+
 ## 0.5.2-beta9.256（1.2.9+ 统一线 · 批次 9 子批 256：intake 显式注册 public task · 2026-12-14）
 
 > 背景：E2E-254 项目已建、房间已绑定，但 Leader 收到 intake 后直接开始排查/执行，未调用 agt task create → 项目 0 task、project_uid 链路空。根因之一为旧 worker 镜像无 agt task 子命令（已另案修镜像），同时 intake 文案没有把"先注册任务"写成硬要求。

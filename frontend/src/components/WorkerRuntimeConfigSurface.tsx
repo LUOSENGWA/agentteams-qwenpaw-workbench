@@ -135,6 +135,10 @@ export default function WorkerRuntimeConfigSurface(props: {
       }
       setConfig(cRes.value);
       setDraft(buildDraft(sRes.value, cRes.value.values));
+      // A reopen must surface an already-pending restart: the write result is
+      // gone but GET /config still reports it. Without this the key list and
+      // the "Restart now" affordance disappear until the next write.
+      setPendingKeys(cRes.value.pendingRestart ?? []);
     } finally {
       setLoading(false);
     }
