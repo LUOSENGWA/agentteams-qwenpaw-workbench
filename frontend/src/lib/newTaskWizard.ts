@@ -266,6 +266,8 @@ export interface IntakeLabels {
   project: string;
   /** 新建项目模式的项目 uid 行标签。 */
   projectId: string;
+  /** 任务注册要求行标签（Leader 必须先 agt task create 再执行）。 */
+  register: string;
   /** 无 team 目标（跨团队 Manager 入口）的团队位标签。 */
   crossTeam: string;
 }
@@ -293,6 +295,16 @@ export function buildIntakeText(
   }
   if (ctx.mode === "new-project" && ctx.projectId) {
     lines.push("【" + L.projectId + "】" + ctx.projectId);
+    const leader = ctx.target.mxid.replace(/^@/, "").split(":")[0];
+    lines.push(
+      "【" + L.register + "】先执行 agt task create --title \"" +
+        draft.title.trim() +
+        "\" --leader " +
+        leader +
+        " --project-id " +
+        ctx.projectId +
+        " --spec \"见本群原始需求\" 注册任务，再开始执行；完成后回复 task id。",
+    );
   }
   if (draft.expected && draft.expected.trim()) {
     lines.push("【" + L.expected + "】" + draft.expected.trim());

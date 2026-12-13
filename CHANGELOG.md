@@ -1,3 +1,11 @@
+## 0.5.2-beta9.256（1.2.9+ 统一线 · 批次 9 子批 256：intake 显式注册 public task · 2026-12-14）
+
+> 背景：E2E-254 项目已建、房间已绑定，但 Leader 收到 intake 后直接开始排查/执行，未调用 agt task create → 项目 0 task、project_uid 链路空。根因之一为旧 worker 镜像无 agt task 子命令（已另案修镜像），同时 intake 文案没有把"先注册任务"写成硬要求。
+
+- **intake 增加注册要求行**：新建项目模式在【项目ID】后追加【注册要求】先执行 agt task create --title "..." --leader <leader> --project-id <uid> --spec "见本群原始需求" 注册任务，再开始执行；完成后回复 task id。标签走 tr("注册要求")，i18n 可覆盖。
+- **版本**：plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.256。
+- **部署**：QP002（L1）/ QP003（L2）热部署 .256；E2E 观察 leader 是否注册 task 并带 project_uid。
+
 ## 0.5.2-beta9.255（1.2.9+ 统一线 · 批次 9 子批 255：项目侧栏合并项目注册表 · 2026-12-14）
 
 > 背景：ProjectSidebar 只消费 workflowEvents（有 workflow 事件的项目）。向导新建的空项目没有 DAG 事件，project 页侧栏不显示（实测 UI Projects (4) 不含新建的 E2E-254 项目），用户会认为项目"创建失败/消失"。

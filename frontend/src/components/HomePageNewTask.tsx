@@ -222,6 +222,7 @@ export function NewTaskWizard({
       requester: tr("发起人"),
       project: tr("项目"),
       projectId: tr("项目ID"),
+      register: tr("注册要求"),
       crossTeam: tr("跨团队"),
     };
     try {
