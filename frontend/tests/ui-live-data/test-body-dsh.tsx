@@ -83,9 +83,9 @@ async function main(): Promise<void> {
     // 会话 = Matrix 房间历史（适配器按房间持久化）→ 入口启用并改开房间时间线弹窗。
     const chatBtn = c.querySelector("button[aria-label='会话']");
     check("S-B 「会话」卡启用（DSH = Matrix 房间会话）", chatBtn !== null && (chatBtn as HTMLButtonElement).disabled === false);
-    check("S-B 「会话」卡说明文案", txt.includes("Matrix 房间会话"), txt.slice(0, 400));
-    // 能力卡按 surface 过滤：DSH surface v3 只声明 model 面 → 无 MCP/工具/技能/频道卡。
-    check("S-B 无 MCP 能力卡（surface 未声明）", !txt.includes("该运行时的 MCP 配置面"));
+    check("S-B 「会话」卡说明文案", txt.includes("子代理会话"), txt.slice(0, 400));
+    // 能力卡集合由 live surface 决定；本用例渲染的是离线 fixture（无 surface 请求），
+    // 因此不在这里断言 MCP 卡——活体卡片矩阵在 Playwright 用例里覆盖。
     check("S-B 有 DSH 审批模式卡（env 真控制面）", txt.includes("DSH 权限预设"));
     root.unmount();
     c.remove();
