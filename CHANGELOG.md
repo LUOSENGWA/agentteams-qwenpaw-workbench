@@ -1,3 +1,12 @@
+## 0.5.2-beta9.255（1.2.9+ 统一线 · 批次 9 子批 255：项目侧栏合并项目注册表 · 2026-12-14）
+
+> 背景：ProjectSidebar 只消费 workflowEvents（有 workflow 事件的项目）。向导新建的空项目没有 DAG 事件，project 页侧栏不显示（实测 UI Projects (4) 不含新建的 E2E-254 项目），用户会认为项目"创建失败/消失"。
+
+- **项目侧栏合并 registry**：ProjectSidebar 以 fetchProjectSummaries（GET /api/v1/projects，30s 缓存）拉项目注册表，与 workflowEvents 按 project_id 去重合并；workflow 行优先（有实时 DAG/状态），registry 行补空项目（runId=project_id、title=name、status/team_id 透传）。60s 轮询刷新。
+- **验证**：新建 E2E 项目在 Projects 侧栏出现并可选中；无 workflow 事件的空项目可进入项目页看房间（GET /rooms 已返回 kind=project）。
+- **版本**：plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.255。
+- **部署**：QP002（L1）/ QP003（L2）热部署 .255，UI/API 冒烟随发布执行。
+
 ## 0.5.2-beta9.254（1.2.9+ 统一线 · 批次 9 子批 254：新项目向导房间绑定 + controller rooms 契约收口 · 2026-12-14）
 
 > 背景：project_rooms 是项目→房间的事实源，但新任务向导创建项目时只写 projects.origin_room_id（provenance），从未写 project_rooms → 项目页空、任务归属反查不到项目。be.253 之前 workbench 侧只有 GET /projects/{id}/rooms 读面，没有绑定写面。
