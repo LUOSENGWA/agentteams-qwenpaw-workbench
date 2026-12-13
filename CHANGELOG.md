@@ -1,3 +1,10 @@
+## 0.5.2-beta9.253（1.2.9+ 统一线 · 版本线补齐 · 2026-12-14）
+
+> 说明：.218-.252 的逐项变更记录见 AgentTeamGuide/state/r1-2/PROGRESS（items 946-1221）；本条补当前版本线顶值，避免 CHANGELOG 停在 .217 与活体版本脱节。
+
+- **版本**：plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.253；无新增功能改动（承接已交付的 DSH 会话面/子代理会话/会话删除、MCP 与 Skills 能力卡、Runtime config 动态面等）。
+- **部署**：QP002（L1）/QP003（L2）双实例已部署 .253；health 双端 .253、UI 冒烟双端通过、回归电池 L1 20/20 + DSH 13/13 EXIT 0。
+
 ## 0.5.2-beta9.217（1.2.9+ 统一线 · 批次 9 子批 217：非 QwenPaw 运行时「会话」崩溃修复 + 入口卡禁用 · 2026-12-11）
 
 > **背景（用户报）**：deepseek-harness worker 点「会话」卡整页白屏（「会话甚至会崩溃」）。根因 = Controller `/workers/{name}/chats` 对非 qwenpaw worker 恒 400（"worker chats are only supported for qwenpaw workers"）→ 前端 WorkerChats `load()` catch → `setGate("err")` → 重渲染命中 4 个 gate 早退 return 先于剩余 3 个 hooks（useMemo + useCallback×2）= React「Rendered fewer hooks than expected」= 组件树卸载白屏。潜伏数月原因 = QwenPaw worker /chats 恒 200，gate 恒空，早退永不命中。
