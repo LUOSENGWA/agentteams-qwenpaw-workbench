@@ -41,6 +41,14 @@ def test_matching_if_none_match_returns_304() -> None:
     assert resp.body == b""
 
 
+def test_force_ignores_if_none_match() -> None:
+    payload = _payload()
+    etag = teams_api._sync_etag(payload)
+    resp = teams_api._sync_response(_request(etag), payload, conditional=False)
+    assert resp.status_code == 200
+    assert resp.headers["etag"] == etag
+
+
 def test_miss_returns_full_json_with_etag() -> None:
     payload = _payload()
     resp = teams_api._sync_response(_request('"different"'), payload)
