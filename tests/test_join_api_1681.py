@@ -283,6 +283,57 @@ def test_status_resolves_team_from_agent_summary(_fake_host, monkeypatch):
     assert out["agent"]["name"] == "ext-alpha"
 
 
+def test_status_bound_exposes_safe_local_identity_only(_fake_host, monkeypatch):
+    status_data = {
+        "agent": {
+            "id": "ext-alpha",
+            "name": "ext-alpha",
+            "team": "team-alpha",
+            "role": "worker",
+        },
+        "expiresAt": "2027-01-01T00:00:00Z",
+    }
+    _install_ctl(
+        monkeypatch,
+        _response(200, _exchange_data()),
+        _response(200, status_data),
+    )
+    asyncio.run(join_api.exchange_core("JN-good", agent_id="default"))
+
+    out = asyncio.run(join_api.status_http())
+
+    assert out["bound"] is True
+    assert out["state"] == "bound"
+    assert out["matrix"] == {
+        "userId": "@ext-alpha:matrix.local",
+        "homeserverUrl": "https://matrix.local/",
+    }
+    assert out["rooms"] == ["!team-alpha:matrix.local"]
+    assert out["channelAgentId"] == "default"
+    serialized = json.dumps(out)
+    for secret in (MATRIX_PASSWORD, MATRIX_TOKEN, BINDING_TOKEN):
+        assert secret not in serialized
+    assert "accessToken" not in serialized
+    assert "password" not in serialized
+
+
+def test_status_without_binding_reports_unbound_then_revoked(_fake_host, monkeypatch):
+    out = asyncio.run(join_api.status_http())
+    assert out == {
+        "bound": False,
+        "reason": "no_local_binding",
+        "state": "unbound",
+    }
+
+    join_api._write_binding_state("revoked")
+    out = asyncio.run(join_api.status_http())
+
+    assert out["bound"] is False
+    assert out["reason"] == "no_local_binding"
+    assert out["state"] == "revoked"
+    assert out["revokedAt"]
+
+
 def test_status_invalid_token_clears_binding_and_channel(
     _fake_host, monkeypatch
 ):
@@ -299,8 +350,10 @@ def test_status_invalid_token_clears_binding_and_channel(
         "bound": False,
         "reason": "binding_token_invalid",
         "httpStatus": 401,
+        "state": "revoked",
     }
     assert not join_api._binding_path().exists()
+    assert join_api._read_binding_state()["state"] == "revoked"
     matrix = _fake_host.agents["default"].channels.matrix
     assert matrix.homeserver == ""
     assert matrix.user_id == ""
@@ -328,6 +381,7 @@ def test_revoke_clears_local_binding_and_channel(_fake_host, monkeypatch):
         {"reason": "user requested"},
     )
     assert not join_api._binding_path().exists()
+    assert join_api._read_binding_state()["state"] == "revoked"
     matrix = _fake_host.agents["default"].channels.matrix
     assert matrix.homeserver == ""
     assert matrix.user_id == ""
@@ -344,6 +398,16 @@ def test_revoke_without_local_binding_is_409(_fake_host, monkeypatch):
 
     assert exc.value.status_code == 409
     assert calls == []
+
+
+def test_exchange_clears_previous_revoked_marker(_fake_host, monkeypatch):
+    join_api._write_binding_state("revoked")
+    _install_ctl(monkeypatch, _response(200, _exchange_data()))
+
+    asyncio.run(join_api.exchange_core("JN-good", agent_id="default"))
+
+    assert not join_api._state_path().exists()
+    assert join_api._read_binding_state() == {}
 
 
 def test_join_exchange_router_returns_normalized_reply_data(

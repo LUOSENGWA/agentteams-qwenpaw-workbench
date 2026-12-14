@@ -21,14 +21,17 @@ import {
   fetchExternalAgent,
   fetchJoinStatus,
   issueJoinCode,
+  listExternalAgents,
   listJoinCodes,
   loadExternalAgentRoster,
+  revokeJoinCode,
   saveExternalAgentRoster,
   unbindExternalAgent,
   type ExternalAgentInfo,
   type JoinCodeItem,
   type JoinStatus,
 } from "../api/domains/externalAgent";
+import { fetchTeamsForAccess } from "../api/domains/workspaceAccess";
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
 import { copyText } from "../util";
@@ -81,9 +84,33 @@ export default function ExternalSection({
 
   // 创建表单
   const [fName, setFName] = React.useState("");
-  const [fTeam, setFTeam] = React.useState("d41");
-  const [fRole, setFRole] = React.useState<"worker" | "assistant">("worker");
+  const [fTeam, setFTeam] = React.useState("");
+  const [fRole, setFRole] = React.useState<"worker" | "assistant">("assistant");
   const [fDisplay, setFDisplay] = React.useState("");
+  const [teamOptions, setTeamOptions] = React.useState<string[]>([]);
+  const [teamsUnavailable, setTeamsUnavailable] = React.useState(false);
+  const [rosterSource, setRosterSource] = React.useState<"controller" | "local">(
+    "local",
+  );
+  const [rosterChecked, setRosterChecked] = React.useState(false);
+
+  // 团队候选（GET /teams，既有代理）：必须显式选择，绝不默认 d41。
+  // 端点不可用时退回无默认值的自由输入（仍必填）。
+  React.useEffect(() => {
+    let cancelled = false;
+    fetchTeamsForAccess()
+      .then((res) => {
+        if (cancelled) return;
+        setTeamOptions(res.teams);
+        setTeamsUnavailable(res.unavailable);
+      })
+      .catch(() => {
+        if (!cancelled) setTeamsUnavailable(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const setNotify = React.useCallback(
     (kind: "ok" | "err" | "info", text: string) =>
@@ -115,15 +142,46 @@ export default function ExternalSection({
     [setNotify],
   );
 
-  /** 初始化：本地名册 → 行（占位）→ 逐行权威读。 */
+  /** 初始化：优先尝试 Controller Agent 列表；无列表端点（404/405）→
+   * 回退本地名册 + 逐 Agent 权威读（诚实降级，不伪造行）。 */
   React.useEffect(() => {
+    let cancelled = false;
     const ids = loadExternalAgentRoster();
-    if (ids.length === 0) {
-      setRows([]);
-      return;
+    if (ids.length > 0) {
+      setRows(ids.map((id) => ({ id, info: null, loading: true })));
     }
-    setRows(ids.map((id) => ({ id, info: null, loading: true })));
-    for (const id of ids) void refreshAgent(id);
+    void (async () => {
+      try {
+        const listed = await listExternalAgents();
+        if (cancelled) return;
+        if (!listed.unavailable) {
+          setRosterSource("controller");
+          setRosterChecked(true);
+          setRows(
+            listed.items.map((info) => ({
+              id: info.id || info.name,
+              info,
+              loading: false,
+            })),
+          );
+          return;
+        }
+      } catch (err) {
+        if (cancelled) return;
+        setNotify(
+          "info",
+          tr("读取 Controller Agent 列表失败，回退本地名册：") +
+            externalAgentErrorText(err),
+        );
+      }
+      if (cancelled) return;
+      setRosterSource("local");
+      setRosterChecked(true);
+      for (const id of ids) void refreshAgent(id);
+    })();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -257,6 +315,32 @@ export default function ExternalSection({
     }
   }, [selectedId, refreshAgent, setNotify]);
 
+  /** C-4 扩展（#1811）：撤销单个未消费接入码。 */
+  const onRevokeCode = React.useCallback(
+    async (codeId: string) => {
+      if (!selectedId) return;
+      if (!window.confirm(tr("确认撤销该接入码？撤销后立即失效，不可再兑换。"))) {
+        return;
+      }
+      setBusy(true);
+      try {
+        await revokeJoinCode(selectedId, codeId);
+        setNotify("ok", tr("接入码已撤销"));
+        try {
+          setCodes(await listJoinCodes(selectedId));
+        } catch {
+          /* 列表刷新失败不影响撤销结果 */
+        }
+        await refreshAgent(selectedId);
+      } catch (err) {
+        setNotify("err", externalAgentErrorText(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [selectedId, refreshAgent, setNotify, tr],
+  );
+
   if (!isAdmin) {
     return (
       <div style={{ padding: 24, color: t.textSecondary, fontSize: 13 }}>
@@ -384,9 +468,22 @@ export default function ExternalSection({
               <RobotIcon size={14} style={{ display: "inline", verticalAlign: "-2px", marginRight: 6 }} />
               {tr("外部 Agent 名册")}
               <span style={{ fontSize: 11, fontWeight: 400, color: t.textSecondary, marginLeft: 8 }}>
-                {tr("Controller 无列表端点 = 本页维护的本地名册（逐 Agent 权威读）")}
+                {rosterSource === "controller"
+                  ? tr("Controller Agent 列表（GET /api/v1/agents，权威）")
+                  : tr("Controller 无 Agent 列表端点（GET /api/v1/agents → 404/405）= 本地名册（逐 Agent 权威读）")}
               </span>
             </div>
+            {rosterChecked && rosterSource === "local" ? (
+              <div
+                style={{
+                  fontSize: 11.5,
+                  color: t.textSecondary,
+                  marginBottom: 6,
+                }}
+              >
+                {tr("Controller 尚未提供 Agent 列表 API，已诚实回退本地名册；不显示未验证的 Agent。")}
+              </div>
+            ) : null}
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
               {rows.length === 0 ? (
                 <div style={{ fontSize: 12.5, color: t.textSecondary, padding: 8 }}>
@@ -442,6 +539,16 @@ export default function ExternalSection({
             <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>
               {tr("创建外部 Agent（C-1）")}
             </div>
+            <div
+              style={{
+                fontSize: 11.5,
+                color: t.textSecondary,
+                lineHeight: 1.6,
+                marginBottom: 8,
+              }}
+            >
+              {tr("外部纳管助手 Agent（owner=human，runtime=qwenpaw；role=assistant 为本地助手，worker 为团队成员）。")}
+            </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <div>
                 <div style={labelStyle}>{tr("Agent 名（id，小写字母/数字/-）")}</div>
@@ -455,11 +562,33 @@ export default function ExternalSection({
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                 <div>
                   <div style={labelStyle}>{tr("团队")}</div>
-                  <input
-                    value={fTeam}
-                    onChange={(e) => setFTeam(e.target.value)}
-                    style={inputStyle}
-                  />
+                  {teamOptions.length > 0 ? (
+                    <select
+                      data-external-team-select="1"
+                      value={fTeam}
+                      onChange={(e) => setFTeam(e.target.value)}
+                      style={inputStyle}
+                    >
+                      <option value="">{tr("请选择团队")}</option>
+                      {teamOptions.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      data-external-team-input="1"
+                      value={fTeam}
+                      onChange={(e) => setFTeam(e.target.value)}
+                      placeholder={
+                        teamsUnavailable
+                          ? tr("团队列表不可用，请手动输入团队名")
+                          : tr("团队名")
+                      }
+                      style={inputStyle}
+                    />
+                  )}
                 </div>
                 <div>
                   <div style={labelStyle}>{tr("角色")}</div>
@@ -470,8 +599,8 @@ export default function ExternalSection({
                     }
                     style={inputStyle}
                   >
-                    <option value="worker">worker</option>
                     <option value="assistant">assistant</option>
+                    <option value="worker">worker</option>
                   </select>
                 </div>
               </div>
@@ -485,11 +614,11 @@ export default function ExternalSection({
               </div>
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || !fName.trim() || !fTeam.trim()}
                 onClick={() => void onCreate()}
                 style={{
                   ...btnBase,
-                  opacity: busy ? 0.6 : 1,
+                  opacity: busy || !fName.trim() || !fTeam.trim() ? 0.6 : 1,
                   fontWeight: 600,
                 }}
               >
@@ -709,6 +838,23 @@ export default function ExternalSection({
                             >
                               {tr("过期")} {c.expiresAt}
                             </span>
+                          ) : null}
+                          {c.state === "ISSUED" ? (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              data-external-code-revoke={c.codeId}
+                              onClick={() => void onRevokeCode(c.codeId)}
+                              style={{
+                                ...btnBase,
+                                padding: "2px 8px",
+                                fontSize: 11,
+                                color: "#c92a2a",
+                                opacity: busy ? 0.6 : 1,
+                              }}
+                            >
+                              {tr("撤销")}
+                            </button>
                           ) : null}
                         </div>
                       );

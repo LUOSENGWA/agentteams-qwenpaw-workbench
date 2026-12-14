@@ -10,10 +10,15 @@ import {
   resolveTabRoute,
 } from "../src/lib/tabRoute.ts";
 
-test("现行顶层 tab key 原样保留（beta9.19 = 4 tab：看板移出顶层）", () => {
-  for (const key of ["home", "projects", "team", "inbox"] as const) {
+test("现行顶层 tab key 原样保留（beta9.290 = 5 tab：新增接入/纳管）", () => {
+  for (const key of ["home", "projects", "team", "join", "inbox"] as const) {
     assert.deepEqual(resolveTabRoute(key), { tab: key });
   }
+});
+
+test("接入/纳管入口/旧 onboarding key 均落 join tab", () => {
+  assert.deepEqual(resolveTabRoute("join"), { tab: "join" });
+  assert.deepEqual(resolveTabRoute("onboarding"), { tab: "join" });
 });
 
 test("旧顶层 board key（beta9.17 持久化残留）= 首页 + 打开任务看板独立页", () => {
@@ -83,6 +88,7 @@ test("未知/空 key 一律落 home（不白屏）", () => {
 
 test("key/子状态校验函数", () => {
   assert.equal(isWbTabKey("projects"), true);
+  assert.equal(isWbTabKey("join"), true);
   assert.equal(isWbTabKey("chat"), false);
   assert.equal(isWbTabKey(null), false);
   assert.equal(normalizeRightTab("workflow"), "workflow");

@@ -13,6 +13,9 @@
 - GET /join/status = 带本地绑定凭证透传 C-5（Bearer bt-…）。
   本地无绑定凭证 → 200 {"bound": false, "reason": "no_local_binding"}
   （诚实降级，不拨号、不 500）。
+  另带非秘密显示字段：state=bound|unbound|revoked（撤销/失效后由本地
+  binding-state.json 非秘密标记保留）、matrix={userId,homeserverUrl}、
+  rooms、channelAgentId；绝不回显 accessToken/password/bindingToken。
 - POST /join/revoke = 带本地绑定凭证透传 C-6；成功后清除本地凭证。
 
 管理面（C-1 建 Agent / C-2 发码 / C-3 列码 / C-7 解绑）= L1 插件管理页
@@ -63,6 +66,18 @@ def _binding_path() -> Path:
     return config_mod._CONFIG_DIR / "binding.json"
 
 
+def _state_path() -> Path:
+    """Non-secret binding-state marker next to the binding credential.
+
+    The binding file disappears on revoke/invalid-token cleanup, but the UI
+    still needs to distinguish "never joined / local credential removed"
+    (unbound) from "revoked" (explicitly revoked or rejected by the
+    controller). This marker only carries the state name and a timestamp,
+    never a token, password or Matrix credential.
+    """
+    return config_mod._CONFIG_DIR / "binding-state.json"
+
+
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -93,6 +108,45 @@ def _atomic_write_binding(payload: Dict[str, Any]) -> None:
 def _remove_binding() -> None:
     try:
         _binding_path().unlink()
+    except FileNotFoundError:
+        pass
+
+
+def _write_binding_state(state: str) -> None:
+    """Persist a non-secret binding state marker (atomic, chmod 600)."""
+    path = _state_path()
+    directory = path.parent
+    directory.mkdir(parents=True, exist_ok=True)
+    payload: Dict[str, Any] = {"state": state, "updatedAt": _now_iso()}
+    if state == "revoked":
+        payload["revokedAt"] = payload["updatedAt"]
+    fd, tmp = tempfile.mkstemp(prefix=".binding-state-", dir=str(directory))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(payload, fh, ensure_ascii=False, indent=2)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, str(path))
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        # State marker is a UI convenience; never fail binding cleanup over it.
+        logger.warning("binding state marker write failed: %s", state)
+
+
+def _read_binding_state() -> Dict[str, Any]:
+    try:
+        with open(_state_path(), "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _clear_binding_state() -> None:
+    try:
+        _state_path().unlink()
     except FileNotFoundError:
         pass
 
@@ -140,7 +194,38 @@ def _clear_local_binding(local: Dict[str, Any]) -> Dict[str, Any]:
         )
         result = {"cleared": False, "reason": "unexpected_error"}
     _remove_binding()
+    _write_binding_state("revoked")
     return result
+
+
+def _safe_local_identity(local: Dict[str, Any]) -> Dict[str, Any]:
+    """Return only non-secret local identity fields for the frontend.
+
+    The binding file also holds the Matrix access token/password and the
+    opaque binding token. Those must never be echoed back by the status
+    endpoint; the panel only needs the local Matrix account, homeserver and
+    joined-room list.
+    """
+    matrix = local.get("matrix")
+    matrix = matrix if isinstance(matrix, dict) else {}
+    out: Dict[str, Any] = {}
+    user_id = str(matrix.get("userId") or matrix.get("user_id") or "").strip()
+    homeserver = str(
+        matrix.get("homeserverUrl") or matrix.get("homeserver") or ""
+    ).strip()
+    if user_id or homeserver:
+        out["matrix"] = {}
+        if user_id:
+            out["matrix"]["userId"] = user_id
+        if homeserver:
+            out["matrix"]["homeserverUrl"] = homeserver
+    rooms = local.get("rooms")
+    if isinstance(rooms, list):
+        out["rooms"] = [str(room) for room in rooms if str(room)]
+    channel_agent = str(local.get("channelAgentId") or "").strip()
+    if channel_agent:
+        out["channelAgentId"] = channel_agent
+    return out
 
 
 def format_join_reply(result: Dict[str, Any]) -> str:
@@ -246,6 +331,8 @@ async def exchange_core(
         "boundAt": _now_iso(),
         "channelAgentId": target_agent_id,
     })
+    # A fresh exchange supersedes any previous revoked/unbound marker.
+    _clear_binding_state()
 
     channel_result = join_channel.apply_matrix_credentials(
         matrix, agent_id=target_agent_id or agent_id
@@ -280,7 +367,15 @@ async def status_http() -> Dict[str, Any]:
     local = load_local_binding()
     binding_token = str(local.get("bindingToken") or "")
     if not binding_token:
-        return {"bound": False, "reason": "no_local_binding"}
+        marker = _read_binding_state()
+        out: Dict[str, Any] = {
+            "bound": False,
+            "reason": "no_local_binding",
+            "state": str(marker.get("state") or "unbound"),
+        }
+        if marker.get("revokedAt"):
+            out["revokedAt"] = str(marker["revokedAt"])
+        return out
     st, data, _text = await _ctl_json("GET", "/api/v1/join/status", binding_token)
     if st == 0:
         raise HTTPException(
@@ -295,12 +390,15 @@ async def status_http() -> Dict[str, Any]:
             "bound": False,
             "reason": "binding_token_invalid",
             "httpStatus": st,
+            "state": "revoked",
         }
     if st >= 400:
         raise HTTPException(status_code=st, detail="Controller 返回 HTTP " + str(st))
     out = _normalize_join_payload(data)
     out["bound"] = True
+    out["state"] = "bound"
     out["localBoundAt"] = str(local.get("boundAt") or "")
+    out.update(_safe_local_identity(local))
     return out
 
 

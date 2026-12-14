@@ -6,7 +6,7 @@
 // 给内容区补底部内边距，避免遮住最后一行。
 
 import type * as ReactNS from "react";
-import { BellIcon, FolderIcon, HomeIcon, TeamIcon } from "./icons";
+import { BellIcon, DoorIcon, FolderIcon, HomeIcon, TeamIcon } from "./icons";
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
 import { QUICK_BAR_ITEMS, shouldShowQuickBar } from "../lib/mobileQuickBar";
@@ -18,6 +18,7 @@ const ICONS: Record<string, ReactNS.ComponentType<{ size?: number }>> = {
   home: HomeIcon,
   projects: FolderIcon,
   team: TeamIcon,
+  join: DoorIcon,
   inbox: BellIcon,
 };
 

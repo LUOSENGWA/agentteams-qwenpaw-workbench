@@ -127,17 +127,19 @@ describe("R2 移动端快捷条断点", () => {
     expect(shouldShowQuickBar(Number.NaN)).toBe(false);
   });
 
-  it("四项且 tab key 固定为 首页/项目/管理/通知（P0-5 四 tab 收敛，与 WorkbenchPage 顶层一致）", () => {
+  it("五项且 tab key 固定为 首页/项目/管理/接入纳管/通知（与 WorkbenchPage 顶层一致）", () => {
     expect(QUICK_BAR_ITEMS.map((i) => i.key)).toEqual([
       "home",
       "projects",
       "team",
+      "join",
       "inbox",
     ]);
     expect(QUICK_BAR_ITEMS.map((i) => i.label)).toEqual([
       "首页",
       "项目",
       "管理",
+      "接入/纳管",
       "通知",
     ]);
   });

@@ -12,7 +12,12 @@
  * GET /agents/{id} 拉（含 status/matrixUserId）。本地名册是便利层，
  * 不是权威数据——Controller 侧 Agent 永远以 GET /agents/{id} 为准。
  */
-import { controllerRequest, requestJson, httpErrorDetail } from "../shared";
+import {
+  controllerRequest,
+  requestJson,
+  httpErrorDetail,
+  httpErrorStatus,
+} from "../shared";
 import { translate } from "../../i18n";
 
 /** C-1 请求体（契约冻结 schema 子集；Controller 校验 role ∈
@@ -61,13 +66,30 @@ export interface JoinCodeIssued {
 export interface JoinStatus {
   bound: boolean;
   reason?: string;
+  /** bound / unbound / revoked（后端本地状态标记与 Controller 状态归一）。 */
+  state?: "bound" | "unbound" | "revoked" | string;
   agent?: ExternalAgentInfo;
   team?: string;
   role?: string;
+  /** 仅非秘密本机身份：Matrix 账号 + homeserver（无 accessToken/password）。 */
+  matrix?: {
+    userId?: string;
+    homeserverUrl?: string;
+  };
+  /** 本机绑定记录里的团队房间 id（只读）。 */
+  rooms?: string[];
+  channelAgentId?: string;
   lastSeenAt?: string;
   boundAt?: string;
   expiresAt?: string;
   localBoundAt?: string;
+  revokedAt?: string;
+  httpStatus?: number;
+  localChannel?: {
+    applied?: boolean;
+    agentId?: string;
+    reason?: string;
+  };
 }
 
 const ROSTER_KEY = "wb.externalAgents.v1";
@@ -156,6 +178,64 @@ export async function unbindExternalAgent(
   return (out || {}) as Record<string, unknown>;
 }
 
+/** 接入码撤销（#1811 新端点，仅 ISSUED 状态有效；重复撤销为 no-op）。 */
+export async function revokeJoinCode(
+  agentId: string,
+  codeId: string,
+): Promise<Record<string, unknown>> {
+  const out = await controllerRequest(
+    "POST",
+    "agents/" +
+      encodeURIComponent(agentId) +
+      "/join-codes/" +
+      encodeURIComponent(codeId) +
+      "/revoke",
+    {},
+  );
+  return (out || {}) as Record<string, unknown>;
+}
+
+/**
+ * 尝试读取 Controller Agent 列表（GET /api/v1/agents）。
+ *
+ * #1811 当前没有列表端点（路由仅注册了 POST /agents 与 GET /agents/{id}）——
+ * 404/405 时返回 `{ items: [], unavailable: true }`，调用方回退本地名册诚实
+ * 展示；Controller 将来补上列表端点后无需改前端即可切换到权威列表。
+ */
+export async function listExternalAgents(): Promise<{
+  items: ExternalAgentInfo[];
+  unavailable: boolean;
+}> {
+  try {
+    const out = await controllerRequest("GET", "agents");
+    const data = out as
+      | unknown[]
+      | { items?: unknown[]; agents?: unknown[] }
+      | null
+      | undefined;
+    let raw: unknown[] | null = null;
+    if (Array.isArray(data)) raw = data;
+    else if (data && Array.isArray(data.items)) raw = data.items;
+    else if (data && Array.isArray(data.agents)) raw = data.agents;
+    if (!raw) return { items: [], unavailable: true };
+    const items: ExternalAgentInfo[] = [];
+    for (const entry of raw) {
+      if (!entry || typeof entry !== "object") continue;
+      const row = entry as Record<string, unknown>;
+      const id = String(row.id || row.name || "");
+      if (!id) continue;
+      items.push({ ...(row as unknown as ExternalAgentInfo), id });
+    }
+    return { items, unavailable: false };
+  } catch (err) {
+    const status = httpErrorStatus(err);
+    if (status === 404 || status === 405) {
+      return { items: [], unavailable: true };
+    }
+    throw err;
+  }
+}
+
 /** 本机绑定态（join 域端点；本地无绑定凭证 → bound=false 不抛）。 */
 export async function fetchJoinStatus(): Promise<JoinStatus> {
   const out = (await requestJson(
@@ -164,6 +244,41 @@ export async function fetchJoinStatus(): Promise<JoinStatus> {
     30000,
   )) as JoinStatus;
   return out || { bound: false };
+}
+
+/** C-4 兑换（前端 token 输入/一键入群用；响应含一次性秘密，调用方不得渲染）。 */
+export async function exchangeJoinCode(
+  code: string,
+  agentId?: string,
+): Promise<unknown> {
+  const body: Record<string, unknown> = { code };
+  if (agentId) body.agentId = agentId;
+  return await requestJson(
+    "/agentteams-proxy/join/exchange",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+    30000,
+  );
+}
+
+/** C-6 本机自助撤销（成功后插件清本地凭证与本机 Matrix 频道身份）。 */
+export async function revokeJoinBinding(
+  reason?: string,
+): Promise<Record<string, unknown>> {
+  const body = reason ? { reason } : {};
+  const out = await requestJson(
+    "/agentteams-proxy/join/revoke",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+    30000,
+  );
+  return (out || {}) as Record<string, unknown>;
 }
 
 /** 统一错误文案（Controller 4xx detail / 插件 502 detail）。 */

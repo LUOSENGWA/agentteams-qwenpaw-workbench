@@ -1064,4 +1064,70 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "解绑指令已送达": { en: "Unbind command delivered" },
   "凭证有效期至": { en: "credential valid until" },
   "请求失败": { en: "Request failed" },
+
+  // ── #1681 / 0.5.2-beta9.290: user-facing Join/Onboarding entry + admin
+  //    external-agent section (controller list attempt / join-code revoke) ──
+  "接入/纳管": { en: "Join / Onboarding" },
+  "此入口绑定的是本机 QwenPaw 助手的 AgentTeams 身份（外部纳管 Agent），不是人类管理员/用户登录；人类 L1/L2 登录在「配置」页单独管理，两套凭证互不混用。": {
+    en: "This entry binds the local QwenPaw assistant's AgentTeams identity (an external managed Agent), not the human admin/user login. Human L1/L2 login is managed separately on the Configuration page; the two credential sets never mix.",
+  },
+  "输入接入码并一键入群，把本机 QwenPaw 助手接入 AgentTeams（也可在聊天框输入 /join <接入码>）。接入码只提交给本机插件，不在页面或日志回显。": {
+    en: "Enter a join code and click one-click join to connect the local QwenPaw assistant to AgentTeams (or type /join <join-code> in chat). The join code is submitted only to the local plugin and is never echoed in the page or logs.",
+  },
+  "接入码（Token）": { en: "Join code (token)" },
+  "JN-…": { en: "JN-…" },
+  "一键入群": { en: "One-click join" },
+  "入群中…": { en: "Joining..." },
+  "请输入接入码": { en: "Enter a join code" },
+  "本机助手绑定态": { en: "Local assistant binding state" },
+  "刷新绑定态": { en: "Refresh binding state" },
+  "助手名称": { en: "Assistant name" },
+  "Homeserver": { en: "Homeserver" },
+  "本机 Matrix 频道 Agent": { en: "Local Matrix channel Agent" },
+  "已加入房间": { en: "Joined rooms" },
+  "解除绑定（撤销）": { en: "Remove binding (revoke)" },
+  "确认解除本机绑定？本机助手的绑定凭证将立即失效。": {
+    en: "Remove the local binding? The local assistant's binding credential will be invalidated immediately.",
+  },
+  "已解除本机绑定（已撤销）": { en: "Local binding removed (revoked)" },
+  "绑定成功：本机 QwenPaw 助手已接入 AgentTeams": {
+    en: "Binding succeeded: the local QwenPaw assistant is now connected to AgentTeams",
+  },
+  "本机绑定已撤销或已失效；可重新输入接入码完成绑定（同一 Agent 身份保留，无需重新创建）。": {
+    en: "The local binding was revoked or is no longer valid; enter a new join code to bind again (the same Agent identity is kept, no need to recreate it).",
+  },
+  "本机尚未绑定。输入接入码完成绑定，或在 QwenPaw 聊天框输入 /join <接入码>。": {
+    en: "This machine is not bound. Enter a join code to bind, or type /join <join-code> in the QwenPaw chat.",
+  },
+  "团队与任务": { en: "Team & tasks" },
+  "助手任务/进度接口尚未就绪（等待 controller 的 Team/Task/auth 支持）；当前只展示真实绑定身份，不伪造任务数据。": {
+    en: "Assistant task/progress API not ready yet (waiting for controller Team/Task/auth support); only the real bound identity is shown and no task data is fabricated.",
+  },
+  "绑定后在这里显示本机助手的团队与任务。": {
+    en: "After binding, the local assistant's team and tasks will appear here.",
+  },
+  "外部纳管助手 Agent（owner=human，runtime=qwenpaw；role=assistant 为本地助手，worker 为团队成员）。": {
+    en: "Externally managed assistant Agent (owner=human, runtime=qwenpaw; role=assistant is the local assistant, worker is a team member).",
+  },
+  "Controller Agent 列表（GET /api/v1/agents，权威）": {
+    en: "Controller Agent list (GET /api/v1/agents, authoritative)",
+  },
+  "Controller 无 Agent 列表端点（GET /api/v1/agents → 404/405）= 本地名册（逐 Agent 权威读）": {
+    en: "Controller has no Agent list endpoint (GET /api/v1/agents → 404/405) = local roster (authoritative read per Agent)",
+  },
+  "Controller 尚未提供 Agent 列表 API，已诚实回退本地名册；不显示未验证的 Agent。": {
+    en: "The Controller does not provide an Agent list API yet; honestly falling back to the local roster. Unverified Agents are not displayed.",
+  },
+  "读取 Controller Agent 列表失败，回退本地名册：": {
+    en: "Failed to read the Controller Agent list; falling back to the local roster: ",
+  },
+  "请选择团队": { en: "Select a team" },
+  "团队名": { en: "Team name" },
+  "团队列表不可用，请手动输入团队名": {
+    en: "Team list unavailable; enter the team name manually",
+  },
+  "确认撤销该接入码？撤销后立即失效，不可再兑换。": {
+    en: "Revoke this join code? It becomes invalid immediately and can no longer be exchanged.",
+  },
+  "接入码已撤销": { en: "Join code revoked" },
 };
