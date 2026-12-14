@@ -53,7 +53,10 @@ import { useForceReload } from "../lib/useForceReload";
 import {
   buildDshEntryConfig,
   buildDshEntryDraft,
+  dshEntryDraftFromConfig,
   dshEntryCurrentConfig,
+  filterDshEntryFields,
+  parseDshEntryConfigText,
   type DshEntryDraft,
 } from "../lib/dshEntryDraft";
 import { PackageIcon } from "./icons";
@@ -101,8 +104,8 @@ function WorkerDshPluginsPanel({
   const [acting, setActing] = React.useState(false);
   const [opResult, setOpResult] = React.useState<OpResult | null>(null);
   const [task, setTask] = React.useState<WorkerDshPluginTaskView | null>(null);
-  // 动态 entry-config surface（controller dsh-config-surface）：可写 allowlist
-  // 条目的字段/默认值/类型由 worker 自己的 dump schema 给出。
+  // 动态 entry-config surface（controller dsh-config-surface）：可写条目的
+  // 字段/默认值/类型由 worker 自己的 dump schema 给出（schema-driven，无 curated allowlist）。
   const [surface, setSurface] = React.useState<WorkerDshEntrySurfaceResult | null>(null);
   const [entryCtx, setEntryCtx] = React.useState<{
     entry: WorkerDshEntrySurfaceEntry;
@@ -351,7 +354,7 @@ function WorkerDshPluginsPanel({
     }
   };
 
-  // ── 动态 entry-config（allowlist 条目）：结构化表单 + 原生条目兜底共用 ──
+  // ── 动态 entry-config（schema-driven 可写条目）：结构化表单 + 原生条目兜底共用 ──
   const openEntry = (
     entry: WorkerDshEntrySurfaceEntry,
     mode: "form" | "json" = "form",
@@ -390,7 +393,18 @@ function WorkerDshPluginsPanel({
       });
       return;
     }
-    setEntryCtx({ ...entryCtx, mode: "form", draft: entryCtx.initial });
+    // JSON → Form：把当前 JSON 文本解析回草稿，不静默丢掉 JSON 编辑。
+    const parsed = parseDshEntryConfigText(entryCtx.jsonText);
+    if (!parsed.ok) {
+      setEntryErr(tr("配置必须是合法 JSON 对象"));
+      return;
+    }
+    const converted = dshEntryDraftFromConfig(entryCtx.entry, parsed.config);
+    if (!converted.ok) {
+      setEntryErr(tr("字段值必须是合法 JSON") + " · " + converted.field);
+      return;
+    }
+    setEntryCtx({ ...entryCtx, mode: "form", draft: converted.draft });
   };
 
   const saveEntry = async (): Promise<void> => {
@@ -398,18 +412,14 @@ function WorkerDshPluginsPanel({
     const { entry } = entryCtx;
     let config: Record<string, unknown>;
     if (entryCtx.mode === "json") {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(entryCtx.jsonText || "{}");
-      } catch {
+      const parsed = parseDshEntryConfigText(entryCtx.jsonText);
+      if (!parsed.ok) {
         setEntryErr(tr("配置必须是合法 JSON 对象"));
         return;
       }
-      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-        setEntryErr(tr("配置必须是合法 JSON 对象"));
-        return;
-      }
-      config = parsed as Record<string, unknown>;
+      // controller 只接受 entry.fields 内的 key；旧 patch 里的隐藏字段
+      // 不能原样回传（422 unknown field），保存前统一裁到可写字段。
+      config = filterDshEntryFields(entry, parsed.config);
     } else {
       const built = buildDshEntryConfig(
         entry,
@@ -905,5 +915,4 @@ function WorkerDshPluginsPanel({
 }
 
 export default WorkerDshPluginsPanel;
-
 

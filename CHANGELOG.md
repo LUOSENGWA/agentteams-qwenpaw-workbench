@@ -1,3 +1,12 @@
+## 0.5.2-beta9.284（2026-12-14）：修复 DSH entry 配置保存被旧隐藏 key 卡 422、以及 JSON↔Form 切换静默丢失 JSON 编辑。
+
+- **`lib/dshEntryDraft.ts`**：`buildDshEntryConfig` 改为只从 `entry.fields`（schema 暴露字段）构建 payload，不再 `{ ...current }` 把旧 patch 里的隐藏/未知 key 原样回传；新增 `filterDshEntryFields` / `parseDshEntryConfigText` / `dshEntryDraftFromConfig`，JSON 模式保存同样裁掉未知 key，JSON→Form 切换解析当前 JSON 并应用到草稿（保留字段删除与“未设置”语义）。
+- **`WorkerDshPluginsPanel.tsx`**：表单 / JSON 切换不再把 draft 重置回 initial；JSON 解析失败或字段类型不符时留在 JSON 模式并显示错误；注释移除 allowlist 残留（改为 schema-driven）。
+- **测试**：新增 `frontend/tests/dshEntryDraft.test.mts`（5 用例：隐藏 key 过滤、默认值/null 保留、JSON→Form 保留编辑与删除语义、非法类型拒绝、JSON 解析与字段过滤）。
+- **i18n**：无新增 key，DICT 不变。
+- **验证**：tsc 0 / i18n 门绿 / vitest-gate 8/8 / node --test 5/5 / vite build OK；双端部署 .284 并核对 health；`ui-dsh-config-v2-probe.py` 与 `ui-dsh-entries-probe.py` 通过。
+- **版本**：plugin.json + frontend/package.json → 0.5.2-beta9.284；dist 重建。
+
 ## 0.5.2-beta9.283（2026-12-14）：DSH 原生配置改为结构化「插件与功能」设置（Agent 循环 / Agent 团队 / 子代理 / Shell / Web 搜索与抓取 / 上下文压缩 / 系统提示词）；模型与 Provider 继续走统一 ModelPicker，Native entries 保留全量兜底与 JSON 编辑。
 
 - **`WorkerDshPluginsPanel.tsx`**：在「Worker 插件（DSH）」内新增 surface 驱动的「插件与功能」折叠区：按 DSH 原生插件分组（agent-loop / agent-team / subagent / bash-sandbox / web / web-fetch-http / compaction-basic / system-prompt），字段按 surface `types` 出 Switch / InputNumber / Input / JSON 控件，标签与帮助走 i18n；每个 entry 独立保存（只写改动字段并保留既有 loader patch），写后重拉 surface 热刷新。

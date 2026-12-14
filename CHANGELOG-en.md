@@ -1,3 +1,12 @@
+## 0.5.2-beta9.284 (2026-12-14): fix DSH entry-config saves blocked by 422 on stale hidden keys, and JSON↔Form switching silently discarding JSON edits.
+
+- **`lib/dshEntryDraft.ts`**: `buildDshEntryConfig` now builds the payload from `entry.fields` only (the schema-exposed fields) instead of copying `{ ...current }` and sending obsolete hidden/unknown keys back; added `filterDshEntryFields` / `parseDshEntryConfigText` / `dshEntryDraftFromConfig`. JSON-mode saves are filtered the same way, and JSON→Form switching parses the current JSON into the draft while preserving field-deletion and "unset" semantics.
+- **`WorkerDshPluginsPanel.tsx`**: Form/JSON switching no longer resets the draft to initial; invalid JSON or a field type mismatch keeps JSON mode open and shows an error; stale allowlist wording in comments is now schema-driven.
+- **Tests**: new `frontend/tests/dshEntryDraft.test.mts` (5 cases: hidden-key filtering, defaults/null preserved, JSON→Form preserves edits and deletions, invalid types rejected, JSON parsing/field filtering).
+- **i18n**: no new keys; DICT unchanged.
+- **Verification**: tsc 0 / i18n gate green / vitest-gate 8/8 / node --test 5/5 / vite build OK; deployed .284 to both instances with health verified; `ui-dsh-config-v2-probe.py` and `ui-dsh-entries-probe.py` pass.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.284; dist rebuilt.
+
 ## 0.5.2-beta9.283 (2026-12-14): DSH native settings restructured into a proper "Plugins & features" section (Agent loop / Agent team / Subagent / Shell / Web search & fetch / Context compaction / System prompt); models/providers keep using the shared ModelPicker, and Native entries remains the full fallback with JSON editing.
 
 - **`WorkerDshPluginsPanel.tsx`**: added a surface-driven "Plugins & features" collapse inside Worker Plugins (DSH): groups by DSH native plugin (agent-loop / agent-team / subagent / bash-sandbox / web / web-fetch-http / compaction-basic / system-prompt), renders Switch / InputNumber / Input / JSON controls by the surface field types, with i18n labels and help. Each entry saves independently (only changed fields, existing loader patch preserved) and reloads the surface afterwards.

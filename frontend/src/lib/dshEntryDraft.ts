@@ -73,7 +73,9 @@ function readDshFieldValue(
 ): DshFieldReadResult {
   const type = dshFieldType(entry, field);
   if (type === "boolean") {
-    return { ok: true, value: draft.values[field] === true };
+    const v = draft.values[field];
+    // undefined = 该字段未出现在 JSON 配置中（表单切换时保留“未设置”语义）。
+    return { ok: true, value: typeof v === "boolean" ? v : undefined };
   }
   if (type === "integer" || type === "number") {
     const v = draft.values[field];
@@ -108,9 +110,88 @@ export function sameDshEntryValue(a: unknown, b: unknown): boolean {
   }
 }
 
+/** 解析 entry 的 JSON 编辑文本（必须是 JSON 对象）。 */
+export function parseDshEntryConfigText(
+  text: string,
+): { ok: true; config: Record<string, unknown> } | { ok: false } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text || "{}");
+  } catch {
+    return { ok: false };
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false };
+  }
+  return { ok: true, config: parsed as Record<string, unknown> };
+}
+
 /**
- * 由草稿构建 loader patch config：保留当前补丁中其它字段；只写入用户改动过
- * 或补丁中已有的字段，未改动的默认值不落盘。JSON 字段非法时返回字段名。
+ * 过滤为 entry 暴露的 schema 字段：controller 只接受 entry.fields 内的 key，
+ * 其它 key（旧 patch 里已隐藏的字段）会得到 422 unknown field。
+ */
+export function filterDshEntryFields(
+  entry: WorkerDshEntrySurfaceEntry,
+  config: Record<string, unknown>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const field of entry.fields ?? []) {
+    if (Object.prototype.hasOwnProperty.call(config, field)) {
+      out[field] = config[field];
+    }
+  }
+  return out;
+}
+
+/**
+ * JSON 配置 → 表单草稿（JSON→Form 切换时保留编辑）。
+ * 未出现的字段写成“未设置”（boolean/number = undefined，其余 = ""），
+ * 这样保存时会删除该 key，而不是把它写成 schema 默认值。
+ */
+export function dshEntryDraftFromConfig(
+  entry: WorkerDshEntrySurfaceEntry,
+  config: Record<string, unknown>,
+): { ok: true; draft: DshEntryDraft } | { ok: false; field: string } {
+  const draft: DshEntryDraft = { values: {}, json: {} };
+  for (const field of entry.fields ?? []) {
+    const type = dshFieldType(entry, field);
+    const present =
+      Object.prototype.hasOwnProperty.call(config, field) &&
+      config[field] !== undefined &&
+      config[field] !== null;
+    const raw = config[field];
+    if (!present) {
+      if (type === "boolean" || type === "integer" || type === "number") {
+        draft.values[field] = undefined;
+      } else if (type === "string") {
+        draft.values[field] = "";
+      } else {
+        draft.json[field] = "";
+      }
+      continue;
+    }
+    if (type === "boolean") {
+      if (typeof raw !== "boolean") return { ok: false, field };
+      draft.values[field] = raw;
+    } else if (type === "integer" || type === "number") {
+      if (typeof raw !== "number" || !Number.isFinite(raw)) {
+        return { ok: false, field };
+      }
+      draft.values[field] = raw;
+    } else if (type === "string") {
+      if (typeof raw !== "string") return { ok: false, field };
+      draft.values[field] = raw;
+    } else {
+      draft.json[field] = JSON.stringify(raw, null, 2);
+    }
+  }
+  return { ok: true, draft };
+}
+
+/**
+ * 由草稿构建 loader patch config：只输出该 entry 暴露的 schema 字段（未知
+ * key 会被 controller 以 422 拒绝，旧 patch 中的隐藏字段不再回传）；显式
+ * null 保持原样，未改动的默认值不落盘。JSON 字段非法时返回字段名。
  */
 export function buildDshEntryConfig(
   entry: WorkerDshEntrySurfaceEntry,
@@ -118,7 +199,7 @@ export function buildDshEntryConfig(
   initial: DshEntryDraft,
   current: Record<string, unknown>,
 ): { ok: true; config: Record<string, unknown> } | { ok: false; field: string } {
-  const config: Record<string, unknown> = { ...current };
+  const config: Record<string, unknown> = {};
   for (const field of entry.fields ?? []) {
     const after = readDshFieldValue(entry, field, draft);
     if (!after.ok) return after;
@@ -128,9 +209,9 @@ export function buildDshEntryConfig(
     if (empty) {
       // 显式写入的 null（= 使用默认值）在表单未改动时保持原样。
       if (inCurrent && (current[field] === null || current[field] === undefined)) {
+        config[field] = current[field];
         continue;
       }
-      delete config[field];
       continue;
     }
     if (
@@ -139,8 +220,6 @@ export function buildDshEntryConfig(
       !sameDshEntryValue(after.value, before.value)
     ) {
       config[field] = after.value;
-    } else {
-      delete config[field];
     }
   }
   return { ok: true, config };
