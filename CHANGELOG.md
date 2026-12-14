@@ -1,3 +1,11 @@
+## 0.5.2-beta9.268（1.2.9+ 统一线 · 批次 9 子批 268：teams/sync ETag/304 · 2026-12-14）
+
+> 背景：前端 `fetchTeamsSync` 已按 ETag 发条件请求，但 connector `/teams/sync` 从未返回 ETag → 每次 15s 再验证都回 200 全量房间树。
+
+- **后端**：`/teams/sync` 返回稳定 ETag（排除 cached/elapsed 的 payload sha256）+ `Cache-Control: no-cache`；`If-None-Match` 命中 → **304 空体**；`force=true` 仍 200 全量。
+- **效果**：稳态房间列表再验证从全量 JSON 降为 304；live QP002 `ETag → 304`、force 200。
+- **版本**：0.5.2-beta9.268；dist 重建。
+
 ## 0.5.2-beta9.267（1.2.9+ 统一线 · 批次 9 子批 267：房间消息翻页/追平游标 · 2026-12-14）
 
 > 背景：.266 已让聊天页拿到 raw chunk/end；但 connector `room_messages` 未接收 `from`/`dir`，每次仍回最新页 → “Load earlier messages”/断连追平实际无法前进。
