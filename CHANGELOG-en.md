@@ -1,3 +1,12 @@
+## 0.5.2-beta9.287 (2026-12-14): external-agent join wires the Matrix channel into the local agent and the chat reply no longer exposes the password.
+
+- **Channel wiring**: new `agentteams_connector/join_channel.py` uses the host's existing config API (`load_agent_config` / `save_agent_config`, `ChannelConfig` / `MatrixConfig`) to write the exchange response's `homeserver` / `user_id` / `access_token` / `password` into the current (or target) agent's `channels.matrix` and enable it. `/join` uses `HookContext.agent_id`; the HTTP exchange accepts an optional `agentId` (falls back to the active agent), and the host config watcher hot-reloads the channel.
+- **Secret redaction**: `/join` replies now return only a summary (team/role, account, homeserver, channel-apply result) instead of concatenating `matrix.password` into the chat message. Password, access token and binding token stay in local `binding.json` (700 dir, 600 file) and in the intentionally designed HTTP responses.
+- **Normalization and cleanup**: exchange/status/reply share one team/role parse (fixes "team: None"); `binding.json` stores team/role plus the applied `channelAgentId`. The binding path derives dynamically from `config._CONFIG_DIR`; revoke, status 401/403 (including detection after admin unbind) and a failed startup binding check remove the local binding and clear the matching agent's Matrix channel identity (validated against the bound userId).
+- **Tests**: new `tests/test_join_api_1681.py` (16 cases); full pytest **896 passed** (1 warning); `py_compile` / `git diff --check` pass.
+- **Verification**: tsc 0 / i18n gate (DICT=3828 missing=0 dup=0) / vitest-gate 8/8 / node tests 16/16 / vite build OK; deployed .287 to both instances with health/manifest verified.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.287; dist rebuilt.
+
 ## 0.5.2-beta9.286 (2026-12-14): project sort/group sync across the project sidebar, home workflow overview, project-scope workflow panel and artifacts panel.
 
 - **One persisted sort source**: `lib/projectSort.ts` gains `useProjectSortSettings` (same-tab custom event + cross-tab storage subscription). The project sidebar sort Segmented now initializes from `readProjectSort` and persists via `writeProjectSort` (previously it never wrote the setting while the home overview only read it, so the two pages drifted). The home overview and artifacts panel reuse the same setting and refresh live.

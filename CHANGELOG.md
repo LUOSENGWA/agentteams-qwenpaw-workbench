@@ -1,3 +1,12 @@
+## 0.5.2-beta9.287（2026-12-14）：外部纳管 Agent 的 `/join` 将 Matrix 频道配置接入本地 Agent，聊天回复不再输出密码。
+
+- **频道接线**：新增 `agentteams_connector/join_channel.py`，通过宿主既有配置 API（`load_agent_config` / `save_agent_config`、`ChannelConfig` / `MatrixConfig`）把 exchange 返回的 `homeserver` / `user_id` / `access_token` / `password` 写入当前（或目标）Agent 的 `channels.matrix` 并启用；`/join` 使用 `HookContext.agent_id`，HTTP exchange 支持可选 `agentId`（缺省回退活动 Agent），宿主 config watcher 随后热加载频道。
+- **凭据脱敏**：`/join` 聊天回复只返回 team/role、账号、homeserver 与频道应用结果摘要，不再把 `matrix.password` 拼进聊天消息；密码、access token、绑定 token 仅保留在本地 `binding.json`（目录 700、文件 600）与设计内的 HTTP 响应中。
+- **归一化与清理**：统一 exchange/status/reply 的 team/role 解析（修复显示“团队：None”），`binding.json` 保存 team/role 与应用得到的 `channelAgentId`；绑定路径按 `config._CONFIG_DIR` 动态派生；revoke、status 401/403（含 admin unbind 后检测）与 startup 绑定检查失效时，删除本地绑定并按绑定 userId 清理对应 Agent 的 Matrix 频道身份。
+- **测试**：新增 `tests/test_join_api_1681.py`（16 用例）；全量 pytest **896 passed**（1 warning）；`py_compile` / `git diff --check` 通过。
+- **验证**：tsc 0 / i18n 门（DICT=3828 缺0重0）/ vitest-gate 8/8 / node 测试 16/16 / vite build OK；双端部署 .287 并核对 health/manifest。
+- **版本**：plugin.json + frontend/package.json → 0.5.2-beta9.287；dist 重建。
+
 ## 0.5.2-beta9.286（2026-12-14）：项目排序/分组跨页同步——项目页左栏、首页工作流总图、项目页团队范围图、产物面板统一持久化排序与分组顺序。
 
 - **单一排序源**：`lib/projectSort.ts` 新增 `useProjectSortSettings`（同页自定义事件 + 跨标签页 storage 订阅）；项目页左栏排序 Segmented 首次从 `readProjectSort` 初始化、切换即 `writeProjectSort` 持久化（此前项目页从不写该设置，首页总图只读存储，两页排序状态与顺序漂移）。首页总图与产物面板复用同一设置并实时刷新。
