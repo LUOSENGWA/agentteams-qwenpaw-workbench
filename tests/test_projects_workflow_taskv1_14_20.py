@@ -142,6 +142,7 @@ def test_sweep_taskv1_normalized_and_grouped(monkeypatch):
         "assigned_to": "w1",
         "summary": "干步骤一",
         "title": "步骤一",
+        "task_kind": "main",
     }
     assert d2["status"] == "cancelled"
     assert d2["cancel_reason"] == "验收不通过"
