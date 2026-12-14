@@ -1,3 +1,5 @@
+## 0.5.2-beta9.280（2026-12-14）：`invalidate_data_caches` 账号切换时补清 `_room_name_cache` / `_room_name_neg`（此前漏清）。
+
 ## 0.5.2-beta9.279（1.2.9+ 统一线 · 批次 9 子批 279：房间改名后 connector 房名缓存失效（S 面补齐）· 2026-12-14）
 
 - **`approval_api.py` catch-all proxy**：matrix state 写入成功且路径为 `/state/m.room.name` 时，pop `_room_name_cache[roomId]`（live_api 的房名缓存无 TTL → 改名后仍读旧名）。

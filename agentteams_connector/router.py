@@ -530,6 +530,9 @@ def invalidate_data_caches(reason: str = "") -> None:
             c["ts"] = 0.0
             if "ttl" in c:
                 c["ttl"] = _ROOMS_CACHE_TTL
+    # 房间名缓存也属于"按账号返回的数据"（无 TTL），账号切换后一并清空。
+    _room_name_cache.clear()
+    _room_name_neg.clear()
     logger.info("data caches invalidated (%s)", reason or "no reason")
 
 

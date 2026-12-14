@@ -1,3 +1,5 @@
+## 0.5.2-beta9.280 (2026-12-14): `invalidate_data_caches` now also clears `_room_name_cache` / `_room_name_neg` on account switch (previously missed).
+
 ## 0.5.2-beta9.279 (1.2.9+ unified line · batch 9.279: invalidate the connector room-name cache after room rename · 2026-12-14)
 
 - **`approval_api.py` catch-all proxy**: when a matrix state write succeeds on `/state/m.room.name`, pop `_room_name_cache[roomId]` (the live_api room-name cache has no TTL, so a rename could keep showing the old name).
