@@ -582,7 +582,7 @@ export async function fetchRoomMessagesCatchup(
   opts: { pageSize?: number; maxPages?: number } = {},
 ): Promise<RoomMessage[]> {
   const pageSize = Math.max(1, Math.min(100, Math.trunc(opts.pageSize ?? 50)));
-  const maxPages = Math.max(1, Math.min(20, Math.trunc(opts.maxPages ?? 6)));
+  const maxPages = Math.max(1, Math.min(20, Math.trunc(opts.maxPages ?? 10)));
   const byId = new Map<string, RoomMessage>();
   let from: string | undefined;
   for (let pageNo = 0; pageNo < maxPages; pageNo += 1) {
