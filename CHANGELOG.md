@@ -1,3 +1,11 @@
+## 0.5.2-beta9.277（1.2.9+ 统一线 · 批次 9 子批 277：DSH 插件写操作后 entry surface 缓存失效（热刷新补齐）· 2026-12-14）
+
+> 背景（A 面动态 entry surface 的「热跟随」缺口）：`.276` 的「Native entries」读 `dsh-config-surface` 走 30s 缓存（tag `worker-dsh-entry-surface`），但 DSH 插件 install/remove（异步任务）与插件配置写入只失效 `worker-dsh-plugins` ⇒ 插件集合变化后（inventory_hash 应变）面板 30s 内仍显示旧 entry 列表。
+
+- **`worker.ts`**：`startWorkerDshPluginOperation`（install/remove POST）与 `updateWorkerDshPluginConfig`（插件配置 PUT）成功后同时失效 `worker-dsh-entry-surface`（与 `worker-dsh-plugins` 同批）；插件操作完成回执后 `load()` 重新拉取的 surface 即为最新 inventory（无需刷新页面）。
+- **验证**：tsc 0 / i18n 门 DICT=3729 缺0重0 / vitest-gate 8/8 / vite build OK；双端部署 .277 + health 双端 .277。
+- **版本**：plugin.json + frontend/package.json → 0.5.2-beta9.277；dist 重建。
+
 ## 0.5.2-beta9.276（1.2.9+ 统一线 · 批次 9 子批 276：DSH 原生配置项动态表单（dsh-config-surface 消费；插件即配置面第一步 UI）· 2026-12-14）
 
 > 背景（用户「Pi/DSH 配置面还没做好」+ item 1621 controller 动态 entry-config surface）：DSH headless profile 的配置面由 loader entries 构成（live dump 111 entries / 77 schemaful），此前工作台只能查看 Profile schema 只读折叠区，无法配置原生设置（Agent loop / Subagent / Shell / Web search 等）。本批把 controller 的 dsh-config-surface 接到工作台：Worker 插件（DSH）面板新增「原生配置项（entries）」折叠区，按 allowlist 列出可写 entry（agent-loop / subagent / bash-sandbox / web / web-fetch-http / compaction-basic / system-prompt），字段/默认值/类型来自 worker 自己的 dump schema。

@@ -1122,7 +1122,8 @@ export async function updateWorkerDshPluginConfig(
     },
     120_000,
   )) as Record<string, unknown>;
-  invalidateTags(["worker-dsh-plugins"]);
+  // 插件集合变化会改变 dsh-config-surface 的 inventory_hash，一并失效。
+  invalidateTags(["worker-dsh-plugins", "worker-dsh-entry-surface"]);
   return r;
 }
 
@@ -1145,7 +1146,7 @@ export async function startWorkerDshPluginOperation(
     },
     30_000,
   )) as Record<string, unknown>;
-  invalidateTags(["worker-dsh-plugins"]);
+  invalidateTags(["worker-dsh-plugins", "worker-dsh-entry-surface"]);
   return r;
 }
 

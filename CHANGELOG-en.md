@@ -1,3 +1,11 @@
+## 0.5.2-beta9.277 (1.2.9+ unified line · batch 9.277: invalidate the DSH entry-surface cache after plugin writes (hot-follow) · 2026-12-14)
+
+> **Background** (hot-follow gap in the dynamic entry surface): in .276 the "Native entries" section reads `dsh-config-surface` through a 30s cache (tag `worker-dsh-entry-surface`), but DSH plugin install/remove (async task) and plugin-config writes only invalidated `worker-dsh-plugins`, so after the plugin set changed (inventory_hash should change) the panel showed the stale entry list for up to 30s.
+
+- **`worker.ts`**: `startWorkerDshPluginOperation` (install/remove POST) and `updateWorkerDshPluginConfig` (plugin config PUT) now also invalidate `worker-dsh-entry-surface` on success; the `load()` after the operation receipt then fetches the fresh inventory (no page refresh needed).
+- **Verification**: tsc 0 / i18n gate DICT=3729 missing=0 dup=0 / vitest-gate 8/8 / vite build OK; both QwenPaw instances deployed .277 + health both .277.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.277; dist rebuilt.
+
 ## 0.5.2-beta9.276 (1.2.9+ unified line · batch 9.276: DSH native entry-config dynamic form (dsh-config-surface consumer; first UI slice of plugin-is-everything) · 2026-12-14)
 
 > **Background** (user: "Pi/DSH config surface is not done yet" + item 1621 controller dynamic entry-config surface): the DSH headless profile config surface is composed of loader entries (live dump: 111 entries / 77 schemaful). The workbench previously only exposed a read-only "Profile schema" collapse, so native settings (Agent loop / Subagent / Shell / Web search …) could not be configured. This batch wires the controller's dsh-config-surface into the workbench: the Worker Plugins (DSH) panel gains a "Native entries" collapse that lists the allowlisted writable entries (agent-loop / subagent / bash-sandbox / web / web-fetch-http / compaction-basic / system-prompt) with field names, defaults and JSON types taken from the worker's own dump schema.
