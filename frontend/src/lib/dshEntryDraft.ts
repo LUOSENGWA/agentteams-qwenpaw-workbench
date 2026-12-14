@@ -1,6 +1,14 @@
 // DSH entry-config draft helpers — shared by the structured feature form and
-// the native-entry editor (type-driven field controls stay in the components).
+// the native-entry editor. Field controls and validation live in
+// ./dshFieldSchema.ts; this module only maps draft values to/from entry
+// config (defaults, explicit null, JSON fields, and "unset" semantics).
 import type { WorkerDshEntrySurfaceEntry } from "../api/domains/worker";
+import {
+  dshEntryFieldMeta,
+  dshFieldControl,
+  dshFieldUsesJson,
+  type DshFieldMeta,
+} from "./dshFieldSchema.ts";
 
 export interface DshEntryDraft {
   values: Record<string, unknown>;
@@ -37,6 +45,10 @@ export function dshEntryCurrentConfig(
     : {};
 }
 
+function usesJson(meta: DshFieldMeta): boolean {
+  return dshFieldUsesJson(meta);
+}
+
 /** 建立字段草稿：loader patch 现值优先，否则用 dump schema 默认值。 */
 export function buildDshEntryDraft(
   entry: WorkerDshEntrySurfaceEntry,
@@ -46,21 +58,33 @@ export function buildDshEntryDraft(
   const values: Record<string, unknown> = {};
   const json: Record<string, string> = {};
   for (const field of entry.fields ?? []) {
-    const type = dshFieldType(entry, field);
-    const initial = field in current ? current[field] : defaults[field];
-    if (type === "boolean") values[field] = initial === true;
-    else if (type === "integer" || type === "number")
+    const meta = dshEntryFieldMeta(entry, field);
+    const control = dshFieldControl(meta);
+    const initial = Object.prototype.hasOwnProperty.call(current, field)
+      ? current[field]
+      : defaults[field];
+    if (usesJson(meta)) {
+      json[field] =
+        initial === undefined ? "" : JSON.stringify(initial, null, 2);
+      continue;
+    }
+    if (initial === null) {
+      values[field] = null;
+      continue;
+    }
+    if (control.kind === "boolean") {
+      values[field] = typeof initial === "boolean" ? initial : false;
+    } else if (control.kind === "number") {
       values[field] =
         typeof initial === "number" && Number.isFinite(initial)
           ? initial
           : undefined;
-    else if (type === "string")
+    } else if (control.kind === "string") {
       values[field] = typeof initial === "string" ? initial : "";
-    else
-      json[field] =
-        initial === undefined || initial === null
-          ? ""
-          : JSON.stringify(initial, null, 2);
+    } else {
+      // enums and scalar unions keep their literal/number/boolean values.
+      values[field] = initial;
+    }
   }
   return { values, json };
 }
@@ -71,30 +95,35 @@ function readDshFieldValue(
   field: string,
   draft: DshEntryDraft,
 ): DshFieldReadResult {
-  const type = dshFieldType(entry, field);
-  if (type === "boolean") {
-    const v = draft.values[field];
-    // undefined = 该字段未出现在 JSON 配置中（表单切换时保留“未设置”语义）。
-    return { ok: true, value: typeof v === "boolean" ? v : undefined };
+  const meta = dshEntryFieldMeta(entry, field);
+  if (usesJson(meta)) {
+    const raw = (draft.json[field] ?? "").trim();
+    if (raw === "") return { ok: true, value: undefined };
+    try {
+      return { ok: true, value: JSON.parse(raw) };
+    } catch {
+      return { ok: false, field };
+    }
   }
-  if (type === "integer" || type === "number") {
-    const v = draft.values[field];
+  const value = draft.values[field];
+  if (value === undefined || value === null) {
+    return { ok: true, value };
+  }
+  const control = dshFieldControl(meta);
+  if (control.kind === "boolean") {
+    return { ok: true, value: typeof value === "boolean" ? value : undefined };
+  }
+  if (control.kind === "number") {
     return {
       ok: true,
-      value: typeof v === "number" && Number.isFinite(v) ? v : undefined,
+      value:
+        typeof value === "number" && Number.isFinite(value) ? value : undefined,
     };
   }
-  if (type === "string") {
-    const v = draft.values[field];
-    return { ok: true, value: typeof v === "string" ? v : "" };
+  if (control.kind === "string") {
+    return { ok: true, value: typeof value === "string" ? value : "" };
   }
-  const raw = (draft.json[field] ?? "").trim();
-  if (raw === "") return { ok: true, value: undefined };
-  try {
-    return { ok: true, value: JSON.parse(raw) };
-  } catch {
-    return { ok: false, field };
-  }
+  return { ok: true, value };
 }
 
 export function sameDshEntryValue(a: unknown, b: unknown): boolean {
@@ -145,8 +174,9 @@ export function filterDshEntryFields(
 
 /**
  * JSON 配置 → 表单草稿（JSON→Form 切换时保留编辑）。
- * 未出现的字段写成“未设置”（boolean/number = undefined，其余 = ""），
- * 这样保存时会删除该 key，而不是把它写成 schema 默认值。
+ * 未出现的字段写成“未设置”（boolean/number/enum/union = undefined，
+ * string = ""），这样保存时会删除该 key，而不是把它写成 schema 默认值。
+ * 显式 null 保留为 null（nullable 字段的“使用默认值”语义）。
  */
 export function dshEntryDraftFromConfig(
   entry: WorkerDshEntrySurfaceEntry,
@@ -154,35 +184,41 @@ export function dshEntryDraftFromConfig(
 ): { ok: true; draft: DshEntryDraft } | { ok: false; field: string } {
   const draft: DshEntryDraft = { values: {}, json: {} };
   for (const field of entry.fields ?? []) {
-    const type = dshFieldType(entry, field);
+    const meta = dshEntryFieldMeta(entry, field);
+    const control = dshFieldControl(meta);
     const present =
       Object.prototype.hasOwnProperty.call(config, field) &&
-      config[field] !== undefined &&
-      config[field] !== null;
+      config[field] !== undefined;
     const raw = config[field];
     if (!present) {
-      if (type === "boolean" || type === "integer" || type === "number") {
-        draft.values[field] = undefined;
-      } else if (type === "string") {
-        draft.values[field] = "";
-      } else {
-        draft.json[field] = "";
-      }
+      if (usesJson(meta)) draft.json[field] = "";
+      else if (control.kind === "string") draft.values[field] = "";
+      else draft.values[field] = undefined;
       continue;
     }
-    if (type === "boolean") {
+    if (raw === null) {
+      if (usesJson(meta)) draft.json[field] = "null";
+      else draft.values[field] = null;
+      continue;
+    }
+    if (usesJson(meta)) {
+      draft.json[field] = JSON.stringify(raw, null, 2);
+      continue;
+    }
+    if (control.kind === "boolean") {
       if (typeof raw !== "boolean") return { ok: false, field };
       draft.values[field] = raw;
-    } else if (type === "integer" || type === "number") {
+    } else if (control.kind === "number") {
       if (typeof raw !== "number" || !Number.isFinite(raw)) {
         return { ok: false, field };
       }
       draft.values[field] = raw;
-    } else if (type === "string") {
+    } else if (control.kind === "string") {
       if (typeof raw !== "string") return { ok: false, field };
       draft.values[field] = raw;
     } else {
-      draft.json[field] = JSON.stringify(raw, null, 2);
+      if (typeof raw === "object") return { ok: false, field };
+      draft.values[field] = raw;
     }
   }
   return { ok: true, draft };
@@ -191,7 +227,8 @@ export function dshEntryDraftFromConfig(
 /**
  * 由草稿构建 loader patch config：只输出该 entry 暴露的 schema 字段（未知
  * key 会被 controller 以 422 拒绝，旧 patch 中的隐藏字段不再回传）；显式
- * null 保持原样，未改动的默认值不落盘。JSON 字段非法时返回字段名。
+ * null 保持原样，未改动的默认值不落盘；required 字段即使等于默认值也落盘，
+ * 因为 controller 拒绝缺少 required 的整块 config。JSON 字段非法时返回字段名。
  */
 export function buildDshEntryConfig(
   entry: WorkerDshEntrySurfaceEntry,
@@ -201,24 +238,20 @@ export function buildDshEntryConfig(
 ): { ok: true; config: Record<string, unknown> } | { ok: false; field: string } {
   const config: Record<string, unknown> = {};
   for (const field of entry.fields ?? []) {
+    const meta = dshEntryFieldMeta(entry, field);
+    const control = dshFieldControl(meta);
     const after = readDshFieldValue(entry, field, draft);
     if (!after.ok) return after;
     const before = readDshFieldValue(entry, field, initial);
-    const empty = after.value === undefined || after.value === "";
+    const empty =
+      after.value === undefined ||
+      (control.kind === "string" && after.value === "");
     const inCurrent = Object.prototype.hasOwnProperty.call(current, field);
-    if (empty) {
-      // 显式写入的 null（= 使用默认值）在表单未改动时保持原样。
-      if (inCurrent && (current[field] === null || current[field] === undefined)) {
-        config[field] = current[field];
-        continue;
-      }
-      continue;
-    }
-    if (
-      inCurrent ||
-      !before.ok ||
-      !sameDshEntryValue(after.value, before.value)
-    ) {
+    if (empty) continue;
+    const required = meta.required === true;
+    const changed =
+      !before.ok || !sameDshEntryValue(after.value, before.value);
+    if (inCurrent || changed || required) {
       config[field] = after.value;
     }
   }

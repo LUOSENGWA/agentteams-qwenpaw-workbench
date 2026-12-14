@@ -22,7 +22,11 @@ import type * as ReactNS from "react";
 
 import { updateWorkerModel } from "../api";
 import type { AdminData } from "../api";
-import { modelSaveCopyKey } from "../api/domains/lifecycle";
+import {
+  modelSaveCopyKey,
+  modelSaveNeedsRestart,
+  restartWorker,
+} from "../api/domains/lifecycle";
 import {
   filterModelOptionsByProvider,
   modelVerdictText,
@@ -75,6 +79,27 @@ export function StandaloneWorkerModels({
     }
   }, [open]);
 
+  const confirmRestart = React.useCallback(
+    (name: string) => {
+      antd.Modal.confirm({
+        title: tr("重启 Worker {name}？", { name }),
+        content: tr("停止并重新启动容器：运行中的进程重新读配置；进行中的任务会被中断。"),
+        okText: tr("重启"),
+        cancelText: tr("取消"),
+        onOk: async () => {
+          try {
+            await restartWorker(name);
+            antd.message.success(tr("{name} 重启中", { name }));
+            onRefreshAdmin?.(true);
+          } catch (e) {
+            antd.message.error(e instanceof Error ? e.message : tr("操作失败"));
+          }
+        },
+      });
+    },
+    [tr, onRefreshAdmin],
+  );
+
   const save = React.useCallback(
     async (name: string, value: string, provider: string) => {
       const verdict = validateModelValue(value, union.candidates);
@@ -101,13 +126,32 @@ export function StandaloneWorkerModels({
         const providerArg =
           provider.trim() !== current ? provider.trim() : undefined;
         await updateWorkerModel(name, value.trim(), providerArg);
-        antd.message.success(
+        const copy =
           verdict.level === "warn"
             ? tr("已保存（提示：{t}）", {
                 t: modelVerdictText(tr, verdict, value, union.candidates),
               })
-            : tr(modelSaveCopyKey(target?.runtime ?? "")),
-        );
+            : tr(modelSaveCopyKey(target?.runtime ?? ""));
+        if (modelSaveNeedsRestart(target?.runtime ?? "")) {
+          antd.message.success({
+            content: (
+              <span>
+                {copy}
+                <antd.Button
+                  size="small"
+                  type="link"
+                  style={{ paddingInline: 4 }}
+                  onClick={() => confirmRestart(name)}
+                >
+                  {tr("立即重启")}
+                </antd.Button>
+              </span>
+            ),
+            duration: 8,
+          });
+        } else {
+          antd.message.success(copy);
+        }
         setDrafts((p) => {
           const n = { ...p };
           delete n[name];
@@ -125,7 +169,7 @@ export function StandaloneWorkerModels({
         setSaving(null);
       }
     },
-    [standalone, union.candidates, union.gatewayOptions, onRefreshAdmin, tr],
+    [standalone, union.candidates, union.gatewayOptions, onRefreshAdmin, tr, confirmRestart],
   );
 
   return (

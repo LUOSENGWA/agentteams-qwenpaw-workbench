@@ -1,6 +1,7 @@
 // Worker 管理面（/workers/*、/workers-status、/skills）：技能目录/通道/工具/会话/loops/状态 + 团队技能包上传。
 
 import { controllerRequest, requestJson, requestJsonConditional } from "../shared";
+import type { DshFieldMeta } from "../../lib/dshFieldSchema.ts";
 import { translate } from "../../i18n";
 import {
   cachedRequest,
@@ -892,7 +893,9 @@ export function fetchWorkerDshSchema(
 }
 
 /** DSH 动态 entry-config surface 条目（Controller 字段直传）：字段名/默认值/
- *  类型来自该 entry 自己的 dump schema；凭据字段不出现。 */
+ *  类型来自该 entry 自己的 dump schema；凭据字段不出现。新 controller 另发
+ *  required / field_meta（schema 派生的 enum/边界/union/description 等）与
+ *  applies；旧 controller 只有 fields/defaults/types，渲染器按 types 回退。 */
 export interface WorkerDshEntrySurfaceEntry {
   id?: string;
   name?: string;
@@ -902,6 +905,21 @@ export interface WorkerDshEntrySurfaceEntry {
   fields?: string[];
   defaults?: Record<string, unknown>;
   types?: Record<string, string>;
+  required?: string[];
+  field_meta?: Record<string, DshFieldMeta>;
+  applies?: "next-turn" | "restart";
+}
+
+/** DSH entry/plugin-config 写响应：新 controller 报 applies + restartRequired，
+ *  旧 controller 只有硬编码 restartRequired（DSH profile patch 实为下一轮生效）。 */
+export interface WorkerDshConfigWriteResult {
+  ok?: boolean;
+  entry?: string;
+  plugin?: string;
+  applies?: "next-turn" | "restart";
+  restartRequired?: boolean;
+  restart_required?: boolean;
+  [key: string]: unknown;
 }
 
 export interface WorkerDshEntrySurfaceResult {
@@ -933,12 +951,13 @@ export function fetchWorkerDshEntrySurface(
 }
 
 /** PUT /workers/{worker}/dsh-config-surface（body {id, config}）：写 entry 的
- *  loader patch 条目（cordis.patch.yml + OSS）；headless 下次启动生效。 */
+ *  loader patch 条目（cordis.patch.yml + OSS）；下一轮 DSH 进程启动时生效
+ *（响应 applies=next-turn / restartRequired=false）。 */
 export async function updateWorkerDshEntryConfig(
   worker: string,
   entryId: string,
   config: Record<string, unknown>,
-): Promise<Record<string, unknown>> {
+): Promise<WorkerDshConfigWriteResult> {
   const r = (await requestJson(
     `/agentteams-proxy/workers/${encodeURIComponent(worker)}/dsh-config-surface`,
     {
@@ -1105,13 +1124,13 @@ export function fetchWorkerDshPluginDetail(
 }
 
 /** PUT /workers/{worker}/dsh-plugins/config（body {plugin, config}）：写控制器
- *  可见的 loader 补丁条目并持久化 profile-patch；headless profile 在下次
- *  DSH 启动时加载（响应 restartRequired=true 时须重启 worker）。 */
+ *  可见的 loader 补丁条目并持久化 profile-patch；下一轮 DSH 进程启动时生效
+ *（响应 applies=next-turn / restartRequired=false）。 */
 export async function updateWorkerDshPluginConfig(
   worker: string,
   plugin: string,
   config: Record<string, unknown>,
-): Promise<Record<string, unknown>> {
+): Promise<WorkerDshConfigWriteResult> {
   const r = (await requestJson(
     `/agentteams-proxy/workers/${encodeURIComponent(worker)}/dsh-plugins/config`,
     {

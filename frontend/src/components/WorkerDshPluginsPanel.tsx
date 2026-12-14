@@ -59,6 +59,15 @@ import {
   parseDshEntryConfigText,
   type DshEntryDraft,
 } from "../lib/dshEntryDraft";
+import {
+  resolveDshEntryApply,
+  resolveDshPluginConfigApply,
+} from "../lib/dshApply.ts";
+import {
+  dshEntryValidationErrors,
+  dshFieldErrorMessage,
+  dshPluginConfigValidationErrors,
+} from "../lib/dshFieldSchema.ts";
 import { PackageIcon } from "./icons";
 import { WorkerCollapseCard } from "./WorkerPanelsShared";
 import DshPluginConfigForm, { dshSchemaFields } from "./DshPluginConfigForm";
@@ -344,12 +353,24 @@ function WorkerDshPluginsPanel({
       setCfgErr(tr("配置必须是合法 JSON 对象"));
       return;
     }
+    const validation = dshPluginConfigValidationErrors(
+      cfgCtx.schema,
+      parsed as Record<string, unknown>,
+    );
+    if (validation.length > 0) {
+      setCfgErr(dshFieldErrorMessage(validation[0]));
+      return;
+    }
     setCfgSaving(true);
     setCfgErr("");
     try {
       const r = await updateWorkerDshPluginConfig(worker.name, cfgCtx.plugin, parsed as Record<string, unknown>);
-      const needRestart = r.restartRequired === true || r.restart_required === true;
-      antd.message.success(needRestart ? tr("已保存：需重启 DSH 进程加载新配置") : tr("已保存"));
+      const apply = resolveDshPluginConfigApply(r);
+      antd.message.success(
+        apply === "restart"
+          ? tr("已保存：需重启 DSH 进程加载新配置")
+          : tr("已保存（下一轮生效）"),
+      );
       setCfgCtx(null);
       onChanged?.();
     } catch (e) {
@@ -412,6 +433,32 @@ function WorkerDshPluginsPanel({
     setEntryCtx({ ...entryCtx, mode: "form", draft: converted.draft });
   };
 
+  const entryValidation = React.useMemo(() => {
+    if (!entryCtx) return [];
+    if (entryCtx.mode === "json") {
+      const parsed = parseDshEntryConfigText(entryCtx.jsonText);
+      if (!parsed.ok) return [];
+      return dshEntryValidationErrors(
+        entryCtx.entry,
+        filterDshEntryFields(entryCtx.entry, parsed.config),
+      );
+    }
+    const built = buildDshEntryConfig(
+      entryCtx.entry,
+      entryCtx.draft,
+      entryCtx.initial,
+      entryCtx.current,
+    );
+    return built.ok ? dshEntryValidationErrors(entryCtx.entry, built.config) : [];
+  }, [entryCtx]);
+  const entryFieldErrors = React.useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const item of entryValidation) {
+      if (!(item.field in out)) out[item.field] = item.message;
+    }
+    return out;
+  }, [entryValidation]);
+
   const saveEntry = async (): Promise<void> => {
     if (!entryCtx) return;
     const { entry } = entryCtx;
@@ -438,12 +485,22 @@ function WorkerDshPluginsPanel({
       }
       config = built.config;
     }
+    const validation = dshEntryValidationErrors(entry, config);
+    if (validation.length > 0) {
+      setEntryErr(dshFieldErrorMessage(validation[0]));
+      return;
+    }
     setEntrySaving(true);
     setEntryErr("");
     try {
-      await updateWorkerDshEntryConfig(worker.name, textOf(entry.id), config);
+      const r = await updateWorkerDshEntryConfig(worker.name, textOf(entry.id), config);
+      const apply = resolveDshEntryApply(entry, r);
       setEntryCtx(null);
-      antd.message.success(tr("{id} 已保存（重启 worker 后生效）", { id: textOf(entry.id) }));
+      antd.message.success(
+        apply === "restart"
+          ? tr("{id} 已保存（需重启 Worker）", { id: textOf(entry.id) })
+          : tr("{id} 已保存（下一轮生效）", { id: textOf(entry.id) }),
+      );
       void load();
       onChanged?.();
     } catch (e) {
@@ -458,10 +515,17 @@ function WorkerDshPluginsPanel({
       entry: WorkerDshEntrySurfaceEntry,
       config: Record<string, unknown>,
     ): Promise<DshEntrySaveResult> => {
+      const validation = dshEntryValidationErrors(entry, config);
+      if (validation.length > 0) {
+        return { ok: false, error: dshFieldErrorMessage(validation[0]) };
+      }
       try {
-        await updateWorkerDshEntryConfig(worker.name, textOf(entry.id), config);
+        const r = await updateWorkerDshEntryConfig(worker.name, textOf(entry.id), config);
+        const apply = resolveDshEntryApply(entry, r);
         antd.message.success(
-          tr("{id} 已保存（重启 worker 后生效）", { id: textOf(entry.id) }),
+          apply === "restart"
+            ? tr("{id} 已保存（需重启 Worker）", { id: textOf(entry.id) })
+            : tr("{id} 已保存（下一轮生效）", { id: textOf(entry.id) }),
         );
         await load();
         onChanged?.();
@@ -846,7 +910,7 @@ function WorkerDshPluginsPanel({
               style={{ fontFamily: "monospace", fontSize: 12 }}
             />
             <span style={{ fontSize: 11, color: t.textSecondary }}>
-              {tr("写入控制器可见的 loader 补丁条目；headless profile 在下次 DSH 进程启动时生效（操作会重启 worker）。")}
+              {tr("写入控制器可见的 loader 补丁条目；下一轮 DSH 进程启动时生效（无需重启 Worker）。")}
             </span>
             {cfgErr ? <antd.Alert type="error" showIcon message={cfgErr} /> : null}
           </div>
@@ -901,6 +965,7 @@ function WorkerDshPluginsPanel({
                 entry={entryCtx.entry}
                 fields={entryCtx.entry.fields ?? []}
                 draft={entryCtx.draft}
+                errors={entryFieldErrors}
                 onChange={(draft) =>
                   setEntryCtx((prev) => (prev ? { ...prev, draft } : prev))
                 }
@@ -909,7 +974,7 @@ function WorkerDshPluginsPanel({
             <span style={{ fontSize: 11, color: t.textSecondary }}>
               {entryCtx.mode === "json"
                 ? tr("直接编辑该配置项的 loader patch JSON；未写出的字段使用 DSH 默认值。")
-                : tr("写入 loader 补丁条目 {id}；headless 下次启动生效。", {
+                : tr("写入 loader 补丁条目 {id}；下一轮 DSH 进程启动时生效（无需重启 Worker）。", {
                     id: textOf(entryCtx.entry.id),
                   })}
             </span>

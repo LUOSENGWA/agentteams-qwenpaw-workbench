@@ -20,6 +20,8 @@ import {
   sameDshEntryValue,
   type DshEntryDraft,
 } from "../lib/dshEntryDraft";
+import { dshApplyLabelKey, dshEntryApply } from "../lib/dshApply.ts";
+import { dshEntryValidationErrors } from "../lib/dshFieldSchema.ts";
 import DshEntryFieldEditor from "./DshEntryFieldEditor";
 
 const host = window.QwenPaw.host;
@@ -83,6 +85,11 @@ function FeatureEntryCard({
 
   const built = buildDshEntryConfig(entry, draft, initial, current);
   const dirty = !built.ok || !sameDshEntryValue(built.config, current);
+  const validation = built.ok ? dshEntryValidationErrors(entry, built.config) : [];
+  const fieldErrors: Record<string, string> = {};
+  for (const item of validation) {
+    if (!(item.field in fieldErrors)) fieldErrors[item.field] = item.message;
+  }
 
   const save = async (): Promise<void> => {
     if (!built.ok || !dirty || saving) return;
@@ -128,6 +135,9 @@ function FeatureEntryCard({
         >
           {entryId}
         </span>
+        <antd.Tag style={{ margin: 0, fontSize: 10 }}>
+          {tr(dshApplyLabelKey(dshEntryApply(entry)))}
+        </antd.Tag>
         {dirty ? (
           <antd.Tag color="orange" style={{ margin: 0, fontSize: 10 }}>
             {tr("未保存")}
@@ -137,7 +147,7 @@ function FeatureEntryCard({
         <antd.Button
           size="small"
           loading={saving}
-          disabled={saving || !built.ok || !dirty}
+          disabled={saving || !built.ok || !dirty || validation.length > 0}
           onClick={() => void save()}
         >
           {tr("保存")}
@@ -162,6 +172,7 @@ function FeatureEntryCard({
           entry={entry}
           fields={primary}
           draft={draft}
+          errors={fieldErrors}
           onChange={setDraft}
         />
       ) : (
@@ -181,6 +192,7 @@ function FeatureEntryCard({
                   entry={entry}
                   fields={advanced}
                   draft={draft}
+                  errors={fieldErrors}
                   onChange={setDraft}
                 />
               ),
@@ -191,6 +203,10 @@ function FeatureEntryCard({
       {!built.ok ? (
         <span style={{ fontSize: 11, color: "#faad14" }}>
           {tr("字段值必须是合法 JSON")} · {built.field}
+        </span>
+      ) : validation.length > 0 ? (
+        <span style={{ fontSize: 11, color: t.fail }}>
+          {validation[0].message}
         </span>
       ) : null}
       {err ? (

@@ -81,7 +81,6 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "已保存：需重启 DSH 进程加载新配置": { en: "Saved: restart the DSH process to load the new configuration" },
   "保存插件配置失败": { en: "Failed to save plugin configuration" },
   "插件配置：{p}": { en: "Plugin configuration: {p}" },
-  "写入控制器可见的 loader 补丁条目；headless profile 在下次 DSH 进程启动时生效（操作会重启 worker）。": { en: "Writes the controller-visible loader patch entry; a headless profile applies it at the next DSH process start (the operation restarts the worker)." },
   "间隔": { en: "Interval" },
   "模型心跳（Worker 字段，异步生效）": { en: "Model heartbeat (worker field, applies asynchronously)" },
   "自主检查（heartbeat）": { en: "Autonomous checks (heartbeat)" },

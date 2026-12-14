@@ -44,6 +44,7 @@ import {
 import {
   ensureWorkerReadyWithFallback,
   modelSaveCopyKey,
+  modelSaveNeedsRestart,
   restartWorker,
   shouldShowEnsureReady,
 } from "../api/domains/lifecycle";
@@ -306,6 +307,32 @@ export default function WorkerDetailPane({
       .catch(() => setProvDetail({ loading: false, failed: true }));
   }, [provDetail, modelSaving, worker.name]);
 
+  // 重启（#1473）：POST /workers/{name}/restart（authz=wake）；停容器
+  // 失败 → 502（后端文本原样透出）；容器不存在 → 仍 Restarting
+  //（控制器 reconcile 拉起），UI 无需特殊分支。
+  const handleRestart = React.useCallback(() => {
+    antd.Modal.confirm({
+      title: tr("重启 Worker {name}？", { name: worker.name }),
+      content: tr("停止并重新启动容器：运行中的进程重新读配置；进行中的任务会被中断。"),
+      okText: tr("重启"),
+      cancelText: tr("取消"),
+      onOk: async () => {
+        setActing("restart");
+        try {
+          await restartWorker(worker.name);
+          antd.message.success(tr("{name} 重启中", { name: worker.name }));
+          // 重启 = Worker 运行态变更 → 失效缓存（同唤醒/休眠）。
+          invalidateTags(["teams", "admin"]);
+          void onRefreshAdmin?.();
+        } catch (e) {
+          antd.message.error(e instanceof Error ? e.message : tr("操作失败"));
+        } finally {
+          setActing(null);
+        }
+      },
+    });
+  }, [worker.name, onRefreshAdmin, tr]);
+
   const handleModelSave = React.useCallback(
     async (mIn: string, pIn: string, subIn: string | null): Promise<boolean> => {
       // 基线仍加载中（含「读取完成但弹窗字段尚未复位」的竞态窗口）→ 不写，
@@ -332,13 +359,34 @@ export default function WorkerDetailPane({
         // （subagentModel=null=清除/与主模型相同；modelProvider=undefined
         // 时不带该键=保持控制器现值）。
         await updateWorkerModel(worker.name, m, pSend, subIn);
-        antd.message.success(
+        const copy =
           vd.level === "warn"
             ? tr("已保存（提示：{t}）", {
                 t: modelVerdictText(tr, vd, m, union.candidates),
               })
-            : tr(modelSaveCopyKey(worker.runtime)),
-        );
+            : tr(modelSaveCopyKey(worker.runtime));
+        if (modelSaveNeedsRestart(worker.runtime)) {
+          // Pi 等模型在 Worker 重启后生效：保留重启提示并给出「立即重启」动作
+          //（pending 语义由运行配置面的 pendingRestart 提供）。
+          antd.message.success({
+            content: (
+              <span>
+                {copy}
+                <antd.Button
+                  size="small"
+                  type="link"
+                  style={{ paddingInline: 4 }}
+                  onClick={() => handleRestart()}
+                >
+                  {tr("立即重启")}
+                </antd.Button>
+              </span>
+            ),
+            duration: 8,
+          });
+        } else {
+          antd.message.success(copy);
+        }
         // 模型 = Worker spec 变更 → 失效缓存 + 写后强读（#1407）。
         invalidateTags(["teams", "admin"]);
         // 写后基线作废：下次打开弹窗重新读 detail 取新现值。
@@ -357,7 +405,16 @@ export default function WorkerDetailPane({
         setModelSaving(false);
       }
     },
-    [worker.name, union.candidates, onRefreshAdmin, tr, provBaseline, provDetail.loading],
+    [
+      worker.name,
+      worker.runtime,
+      union.candidates,
+      onRefreshAdmin,
+      tr,
+      provBaseline,
+      provDetail.loading,
+      handleRestart,
+    ],
   );
 
   const handleLifecycle = React.useCallback(
@@ -379,32 +436,6 @@ export default function WorkerDetailPane({
     },
     [worker.name, onRefreshAdmin, tr],
   );
-
-  // 重启（#1473）：POST /workers/{name}/restart（authz=wake）；停容器
-  // 失败 → 502（后端文本原样透出）；容器不存在 → 仍 Restarting
-  //（控制器 reconcile 拉起），UI 无需特殊分支。
-  const handleRestart = React.useCallback(() => {
-    antd.Modal.confirm({
-      title: tr("重启 Worker {name}？", { name: worker.name }),
-      content: tr("停止并重新启动容器：运行中的进程重新读配置；进行中的任务会被中断。"),
-      okText: tr("重启"),
-      cancelText: tr("取消"),
-      onOk: async () => {
-        setActing("restart");
-        try {
-          await restartWorker(worker.name);
-          antd.message.success(tr("{name} 重启中", { name: worker.name }));
-          // 重启 = Worker 运行态变更 → 失效缓存（同唤醒/休眠）。
-          invalidateTags(["teams", "admin"]);
-          void onRefreshAdmin?.();
-        } catch (e) {
-          antd.message.error(e instanceof Error ? e.message : tr("操作失败"));
-        } finally {
-          setActing(null);
-        }
-      },
-    });
-  }, [worker.name, onRefreshAdmin, tr]);
 
   // 拉起就绪：ensure-ready（任意失败回落 ready，旧控制器版本门）；
   // 双 404 = 老控制器两路由皆无 → 隐藏按钮（能力降级，不报错）。

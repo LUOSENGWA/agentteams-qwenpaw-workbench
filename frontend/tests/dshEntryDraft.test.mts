@@ -114,3 +114,94 @@ test("parseDshEntryConfigText 只接受 JSON 对象；filter 裁掉未知 key", 
   if (!parsed.ok) return;
   assert.deepEqual(filterDshEntryFields(entry, parsed.config), { label: "x" });
 });
+
+const metaEntry = {
+  id: "tool-subagent",
+  fields: ["approval", "maxDepth", "providers", "flag"],
+  types: {
+    approval: "string",
+    maxDepth: "integer",
+    providers: "object",
+    flag: "boolean",
+  },
+  defaults: { approval: "ask" },
+  required: ["approval"],
+  field_meta: {
+    approval: {
+      type: "string",
+      enum: ["ask", "never"],
+      required: true,
+      default: "ask",
+    },
+    maxDepth: {
+      type: "integer",
+      nullable: true,
+      minimum: 0,
+      maximum: 100,
+      union: [
+        { type: "integer", minimum: 0, maximum: 100 },
+        { type: "string", const: "provider-managed" },
+      ],
+    },
+    providers: {
+      type: "object",
+      properties: {
+        openai: { type: "string", enum: ["openai-completions", "openai-responses"] },
+      },
+    },
+    flag: { type: "boolean", nullable: true },
+  },
+};
+
+test("field_meta enum/union/nullable values round-trip without type loss", () => {
+  const current = {
+    approval: "never",
+    maxDepth: "provider-managed",
+    providers: { openai: "openai-completions" },
+    flag: null,
+  };
+  const initial = buildDshEntryDraft(metaEntry, current);
+  assert.equal(initial.values.approval, "never");
+  assert.equal(initial.values.maxDepth, "provider-managed");
+  assert.equal(initial.values.flag, null);
+  assert.match(initial.json.providers, /"openai-completions"/);
+  const built = buildDshEntryConfig(metaEntry, initial, initial, current);
+  assert.equal(built.ok, true);
+  if (!built.ok) return;
+  assert.deepEqual(built.config, current);
+});
+
+test("required fields with a schema default are written even when untouched", () => {
+  const initial = buildDshEntryDraft(metaEntry, {});
+  assert.equal(initial.values.approval, "ask");
+  const built = buildDshEntryConfig(metaEntry, initial, initial, {});
+  assert.equal(built.ok, true);
+  if (!built.ok) return;
+  assert.deepEqual(built.config, { approval: "ask" });
+});
+
+test("JSON->Form preserves explicit null and nullable draft semantics", () => {
+  const converted = dshEntryDraftFromConfig(metaEntry, {
+    approval: "ask",
+    maxDepth: null,
+    providers: { openai: "openai-responses" },
+    flag: null,
+  });
+  assert.equal(converted.ok, true);
+  if (!converted.ok) return;
+  assert.equal(converted.draft.values.maxDepth, null);
+  assert.equal(converted.draft.values.flag, null);
+  assert.match(converted.draft.json.providers, /"openai-responses"/);
+  const built = buildDshEntryConfig(
+    metaEntry,
+    converted.draft,
+    buildDshEntryDraft(metaEntry, {}),
+    {},
+  );
+  assert.equal(built.ok, true);
+  if (built.ok) {
+    assert.equal(built.config.maxDepth, null);
+    assert.equal(built.config.flag, null);
+    assert.deepEqual(built.config.providers, { openai: "openai-responses" });
+  }
+});
