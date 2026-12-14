@@ -477,8 +477,15 @@ export function AggregateTopology(props: AggregateTopologyProps) {
       }
       return false;
     };
+    // Large portfolios default to a collapsed overview (project roots only):
+    // expanding a root reveals its subtree through the existing expanded set.
+    let rootCount = 0;
     nodes.forEach((n) => {
-      if (depthOf(n.id) <= 2 || ancestorExpanded(n.id)) set.add(n.id);
+      if (!n.parent) rootCount += 1;
+    });
+    const maxDefaultDepth = rootCount > 12 ? 0 : 2;
+    nodes.forEach((n) => {
+      if (depthOf(n.id) <= maxDefaultDepth || ancestorExpanded(n.id)) set.add(n.id);
     });
     return set;
   }, [nodes, expanded]);

@@ -1,3 +1,5 @@
+## 0.5.2-beta9.281 (2026-12-14): workflow topology default-collapse for large portfolios (P3) — when project roots > 12 only the project layer is shown until a root is expanded; small datasets keep the 3-layer default.
+
 ## 0.5.2-beta9.280 (2026-12-14): `invalidate_data_caches` now also clears `_room_name_cache` / `_room_name_neg` on account switch (previously missed).
 
 ## 0.5.2-beta9.279 (1.2.9+ unified line · batch 9.279: invalidate the connector room-name cache after room rename · 2026-12-14)
