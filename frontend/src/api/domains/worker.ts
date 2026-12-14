@@ -891,6 +891,72 @@ export function fetchWorkerDshSchema(
   );
 }
 
+/** DSH 动态 entry-config surface 条目（Controller 字段直传）：字段名/默认值/
+ *  类型来自该 entry 自己的 dump schema；凭据字段不出现。 */
+export interface WorkerDshEntrySurfaceEntry {
+  id?: string;
+  name?: string;
+  status?: string;
+  config_ref?: string;
+  writable?: boolean;
+  fields?: string[];
+  defaults?: Record<string, unknown>;
+  types?: Record<string, string>;
+}
+
+export interface WorkerDshEntrySurfaceResult {
+  available: boolean;
+  worker?: string;
+  reason?: string;
+  source?: string;
+  inventory_hash?: string;
+  schema_sha256?: string;
+  entry_count?: number;
+  schemaful_count?: number;
+  allowlist?: string[];
+  entries?: WorkerDshEntrySurfaceEntry[];
+}
+
+/** GET /workers/{worker}/dsh-config-surface：动态 entry surface（插件装/卸会
+ *  改变 inventory_hash）；30s 缓存，写成功后失效刷新。 */
+export function fetchWorkerDshEntrySurface(
+  worker: string,
+): Promise<WorkerDshEntrySurfaceResult> {
+  return cachedRequest(
+    `worker:dsh-entry-surface:${worker}`,
+    30_000,
+    () =>
+      requestJson(
+        `/agentteams-proxy/workers/${encodeURIComponent(worker)}/dsh-config-surface`,
+      ) as Promise<WorkerDshEntrySurfaceResult>,
+    { tags: ["worker-dsh-entry-surface"] },
+  );
+}
+
+/** PUT /workers/{worker}/dsh-config-surface（body {id, config}）：写 entry 的
+ *  loader patch 条目（cordis.patch.yml + OSS）；headless 下次启动生效。 */
+export async function updateWorkerDshEntryConfig(
+  worker: string,
+  entryId: string,
+  config: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const r = (await requestJson(
+    `/agentteams-proxy/workers/${encodeURIComponent(worker)}/dsh-config-surface`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: entryId, config }),
+    },
+    120_000,
+  )) as Record<string, unknown>;
+  invalidateTags([
+    "worker-dsh-entry-surface",
+    "worker-dsh-plugins",
+    "worker-dsh-schema",
+  ]);
+  return r;
+}
+
 /** 异步操作任务视图（Controller 字段直传）。
  * state = running（pnpm 执行中）| restarting（CLI 成功后应用重启中）|
  * done | failed。 */

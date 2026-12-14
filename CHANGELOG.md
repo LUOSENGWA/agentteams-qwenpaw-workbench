@@ -1,3 +1,14 @@
+## 0.5.2-beta9.276（1.2.9+ 统一线 · 批次 9 子批 276：DSH 原生配置项动态表单（dsh-config-surface 消费；插件即配置面第一步 UI）· 2026-12-14）
+
+> 背景（用户「Pi/DSH 配置面还没做好」+ item 1621 controller 动态 entry-config surface）：DSH headless profile 的配置面由 loader entries 构成（live dump 111 entries / 77 schemaful），此前工作台只能查看 Profile schema 只读折叠区，无法配置原生设置（Agent loop / Subagent / Shell / Web search 等）。本批把 controller 的 dsh-config-surface 接到工作台：Worker 插件（DSH）面板新增「原生配置项（entries）」折叠区，按 allowlist 列出可写 entry（agent-loop / subagent / bash-sandbox / web / web-fetch-http / compaction-basic / system-prompt），字段/默认值/类型来自 worker 自己的 dump schema。
+
+- **API 域 `worker.ts`**：新增 `fetchWorkerDshEntrySurface`（GET `/agentteams-proxy/workers/{w}/dsh-config-surface`，30s 缓存）+ `updateWorkerDshEntryConfig`（PUT `{id, config}`，写成功后失效 worker-dsh-entry-surface / worker-dsh-plugins / worker-dsh-schema 标签）。
+- **后端代理 `worker_dsh_plugins_api.py`**：新增 GET/PUT `/workers/{worker}/dsh-config-surface`（Controller 代理；GET 404 → `available=false, reason=controller_too_old` 诚实降级；worker 名/entry id 正则门控）。
+- **`WorkerDshPluginsPanel.tsx`**：新增「原生配置项（entries）」折叠区（inventory hash + 可写计数 + 每个可写 entry 的字段摘要与「配置」按钮）；编辑器 Modal 按字段类型出控件（boolean → Switch / integer,number → InputNumber / string → Input / 其它 → JSON TextArea），初始值取 loader patch 现值否则取默认值，保存调 PUT；写后提示「已保存（重启 worker 后生效）」。allowlist/字段/凭据校验由 controller 裁决（400/422 原样透传展示）。
+- **i18n**：新增 7 个键（`missing.ts` 补齐），i18n 门 DICT=3729 缺=0 重=0。
+- **验证**：tsc 0 / i18n 门绿 / vitest-gate 8/8 / vite build OK；live UI（QP002 L1）：DSH worker 详情 → Worker Plugins →「原生配置项（entries）」列出 7 个可写 entry 并可打开字段编辑器；GET 返回 111 entries / 77 schemaful / inventory_hash 18c56e5c…。
+- **版本**：plugin.json + frontend/package.json → 0.5.2-beta9.276；dist 重建。
+
 ## 0.5.2-beta9.275（1.2.9+ 统一线 · 批次 9 子批 275：Inbox 审批卡正文人性化（审批消息模板 → 紧凑单行，用户不再见字面 `**` 星号与 ``` 围栏）· 2026-12-14）
 
 > 背景（item 1593 视图深度回归发现 + 定性）：Inbox 审批卡此前裸渲染 `{a.body}`（NotificationCenter L517），而 Worker tool-guard 审批消息本身是固定模板结构化 markdown（`🛡️ **Approval Required**` + `• **Tool**: \`Bash\`` + Severity/Findings + Risk Details + Parameters ```json``` 块，/room-approvals 活体 4 条全同形态）⇒ 用户可见字面 `**` 星号与代码围栏。全 workbench = 产品级 plain-text 渲染决策（chat 消息流同样裸显），本批按 D8（beta9.13）`humanizeInboxBody` 渲染层修复先例扩第④分支（审批模板紧凑化），不改写入侧。

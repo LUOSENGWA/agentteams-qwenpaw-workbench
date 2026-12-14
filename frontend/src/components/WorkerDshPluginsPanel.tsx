@@ -33,13 +33,17 @@ import {
   fetchWorkerDshPluginDetail,
   fetchWorkerDshPlugins,
   fetchWorkerDshSchema,
+  fetchWorkerDshEntrySurface,
   fetchWorkerDshPluginTask,
   updateWorkerDshPluginConfig,
+  updateWorkerDshEntryConfig,
   httpErrorDetail,
   startWorkerDshPluginOperation,
   type WorkerDshPluginEntry,
   type WorkerDshPluginsResult,
   type WorkerDshSchemaResult,
+  type WorkerDshEntrySurfaceEntry,
+  type WorkerDshEntrySurfaceResult,
   type WorkerDshPluginTaskView,
   type WorkerInfo,
 } from "../api";
@@ -87,17 +91,29 @@ function WorkerDshPluginsPanel({
   const [acting, setActing] = React.useState(false);
   const [opResult, setOpResult] = React.useState<OpResult | null>(null);
   const [task, setTask] = React.useState<WorkerDshPluginTaskView | null>(null);
+  // 动态 entry-config surface（controller dsh-config-surface）：可写 allowlist
+  // 条目的字段/默认值/类型由 worker 自己的 dump schema 给出。
+  const [surface, setSurface] = React.useState<WorkerDshEntrySurfaceResult | null>(null);
+  const [entryCtx, setEntryCtx] = React.useState<{
+    entry: WorkerDshEntrySurfaceEntry;
+    values: Record<string, unknown>;
+    json: Record<string, string>;
+  } | null>(null);
+  const [entrySaving, setEntrySaving] = React.useState(false);
+  const [entryErr, setEntryErr] = React.useState("");
 
   const load = React.useCallback(async () => {
     setLoading(true);
     setFetchErr("");
     try {
-      const [pluginsResult, schemaResult] = await Promise.all([
+      const [pluginsResult, schemaResult, surfaceResult] = await Promise.all([
         fetchWorkerDshPlugins(worker.name),
         fetchWorkerDshSchema(worker.name).catch(() => null),
+        fetchWorkerDshEntrySurface(worker.name).catch(() => null),
       ]);
       setData(pluginsResult);
       setSchema(schemaResult);
+      setSurface(surfaceResult);
     } catch (e) {
       // 后端已把 404 降级成 200；到这里只剩硬错误（401/403/5xx/502/
       // 网络）——行内 warning，不弹窗（与包面板同口径）。
@@ -110,7 +126,7 @@ function WorkerDshPluginsPanel({
   // 手动刷新必穿透 30s 缓存（worker:dsh-plugins:*）——统一走 useForceReload。
   const { reload, loading: reloadLoading } = useForceReload(
     load,
-    ["worker-dsh-plugins"],
+    ["worker-dsh-plugins", "worker-dsh-entry-surface"],
   );
 
   React.useEffect(() => {
@@ -319,6 +335,69 @@ function WorkerDshPluginsPanel({
       setCfgErr(httpErrorDetail(e) || tr("保存插件配置失败"));
     } finally {
       setCfgSaving(false);
+    }
+  };
+
+  // ── 动态 entry-config（allowlist 条目）：打开编辑器 → 字段值 → PUT ──
+  const openEntry = (entry: WorkerDshEntrySurfaceEntry): void => {
+    const patch = (data?.patchLayer ?? []).find(
+      (p): p is { id?: string; config?: Record<string, unknown> } =>
+        p != null && typeof p === "object" &&
+        (p as { id?: string }).id === entry.id,
+    );
+    const current =
+      patch && patch.config && typeof patch.config === "object" && !Array.isArray(patch.config)
+        ? patch.config
+        : {};
+    const defaults = entry.defaults ?? {};
+    const values: Record<string, unknown> = {};
+    const json: Record<string, string> = {};
+    for (const field of entry.fields ?? []) {
+      const type = (entry.types ?? {})[field] ?? "";
+      const initial =
+        field in current ? current[field] : (defaults as Record<string, unknown>)[field];
+      if (type === "boolean") values[field] = Boolean(initial);
+      else if (type === "integer" || type === "number")
+        values[field] = typeof initial === "number" ? initial : undefined;
+      else if (type === "string")
+        values[field] = typeof initial === "string" ? initial : "";
+      else json[field] = initial === undefined ? "" : JSON.stringify(initial, null, 2);
+    }
+    setEntryErr("");
+    setEntryCtx({ entry, values, json });
+  };
+
+  const saveEntry = async (): Promise<void> => {
+    if (!entryCtx) return;
+    const { entry, values, json } = entryCtx;
+    const config: Record<string, unknown> = {};
+    for (const field of entry.fields ?? []) {
+      const type = (entry.types ?? {})[field] ?? "";
+      if (type === "boolean" || type === "integer" || type === "number" || type === "string") {
+        const v = values[field];
+        if (v !== undefined && v !== "") config[field] = v;
+      } else {
+        const raw = (json[field] ?? "").trim();
+        if (raw === "") continue;
+        try {
+          config[field] = JSON.parse(raw);
+        } catch {
+          setEntryErr(tr("字段值必须是合法 JSON") + " · " + field);
+          return;
+        }
+      }
+    }
+    setEntrySaving(true);
+    setEntryErr("");
+    try {
+      await updateWorkerDshEntryConfig(worker.name, textOf(entry.id), config);
+      setEntryCtx(null);
+      antd.message.success(tr("{id} 已保存（重启 worker 后生效）", { id: textOf(entry.id) }));
+      void load();
+    } catch (e) {
+      setEntryErr(httpErrorDetail(e) || tr("保存失败"));
+    } finally {
+      setEntrySaving(false);
     }
   };
 
@@ -615,6 +694,42 @@ function WorkerDshPluginsPanel({
           ]}
         />
       ) : null}
+      {surface?.available && (surface.entries ?? []).some((e) => e.writable === true) ? (
+        <antd.Collapse
+          size="small"
+          style={{ marginTop: 8 }}
+          items={[
+            {
+              key: "entries",
+              label: tr("原生配置项（entries）"),
+              children: (
+                <div style={{ display: "grid", gap: 6 }}>
+                  <div style={{ fontSize: 11, color: t.textSecondary }}>
+                    {tr("inventory hash：{hash}", { hash: textOf(surface.inventory_hash) })}
+                    {" · "}
+                    {tr("{n} writable", {
+                      n: (surface.entries ?? []).filter((e) => e.writable === true).length,
+                    })}
+                  </div>
+                  {(surface.entries ?? [])
+                    .filter((e) => e.writable === true)
+                    .map((e) => (
+                      <div key={textOf(e.id)} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span style={{ fontFamily: "monospace", fontSize: 12 }}>{textOf(e.id)}</span>
+                        <span style={{ fontSize: 11, color: t.textSecondary, flex: 1 }}>
+                          {(e.fields ?? []).join(", ")}
+                        </span>
+                        <antd.Button size="small" onClick={() => openEntry(e)}>
+                          {tr("配置")}
+                        </antd.Button>
+                      </div>
+                    ))}
+                </div>
+              ),
+            },
+          ]}
+        />
+      ) : null}
       {cfgCtx ? (
         <antd.Modal
           open
@@ -654,6 +769,85 @@ function WorkerDshPluginsPanel({
               {tr("写入控制器可见的 loader 补丁条目；headless profile 在下次 DSH 进程启动时生效（操作会重启 worker）。")}
             </span>
             {cfgErr ? <antd.Alert type="error" showIcon message={cfgErr} /> : null}
+          </div>
+        </antd.Modal>
+      ) : null}
+      {entryCtx ? (
+        <antd.Modal
+          open
+          title={tr("原生配置项：{id}", { id: textOf(entryCtx.entry.id) })}
+          width={720}
+          okText={tr("保存")}
+          cancelText={tr("取消")}
+          confirmLoading={entrySaving}
+          onOk={() => void saveEntry()}
+          onCancel={() => {
+            if (!entrySaving) {
+              setEntryCtx(null);
+              setEntryErr("");
+            }
+          }}
+        >
+          <div style={{ display: "grid", gap: 8 }}>
+            {(entryCtx.entry.fields ?? []).map((field) => {
+              const type = (entryCtx.entry.types ?? {})[field] ?? "";
+              return (
+                <label key={field} style={{ display: "grid", gap: 2 }}>
+                  <span style={{ fontSize: 12, fontFamily: "monospace" }}>
+                    {field}
+                    <span style={{ color: t.textSecondary }}> · {type || "json"}</span>
+                  </span>
+                  {type === "boolean" ? (
+                    <antd.Switch
+                      checked={Boolean(entryCtx.values[field])}
+                      onChange={(v: boolean) =>
+                        setEntryCtx((prev) =>
+                          prev ? { ...prev, values: { ...prev.values, [field]: v } } : prev,
+                        )
+                      }
+                    />
+                  ) : type === "integer" || type === "number" ? (
+                    <antd.InputNumber
+                      style={{ width: 220 }}
+                      value={entryCtx.values[field] as number | undefined}
+                      onChange={(v: number | null) =>
+                        setEntryCtx((prev) =>
+                          prev
+                            ? { ...prev, values: { ...prev.values, [field]: v ?? undefined } }
+                            : prev,
+                        )
+                      }
+                    />
+                  ) : type === "string" ? (
+                    <antd.Input
+                      value={String(entryCtx.values[field] ?? "")}
+                      onChange={(e: { target: { value: string } }) =>
+                        setEntryCtx((prev) =>
+                          prev
+                            ? { ...prev, values: { ...prev.values, [field]: e.target.value } }
+                            : prev,
+                        )
+                      }
+                    />
+                  ) : (
+                    <antd.Input.TextArea
+                      rows={3}
+                      value={entryCtx.json[field] ?? ""}
+                      onChange={(e: { target: { value: string } }) =>
+                        setEntryCtx((prev) =>
+                          prev ? { ...prev, json: { ...prev.json, [field]: e.target.value } } : prev,
+                        )
+                      }
+                      style={{ fontFamily: "monospace", fontSize: 12 }}
+                    />
+                  )}
+                </label>
+              );
+            })}
+            <span style={{ fontSize: 11, color: t.textSecondary }}>
+              {tr("写入 loader 补丁条目 {id}；headless 下次启动生效。", { id: textOf(entryCtx.entry.id) })}
+            </span>
+            {entryErr ? <antd.Alert type="error" showIcon message={entryErr} /> : null}
           </div>
         </antd.Modal>
       ) : null}

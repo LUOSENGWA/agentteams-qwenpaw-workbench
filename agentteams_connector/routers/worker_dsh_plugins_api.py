@@ -262,4 +262,58 @@ def build_worker_dsh_plugins_router() -> APIRouter:
                 detail=_detail_of(st, data))
         return {"worker": worker,
                 **(data if isinstance(data, dict) else {})}
+
+    @router.get("/workers/{worker}/dsh-config-surface")
+    async def worker_dsh_config_surface(worker: str) -> Dict[str, Any]:
+        """DSH 动态 entry-config surface（Controller 只读代理）：loader entry
+        库存 + 白名单可写 entry 的字段/默认值/类型 + inventory_hash。"""
+        worker = _check_name(worker)
+        token = _token_or_none(config_mod.load_config())
+        if not token:
+            return {"available": False, "worker": worker, "reason": "no_token"}
+        st, data, _text = await _ctl_json(
+            "GET", f"/api/v1/workers/{worker}/dsh-config-surface", token)
+        if st == 404:
+            return {"available": False, "worker": worker,
+                    "reason": "controller_too_old"}
+        if st == 200:
+            return {"available": True, "worker": worker,
+                    **(data if isinstance(data, dict) else {})}
+        if st == 0:
+            raise HTTPException(
+                status_code=502,
+                detail="Controller 不可达（无可用地址或拨号失败）")
+        if st >= 500:
+            raise HTTPException(
+                status_code=502, detail=f"Controller 内部错误（HTTP {st}）")
+        raise HTTPException(status_code=st, detail=_detail_of(st, data))
+
+    @router.put("/workers/{worker}/dsh-config-surface")
+    async def worker_dsh_entry_config(
+            worker: str,
+            payload: Dict[str, Any] = Body(default={})) -> Dict[str, Any]:
+        """写 DSH entry loader patch 配置（body {id, config}；headless 下次启动生效）。"""
+        worker = _check_name(worker)
+        entry_id = _check_plugin(str(payload.get("id") or ""))
+        config = payload.get("config")
+        if not isinstance(config, dict):
+            raise HTTPException(status_code=400, detail="config 必须是 JSON 对象")
+        token = _require_token()
+        st, data, _text = await _ctl_json(
+            "PUT", f"/api/v1/workers/{worker}/dsh-config-surface",
+            token, json_body={"id": entry_id, "config": config})
+        if st == 0:
+            raise HTTPException(
+                status_code=502,
+                detail="Controller 不可达（无可用地址或拨号失败）")
+        if st == 404:
+            raise HTTPException(
+                status_code=502,
+                detail="当前 controller 版本不支持 DSH entry 配置写入")
+        if st != 200:
+            raise HTTPException(
+                status_code=st if st < 500 else 502,
+                detail=_detail_of(st, data))
+        return {"worker": worker,
+                **(data if isinstance(data, dict) else {})}
     return router

@@ -334,4 +334,11 @@ export const missingDict: Record<string, { en: string }> = {
   },
   "（归属 {owner}，所选 {sel}）": { en: "(belongs to {owner}, selected {sel})" },
   "{fam} 第 {i} 个地址": { en: "{fam} address #{i}" },
+  "inventory hash：{hash}": { en: "inventory hash: {hash}" },
+  "{id} 已保存（重启 worker 后生效）": { en: "{id} saved (restart the worker to apply)" },
+  "{n} writable": { en: "{n} writable" },
+  "写入 loader 补丁条目 {id}；headless 下次启动生效。": { en: "Writes the loader patch entry {id}; applies at the next DSH headless start." },
+  "原生配置项（entries）": { en: "Native entries" },
+  "原生配置项：{id}": { en: "Native entry: {id}" },
+  "字段值必须是合法 JSON": { en: "The field value must be valid JSON" },
 };
