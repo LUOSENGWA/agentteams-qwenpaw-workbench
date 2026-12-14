@@ -1,3 +1,13 @@
+## 0.5.2-beta9.275（1.2.9+ 统一线 · 批次 9 子批 275：Inbox 审批卡正文人性化（审批消息模板 → 紧凑单行，用户不再见字面 `**` 星号与 ``` 围栏）· 2026-12-14）
+
+> 背景（item 1593 视图深度回归发现 + 定性）：Inbox 审批卡此前裸渲染 `{a.body}`（NotificationCenter L517），而 Worker tool-guard 审批消息本身是固定模板结构化 markdown（`🛡️ **Approval Required**` + `• **Tool**: \`Bash\`` + Severity/Findings + Risk Details + Parameters ```json``` 块，/room-approvals 活体 4 条全同形态）⇒ 用户可见字面 `**` 星号与代码围栏。全 workbench = 产品级 plain-text 渲染决策（chat 消息流同样裸显），本批按 D8（beta9.13）`humanizeInboxBody` 渲染层修复先例扩第④分支（审批模板紧凑化），不改写入侧。
+
+- **util.ts `humanizeInboxBody` 扩④分支**：gate = 含 `🛡️` 标记 + 含 `Approval Required`（旧版「⏳ Waiting for approval」形态不命中 = 原样保留；宿主通知事件 body 带「sender：」前缀——「manager：🛡️ **Approval Required**…」——故 gate 用 `includes` 非 `startsWith`，活体 Notification Center 宿主事件取证）→ 提取 Tool/Severity/首条风险发现 → 紧凑单行「🛡️ 审批请求：Bash · 🔴 HIGH — Shell command contains 'rm' which may cause data loss」；模板残缺 → 降级行不崩。
+- **NotificationCenter.tsx L517**：审批卡正文 `{a.body}` → `{humanizeInboxBody(a.body)}`（mentions/events 早已走该函数，审批卡 = 唯一裸渲染调用点）。
+- **测试**：新 `frontend/tests/inbox-humanize-approval.test.ts`，9 用例 12 断言（活体模板紧凑化 / 无 Risk Details 降级 / 模板残缺降级 / **宿主事件「sender：」前缀形态** / 旧版形态原样 / 普通文本原样 / 既有①🔧 分支回归 / 既有③裸 JSON 分支回归 / 空输入）。
+- **验证**：tsc 0 / i18n DICT=3722 缺=0 重=0 / vitest-gate 8/8 / 新单测 8 断言 ok / vite build OK（dist +374B）。
+- **版本**：plugin.json + frontend/package.json → 0.5.2-beta9.275；dist 重建。
+
 ## 0.5.2-beta9.274（1.2.9+ 统一线 · 批次 9 子批 274：CHANGELOG-en 补齐收口发布 · 2026-12-14）
 
 > 背景（.273 代际 UI 深度回归电池发现的缺陷）：英文 changelog 自 2026-12-11 的 beta9.217 条目后冻结——.218~.273 共 56 个批次（含 .253「版本线补齐」桥接条目与 .254~.273 完整条目）从未写入英文文件，而 CHANGELOG.md（zh）一直维持到 .273。Changelog modal 按 locale 选文档（zh = CHANGELOG.md / en = CHANGELOG-en.md，beta9.85 机制），英文 locale 用户看到的是落后数十代际的更新日志。本批把缺失的英文条目补齐（镜像中文文件）并重建嵌入内容。

@@ -104,11 +104,30 @@ export function copyText(x: string, onResult: (ok: boolean) => void): void {
  * ① agent 工具调用转录块（🔧 **tool** ```json``` 形态）→ 紧凑
  * 标记「🔧 工具调用：toolname」；② 无闭合围栏的转录残段（截断
  * body）→ 截到标记前保留前文；③ 纯裸 JSON 正文 → 提取人面字段
- * （message/text/body/title）。存量垃圾（2026-11-21 nav-e2e 残留，
- * 旧版写入）由本函数覆盖渲染面。 */
+ * （message/text/body/title）；④（.275）Worker tool-guard 审批消息
+ * （🛡️ **Approval Required** 固定模板：Tool/Severity/Findings 项目符号
+ * + Risk Details + Parameters ```json``` 块）→ 紧凑单行
+ * 「🛡️ 审批请求：Tool · Severity — 首条风险发现」。渲染层修复先例
+ * = D8（beta9.13）①②③；④同源：审批卡此前裸渲染 {a.body}，
+ * 用户可见字面 `**` 星号与 ``` 围栏（Inbox L517）。 */
 export function humanizeInboxBody(body: string): string {
   if (!body) return "";
   let b = String(body);
+  // ④ .275：审批消息模板紧凑化（gate = 🛡️ 标记 + Approval Required；
+  // 宿主通知事件 body 带「sender：」前缀（「manager：🛡️ **Approval Required**…」）
+  // ⇒ startsWith 不命中 = 原始缺陷，改 includes；旧版「⏳ Waiting for
+  // approval」形态不命中 = 原样保留）。
+  if (b.includes("🛡️") && b.includes("Approval Required")) {
+    const tool = /•\s*\*\*Tool\*\*:\s*`([^`\n]+)`/.exec(b)?.[1]
+      ?? /•\s*\*\*Tool\*\*:\s*([^\n]+)/.exec(b)?.[1]?.trim()
+      ?? "";
+    const sev = /•\s*\*\*Severity\*\*:\s*([^\n]+)/.exec(b)?.[1]?.trim() ?? "";
+    const risk = /-\s*\[[A-Z]+\]\s*([^\n]+)/.exec(b)?.[1]?.trim() ?? "";
+    const parts = [tool, sev].filter(Boolean).join(" · ");
+    b = "🛡️ 审批请求" + (parts ? "：" + parts : "") +
+      (risk ? " — " + risk : "");
+    return b;
+  }
   b = b.replace(
     /🔧\s*\*\*([^*]+)\*\*\s*```[\s\S]*?```/g,
     "🔧 工具调用：$1",

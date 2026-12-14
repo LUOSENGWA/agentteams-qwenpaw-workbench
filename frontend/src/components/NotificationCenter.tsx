@@ -514,7 +514,10 @@ function NotificationCenter(props: {
                     whiteSpace: "pre-wrap",
                   }}
                 >
-                  {a.body}
+                  {/* .275：审批卡正文走 humanizeInboxBody（审批模板 →
+                      紧凑单行；非模板形态原样）。此前裸 {a.body} =
+                      用户可见字面 ** 星号与 ``` 围栏。 */}
+                  {humanizeInboxBody(a.body)}
                 </div>
                 <div style={{ display: "flex", gap: 6, marginTop: 6, alignItems: "center" }}>
                   <antd.Button
