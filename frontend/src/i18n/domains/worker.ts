@@ -747,9 +747,6 @@ export const workerDict: Record<string, { en: string }> = {
   "预加载仅支持 QwenPaw 运行时的 Worker（当前：{rt}）": {
     en: "Preload only supports QwenPaw workers (current: {rt})",
   },
-  "知识文件视图仅支持 QwenPaw 运行时的 Agent（当前：{rt}）": {
-    en: "The knowledge file view only supports QwenPaw agents (current: {rt})",
-  },
   "Decode 窗口采样：上游 30s 无 decode 报 0。0 不代表空闲——看下方 KV 绿点（最近一次轮询 KV 有变化 = 推理在跑）": {
     en: "Decode-window sampling: upstream reports 0 after 30s without decode. 0 does not mean idle — see the KV dot below (KV changed on last poll = inference running)",
   },

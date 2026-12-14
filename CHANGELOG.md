@@ -1,3 +1,14 @@
+## 0.5.2-beta9.288（2026-12-14）：知识库页切到统一 service Knowledge API（按 scope），移除 QwenPaw 运行时与 L2 客户端门控。
+
+- **统一数据面**：`frontend/src/api/domains/kb.ts` 改调用 `/agentteams-proxy/controller/api/v1/knowledge/{scopes,{scope}/tree,graph,content,search}`；新增 `lib/knowledgeService.ts` 对冻结响应做防御性映射、按 kind/group 分组、GraphCard 视图转换与失败分类（401/403/503/404）。旧插件 `/agentteams-proxy/kb/*` 调用从该页彻底移除，不做静默 legacy fallback。
+- **页面（只读 scope 视图）**：`components/KnowledgeBase.tsx` 改为四锚点 scope 选择器（human/team/project/agent）+ 知识树（cursor 加载更多）+ 图谱 + 内容预览/下载 + 当前 scope 搜索；展示 stale、indexed_at、capabilities；空投影、加载态与各类错误均有明确提示。保留原 GraphCard 视觉与交互。
+- **权限/运行时**：删除 `if (!isAdmin)` L2 拦截与“L2 团队只读视图待接入”提示；页面只按 service 返回的 scopes 渲染，L1/L2 由 service authz 决定，不再按 runtime 拦截。KB 页移除 RuntimeNotice / `isQwenpawOnlyDisabled` 与 KB 专用“知识文件视图仅支持 QwenPaw 运行时”文案；通用 RuntimeNotice 继续用于真正 QwenPaw-only 的功能。
+- **退役**：删除旧 `kb/RemoteKbView.tsx`、`kb/parts.tsx`、`kb/persist.ts` 与旧 KB API 类型/函数；`kb/types.ts` 仅保留 GraphCard 节点类型；清理旧 KB i18n key 并补充新 scope 视图文案（DICT=3817 缺0重0）。
+- **测试**：新增 `frontend/tests/knowledge-service-cutover.test.mts`（6 用例：响应映射/分组/图卡视图/失败分类/无旧通道与无 runtime、L2 门控源码断言）；tsc 0 / i18n 门 DICT=3817 缺0重0 / vitest-gate 8/8 / node tests 113/113 / vite build OK。
+- **验证**：新增 `ui-kb-service-cutover-probe.py`（QP002 L1：scopes 200 + 空态 PASS；QP003 L2：不再客户端拦截、调用 scopes 收到 controller 403 并显示权限提示、无旧 `/kb/` 调用、无页面错误）；`ui-kb-service-nonempty-mock-probe.py` 以路由 mock 验证 scope/tree/graph/content/search 全链路 PASS；原有四探针（runtime-config-surface、dsh-entries、a10-topology-rooms、project-sort-group-sync）均 PASS；双端部署 .288 并核对 health/manifest。
+- **已知边界**：service Knowledge API 已支持 L2/leader/worker 的 scope 级读鉴权，但 controller `internal/auth/authorizer.go` 当前未注册 `knowledge` 资源 kind，knowledge 路由对 L2 返回 403（本轮按协调规则未改 controller）；controller 放行读动作后 L2 才会拿到服务端 scoped scopes。r182 知识投影为空（scopes=[]），页面显示“服务端尚未建立知识投影”，需配置 PC/ReMe 并 reindex（P0-2）后才有数据。
+- **版本**：plugin.json + frontend/package.json → 0.5.2-beta9.288；dist 重建。
+
 ## 0.5.2-beta9.287（2026-12-14）：外部纳管 Agent 的 `/join` 将 Matrix 频道配置接入本地 Agent，聊天回复不再输出密码。
 
 - **频道接线**：新增 `agentteams_connector/join_channel.py`，通过宿主既有配置 API（`load_agent_config` / `save_agent_config`、`ChannelConfig` / `MatrixConfig`）把 exchange 返回的 `homeserver` / `user_id` / `access_token` / `password` 写入当前（或目标）Agent 的 `channels.matrix` 并启用；`/join` 使用 `HookContext.agent_id`，HTTP exchange 支持可选 `agentId`（缺省回退活动 Agent），宿主 config watcher 随后热加载频道。

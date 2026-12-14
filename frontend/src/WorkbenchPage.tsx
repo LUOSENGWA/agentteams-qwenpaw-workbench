@@ -1337,7 +1337,7 @@ export default function WorkbenchPage() {
           isAdmin={isAdmin}
           controllerAuth={controllerAuth}
           renderKnowledge={() => (
-            <KnowledgeBase refreshTick={knowledgeTick} isAdmin={isAdmin} />
+            <KnowledgeBase refreshTick={knowledgeTick} />
           )}
           renderSkills={() => <SkillCenter l2={!isAdmin} />}
           renderModels={() => <ModelsTab />}

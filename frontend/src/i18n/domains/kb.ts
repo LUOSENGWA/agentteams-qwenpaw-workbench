@@ -1,13 +1,48 @@
 // kb 域 i18n 字典（自 i18n.ts 按域拆分）：知识库/团队知识搜索/agent 图谱/首页。
 
 export const kbDict: Record<string, { en: string }> = {
-  // ── 15.18 增补（知识库纯远端 / 技能中心简化）──
-  "远端团队知识库不可用": { en: "Remote team KB unavailable" },
-  // beta9.38：401 语义改为「无可用凭据」（统一 Matrix 鉴权后 L2 亦可读本团队 KB，
-  // 旧「L2 无访问权限」文案与后端行为矛盾，退役）。
-  "远端团队知识库不可用：未找到可用凭据（未登录或未配置）。请先用 Matrix 账号登录（1.2.8+ 统一 Matrix 鉴权）。L2 身份可见本团队 Agent 的知识库（只读，团队作用域）；L1 可见全部。": {
-    en: "Remote team KB unavailable: no usable credentials found (not signed in or not configured). Sign in with a Matrix account first (unified Matrix auth since 1.2.8). L2 identity can view their team's agent KBs (read-only, team-scoped); L1 sees everything.",
+  // ── beta9.288：知识库切统一 service Knowledge API（按 scope，只读）──
+  "统一 Knowledge API · 按 scope，只读": {
+    en: "Unified Knowledge API · scoped, read-only",
   },
+  "选择 scope": { en: "Select scope" },
+  "索引时间：{t}": { en: "Indexed at: {t}" },
+  "投影可能过期（stale）": { en: "Projection may be stale" },
+  "能力：{c}": { en: "Capabilities: {c}" },
+  "在当前 scope 内搜索知识…": {
+    en: "Search knowledge in this scope…",
+  },
+  "当前 scope 搜索": { en: "Search in current scope" },
+  "仅关键词检索（向量检索暂不可用）": {
+    en: "Keyword search only (vector search unavailable)",
+  },
+  "知识树": { en: "Knowledge tree" },
+  "知识库请求失败": { en: "Knowledge request failed" },
+  "未登录或无可用凭据（请先用 Matrix 账号登录）": {
+    en: "Not signed in or no usable credentials (sign in with a Matrix account first)",
+  },
+  "无权访问知识库": {
+    en: "No permission to access the knowledge base",
+  },
+  "当前账号可见的知识库 scope 为空": {
+    en: "No knowledge scopes are visible to this account",
+  },
+  "服务端尚未建立知识投影。请管理员配置 PowerContext / ReMe 数据源并执行 reindex；索引完成后此处会出现 human / team / project / agent scope。": {
+    en: "The server has no knowledge projection yet. Ask an administrator to configure the PowerContext / ReMe data source and run reindex; human / team / project / agent scopes appear here once indexed.",
+  },
+  "该 scope 暂无知识节点": { en: "No knowledge nodes in this scope" },
+  "该 scope 尚未索引内容，或数据源未启用。": {
+    en: "This scope has not been indexed, or its data source is not enabled.",
+  },
+  "该节点没有可读取的正文": {
+    en: "This node has no readable content",
+  },
+  "点击左侧节点查看内容": {
+    en: "Click a node on the left to view its content",
+  },
+  "版本：{v}": { en: "Revision: {v}" },
+  "更新时间：{t}": { en: "Updated at: {t}" },
+  // ── 15.18 增补（能力中心 / 首页）──
   "① 技能上传（POST /api/v1/skills）": {
     en: "① Skill Upload (POST /api/v1/skills)",
   },
@@ -26,27 +61,9 @@ export const kbDict: Record<string, { en: string }> = {
   },
   "使用方": { en: "Used by" },
   "项目进展与任务拓扑": { en: "Project progress & task topology" },
-  // ── 远端团队知识库 / 群名搜索 / 通知跳转 / 首页快捷）──
-  "远端团队知识库": { en: "Remote team KB" },
-  "本机宿主 Agent": { en: "Local host agent" },
+  // ── 群名搜索 / 通知跳转 / 首页快捷）──
   "重新检测": { en: "Re-detect" },
-  "远端未找到 Worker 容器（Controller 未接入？）": { en: "No worker containers found (Controller not connected?)" },
-  "团队 Agent": { en: "Team agents" },
-  "聚合团队": { en: "Aggregate team" },
-  "远端 · Controller Docker API 直读容器工作区（只读）": { en: "Remote · read-only via Controller Docker API" },
-  "选择 Agent": { en: "Select agent" },
-  "评审": { en: "Critic" },
-  "容器": { en: "Container" },
-  "知识文件": { en: "Knowledge files" },
-  "最近更新": { en: "Last updated" },
   "工作区": { en: "Workspace" },
-  "该 Agent 暂无知识文件（工作区可能未初始化）": { en: "No knowledge files for this agent (workspace not initialized?)" },
-  // 知识库四分类（对齐 QwenPaw 文件管理）
-  "档案（工作区核心文件）": { en: "Profile (core workspace files)" },
-  "日记 · {d}": { en: "Diary · {d}" },
-  "知识库 · {s}": { en: "Knowledge base · {s}" },
-  "文件（工作区其他）": { en: "Files (other workspace)" },
-  "顶层": { en: "top-level" },
   "未找到该房间（可能尚未加入）——可先在聊天 tab 列表手动打开": { en: "Room not found (not joined yet?) — open it manually from the chat tab list" },
   // 房间重命名 + 权限诊断
   "重命名房间": { en: "Rename room" },
@@ -119,7 +136,6 @@ export const kbDict: Record<string, { en: string }> = {
   "N 节点 · M 边": { en: "N nodes · M edges" },
   "记忆文件": { en: "Memory files" },
   "其他": { en: "Other" },
-  "点击左侧文件查看内容": { en: "Click a file on the left to preview" },
   "该节点为虚拟根节点，不可打开": { en: "This is a virtual root node and cannot be opened" },
   "重建": { en: "Rebuild" },
   "暂无图谱数据": { en: "No graph data" },
@@ -129,11 +145,6 @@ export const kbDict: Record<string, { en: string }> = {
   "连通性测试失败": { en: "Connectivity test failed" },
   "生效中": { en: "active" },
   // ── ──
-  "当前 Agent 图谱": { en: "Current agent graph" },
-  "团队聚合图谱": { en: "Team merged graph" },
-  "搜索团队知识（跨 Worker）…": { en: "Search team knowledge (cross-worker)…" },
-  "团队知识搜索": { en: "Team knowledge search" },
-  "（匹配 {count} 条）": { en: "({count} matches)" },
   "收藏到顶部": { en: "Pin to top" },
   "取消收藏": { en: "Unpin" },
   "Controller L2 授权范围": { en: "Controller L2 (authorized scope)" },
@@ -229,7 +240,6 @@ export const kbDict: Record<string, { en: string }> = {
   "状态": { en: "Status" },
   "文件": { en: "File" },
   "来源": { en: "Source" },
-  "Knowledge API 暂不可用": { en: "Knowledge API temporarily unavailable" },
   "Knowledge API 未接线（索引器待接入）": { en: "Knowledge API not wired (indexer pending)" },
   "Knowledge API 未部署": { en: "Knowledge API not deployed" },
   // ── i18n 审计（2026-11-19）：产物/知识图补 en ──
@@ -241,11 +251,5 @@ export const kbDict: Record<string, { en: string }> = {
     en: "Project artifacts come from the Controller project endpoint (upstream); room attachments fall back to Matrix message scans. If the same project_id is registered in both the team and the global directory (duplicate on the data side), the entries are merged by project_id (the team-scoped record wins).",
   },
   "簇": { en: "Cluster" },
-  "{p}（符号链接）": { en: "{p} (symlink)" },
-  "{p} · 非文本文件（不可在线预览）": {
-    en: "{p} · non-text file (can't be previewed online)",
-  },
-  "非文本": { en: "Non-text" },
-  " · 非文本文件（不可在线预览）": { en: " · non-text file (can't be previewed online)" },
   "复位视野": { en: "Reset view" },
 };

@@ -1,151 +1,944 @@
 import type * as ReactNS from "react";
 
-import { fetchKbAgents, fetchKbGraph, fetchKbTree, probeKnowledgeScopes, type KbAgent } from "../api";
+import {
+  fetchKnowledgeContent,
+  fetchKnowledgeGraph,
+  fetchKnowledgeScopes,
+  fetchKnowledgeSearch,
+  fetchKnowledgeTree,
+  httpErrorDetail,
+  httpErrorStatus,
+  type KnowledgeGraphData,
+  type KnowledgeSearchData,
+  type KnowledgeTreeData,
+  type KnowledgeContentData,
+  type KnowledgeTreeNode,
+} from "../api";
+import type { KnowledgeScope } from "../lib/kbProbe";
+import {
+  classifyKnowledgeFailure,
+  groupKnowledgeScopes,
+  groupKnowledgeTree,
+  toKnowledgeGraphView,
+} from "../lib/knowledgeService";
+import type { KnowledgeFailureKind } from "../lib/knowledgeService";
 import { useT } from "../i18n";
-import { RemoteKbView } from "../kb/RemoteKbView";
-import { loadKbState } from "../kb/persist";
+import { GraphCard } from "../kb/GraphCard";
+import type { GraphNodeLike } from "../kb/types";
+import { useKbColHeight } from "../kb/useKbColHeight";
+import {
+  KB_CARD_BODY_STYLE,
+  KB_CARD_STYLE,
+  KB_COL_STYLE,
+  saveTextFile,
+} from "../kb/util";
+import MdText from "./MdText";
+import { DownloadIcon, RefreshIcon, SearchIcon } from "./icons";
+import { useThemeColors } from "../theme";
+import { formatDateTime } from "../util";
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
 const antd = host.antd;
 
-/**
- * 知识库 tab（用户定位）：
- * 主视图 = 远端团队知识库（自己团队的 Leader/Worker 的 knowledge base——
- * Controller Docker API 只读直读 Worker 容器工作区，需 Controller token）。
- * 15.18（产品定案）：删「本机宿主 Agent」降级视图 + 「重新检测」按钮——
- * 只留远端。远端不可用（无 token / L2 / 无 Worker）→ 顶部给配置指引，
- * 不再降级本机（本机视图已无必要，有远端即可）。
- * RemoteKbView 自包含（自带 Agent 选择器 + 团队聚合 + 图谱/文件树），
- * 故此处不再需要顶部 Segmented 切换头。
- */
-function KnowledgeBase(props: { refreshTick?: number; isAdmin?: boolean }) {
-  const { refreshTick = 0, isAdmin = true } = props;
-  const tr = useT();
-  const [probing, setProbing] = React.useState(true);
-  const [remoteAvailable, setRemoteAvailable] = React.useState(false);
-  const [agents, setAgents] = React.useState<KbAgent[]>([]);
-  const [probeError, setProbeError] = React.useState("");
-  // P0-B 硬约束：Knowledge API（W4 scopes）探测——503 upstream_unavailable
-  // （indexer 未接线）等一律 unavailable 态小标签，**禁错误弹窗**。
-  const [kbStatus, setKbStatus] = React.useState<"" | "not-wired" | "not-deployed" | "error">("");
+const SCOPE_STORAGE_KEY = "kb-scope-v1";
 
-  React.useEffect(() => {
-    if (!isAdmin) return;
-    let dead = false;
-    void probeKnowledgeScopes().then((r) => {
-      if (dead) return;
-      setKbStatus(r.status === "available" ? "" : r.status);
-    });
-    return () => {
-      dead = true;
-    };
-  }, [isAdmin]);
+interface FailureState {
+  kind: KnowledgeFailureKind;
+  status: number | null;
+  detail: string;
+}
 
-  // 探测：有 Controller token 且远端有 Agent → 可用；否则置 probeError 供指引。
-  // （去掉 setMode——纯远端无 mode 概念。）
-  const probe = React.useCallback(() => {
-    if (!isAdmin) {
-      // Manager tree/graph is L1-only in the connector; L2 has no scoped
-      // knowledge surface yet, so skip the guaranteed-403 probes.
-      setProbing(false);
-      setRemoteAvailable(false);
-      return;
-    }
-    setProbing(true);
-    setProbeError("");
-    void fetchKbAgents()
-      .then((list) => {
-        setAgents(list);
-        const ok = list.length > 0;
-        setRemoteAvailable(ok);
-        if (!ok) {
-          setProbeError("no-agents");
-          return;
-        }
-        // probe 成功后后台预热默认 agent 的 tree+graph。
-        // 真冷路径实测（生产环境，外网 5M）：tree 冷算 ≈3.4-3.7s（单次 docker
-        // exec 往返的物理成本，架构层不可再压）、graph ≈0.9s、温缓存 13-18ms。
-        // 首帧可见时若恰好撞上冷算 = 用户等 3.7s；预热后首帧请求命中 SWR
-        // （盘+30s 内存）。fire-and-forget：目标 = 首个 agent（无记忆回退值）
-        // + 记忆 agent；失败静默（= 退回现状，下次访问冷算），绝不阻塞首帧。
-        const remembered = loadKbState().agent;
-        const targets = Array.from(
-          new Set([list[0]?.name, remembered].filter((x): x is string => !!x)),
-        ).slice(0, 2);
-        for (const a of targets) {
-          void fetchKbTree(a).catch(() => {});
-          void fetchKbGraph(a).catch(() => {});
-        }
-      })
-      .catch((e) => {
-        setRemoteAvailable(false);
-        setProbeError(e instanceof Error ? e.message : String(e));
-      })
-      .finally(() => setProbing(false));
-  }, [isAdmin]);
+type Translate = (
+  text: string,
+  vars?: Record<string, string | number>,
+) => string;
 
-  React.useEffect(() => {
-    void probe();
-  }, [probe]);
+function failureFromError(error: unknown): FailureState {
+  const status = httpErrorStatus(error);
+  const detail =
+    httpErrorDetail(error) ||
+    (error instanceof Error ? error.message : String(error));
+  return { kind: classifyKnowledgeFailure(status, detail), status, detail };
+}
 
-  // 远端不可用（probe 失败 / 空）→ 顶部指引；探测中 → loading；
-  // 可用 → RemoteKbView（自包含）。不再渲染 LocalKbView。
-  const showUnavailable = !remoteAvailable && !!probeError;
-  const kbTag =
-    kbStatus === "not-wired"
-      ? tr("Knowledge API 未接线（索引器待接入）")
-      : kbStatus === "not-deployed"
-        ? tr("Knowledge API 未部署")
-        : kbStatus === "error"
-          ? tr("Knowledge API 暂不可用")
-          : null;
-  if (!isAdmin) {
-    return (
-      <antd.Alert
-        type="info"
-        showIcon
-        message={tr("知识库 L2 团队只读视图待接入")}
-        description={tr(
-          "当前 Knowledge 页只提供 L1 管理视图（manager tree/graph 为 L1-only）；L2 团队作用域知识面待服务端 scoped API 接入后开放。",
-        )}
-      />
-    );
+function failureTitle(tr: Translate, kind: KnowledgeFailureKind): string {
+  switch (kind) {
+    case "unauthorized":
+      return tr("未登录或无可用凭据（请先用 Matrix 账号登录）");
+    case "forbidden":
+      return tr("无权访问知识库");
+    case "not-wired":
+      return tr("Knowledge API 未接线（索引器待接入）");
+    case "not-deployed":
+      return tr("Knowledge API 未部署");
+    default:
+      return tr("知识库请求失败");
   }
-  return (
-    <antd.Space direction="vertical" size={10} style={{ width: "100%" }}>
-      {kbTag ? (
-        <antd.Space size={6}>
-          <antd.Tag color="default" style={{ margin: 0 }}>
-            {kbTag}
-          </antd.Tag>
-        </antd.Space>
-      ) : null}
-      {showUnavailable ? (
-        <antd.Alert
-          type="warning"
-          showIcon
-          message={tr("远端团队知识库不可用")}
-          description={
-            /401/.test(probeError)
-              ? tr("远端团队知识库不可用：未找到可用凭据（未登录或未配置）。请先用 Matrix 账号登录（1.2.8+ 统一 Matrix 鉴权）。L2 身份可见本团队 Agent 的知识库（只读，团队作用域）；L1 可见全部。")
-              : probeError === "no-agents"
-                ? tr("远端未找到 Worker 容器（Controller 未接入？）")
-                : probeError
+}
+
+function readRememberedScope(): string {
+  try {
+    return window.localStorage.getItem(SCOPE_STORAGE_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+function rememberScope(scope: string): void {
+  try {
+    window.localStorage.setItem(SCOPE_STORAGE_KEY, scope);
+  } catch {
+    /* noop */
+  }
+}
+
+function formatIndexedAt(value: string): string {
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? formatDateTime(ms) : value;
+}
+
+function baseName(path: string): string {
+  const parts = path.split("/").filter(Boolean);
+  return parts[parts.length - 1] || path;
+}
+
+/**
+ * 知识库 tab —— 统一 service Knowledge API（按 scope，只读）。
+ *
+ * 数据面：GET /api/v1/knowledge/{scopes|{scope}/tree|graph|content|search}
+ * （经 controller 代理）。界面仅按 service 返回的 scope 渲染，
+ * **不再按 runtime 或 L1/L2 在客户端拦截**：L1/L2 可见范围由 service
+ * authz 决定，无可见 scope 时给空态。旧 QwenPaw 文件通道已下线。
+ */
+function KnowledgeBase(props: { refreshTick?: number }) {
+  const { refreshTick = 0 } = props;
+  const tr = useT();
+  const t = useThemeColors();
+  const [reloadTick, setReloadTick] = React.useState(0);
+
+  const [scopes, setScopes] = React.useState<KnowledgeScope[]>([]);
+  const [scopesLoading, setScopesLoading] = React.useState(true);
+  const [scopesFailure, setScopesFailure] =
+    React.useState<FailureState | null>(null);
+  const [scope, setScope] = React.useState("");
+
+  const [tree, setTree] = React.useState<KnowledgeTreeData | null>(null);
+  const [graph, setGraph] = React.useState<KnowledgeGraphData | null>(null);
+  const [treeLoading, setTreeLoading] = React.useState(false);
+  const [graphLoading, setGraphLoading] = React.useState(false);
+  const [treeFailure, setTreeFailure] = React.useState<FailureState | null>(
+    null,
+  );
+  const [graphFailure, setGraphFailure] =
+    React.useState<FailureState | null>(null);
+  const [treeMoreLoading, setTreeMoreLoading] = React.useState(false);
+
+  const [contentPath, setContentPath] = React.useState("");
+  const [content, setContent] = React.useState<KnowledgeContentData | null>(
+    null,
+  );
+  const [contentLoading, setContentLoading] = React.useState(false);
+  const [contentFailure, setContentFailure] =
+    React.useState<FailureState | null>(null);
+
+  const [searchQ, setSearchQ] = React.useState("");
+  const [searchBusy, setSearchBusy] = React.useState(false);
+  const [searchResult, setSearchResult] =
+    React.useState<KnowledgeSearchData | null>(null);
+  const [searchFailure, setSearchFailure] =
+    React.useState<FailureState | null>(null);
+
+  const scopeSeqRef = React.useRef(0);
+  const dataSeqRef = React.useRef(0);
+  const contentSeqRef = React.useRef(0);
+  const searchSeqRef = React.useRef(0);
+  const scopeRef = React.useRef(scope);
+  scopeRef.current = scope;
+  const { setRowRef, colH } = useKbColHeight();
+
+  const loadScopes = React.useCallback((silent = false) => {
+    const seq = ++scopeSeqRef.current;
+    if (!silent) setScopesLoading(true);
+    setScopesFailure(null);
+    void fetchKnowledgeScopes()
+      .then((list) => {
+        if (seq !== scopeSeqRef.current) return;
+        const remembered = readRememberedScope();
+        setScopes(list);
+        setScope((prev) => {
+          if (prev && list.some((s) => s.id === prev)) return prev;
+          if (remembered && list.some((s) => s.id === remembered)) {
+            return remembered;
           }
-        />
+          return list[0]?.id || "";
+        });
+      })
+      .catch((error) => {
+        if (seq !== scopeSeqRef.current) return;
+        setScopes([]);
+        setScope("");
+        setScopesFailure(failureFromError(error));
+      })
+      .finally(() => {
+        if (seq === scopeSeqRef.current) setScopesLoading(false);
+      });
+  }, []);
+
+  const loadTreeAndGraph = React.useCallback(
+    (scopeId: string, keepSelection: boolean) => {
+      const seq = ++dataSeqRef.current;
+      if (!keepSelection) {
+        contentSeqRef.current += 1;
+        searchSeqRef.current += 1;
+        setContentPath("");
+        setContent(null);
+        setContentFailure(null);
+        setContentLoading(false);
+        setSearchQ("");
+        setSearchResult(null);
+        setSearchFailure(null);
+        setSearchBusy(false);
+      }
+      setTreeFailure(null);
+      setGraphFailure(null);
+      setTreeMoreLoading(false);
+      if (!scopeId) {
+        setTree(null);
+        setGraph(null);
+        setTreeLoading(false);
+        setGraphLoading(false);
+        return;
+      }
+      setTreeLoading(true);
+      setGraphLoading(true);
+      void Promise.allSettled([
+        fetchKnowledgeTree(scopeId),
+        fetchKnowledgeGraph(scopeId),
+      ]).then(([treeRes, graphRes]) => {
+        if (seq !== dataSeqRef.current) return;
+        if (treeRes.status === "fulfilled") {
+          setTree(treeRes.value);
+        } else {
+          setTree(null);
+          setTreeFailure(failureFromError(treeRes.reason));
+        }
+        if (graphRes.status === "fulfilled") {
+          setGraph(graphRes.value);
+        } else {
+          setGraph(null);
+          setGraphFailure(failureFromError(graphRes.reason));
+        }
+        setTreeLoading(false);
+        setGraphLoading(false);
+      });
+    },
+    [],
+  );
+
+  // scope 列表：mount / 切回知识库 refreshTick / 手动刷新。
+  React.useEffect(() => {
+    loadScopes();
+  }, [loadScopes, refreshTick, reloadTick]);
+
+  // scope 变化：清空选择并重新拉 tree+graph。
+  React.useEffect(() => {
+    loadTreeAndGraph(scope, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scope]);
+
+  // 手动刷新 / 切回页：保留当前预览，只重新拉 scope 列表与 tree+graph。
+  const refreshKey = refreshTick + reloadTick;
+  React.useEffect(() => {
+    if (refreshKey === 0) return;
+    if (scopeRef.current) loadTreeAndGraph(scopeRef.current, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshKey]);
+
+  React.useEffect(() => {
+    if (scope) rememberScope(scope);
+  }, [scope]);
+
+  const openContent = React.useCallback(
+    (path: string) => {
+      if (!scope || !path) return;
+      const seq = ++contentSeqRef.current;
+      setContentPath(path);
+      setContent(null);
+      setContentFailure(null);
+      setContentLoading(true);
+      void fetchKnowledgeContent(scope, path)
+        .then((value) => {
+          if (seq !== contentSeqRef.current) return;
+          setContent(value);
+        })
+        .catch((error) => {
+          if (seq !== contentSeqRef.current) return;
+          setContent(null);
+          setContentFailure(failureFromError(error));
+        })
+        .finally(() => {
+          if (seq === contentSeqRef.current) setContentLoading(false);
+        });
+    },
+    [scope],
+  );
+
+  const openGraphNode = React.useCallback(
+    (node: GraphNodeLike) => {
+      if (node.virtual) {
+        antd.message.info(tr("该节点为虚拟根节点，不可打开"));
+        return;
+      }
+      if (node.resolved === false) {
+        antd.message.info(tr("未解析引用（对应文件不存在）"));
+        return;
+      }
+      openContent(node.path || node.id);
+    },
+    [openContent, tr],
+  );
+
+  const loadMoreTree = React.useCallback(() => {
+    if (!scope || !tree?.nextCursor || treeMoreLoading) return;
+    const cursor = tree.nextCursor;
+    const scopeId = scope;
+    setTreeMoreLoading(true);
+    void fetchKnowledgeTree(scopeId, { cursor })
+      .then((next) => {
+        if (scopeRef.current !== scopeId) return;
+        setTree((prev) => {
+          if (!prev) return next;
+          const seen = new Set(prev.nodes.map((n) => n.id));
+          const merged = [...prev.nodes];
+          for (const node of next.nodes) {
+            if (!seen.has(node.id)) {
+              seen.add(node.id);
+              merged.push(node);
+            }
+          }
+          return {
+            ...prev,
+            nodes: merged,
+            nextCursor: next.nextCursor,
+            stale: prev.stale || next.stale,
+            degraded: prev.degraded || next.degraded,
+          };
+        });
+      })
+      .catch((error) => {
+        if (scopeRef.current !== scopeId) return;
+        setTreeFailure(failureFromError(error));
+      })
+      .finally(() => setTreeMoreLoading(false));
+  }, [scope, tree, treeMoreLoading]);
+
+  const runSearch = React.useCallback(
+    (raw: string) => {
+      const term = raw.trim();
+      if (!scope || !term) {
+        searchSeqRef.current += 1;
+        setSearchResult(null);
+        setSearchFailure(null);
+        setSearchBusy(false);
+        return;
+      }
+      const seq = ++searchSeqRef.current;
+      setSearchBusy(true);
+      setSearchFailure(null);
+      void fetchKnowledgeSearch(scope, term)
+        .then((result) => {
+          if (seq !== searchSeqRef.current) return;
+          setSearchResult(result);
+        })
+        .catch((error) => {
+          if (seq !== searchSeqRef.current) return;
+          setSearchResult(null);
+          setSearchFailure(failureFromError(error));
+        })
+        .finally(() => {
+          if (seq === searchSeqRef.current) setSearchBusy(false);
+        });
+    },
+    [scope],
+  );
+
+  const scopeGroups = React.useMemo(
+    () => groupKnowledgeScopes(scopes),
+    [scopes],
+  );
+  const scopeInfo = React.useMemo(
+    () => scopes.find((s) => s.id === scope) || null,
+    [scopes, scope],
+  );
+  const treeGroups = React.useMemo(
+    () => groupKnowledgeTree(tree?.nodes || []),
+    [tree],
+  );
+  const graphView = React.useMemo(
+    () => (graph ? toKnowledgeGraphView(graph) : null),
+    [graph],
+  );
+
+  const kindLabel = (kind: string): string => {
+    switch (kind) {
+      case "human":
+        return tr("个人");
+      case "team":
+        return tr("团队");
+      case "project":
+        return tr("项目");
+      case "agent":
+        return tr("智能体");
+      default:
+        return kind;
+    }
+  };
+
+  const failureAlert = (failure: FailureState) => (
+    <antd.Alert
+      type="error"
+      showIcon
+      message={failureTitle(tr, failure.kind)}
+      description={
+        failure.detail ? (
+          <span style={{ wordBreak: "break-word" }}>{failure.detail}</span>
+        ) : undefined
+      }
+      action={
+        <antd.Button
+          size="small"
+          onClick={() => setReloadTick((n) => n + 1)}
+        >
+          {tr("重试")}
+        </antd.Button>
+      }
+      style={{ marginBottom: 8 }}
+    />
+  );
+
+  const scopeOptions = scopeGroups.map((group) => ({
+    label: kindLabel(group.kind),
+    options: group.scopes.map((s) => ({
+      value: s.id,
+      label: `${s.label || s.id} · ${s.id}`,
+    })),
+  }));
+
+  const selectedNode = (node: KnowledgeTreeNode) => {
+    if (node.virtual) {
+      antd.message.info(tr("该节点为虚拟根节点，不可打开"));
+      return false;
+    }
+    if (node.resolved === false) {
+      antd.message.info(tr("未解析引用（对应文件不存在）"));
+      return false;
+    }
+    return true;
+  };
+
+  return (
+    <antd.Space direction="vertical" size={12} style={{ width: "100%" }}>
+      <antd.Card
+        size="small"
+        title={
+          <span
+            style={{
+              fontSize: 13,
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              minWidth: 0,
+              width: "100%",
+            }}
+          >
+            <span style={{ whiteSpace: "nowrap" }}>{tr("知识库")}</span>
+            <antd.Typography.Text
+              type="secondary"
+              style={{
+                fontSize: 12,
+                minWidth: 0,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {tr("统一 Knowledge API · 按 scope，只读")}
+            </antd.Typography.Text>
+          </span>
+        }
+        extra={
+          <antd.Button
+            size="small"
+            icon={<RefreshIcon size={12} />}
+            onClick={() => setReloadTick((n) => n + 1)}
+          >
+            {tr("刷新")}
+          </antd.Button>
+        }
+      >
+        {scopes.length > 0 ? (
+          <>
+            <div
+              style={{
+                display: "flex",
+                gap: 12,
+                alignItems: "center",
+                flexWrap: "wrap",
+              }}
+            >
+              <antd.Select
+                style={{ minWidth: 320 }}
+                showSearch
+                optionFilterProp="label"
+                value={scope || undefined}
+                placeholder={tr("选择 scope")}
+                onChange={(value: string) => setScope(value)}
+                options={scopeOptions}
+              />
+              <div style={{ flex: 1 }} />
+              <antd.Input
+                size="small"
+                allowClear
+                style={{ width: 280 }}
+                placeholder={tr("在当前 scope 内搜索知识…")}
+                value={searchQ}
+                onChange={(e: { target: { value: string } }) =>
+                  setSearchQ(e.target.value)
+                }
+                onPressEnter={() => runSearch(searchQ)}
+                prefix={<SearchIcon size={12} />}
+                suffix={searchBusy ? <antd.Spin size="small" /> : null}
+              />
+            </div>
+            {scopeInfo ? (
+              <antd.Space
+                size={10}
+                wrap
+                style={{ marginTop: 8 }}
+              >
+                <antd.Tag style={{ margin: 0 }}>
+                  {kindLabel(scopeInfo.kind)}
+                </antd.Tag>
+                <antd.Typography.Text code style={{ fontSize: 12 }}>
+                  {scopeInfo.id}
+                </antd.Typography.Text>
+                {scopeInfo.label && scopeInfo.label !== scopeInfo.id ? (
+                  <antd.Typography.Text style={{ fontSize: 12 }}>
+                    {scopeInfo.label}
+                  </antd.Typography.Text>
+                ) : null}
+                {scopeInfo.stale ? (
+                  <antd.Tag color="orange" style={{ margin: 0 }}>
+                    {tr("投影可能过期（stale）")}
+                  </antd.Tag>
+                ) : null}
+                {scopeInfo.indexedAt ? (
+                  <antd.Typography.Text
+                    type="secondary"
+                    style={{ fontSize: 12 }}
+                  >
+                    {tr("索引时间：{t}", {
+                      t: formatIndexedAt(scopeInfo.indexedAt),
+                    })}
+                  </antd.Typography.Text>
+                ) : null}
+                {scopeInfo.capabilities.length > 0 ? (
+                  <antd.Typography.Text
+                    type="secondary"
+                    style={{ fontSize: 12 }}
+                  >
+                    {tr("能力：{c}", {
+                      c: scopeInfo.capabilities.join(" / "),
+                    })}
+                  </antd.Typography.Text>
+                ) : null}
+              </antd.Space>
+            ) : null}
+          </>
+        ) : null}
+
+        {scopesLoading && scopes.length === 0 ? (
+          <div style={{ padding: "24px 0", textAlign: "center" }}>
+            <antd.Spin size="small" />
+          </div>
+        ) : null}
+
+        {scopesFailure ? failureAlert(scopesFailure) : null}
+
+        {!scopesLoading && !scopesFailure && scopes.length === 0 ? (
+          <antd.Empty
+            image={antd.Empty.PRESENTED_IMAGE_SIMPLE}
+            description={
+              <div style={{ maxWidth: 620, margin: "0 auto" }}>
+                <div>{tr("当前账号可见的知识库 scope 为空")}</div>
+                <antd.Typography.Text
+                  type="secondary"
+                  style={{ fontSize: 12 }}
+                >
+                  {tr(
+                    "服务端尚未建立知识投影。请管理员配置 PowerContext / ReMe 数据源并执行 reindex；索引完成后此处会出现 human / team / project / agent scope。",
+                  )}
+                </antd.Typography.Text>
+              </div>
+            }
+            style={{ margin: "24px 0" }}
+          />
+        ) : null}
+      </antd.Card>
+
+      {searchFailure ? failureAlert(searchFailure) : null}
+
+      {searchResult ? (
+        <antd.Card
+          size="small"
+          title={
+            <span style={{ fontSize: 13 }}>
+              {tr("当前 scope 搜索")}
+              {searchResult.hits.length
+                ? ` (${searchResult.hits.length})`
+                : ""}
+              {searchResult.degraded ? (
+                <antd.Tag style={{ marginLeft: 6 }}>
+                  {tr("仅关键词检索（向量检索暂不可用）")}
+                </antd.Tag>
+              ) : null}
+            </span>
+          }
+        >
+          {searchResult.hits.length === 0 ? (
+            <antd.Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {tr("无搜索结果")}
+            </antd.Typography.Text>
+          ) : (
+            <div
+              style={{
+                display: "grid",
+                gap: 6,
+                maxHeight: 260,
+                overflow: "auto",
+              }}
+            >
+              {searchResult.hits.map((hit, index) => (
+                <div
+                  key={`${hit.node.id}-${index}`}
+                  onClick={() => openContent(hit.node.path)}
+                  style={{
+                    display: "flex",
+                    gap: 8,
+                    alignItems: "baseline",
+                    padding: "6px 8px",
+                    borderRadius: 6,
+                    background: t.hoverBg,
+                    cursor: "pointer",
+                  }}
+                >
+                  {hit.node.kind ? (
+                    <antd.Tag color="orange" style={{ margin: 0, flexShrink: 0 }}>
+                      {hit.node.kind}
+                    </antd.Tag>
+                  ) : null}
+                  <span
+                    style={{
+                      fontSize: 12,
+                      color: t.text,
+                      flexShrink: 0,
+                      maxWidth: 260,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                    title={hit.node.path}
+                  >
+                    {hit.node.label || hit.node.path}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: 11,
+                      color: t.textSecondary,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {hit.snippet || hit.node.path}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </antd.Card>
       ) : null}
-      {probing ? (
-        <div style={{ padding: "40px 0", textAlign: "center" }}>
-          <antd.Spin size="small" />
-        </div>
-      ) : remoteAvailable ? (
-        <RemoteKbView agents={agents} refreshTick={refreshTick} />
+
+      {scope ? (
+        <>
+          <GraphCard
+            graph={graphView}
+            loading={graphLoading}
+            error={graphFailure ? failureTitle(tr, graphFailure.kind) : ""}
+            onOpenNode={openGraphNode}
+          />
+
+          <div ref={setRowRef} style={{ width: "100%" }}>
+            <antd.Row gutter={12}>
+              <antd.Col
+                span={10}
+                style={{
+                  ...KB_COL_STYLE,
+                  height: colH ?? KB_COL_STYLE.height,
+                }}
+              >
+                <antd.Card
+                  size="small"
+                  style={KB_CARD_STYLE}
+                  styles={{ body: KB_CARD_BODY_STYLE }}
+                  title={
+                    <span style={{ fontSize: 13 }}>{tr("知识树")}</span>
+                  }
+                >
+                  {treeFailure ? (
+                    failureAlert(treeFailure)
+                  ) : (
+                    <antd.Spin spinning={treeLoading}>
+                      {treeGroups.length > 0 ? (
+                        <>
+                          {treeGroups.map((group) => (
+                            <div key={group.key} style={{ marginBottom: 8 }}>
+                              <div
+                                style={{
+                                  fontSize: 12,
+                                  fontWeight: 600,
+                                  color: t.textSecondary,
+                                  marginBottom: 4,
+                                }}
+                              >
+                                {group.key} ({group.nodes.length})
+                              </div>
+                              {group.nodes.map((node) => {
+                                const selected =
+                                  contentPath !== "" && contentPath === node.path;
+                                return (
+                                  <div
+                                    key={node.id}
+                                    onClick={() => {
+                                      if (selectedNode(node)) {
+                                        openContent(node.path);
+                                      }
+                                    }}
+                                    title={node.path}
+                                    style={{
+                                      cursor: "pointer",
+                                      fontSize: 12,
+                                      padding: "3px 6px",
+                                      borderRadius: 4,
+                                      display: "flex",
+                                      alignItems: "baseline",
+                                      gap: 6,
+                                      background: selected
+                                        ? "color-mix(in srgb, var(--app-accent, #FF7F16) 10%, transparent)"
+                                        : undefined,
+                                      color: selected
+                                        ? "var(--app-accent, #FF7F16)"
+                                        : t.text,
+                                    }}
+                                  >
+                                    <span
+                                      style={{
+                                        overflow: "hidden",
+                                        textOverflow: "ellipsis",
+                                        whiteSpace: "nowrap",
+                                        flex: 1,
+                                      }}
+                                    >
+                                      {node.label || baseName(node.path)}
+                                    </span>
+                                    <span
+                                      style={{
+                                        fontSize: 11,
+                                        color: t.textSecondary,
+                                        flexShrink: 0,
+                                        maxWidth: 120,
+                                        overflow: "hidden",
+                                        textOverflow: "ellipsis",
+                                        whiteSpace: "nowrap",
+                                      }}
+                                    >
+                                      {node.path}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ))}
+                          {tree?.nextCursor ? (
+                            <antd.Button
+                              size="small"
+                              loading={treeMoreLoading}
+                              onClick={loadMoreTree}
+                            >
+                              {tr("加载更多")}
+                            </antd.Button>
+                          ) : null}
+                        </>
+                      ) : tree && tree.nodes.length === 0 ? (
+                        <antd.Empty
+                          image={antd.Empty.PRESENTED_IMAGE_SIMPLE}
+                          description={
+                            <div>
+                              <div>{tr("该 scope 暂无知识节点")}</div>
+                              <antd.Typography.Text
+                                type="secondary"
+                                style={{ fontSize: 11 }}
+                              >
+                                {tr(
+                                  "该 scope 尚未索引内容，或数据源未启用。",
+                                )}
+                              </antd.Typography.Text>
+                            </div>
+                          }
+                          style={{ margin: "24px 0" }}
+                        />
+                      ) : null}
+                    </antd.Spin>
+                  )}
+                </antd.Card>
+              </antd.Col>
+              <antd.Col
+                span={14}
+                style={{
+                  ...KB_COL_STYLE,
+                  height: colH ?? KB_COL_STYLE.height,
+                }}
+              >
+                <antd.Card
+                  size="small"
+                  style={KB_CARD_STYLE}
+                  styles={{ body: KB_CARD_BODY_STYLE }}
+                  title={
+                    <span style={{ fontSize: 13 }}>
+                      {contentPath ? baseName(contentPath) : tr("预览")}
+                    </span>
+                  }
+                  extra={
+                    content &&
+                    content.content &&
+                    !contentLoading &&
+                    !contentFailure ? (
+                      <antd.Button
+                        size="small"
+                        onClick={() =>
+                          saveTextFile(baseName(contentPath), content.content)
+                        }
+                      >
+                        <DownloadIcon
+                          size={12}
+                          style={{
+                            verticalAlign: "-1px",
+                            marginRight: 3,
+                          }}
+                        />{" "}
+                        {tr("下载")}
+                      </antd.Button>
+                    ) : null
+                  }
+                >
+                  {contentLoading ? (
+                    <antd.Spin
+                      style={{ display: "block", margin: "40px auto" }}
+                    />
+                  ) : contentFailure ? (
+                    failureAlert(contentFailure)
+                  ) : content ? (
+                    content.content ? (
+                      <div>
+                        <div
+                          style={{
+                            display: "flex",
+                            gap: 8,
+                            flexWrap: "wrap",
+                            alignItems: "center",
+                            marginBottom: 8,
+                          }}
+                        >
+                          {content.node.kind ? (
+                            <antd.Tag style={{ margin: 0 }}>
+                              {content.node.kind}
+                            </antd.Tag>
+                          ) : null}
+                          {content.revision ? (
+                            <antd.Typography.Text
+                              type="secondary"
+                              style={{ fontSize: 11 }}
+                            >
+                              {tr("版本：{v}", { v: content.revision })}
+                            </antd.Typography.Text>
+                          ) : null}
+                          {content.updatedAt ? (
+                            <antd.Typography.Text
+                              type="secondary"
+                              style={{ fontSize: 11 }}
+                            >
+                              {tr("更新时间：{t}", {
+                                t: formatIndexedAt(content.updatedAt),
+                              })}
+                            </antd.Typography.Text>
+                          ) : null}
+                          {content.stale ? (
+                            <antd.Tag color="orange" style={{ margin: 0 }}>
+                              {tr("投影可能过期（stale）")}
+                            </antd.Tag>
+                          ) : null}
+                        </div>
+                        {content.contentType.includes("json") ? (
+                          <pre
+                            style={{
+                              whiteSpace: "pre-wrap",
+                              wordBreak: "break-word",
+                              fontSize: 12,
+                              margin: 0,
+                              color: t.text,
+                            }}
+                          >
+                            {content.content}
+                          </pre>
+                        ) : (
+                          <div
+                            style={{
+                              fontSize: 13,
+                              lineHeight: 1.7,
+                              color: t.text,
+                            }}
+                          >
+                            <MdText
+                              text={content.content}
+                              maxLength={100000}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <antd.Empty
+                        image={antd.Empty.PRESENTED_IMAGE_SIMPLE}
+                        description={tr("该节点没有可读取的正文")}
+                        style={{ margin: "40px 0" }}
+                      />
+                    )
+                  ) : (
+                    <antd.Empty
+                      image={antd.Empty.PRESENTED_IMAGE_SIMPLE}
+                      description={tr("点击左侧节点查看内容")}
+                      style={{ margin: "40px 0" }}
+                    />
+                  )}
+                </antd.Card>
+              </antd.Col>
+            </antd.Row>
+          </div>
+        </>
       ) : null}
     </antd.Space>
   );
 }
 
-// 面板级 memo——父级（WorkbenchPage）重渲染
-// 且 props 无变化时跳过（修复前全仓零 memo，切 tab 帧断 183-200ms）。
+// 面板级 memo——父级（WorkbenchPage）重渲染且 props 无变化时跳过。
 export default React.memo(KnowledgeBase);
