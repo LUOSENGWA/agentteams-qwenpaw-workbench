@@ -3,7 +3,7 @@
 // → 群（房间）→ 工作流（任务）。默认展示 3 层；单击节点=选中+展开后续拓扑+
 // 下方详情，再点取消；项目按 projectOrg 分组同步；连线=正交圆角+状态色+流光。
 import type * as ReactNS from "react";
-import { fetchProjectSignalEvents, fetchProjectTransitionEvents, fetchTaskTimeline, type ProjectSignalEvent, type ProjectTransitionEvent, type TaskTimelineEvent, type WorkflowEvent } from "../api";
+import { fetchProjectSignalEvents, fetchProjectTransitionEvents, fetchTaskTimeline, getCachedRooms, type ProjectSignalEvent, type ProjectTransitionEvent, type TaskTimelineEvent, type WorkflowEvent } from "../api";
 import type { ThemeColors } from "../theme";
 import { statusMeta } from "./helpers";
 
@@ -116,6 +116,15 @@ export function buildAggTree(
   orgGroups.forEach((g, i) => groupRank.set(g.id, i));
   const projectRank = new Map<string, number>();
   projectOrder.forEach((id, i) => projectRank.set(id, i));
+  // Room labels come from the synced room cache when the workflow event itself
+  // carries no room name (authoritative name over the task-group fallback).
+  const roomNameById = new Map<string, string>();
+  const cachedRooms = getCachedRooms();
+  if (cachedRooms?.rooms?.length) {
+    for (const room of cachedRooms.rooms) {
+      if (room.room_id && room.name) roomNameById.set(room.room_id, room.name);
+    }
+  }
   const ordered = [...(events || [])].sort((a, b) => {
     const pa = projectRank.get(a.runId);
     const pb = projectRank.get(b.runId);
@@ -198,7 +207,7 @@ export function buildAggTree(
         ev.room_id ||
         g.list.find((tk) => (tk as { room_id?: string }).room_id)?.room_id ||
         "";
-      const groupRoomName = ev.room_name || g.title || "项目群";
+      const groupRoomName = ev.room_name || (groupRoomId ? roomNameById.get(groupRoomId) : "") || g.title || "项目群";
       if (hideRooms) {
         g.list.forEach((tk) => addWorkflow(subId, tk));
       } else {
