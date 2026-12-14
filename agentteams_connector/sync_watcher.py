@@ -34,13 +34,18 @@ logger = logging.getLogger("qwenpaw.plugins.agentteams_qwenpaw_workbench.sync_wa
 _SYNC_FILTER = {
     "presence": {"not_types": ["*"]},
     "account_data": {"types": ["m.muted_room"]},
-    # timeline 10→2——实测初始 sync 1.4MB 中消息占
-    # ~1MB（75 房 × 10 条），而本 watcher 只取「最后 1 条消息摘要
-    # （last_ts/last_sender/last_body）+ 成员/房名差分」；多带的 8 条纯浪费
-    # （5Mbps 链路上每次初始 sync 省 ~0.9MB）。内容按需由 /messages 拉取。
+    # timeline limit=10（.271 从 2 回调）：limit=2 的动机是带宽（实测
+    # 初始 sync 1.4MB 中消息占 ~1MB = 75 房 × 10 条，5Mbps 链路每次启动
+    # 省 ~0.9MB），但 Matrix timeline limit 语义 = 每个 /sync 窗口内每房
+    # 只回**最新 N 条**——一个 30s 长轮询窗口内某房新事件 >N 条时，被裁
+    # 掉的事件不进 room_message 广播/mention 检测/审批解析；活跃房此时
+    # 无拉取触发，中间段不可见，直到切 tab/可见性变化/断连 60s 兜底。
+    # agent 输出是突发型的，>2 条/30s 常见 → limit=10 覆盖绝大多数突发；
+    # 仍极端（>10 条/30s/房）时由前端既有 catchup 触发器（切 tab/可见性/
+    # 重连）收口。代价 = 初始 sync 体积回升（仅启动一次，非稳态每轮）。
     "room": {
         "timeline": {
-            "limit": 2,
+            "limit": 10,
             # types 白名单再收窄——timeline 只保留
             # watcher 实际消费的两类（m.room.message=摘要/推送/工作流载荷、
             # m.room.member=成员增减差分）；样本中 timeline 还混有 ~28KB

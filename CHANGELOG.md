@@ -1,3 +1,16 @@
+## 0.5.2-beta9.271（1.2.9+ 统一线 · 批次 9 子批 271：房间消息链路 OPT-1~4 · 2026-12-14）
+
+> 背景：房间消息链路全链路审计（获取/更新/渲染/存储/刷新/交互；目标文档 `state/r1-2/ROOM-MESSAGE-OPT-GOALS-20261214.md`）确认四个实存缺陷，本批全部修掉。
+
+- **OPT-1（P1，用户可见 bug）发送成功后 pending 双渲染泄漏**：旧路径 `handleSend` 成功后只调 `refreshMessages`，而 `mergeForward` 按 `event_id` 去重——乐观副本的假 id（`pending-*`）永不命中正式 id → 「发送中…」spinner 永久保留 + 正式事件双渲染；假 id 还随 `setCachedMessages` 进模块级 messagesCache（切房切回仍在）。修 = 新增纯函数 `roomHistory.stripInflightPending`（只剥 `pending===true` 且 id `pending-` 前缀的在飞副本；failed 态保留）+ `handleSend` 成功路径立即移除乐观副本（正式事件经 SSE 主路补上，16.23 起自己的消息也广播）+ `refreshMessages`/`loadMore` 合并基底先剥在飞副本。
+- **OPT-2 突发丢帧**：Matrix `/sync` timeline `limit=2` 的语义 = 每个 30s 窗口内每房只回**最新 2 条**——窗口内某房新事件 >2 条时被裁事件不进 `room_message` 广播/mention 检测/审批解析（活跃房无拉取触发，中间段不可见，直到切 tab/可见性变化/断连 60s 兜底）。`limit` 2→10 覆盖 agent 突发输出绝大多数；>10 条/30s/房的极端情形由前端既有 catchup 触发器收口。代价 = 初始 sync 体积回升（仅启动一次，非稳态每轮）。
+- **OPT-3 已读回执风暴**：SSE 直合路径活跃房每条消息一次回执（实测 ~2 msg/s = 2 POST/s，每次回执 = 后端 2 份 account-data 写）→ 按房间 trailing debounce 1.5s：突发合并为一次回执（只发窗口内最新 event）。回执是尽力语义（未读 badge 清零略延迟，Element 同款取舍）。
+- **OPT-4 failed 消息死路**：failed 行被 hover 操作条显式排除且全链路无 retry handler（红「!」纯展示，失败消息永久滞留）。failed 行 hover 新增「重发/移除」条：重发 = 移除 failed 条目后按原 body/回复/线程/文件引用走 handleSend 乐观路径；移除 = 屏幕 + 模块级缓存清掉（failed 副本不进 chat.db，模块级缓存须显式清，否则「移除」只生效一次）。
+- **文档回填（OPT-5）**：10-26 研究文档《消息管道重构-研究-20261026》追加「落地状态回填」节（R1/R2/R4①/R4② 已落地，防误读未落地）；`originalJump.ts` 注释「120 页≈6000 条」→「20 页≈2000 条」（PAGE_SIZE=100/页）；`工作台插件-版本索引.md` 补 9.230–9.271 补记行（逐版以本仓 CHANGELOG 为准）。
+- **测试**：新增 `frontend/tests/chat-send-pending-lifecycle.vitest.test.ts` 7 用例（剥离语义/failed 保留/mergeForward 组合/完整生命周期）；`test_dial_gate_14_6.test_sync_filter_slim_and_typed` 按新契约更新（limit∈(2,10]）。
+- **验证**：tsc 0 / i18n DICT=3722 缺=0 重=0 / vitest-gate 7/7 + chat 家族 19/19 / roomHistory 冒烟全绿 / vite build OK / 后端 pytest（chat_db+storage_api+broadcast_16_23+room_list_diff+sync 家族+dial_gate）133 passed；全量套件 870 passed / 2 既有失败（KB 权限语义 + task_kind 断言过期，与本轮无关）。
+- **版本**：0.5.2-beta9.271；dist 重建。
+
 ## 0.5.2-beta9.269（1.2.9+ 统一线 · 批次 9 子批 269：房间列表分区 memo · 2026-12-14）
 
 > 背景：RoomList 在任意父级状态变化时都会重算 100 房的分区/排序（mainRooms/groups/dms/allByRecent）。

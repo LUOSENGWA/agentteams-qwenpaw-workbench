@@ -16,7 +16,7 @@ import {
   type TeamRoom,
   type WorkerTreeTeam,
 } from "./api";
-import { RoomHistory, mergeForward } from "./roomHistory";
+import { RoomHistory, mergeForward, stripInflightPending } from "./roomHistory";
 import {
   nextBackfillAction,
   computeWindowFloorForJump,
@@ -95,11 +95,19 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
   // ── 已读回执（m.read + m.fully_read 双写）──────────
   // 打开房间/轮询到新消息 → 对最新消息发回执 → Element 侧不再显示未读。
   // 去重：同一 (room, event) 只发一次；本地未读 badge 同步清零。
+  // OPT-3（.271）：SSE 直合路径高频房每条消息一次回执（实测 ~2 msg/s
+  // = 2 POST/s，每次回执 = 后端 2 份 account-data 写）→ 按房间 trailing
+  // debounce 1.5s：突发合并为一次回执（只发窗口内最新 event）。回执是
+  // 尽力语义（未读标记略延迟清零，Element 同款取舍）。
+  const MARK_READ_DEBOUNCE_MS = 1500;
   const lastReadRef = React.useRef<{ roomId: string; eventId: string } | null>(null);
-  const markCurrentRead = React.useCallback(
-    async (roomId: string, latestEventId?: string) => {
-      const eventId = (latestEventId || "").trim();
-      if (!roomId || !eventId) return;
+  const markReadDebounceRef = React.useRef<{
+    roomId: string;
+    eventId: string;
+    timer?: number;
+  } | null>(null);
+  const flushMarkRead = React.useCallback(
+    async (roomId: string, eventId: string) => {
       const last = lastReadRef.current;
       if (last && last.roomId === roomId && last.eventId === eventId) return;
       const res = await markRoomRead(roomId, eventId);
@@ -119,7 +127,35 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
         );
       }
     },
-    [cacheAccount],
+    [cacheAccount, setRooms],
+  );
+  const markCurrentRead = React.useCallback(
+    async (roomId: string, latestEventId?: string) => {
+      const eventId = (latestEventId || "").trim();
+      if (!roomId || !eventId) return;
+      const last = lastReadRef.current;
+      if (last && last.roomId === roomId && last.eventId === eventId) return;
+      const st = markReadDebounceRef.current;
+      if (st && st.roomId === roomId) {
+        // 同房窗口未关：更新到最新 event，窗口结束统一发（合并突发）。
+        if (st.timer) window.clearTimeout(st.timer);
+        st.eventId = eventId;
+        st.timer = window.setTimeout(() => {
+          markReadDebounceRef.current = null;
+          void flushMarkRead(st.roomId, st.eventId);
+        }, MARK_READ_DEBOUNCE_MS);
+        return;
+      }
+      markReadDebounceRef.current = { roomId, eventId };
+      await new Promise<void>((resolve) => {
+        window.setTimeout(() => {
+          markReadDebounceRef.current = null;
+          void flushMarkRead(roomId, eventId);
+          resolve();
+        }, MARK_READ_DEBOUNCE_MS);
+      });
+    },
+    [flushMarkRead],
   );
 
   const handleMarkAllRead = React.useCallback(async () => {
@@ -195,7 +231,11 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
         messagesRef.current.length >= (cached?.messages.length ?? 0)
           ? messagesRef.current
           : (cached?.messages ?? []);
-      const merged = mergeForward(base, page.messages);
+      // OPT-1（.271）：服务器取数成功后，在飞乐观副本（pending-*）不再留在
+      // 合并基底/屏幕/缓存（正式事件经 SSE 主路补上——16.23 自己的消息也
+      // 广播；假 id 永不 event_id 去重命中 → 此前永久双渲染 + 污染模块级
+      // messagesCache）。failed 标记（pending=false）保留 = 用户可见失败态。
+      const merged = mergeForward(stripInflightPending(base), page.messages);
       messagesRef.current = merged;
       if (!silent) setMessages(merged);
       // I1 窗口游标：首窗 = 缓存 end ?? 本页 end；非首窗 = 既有游标
@@ -249,9 +289,11 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
       const known = new Set(messagesRef.current.map((m) => m.event_id));
       const { page, older } = await hist.walkFrom(activeRoom.room_id, known);
       // I2 前插（零新增 = 不前插 = 无渲染变化 = 不闪跳）。
-      const merged = older.length
-        ? [...older, ...messagesRef.current]
-        : messagesRef.current;
+      // OPT-1（.271）：在飞乐观副本不进入前插合并（理由见
+      // stripInflightPending 文档）——避免 pending 副本随 setCachedMessages
+      // 进模块级缓存。
+      const onScreen = stripInflightPending(messagesRef.current);
+      const merged = older.length ? [...older, ...onScreen] : onScreen;
       messagesRef.current = merged;
       if (!silent) setMessages(merged);
       // I1 游标沿更早方向推进 + I6 落盘全量窗口（游标不回退）。

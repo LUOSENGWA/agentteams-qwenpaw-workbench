@@ -452,4 +452,8 @@ export const chatDict: Record<string, { en: string }> = {
   "不是有效的 xlsx 文件：{e}": { en: "Not a valid xlsx file: {e}" },
   "xlsx 内未找到工作表数据": { en: "No worksheet data found in the xlsx" },
   "工作表为空": { en: "Worksheet is empty" },
+  // ── OPT-4（.271）失败消息出口 ──
+  "重发": { en: "Resend" },
+  "重发失败消息": { en: "Resend failed message" },
+  "移除失败消息": { en: "Remove failed message" },
 };

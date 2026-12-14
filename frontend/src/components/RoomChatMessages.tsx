@@ -76,6 +76,8 @@ export default function RoomChatMessages(props: {
     onOpenWorkerChats,
     onReact,
     onRedact,
+    onRetryFailed,
+    onRemoveFailed,
     onLoadOriginal,
     insertMention,
     openDetailMxid,
@@ -581,6 +583,8 @@ minHeight: 0 是 flex 高度链必配项（教训 #615：
                       onOpenProject={onOpenProject}
                       onWorkflowIntervened={onWorkflowIntervened}
                       onRedact={onRedact}
+                      onRetryFailed={onRetryFailed}
+                      onRemoveFailed={onRemoveFailed}
                       onLoadOriginal={onLoadOriginal}
                       setHoveredId={setHoveredId}
                       hoverTimerRef={hoverTimerRef}

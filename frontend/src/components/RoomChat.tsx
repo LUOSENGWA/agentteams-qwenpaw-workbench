@@ -63,6 +63,10 @@ export interface RoomChatProps {
   onSendEdit?: (originalEventId: string, body: string) => Promise<void> | void;
   /** 撤回自己的消息（redaction）。 */
   onRedact?: (eventId: string) => Promise<void> | void;
+  /** OPT-4（.271）：失败乐观副本重发（原 body/回复/线程/文件引用）。 */
+  onRetryFailed?: (msg: RoomMessage) => Promise<void> | void;
+  /** OPT-4（.271）：失败乐观副本移除（屏幕 + 模块级缓存）。 */
+  onRemoveFailed?: (msg: RoomMessage) => Promise<void> | void;
   /** 退出房间（房间详情 Drawer；forget=true 退出并删除/忘记）。 */
   onLeaveRoom?: (forget?: boolean) => Promise<void> | void;
   /** 房间重命名（房间详情 Drawer；Element 同款能力，

@@ -66,6 +66,29 @@ export function mergeForward(
   return [...prev, ...fresh];
 }
 
+/**
+ * OPT-1（.271）：乐观副本清理原语（纯函数，node 可单测）。
+ *
+ * `event_id` 以 "pending-" 开头且 `pending === true` 的条目是本地生成的
+ * 乐观回显（不是 Matrix 事件）。发送被服务器接受后，正式事件经 SSE 主路
+ * 到达（16.23 自己的消息也广播）+ 后续 refresh 合并；而 mergeForward 按
+ * event_id 去重——假 id 永不命中正式 id → 不主动移除则「发送中…」重复
+ * 渲染永久残留，且随 setCachedMessages 污染模块级 messagesCache（切房
+ * 再切回仍在）。
+ *
+ * 规则：
+ * - `pending === true`（在飞、未定局）→ 服务器取数成功后剥离（正式事件
+ *   由 SSE 补上，屏幕无实质损失）；
+ * - `failed === true`（pending 已置 false）= 用户可见的失败态 → 保留
+ *   （OPT-4 提供重试/移除出口）。
+ */
+export function stripInflightPending(msgs: RoomMessage[]): RoomMessage[] {
+  if (msgs.length === 0) return msgs;
+  return msgs.filter(
+    (m) => !(m.pending === true && m.event_id.startsWith("pending-")),
+  );
+}
+
 interface PrefetchSlot {
   room: string;
   end: string;

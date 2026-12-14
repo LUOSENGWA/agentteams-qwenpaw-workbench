@@ -624,6 +624,8 @@ export default function WorkbenchPage() {
 
   const {
     handleSend,
+    handleRetryFailed,
+    handleRemoveFailed,
     handleSendApproval,
     handleReact,
     handleSendFiles,
@@ -942,6 +944,8 @@ export default function WorkbenchPage() {
       onSendFiles={handleSendFiles}
       onSendEdit={handleSendEdit}
       onRedact={handleRedact}
+      onRetryFailed={handleRetryFailed}
+      onRemoveFailed={handleRemoveFailed}
       onLeaveRoom={handleLeaveRoom}
       onRenameRoom={handleRenameRoom}
       muted={activeRoom ? mutedRooms.includes(activeRoom.room_id) : false}
