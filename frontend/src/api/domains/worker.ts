@@ -913,7 +913,6 @@ export interface WorkerDshEntrySurfaceResult {
   schema_sha256?: string;
   entry_count?: number;
   schemaful_count?: number;
-  allowlist?: string[];
   entries?: WorkerDshEntrySurfaceEntry[];
 }
 

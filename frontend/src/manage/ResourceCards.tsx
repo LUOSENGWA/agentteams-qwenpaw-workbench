@@ -124,6 +124,12 @@ export default function ResourceCards({
   const nonQwenpawRuntime = isQwenpawOnlyDisabled(worker.runtime);
   const [surfaceReady, setSurfaceReady] = React.useState(false);
   const [surface, setSurface] = React.useState<RuntimeSurface | null>(null);
+  // 插件/包写操作会改变运行时配置面（新增或移除 face）。面板成功后回调
+  // 这里重探测一次 surface，让能力卡按新的声明热跟随，无需刷新页面。
+  const [surfaceTick, setSurfaceTick] = React.useState(0);
+  const refreshSurface = React.useCallback(() => {
+    setSurfaceTick((n) => n + 1);
+  }, []);
   React.useEffect(() => {
     if (!nonQwenpawRuntime || !worker.runtime) {
       setSurfaceReady(false);
@@ -145,7 +151,7 @@ export default function ResourceCards({
     return () => {
       alive = false;
     };
-  }, [nonQwenpawRuntime, worker.runtime]);
+  }, [nonQwenpawRuntime, worker.runtime, surfaceTick]);
 
   // 能力桶 → 该 surface 是否至少声明一个字段（surface 未载入时全 false：
   // 能力卡先不渲染，载入后按声明出现，避免「点开即空态」的死路卡）。
@@ -163,14 +169,13 @@ export default function ResourceCards({
   }, [surface, worker.runtime]);
 
   // 配置读写平面探测（1.2.9 surface 卡诚实降级）：controller 的 member-config
-  // 读写平面只接受其注册的运行时（当前 controller = hermes/openclaw）；
-  // DSH/Pi 等已声明 surface 但读写未接通 → GET /config 返 runtime_unknown
+  // 读写平面未注册该运行时 → GET /config 返 runtime_unknown
   // (409 + supported 列表) → 把 cfg/mcp/tools/skills/channels/approval 六张
   // 卡置「禁用 + 说明」（与 Chats 入口卡同款惯用法：disabled + not-allowed +
   // desc 换禁用原因）。qwenpaw 不探测（六卡走独立面板，与 member-config
   // 无关）；其他错误（503 kube 模式 / 老 controller 无此端点 / 403）维持
-  // 现状不误标。pi 的 cfg 卡走 PiConfigCard（只读信息 + 跳转，不拨
-  // member-config）→ 保持可用。
+  // 现状不误标。已注册的 headless 运行时（DSH/Pi）走 surface 面板，读写
+  // 走同一个 member-config 平面。
   const [cfgPlaneUnsupported, setCfgPlaneUnsupported] = React.useState<string[] | null>(null);
   React.useEffect(() => {
     if (!nonQwenpawRuntime || !worker.name) {
@@ -522,12 +527,24 @@ export default function ResourceCards({
         case "plugins": {
           const pRuntime = (worker.runtime ?? "").trim().toLowerCase();
           if (pRuntime === "pi") {
-            return <WorkerPackagesPanel worker={worker} sheet />;
+            return (
+              <WorkerPackagesPanel
+                worker={worker}
+                sheet
+                onChanged={refreshSurface}
+              />
+            );
           }
           if (pRuntime === "deepseek-harness") {
             // DSH 运行时 = profile 插件通道（Controller 经容器 exec 执行
             // dsh plugin CLI + 异步任务模型；worker 侧无管理面）。
-            return <WorkerDshPluginsPanel worker={worker} sheet />;
+            return (
+              <WorkerDshPluginsPanel
+                worker={worker}
+                sheet
+                onChanged={refreshSurface}
+              />
+            );
           }
           if (nonQwenpawRuntime && pRuntime !== "") {
             // 双模型诚实空态：其余 runtime 扩展管理通道未接，不拨号、不假数据。
@@ -655,7 +672,7 @@ export default function ResourceCards({
           return null;
       }
     },
-    [worker, hasToken, onOpenSettings, nonQwenpawRuntime],
+    [worker, hasToken, onOpenSettings, nonQwenpawRuntime, refreshSurface],
   );
 
   const open = openCard ? cards.find((c) => c.id === openCard) ?? null : null;

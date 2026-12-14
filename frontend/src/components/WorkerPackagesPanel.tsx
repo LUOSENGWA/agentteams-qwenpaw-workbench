@@ -57,10 +57,13 @@ interface OpResult {
 function WorkerPackagesPanel({
   worker,
   sheet,
+  onChanged,
 }: {
   worker: WorkerInfo;
   /** 竖屏弹窗模式（NarrowSheet 承载）：去卡片外框，内容零改动。 */
   sheet?: boolean;
+  /** 写成功后的通知：让父级重探测运行时 surface（插件集合可能改变配置面）。 */
+  onChanged?: () => void;
 }) {
   const tr = useT();
   const t = useThemeColors();
@@ -130,11 +133,13 @@ function WorkerPackagesPanel({
   ): Promise<void> => {
     setActing(true);
     setOpResult(null);
+    let ok = false;
     try {
       const r = await fn();
       const output =
         typeof r.output === "string" ? r.output.slice(-240) : "";
       setOpResult({ ok: true, text: output || tr("操作成功") });
+      ok = true;
     } catch (e) {
       setOpResult({ ok: false, text: httpErrorDetail(e) || tr("操作失败") });
     } finally {
@@ -142,6 +147,7 @@ function WorkerPackagesPanel({
     }
     // 无论成败都重拉栈（状态可能已变；30s 缓存已被写操作失效）。
     await load();
+    if (ok) onChanged?.();
   };
 
   /** v1 信任闸（03号 §8.3）：install 二次确认。 */

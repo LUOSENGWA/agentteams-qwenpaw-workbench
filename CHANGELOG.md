@@ -1,3 +1,12 @@
+## 0.5.2-beta9.285（2026-12-14）：插件/包写操作后热跟随运行时配置面 + 清理 Pi 配置卡残留。
+
+- **`manage/ResourceCards.tsx`**：新增 `surfaceTick` 与 `refreshSurface`，`WorkerPackagesPanel` / `WorkerDshPluginsPanel` 写成功后回调父级重探测运行时 surface，能力卡按新声明热跟随，无需刷新页面。
+- **Pi v8 配置面**：沿用通用 `WorkerRuntimeConfigSurface` / `RuntimeConfigPanel`（model / settings / mcp / runtime 全部由 controller surface 驱动），未新增 Pi 专属表单；DSH 动态 entry 面仍走 `dsh-config-surface`（Pi 扩展 manifest 无 schema，controller 未提供等价 entry 面）。
+- **清理**：删除 `PiConfigCard` 遗留注释与 5 个失效 i18n 键；`WorkerDshEntrySurfaceResult` 去掉已废弃的 `allowlist` 字段，保留 schema-driven writable 语义。
+- **测试**：新增 `frontend/tests/runtime-surface-refresh.test.mts`（Pi v8 face 分桶、写后重探测接线、残留清理）。
+- **验证**：tsc 0 / i18n 门（DICT=3828 缺0重0）/ vitest-gate 8/8 / vite build OK。
+- **版本**：plugin.json + frontend/package.json → 0.5.2-beta9.285；dist 重建。
+
 ## 0.5.2-beta9.284（2026-12-14）：修复 DSH entry 配置保存被旧隐藏 key 卡 422、以及 JSON↔Form 切换静默丢失 JSON 编辑。
 
 - **`lib/dshEntryDraft.ts`**：`buildDshEntryConfig` 改为只从 `entry.fields`（schema 暴露字段）构建 payload，不再 `{ ...current }` 把旧 patch 里的隐藏/未知 key 原样回传；新增 `filterDshEntryFields` / `parseDshEntryConfigText` / `dshEntryDraftFromConfig`，JSON 模式保存同样裁掉未知 key，JSON→Form 切换解析当前 JSON 并应用到草稿（保留字段删除与“未设置”语义）。

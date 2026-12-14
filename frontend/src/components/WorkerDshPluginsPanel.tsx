@@ -88,10 +88,13 @@ interface OpResult {
 function WorkerDshPluginsPanel({
   worker,
   sheet,
+  onChanged,
 }: {
   worker: WorkerInfo;
   /** 竖屏弹窗模式（NarrowSheet 承载）：去卡片外框，内容零改动。 */
   sheet?: boolean;
+  /** 写成功后的通知：让父级重探测运行时 surface（插件集合可能改变配置面）。 */
+  onChanged?: () => void;
 }) {
   const tr = useT();
   const t = useThemeColors();
@@ -105,7 +108,7 @@ function WorkerDshPluginsPanel({
   const [opResult, setOpResult] = React.useState<OpResult | null>(null);
   const [task, setTask] = React.useState<WorkerDshPluginTaskView | null>(null);
   // 动态 entry-config surface（controller dsh-config-surface）：可写条目的
-  // 字段/默认值/类型由 worker 自己的 dump schema 给出（schema-driven，无 curated allowlist）。
+  // 字段/默认值/类型由 worker 自己的 dump schema 给出（schema-driven writable set）。
   const [surface, setSurface] = React.useState<WorkerDshEntrySurfaceResult | null>(null);
   const [entryCtx, setEntryCtx] = React.useState<{
     entry: WorkerDshEntrySurfaceEntry;
@@ -181,6 +184,7 @@ function WorkerDshPluginsPanel({
               p: textOf(v.arg),
             }) + (tail ? "\n" + tail : ""),
         });
+        onChanged?.();
       } else if (v.state === "failed") {
         setOpResult({
           ok: false,
@@ -193,7 +197,7 @@ function WorkerDshPluginsPanel({
       // 无论成败都重拉库存（写操作已失效 30s 缓存）。
       void load();
     },
-    [tr, load],
+    [tr, load, onChanged],
   );
 
   const pollTask = React.useCallback(
@@ -347,6 +351,7 @@ function WorkerDshPluginsPanel({
       const needRestart = r.restartRequired === true || r.restart_required === true;
       antd.message.success(needRestart ? tr("已保存：需重启 DSH 进程加载新配置") : tr("已保存"));
       setCfgCtx(null);
+      onChanged?.();
     } catch (e) {
       setCfgErr(httpErrorDetail(e) || tr("保存插件配置失败"));
     } finally {
@@ -440,6 +445,7 @@ function WorkerDshPluginsPanel({
       setEntryCtx(null);
       antd.message.success(tr("{id} 已保存（重启 worker 后生效）", { id: textOf(entry.id) }));
       void load();
+      onChanged?.();
     } catch (e) {
       setEntryErr(httpErrorDetail(e) || tr("保存失败"));
     } finally {
@@ -458,12 +464,13 @@ function WorkerDshPluginsPanel({
           tr("{id} 已保存（重启 worker 后生效）", { id: textOf(entry.id) }),
         );
         await load();
+        onChanged?.();
         return { ok: true };
       } catch (e) {
         return { ok: false, error: httpErrorDetail(e) || tr("保存失败") };
       }
     },
-    [worker.name, tr, load],
+    [worker.name, tr, load, onChanged],
   );
 
   const columns = React.useMemo(
@@ -915,4 +922,3 @@ function WorkerDshPluginsPanel({
 }
 
 export default WorkerDshPluginsPanel;
-

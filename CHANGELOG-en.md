@@ -1,3 +1,12 @@
+## 0.5.2-beta9.285 (2026-12-14): hot-follow runtime config surfaces after plugin/package writes, and clean up Pi config-card leftovers.
+
+- **`manage/ResourceCards.tsx`**: added `surfaceTick` / `refreshSurface`; `WorkerPackagesPanel` and `WorkerDshPluginsPanel` notify the parent after a successful write so the runtime surface is re-probed and capability cards follow new declarations without a page refresh.
+- **Pi v8 config surface**: kept on the shared `WorkerRuntimeConfigSurface` / `RuntimeConfigPanel` (model / settings / mcp / runtime all driven by the controller surface) with no Pi-specific form added; the DSH dynamic entry surface remains on `dsh-config-surface` (Pi extension manifests carry no schema and the controller exposes no equivalent entry surface).
+- **Cleanup**: removed the stale `PiConfigCard` comment and 5 unused i18n keys; dropped the obsolete `allowlist` field from `WorkerDshEntrySurfaceResult` while keeping the schema-driven writable semantics.
+- **Tests**: new `frontend/tests/runtime-surface-refresh.test.mts` (Pi v8 face buckets, post-write re-probe wiring, leftover cleanup).
+- **Verification**: tsc 0 / i18n gate (DICT=3828 missing=0 dup=0) / vitest-gate 8/8 / vite build OK.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.285; dist rebuilt.
+
 ## 0.5.2-beta9.284 (2026-12-14): fix DSH entry-config saves blocked by 422 on stale hidden keys, and JSON↔Form switching silently discarding JSON edits.
 
 - **`lib/dshEntryDraft.ts`**: `buildDshEntryConfig` now builds the payload from `entry.fields` only (the schema-exposed fields) instead of copying `{ ...current }` and sending obsolete hidden/unknown keys back; added `filterDshEntryFields` / `parseDshEntryConfigText` / `dshEntryDraftFromConfig`. JSON-mode saves are filtered the same way, and JSON→Form switching parses the current JSON into the draft while preserving field-deletion and "unset" semantics.
