@@ -39,10 +39,15 @@ def _sync_etag(payload: Dict[str, Any]) -> str:
     return '"' + hashlib.sha256(raw.encode("utf-8")).hexdigest() + '"'
 
 
-def _sync_response(request: Request, payload: Dict[str, Any]) -> Response:
+def _sync_response(
+    request: Request,
+    payload: Dict[str, Any],
+    *,
+    conditional: bool = True,
+) -> Response:
     etag = _sync_etag(payload)
     headers = {"ETag": etag, "Cache-Control": "no-cache"}
-    if request.headers.get("if-none-match") == etag:
+    if conditional and request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
     return Response(
         content=json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
@@ -147,7 +152,7 @@ def build_teams_router() -> APIRouter:
             len(parsed["worker_tree"]),
             elapsed,
         )
-        return _sync_response(request, payload)
+        return _sync_response(request, payload, conditional=not force)
 
     @router.get("/workflow/events")
     async def workflow_events(force: bool = False) -> Dict[str, Any]:
