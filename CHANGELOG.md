@@ -1,3 +1,12 @@
+## 0.5.2-beta9.273（1.2.9+ 统一线 · 批次 9 子批 273：跨房间异步守卫（发送中切房 → 旧房消息刷到新房屏上的既有竞态）· 2026-12-14）
+
+> 背景：.271/.272 房间消息链路收口时记录在案、未修的唯一前端缺陷（审计文档「既有竞态记录」节）：切房后发送响应回来时，`handleSend` 闭包捕获的旧 `activeRoom` → `refreshMessages(oldRoom)` → `setMessages` 把旧房消息写到当前显示的新房屏幕上。
+
+- **问题定性**：6 个异步动作回调（发送/审批/反应/发文件/编辑/撤回）的闭包在创建时捕获 `activeRoom`；`await` 期间用户切房后响应返回，闭包里的房间已过期。`refreshMessages(room)` 内部写屏面状态（messages / messagesEnd / hasMore / loading / roomError / 缓存标记）从不校验请求房间是否仍是当前在屏房间 → 旧房数据写进新房屏幕，`messagesRef`（屏面状态镜像）也混成错房数组——后续 SSE 直合/轮询/未读逻辑全部在错房数据上运算。`pollMessages`（轮询响应在切房后返回）与 `loadMore`（翻页取数在切房后返回）有同类屏面写入。
+- **修复**：`useWorkbenchMessages` 内新增 `displayedRoomIdRef` = 当前在屏房间 room_id 的同步镜像（effect 随 activeRoom 更新）。`refreshMessages` / `pollMessages` / `loadMore` 在异步落地瞬间读此 ref：请求房间 ≠ 在屏房间 → 只写该房自己的数据面（历史游标 `hist.commit` / 模块缓存 `setCachedMessages` / 落盘 `putCachedMessages`），不碰任何屏面状态；已读回执也只对当前在屏房间发（已离开的旧房不误发已读）。开房间路径（`openRoom` / `handleGotoRoom` / 邀请接受流程）在 `refreshMessages` 前同步预置该 ref（`setActiveRoom` 瞬间 ref 尚未随 state 更新），开房首屏写入不被守卫误挡。
+- **验证**：tsc 0 / i18n DICT=3722 缺=0 重=0 / vitest-gate 默认集 8/8 + chat 家族 11 文件 125 用例全绿（roomHistory 状态机 / mergeForward / stripInflightPending / 缓存原语零回归）/ vite build OK。后端无改动（.272 聚焦家族 150 passed 基线不变）。
+- **版本**：0.5.2-beta9.273；dist 重建。
+
 ## 0.5.2-beta9.272（1.2.9+ 统一线 · 批次 9 子批 272：sync task 猝死根因修复（deque.pop 索引误用）· 2026-12-14）
 
 > 背景：.271 部署后 OPT-2 live 突发验证失败——QP002 连发 6+ 条消息（PUT 均返回 event_id），SSE 监听窗口完整覆盖发送时刻却 **0 个 data 帧**。排障（03:43-04:04Z，探针实证链）：

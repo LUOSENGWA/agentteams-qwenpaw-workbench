@@ -272,6 +272,7 @@ export default function WorkbenchPage() {
   const {
     markCurrentRead,
     refreshMessages,
+    presetDisplayedRoom,
     loadMore,
     loadOriginal,
     finishPendingOriginalJump,
@@ -396,9 +397,10 @@ export default function WorkbenchPage() {
       setActiveRoom(fresh);
       writeUiState("projects", roomId);
       setTab("projects");
+      presetDisplayedRoom(roomId);
       void refreshMessages(fresh);
     },
-    [refreshMessages, setActiveRoom, setInvites, setRooms, setTab, tr, writeUiState],
+    [refreshMessages, presetDisplayedRoom, setActiveRoom, setInvites, setRooms, setTab, tr, writeUiState],
   );
 
   // beta9.33：任务看板唯一入口 = 首页快捷操作行 / 命令面板 board key
