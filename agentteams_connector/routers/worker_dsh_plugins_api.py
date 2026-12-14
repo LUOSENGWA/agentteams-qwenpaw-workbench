@@ -104,6 +104,31 @@ def _require_token() -> str:
 def build_worker_dsh_plugins_router() -> APIRouter:
     router = APIRouter()
 
+    @router.get("/workers/{worker}/dsh-schema")
+    async def worker_dsh_schema(worker: str) -> Dict[str, Any]:
+        """DSH profile 配置 schema（Controller 只读代理；raw JSON Schema
+        + sha256，不返回 composed config 值）。"""
+        worker = _check_name(worker)
+        token = _token_or_none(config_mod.load_config())
+        if not token:
+            return {"available": False, "worker": worker, "reason": "no_token"}
+        st, data, _text = await _ctl_json(
+            "GET", f"/api/v1/workers/{worker}/dsh-schema", token)
+        if st == 404:
+            return {"available": False, "worker": worker,
+                    "reason": "controller_too_old"}
+        if st == 200:
+            return {"available": True, "worker": worker,
+                    **(data if isinstance(data, dict) else {})}
+        if st == 0:
+            raise HTTPException(
+                status_code=502,
+                detail="Controller 不可达（无可用地址或拨号失败）")
+        if st >= 500:
+            raise HTTPException(
+                status_code=502, detail=f"Controller 内部错误（HTTP {st}）")
+        raise HTTPException(status_code=st, detail=_detail_of(st, data))
+
     @router.get("/workers/{worker}/dsh-plugins")
     async def worker_dsh_plugins(worker: str) -> Dict[str, Any]:
         """DSH worker profile 插件库存（Controller 只读代理，字段直传

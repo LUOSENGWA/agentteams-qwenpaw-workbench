@@ -1,3 +1,12 @@
+## 0.5.2-beta9.263（1.2.9+ 统一线 · 批次 9 子批 263：DSH profile schema 只读面 · 2026-12-14）
+
+> 背景：DSH 动态 schema P0 的 B 阶段——controller 已提供 `GET /workers/{name}/dsh-schema`，工作台需要可见入口。
+
+- **Worker 插件（DSH）面板**：新增「Profile schema（只读）」折叠区，展示 schema sha256 + raw JSON Schema；不返回 composed config 值。
+- **后端代理**：新增 `GET /workers/{worker}/dsh-schema`，旧 controller 404 → `{available:false, reason:"controller_too_old"}`，无 token → `no_token`。
+- **版本**：plugin.json + frontend/package.json + dist → 0.5.2-beta9.263。
+- **验证**：tsc / i18n 缺0重0 / vite build / L1 20/20 / DSH 13/13 / vitest 8/8 / 后端 pytest 30 passed。
+
 ## 0.5.2-beta9.262（1.2.9+ 统一线 · 批次 9 子批 262：i18n 门回绿 + 新项目失败文案复用 · 2026-12-13）
 
 > 背景：.261 新增的「注册要求」与项目创建失败提示未进字典，i18n 门缺 2 条。

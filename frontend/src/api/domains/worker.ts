@@ -862,6 +862,34 @@ export interface WorkerDshPluginsResult {
   patchLayerRaw?: string;
 }
 
+/** DSH profile 配置 schema 只读视图（B 阶段；raw JSON Schema + sha256，
+ *  不返回 composed config 值）。 */
+export interface WorkerDshSchemaResult {
+  available: boolean;
+  worker?: string;
+  reason?: string;
+  read_only?: boolean;
+  source?: string;
+  schema_sha256?: string;
+  schema?: unknown;
+}
+
+/** GET /workers/{worker}/dsh-schema：controller 旧版本 404 时后端返回
+ *  {available:false, reason:"controller_too_old"}（HTTP 200）。 */
+export function fetchWorkerDshSchema(
+  worker: string,
+): Promise<WorkerDshSchemaResult> {
+  return cachedRequest(
+    `worker:dsh-schema:${worker}`,
+    30_000,
+    () =>
+      requestJson(
+        `/agentteams-proxy/workers/${encodeURIComponent(worker)}/dsh-schema`,
+      ) as Promise<WorkerDshSchemaResult>,
+    { tags: ["worker-dsh-schema"] },
+  );
+}
+
 /** 异步操作任务视图（Controller 字段直传）。
  * state = running（pnpm 执行中）| restarting（CLI 成功后应用重启中）|
  * done | failed。 */

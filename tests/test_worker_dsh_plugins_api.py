@@ -375,3 +375,45 @@ def test_task_valid_id_forms_dial(client):
                       "/api/v1/workers/dshworker/dsh-plugins/operations/"
                       "t1733330000000000000", "ctok123", None)]
 
+
+# ── DSH schema 只读代理（B 阶段）─────────────────────────────────────
+def test_schema_no_token_honest_degrade(client):
+    tc, state, monkeypatch = client
+    state["controller_token"] = ""
+    calls = _patch_ctl(monkeypatch, 200, {})
+    r = tc.get("/workers/dshworker/dsh-schema")
+    assert r.status_code == 200, r.text
+    b = r.json()
+    assert b["available"] is False and b["reason"] == "no_token"
+    assert calls == []
+
+
+def test_schema_controller_404_degrades(client):
+    tc, _state, monkeypatch = client
+    calls = _patch_ctl(monkeypatch, 404, {})
+    r = tc.get("/workers/dshworker/dsh-schema")
+    assert r.status_code == 200, r.text
+    b = r.json()
+    assert b["available"] is False and b["reason"] == "controller_too_old"
+    assert calls and calls[0][1] == "/api/v1/workers/dshworker/dsh-schema"
+
+
+def test_schema_200_passthrough(client):
+    tc, _state, monkeypatch = client
+    payload = {"worker": "dshworker", "read_only": True,
+               "schema_sha256": "abc", "schema": {"type": "array"}}
+    _patch_ctl(monkeypatch, 200, payload)
+    r = tc.get("/workers/dshworker/dsh-schema")
+    assert r.status_code == 200, r.text
+    b = r.json()
+    assert b["available"] is True and b["read_only"] is True
+    assert b["schema_sha256"] == "abc"
+    assert b["schema"] == {"type": "array"}
+
+
+def test_schema_invalid_worker_not_dialed(client):
+    tc, _state, monkeypatch = client
+    calls = _patch_ctl(monkeypatch, 200, {})
+    r = tc.get("/workers/bad.name!/dsh-schema")
+    assert r.status_code == 400, r.text
+    assert calls == []

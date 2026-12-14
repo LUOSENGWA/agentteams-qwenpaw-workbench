@@ -32,12 +32,14 @@ import type * as ReactNS from "react";
 import {
   fetchWorkerDshPluginDetail,
   fetchWorkerDshPlugins,
+  fetchWorkerDshSchema,
   fetchWorkerDshPluginTask,
   updateWorkerDshPluginConfig,
   httpErrorDetail,
   startWorkerDshPluginOperation,
   type WorkerDshPluginEntry,
   type WorkerDshPluginsResult,
+  type WorkerDshSchemaResult,
   type WorkerDshPluginTaskView,
   type WorkerInfo,
 } from "../api";
@@ -78,6 +80,7 @@ function WorkerDshPluginsPanel({
   const t = useThemeColors();
   const [open, setOpen] = React.useState(sheet === true);
   const [data, setData] = React.useState<WorkerDshPluginsResult | null>(null);
+  const [schema, setSchema] = React.useState<WorkerDshSchemaResult | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [fetchErr, setFetchErr] = React.useState("");
   const [specInput, setSpecInput] = React.useState("");
@@ -89,7 +92,12 @@ function WorkerDshPluginsPanel({
     setLoading(true);
     setFetchErr("");
     try {
-      setData(await fetchWorkerDshPlugins(worker.name));
+      const [pluginsResult, schemaResult] = await Promise.all([
+        fetchWorkerDshPlugins(worker.name),
+        fetchWorkerDshSchema(worker.name).catch(() => null),
+      ]);
+      setData(pluginsResult);
+      setSchema(schemaResult);
     } catch (e) {
       // 后端已把 404 降级成 200；到这里只剩硬错误（401/403/5xx/502/
       // 网络）——行内 warning，不弹窗（与包面板同口径）。
@@ -580,6 +588,28 @@ function WorkerDshPluginsPanel({
           dataSource={plugins}
           pagination={false}
           scroll={{ x: 620 }}
+        />
+      ) : null}
+      {schema?.available && schema.schema ? (
+        <antd.Collapse
+          size="small"
+          style={{ marginTop: 8 }}
+          items={[
+            {
+              key: "schema",
+              label: tr("Profile schema（只读）"),
+              children: (
+                <div style={{ display: "grid", gap: 6 }}>
+                  <div style={{ fontSize: 11, color: t.textSecondary }}>
+                    {tr("schema sha256：{hash}", { hash: textOf(schema.schema_sha256) })}
+                  </div>
+                  <pre style={{ margin: 0, maxHeight: 240, overflow: "auto", fontFamily: "monospace", fontSize: 11, whiteSpace: "pre-wrap" }}>
+                    {JSON.stringify(schema.schema, null, 2)}
+                  </pre>
+                </div>
+              ),
+            },
+          ]}
         />
       ) : null}
       {cfgCtx ? (
