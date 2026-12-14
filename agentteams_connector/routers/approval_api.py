@@ -17,6 +17,7 @@ from ..router import (
     _FILE_PROXY_TIMEOUT,
     _PROXY_TIMEOUT,
     _approval_list_cache,
+    _room_name_cache,
     _ctl_json,
     _headers_for,
     _mark_working,
@@ -775,6 +776,18 @@ def build_approval_router(kb_shared: Dict[str, Any]) -> APIRouter:
                         await asyncio.sleep(0.3)
                 if resp.status_code < 400:
                     _mark_working(target, base)
+                    if (
+                        target == "matrix"
+                        and "/state/m.room.name" in full_path
+                        and request.method in ("PUT", "POST")
+                    ):
+                        # 改房名后清 connector 内存房名缓存（live_api 的
+                        # _room_name_cache 无 TTL，不失效会读到旧名）。
+                        _m = re.search(
+                            r"/rooms/([^/]+)/state/m\.room\.name", full_path)
+                        if _m:
+                            _room_name_cache.pop(
+                                _urlparse_mod.unquote(_m.group(1)), None)
                     elapsed_ms = int((time.time() - req_started) * 1000)
                     logger.debug(
                         "proxy %s %s -> %d (%dms)",

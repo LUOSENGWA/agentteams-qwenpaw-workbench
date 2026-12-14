@@ -1,3 +1,8 @@
+## 0.5.2-beta9.279（1.2.9+ 统一线 · 批次 9 子批 279：房间改名后 connector 房名缓存失效（S 面补齐）· 2026-12-14）
+
+- **`approval_api.py` catch-all proxy**：matrix state 写入成功且路径为 `/state/m.room.name` 时，pop `_room_name_cache[roomId]`（live_api 的房名缓存无 TTL → 改名后仍读旧名）。
+- **验证**：py_compile OK；双端部署 + restart → health 双端 .279。
+- **版本**：plugin.json + frontend/package.json → 0.5.2-beta9.279；dist 重建。
 ## 0.5.2-beta9.278（1.2.9+ 统一线 · 批次 9 子批 278：工作流拓扑卡片改版（名字让位、机读 ID 移至 hover）+ zoom 下限 0.55→0.70 · 2026-12-14）
 
 > 背景（Round 46 / item 1616 三面议评估 P1/P2）：纵向拓扑 @55% 缩放时卡片 98px 宽 → 名字被截到 ~11-12 字符；第二行「Kind · 机读 ID」占半卡（hover 弹层已显示 sub）；根因 = 状态标签挤在名字行右侧 + 卡片高 50 + zoomToFit 下限 0.55。

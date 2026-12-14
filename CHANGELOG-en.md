@@ -1,3 +1,8 @@
+## 0.5.2-beta9.279 (1.2.9+ unified line · batch 9.279: invalidate the connector room-name cache after room rename · 2026-12-14)
+
+- **`approval_api.py` catch-all proxy**: when a matrix state write succeeds on `/state/m.room.name`, pop `_room_name_cache[roomId]` (the live_api room-name cache has no TTL, so a rename could keep showing the old name).
+- **Verification**: py_compile OK; both QwenPaw instances deployed + restarted → health .279.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.279; dist rebuilt.
 ## 0.5.2-beta9.278 (1.2.9+ unified line · batch 9.278: workflow topology card redesign (name gets the row; machine ID moved to hover) + zoom floor 0.55→0.70 · 2026-12-14)
 
 > **Background** (Round 46 / item 1616 three-face assessment, P1/P2): at the 55% auto-zoom the vertical topology cards were 98px wide and names truncated to ~11-12 chars; the second line "Kind · machine ID" took half the card (the hover popup already shows sub). Root cause = status label sharing the name row + CARD_H 50 + zoomToFit floor 0.55.
