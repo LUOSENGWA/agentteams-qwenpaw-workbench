@@ -871,6 +871,7 @@ export interface WorkerDshSchemaResult {
   read_only?: boolean;
   source?: string;
   schema_sha256?: string;
+  entry_count?: number;
   schema?: unknown;
 }
 

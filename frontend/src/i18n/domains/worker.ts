@@ -118,6 +118,7 @@ export const workerDict: Record<string, { en: string }> = {
   "Worker 插件（DSH）": { en: "Worker Plugins (DSH)" },
   "Profile schema（只读）": { en: "Profile schema (read-only)" },
   "schema sha256：{hash}": { en: "schema sha256: {hash}" },
+  "{n} entries": { en: "{n} entries" },
 
   "source（依赖 spec）": { en: "source (dependency spec)" },
   "激活": { en: "active" },

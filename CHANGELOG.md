@@ -1,3 +1,12 @@
+## 0.5.2-beta9.264（1.2.9+ 统一线 · 批次 9 子批 264：DSH schema entry_count · 2026-12-14）
+
+> 背景：DSH schema 只读面补 entry 数量，UI 直接显示 profile 实际 entry 数。
+
+- **schema 面板**：sha256 行追加 `{n} entries`（controller 计算，不在前端猜测）。
+- **controller/代理**：`/dsh-schema` 返回 `entry_count`（best-effort，失败时省略）。
+- **版本**：0.5.2-beta9.264；dist 重建。
+- **验证**：live `dsh-lab-lead` entry_count=111；tsc/i18n/vite。
+
 ## 0.5.2-beta9.263（1.2.9+ 统一线 · 批次 9 子批 263：DSH profile schema 只读面 · 2026-12-14）
 
 > 背景：DSH 动态 schema P0 的 B 阶段——controller 已提供 `GET /workers/{name}/dsh-schema`，工作台需要可见入口。

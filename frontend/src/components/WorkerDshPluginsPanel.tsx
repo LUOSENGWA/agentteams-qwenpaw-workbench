@@ -602,6 +602,9 @@ function WorkerDshPluginsPanel({
                 <div style={{ display: "grid", gap: 6 }}>
                   <div style={{ fontSize: 11, color: t.textSecondary }}>
                     {tr("schema sha256：{hash}", { hash: textOf(schema.schema_sha256) })}
+                    {typeof schema.entry_count === "number" && schema.entry_count > 0
+                      ? " · " + tr("{n} entries", { n: schema.entry_count })
+                      : ""}
                   </div>
                   <pre style={{ margin: 0, maxHeight: 240, overflow: "auto", fontFamily: "monospace", fontSize: 11, whiteSpace: "pre-wrap" }}>
                     {JSON.stringify(schema.schema, null, 2)}
