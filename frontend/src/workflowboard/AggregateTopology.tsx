@@ -48,7 +48,7 @@ export type AggregateTopologyProps = {
 const COL_W = 224;
 const ROW_H = 54;
 const PAD = 20;
-const CARD_H = 50;
+const CARD_H = 40;
 const CARD_W: Record<AggKind, number> = {
   project: 178,
   subproject: 170,
@@ -580,7 +580,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     if (!bw || !bh) return;
     // Keep the automatic fit readable on tall/narrow canvases; below this
     // floor the user scrolls instead of reading a 35%-scaled graph.
-    const next = Math.min(2.4, Math.max(0.55, Math.min(bw / Math.max(1, layout.width), bh / Math.max(1, layout.height))));
+    const next = Math.min(2.4, Math.max(0.7, Math.min(bw / Math.max(1, layout.width), bh / Math.max(1, layout.height))));
     setZoom(next);
     setPan({
       x: Math.max(0, (bw - layout.width * next) / 2),
@@ -872,11 +872,11 @@ export function AggregateTopology(props: AggregateTopologyProps) {
                   <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: n.kind === "project" ? 700 : 500 }}>
                     {tr(n.label)}
                   </span>
-                  <span style={{ fontSize: 10, color: sm.color, whiteSpace: "nowrap" }}>{sm.label}</span>
                 </div>
                 <div style={{ fontSize: 10.5, color: t.textSecondary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <span style={{ color: sm.color }}>{sm.label}</span>
+                  {" · "}
                   {kindLabel(n.kind, tr)}
-                  {n.sub ? " · " + n.sub : ""}
                 </div>
               </div>
             );

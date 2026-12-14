@@ -1,3 +1,12 @@
+## 0.5.2-beta9.278 (1.2.9+ unified line · batch 9.278: workflow topology card redesign (name gets the row; machine ID moved to hover) + zoom floor 0.55→0.70 · 2026-12-14)
+
+> **Background** (Round 46 / item 1616 three-face assessment, P1/P2): at the 55% auto-zoom the vertical topology cards were 98px wide and names truncated to ~11-12 chars; the second line "Kind · machine ID" took half the card (the hover popup already shows sub). Root cause = status label sharing the name row + CARD_H 50 + zoomToFit floor 0.55.
+
+- **AggregateTopology.tsx card**: the name row drops the status label (full width for the name); line two is now "status (status colour) · kind", no machine ID on the card (hover popup still shows sub); `CARD_H` 50→40 (rowStep unchanged, cards more compact).
+- **zoomToFit**: auto-fit floor 0.55→**0.70** (pan/scroll instead of shrinking to an unreadable 55%).
+- **Verification**: tsc 0 / i18n gate (no new tr literals) / vite build OK; both QwenPaw instances deployed .278 + health .278.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.278; dist rebuilt.
+
 ## 0.5.2-beta9.277 (1.2.9+ unified line · batch 9.277: invalidate the DSH entry-surface cache after plugin writes (hot-follow) · 2026-12-14)
 
 > **Background** (hot-follow gap in the dynamic entry surface): in .276 the "Native entries" section reads `dsh-config-surface` through a 30s cache (tag `worker-dsh-entry-surface`), but DSH plugin install/remove (async task) and plugin-config writes only invalidated `worker-dsh-plugins`, so after the plugin set changed (inventory_hash should change) the panel showed the stale entry list for up to 30s.

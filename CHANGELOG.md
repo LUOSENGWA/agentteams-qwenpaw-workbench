@@ -1,3 +1,11 @@
+## 0.5.2-beta9.278（1.2.9+ 统一线 · 批次 9 子批 278：工作流拓扑卡片改版（名字让位、机读 ID 移至 hover）+ zoom 下限 0.55→0.70 · 2026-12-14）
+
+> 背景（Round 46 / item 1616 三面议评估 P1/P2）：纵向拓扑 @55% 缩放时卡片 98px 宽 → 名字被截到 ~11-12 字符；第二行「Kind · 机读 ID」占半卡（hover 弹层已显示 sub）；根因 = 状态标签挤在名字行右侧 + 卡片高 50 + zoomToFit 下限 0.55。
+
+- **AggregateTopology.tsx 卡片改版**：name 行去掉状态标签（全宽给名字）；第二行改为「状态（状态色）· 节点种类」，机读 ID 不再上卡面（hover 弹层仍显示 sub）；`CARD_H` 50→40（层距不变，行更紧凑）。
+- **zoomToFit**：自适应缩放下限 0.55→**0.70**（信息太多时改滚动/平移，不再缩到难读的 55%）。
+- **验证**：tsc 0 / i18n 门（未新增 tr 字面量）/ vite build OK；双端部署 .278 + health 双端 .278。
+- **版本**：plugin.json + frontend/package.json → 0.5.2-beta9.278；dist 重建。
 ## 0.5.2-beta9.277（1.2.9+ 统一线 · 批次 9 子批 277：DSH 插件写操作后 entry surface 缓存失效（热刷新补齐）· 2026-12-14）
 
 > 背景（A 面动态 entry surface 的「热跟随」缺口）：`.276` 的「Native entries」读 `dsh-config-surface` 走 30s 缓存（tag `worker-dsh-entry-surface`），但 DSH 插件 install/remove（异步任务）与插件配置写入只失效 `worker-dsh-plugins` ⇒ 插件集合变化后（inventory_hash 应变）面板 30s 内仍显示旧 entry 列表。
