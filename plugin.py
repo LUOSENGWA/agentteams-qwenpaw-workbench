@@ -88,7 +88,8 @@ async def _selfcheck_handler(ctx: Any, args: Any) -> Any:
 
 async def _join_handler(ctx: Any, args: Any) -> Any:
     """Slash command handler: /join <接入码>（外部纳管 Agent 一键入群，
-    #1681 Phase 1 插件侧契约 = exchange 同款链路）。
+    #1681 Phase 1 插件侧契约 = exchange 同款链路；凭据写入本地安全存储
+    和当前 Agent 的 Matrix 频道，聊天只显示脱敏摘要）。
     """
     from fastapi import HTTPException
 
@@ -105,7 +106,9 @@ async def _join_handler(ctx: Any, args: Any) -> Any:
                                text="用法：/join <接入码>（例如 /join JN-…）")],
         )
     try:
-        result = await join_api.exchange_core(code)
+        result = await join_api.exchange_core(
+            code, agent_id=getattr(ctx, "agent_id", None)
+        )
     except HTTPException as exc:
         from agentscope.message import Msg, TextBlock
 
@@ -117,27 +120,12 @@ async def _join_handler(ctx: Any, args: Any) -> Any:
 
     from agentscope.message import Msg, TextBlock
 
-    agent = result.get("agent") or {}
-    matrix = result.get("matrix") or {}
-    rooms = result.get("rooms") or []
-    lines = [
-        "✅ 兑换成功，已以外部纳管 Agent 身份绑定 AgentTeams：",
-        f"  Agent：{agent.get('name')}（{agent.get('id')}）",
-        f"  团队：{result.get('team')}    角色：{result.get('role') or agent.get('role')}",
-        f"  Matrix 账号：{matrix.get('userId')}",
-        f"  Homeserver：{matrix.get('homeserverUrl')}",
-        f"  加入房间：{len(rooms)} 个",
-        f"  绑定凭证有效期至：{result.get('expiresAt')}",
-        "",
-        "⚠️ Matrix 密码（仅此一次返回，请妥善保存，供断线重登）：",
-        f"  {matrix.get('password')}",
-        "",
-        "绑定凭证已保存本地（文件权限 600）；下次启动将自动检查绑定态。",
-    ]
     return Msg(
         name="assistant",
         role="assistant",
-        content=[TextBlock(type="text", text=chr(10).join(lines))],
+        content=[
+            TextBlock(type="text", text=join_api.format_join_reply(result))
+        ],
     )
 
 
