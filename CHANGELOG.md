@@ -1,3 +1,12 @@
+## 0.5.2-beta9.266（1.2.9+ 统一线 · 批次 9 子批 266：房间消息两代契约修复 · 2026-12-14）
+
+> 背景：聊天页 `fetchRoomMessages` 只读 raw Matrix `chunk`，而 connector 的 `room_messages` 只返回裁剪后的 `messages`（无 content/end）→ 新房间/无缓存房间会静默空白，且无法翻页。
+
+- **后端契约**：`GET /matrix/rooms/{id}/messages` 同时返回 `chunk`/`end`/`start`（raw Matrix，供 workbench 映射编辑/线程/附件/翻页）与 `messages`（DSH 会话时间线，向后兼容）。
+- **前端兼容**：`fetchRoomMessages` 优先 raw `chunk`；缺失时把 `messages` 归一成最小 `m.room.message`，不再空白。
+- **测试**：新增 `chat-messages-shape` 2 用例（chunk 保 content/formatted/end；messages 归一化）。
+- **版本**：0.5.2-beta9.266；dist 重建。
+
 ## 0.5.2-beta9.265（1.2.9+ 统一线 · 批次 9 子批 265：房间消息追平 / 批量存储 / 批量渲染 · 2026-12-14）
 
 > 背景：房间数据/消息的获取、刷新、存储、渲染链路审计。已有 SSE 事件驱动 + 600ms 合并 + 60s 断连兜底 + ETag 房间列表 + 本地 SQLite 缓存 + 渲染窗口，保留不动；修三个实存热点。

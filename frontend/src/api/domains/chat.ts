@@ -609,11 +609,16 @@ export async function fetchRoomMessages(
 ): Promise<RoomMessagesPage> {
   const params = new URLSearchParams({ dir: "b", limit: String(limit) });
   if (from) params.set("from", from);
-  let payload: { chunk?: unknown[]; end?: string; start?: string };
+  let payload: {
+    chunk?: unknown[];
+    messages?: unknown[];
+    end?: string;
+    start?: string;
+  };
   try {
     payload = (await requestJson(
       `/agentteams-proxy/matrix/rooms/${encodeURIComponent(roomId)}/messages?${params.toString()}`,
-    )) as { chunk?: unknown[]; end?: string; start?: string };
+    )) as { chunk?: unknown[]; messages?: unknown[]; end?: string; start?: string };
   } catch (e) {
     // 404 = 房间数据已被清理（升级后僵尸房间）——返回空页 + 标记，不报错阻塞。
     if (e instanceof Error && e.message.includes("HTTP 404")) {
@@ -621,6 +626,27 @@ export async function fetchRoomMessages(
     }
     throw e;
   }
+  // 两代后端契约：workbench 需要 raw Matrix chunk（content/formatted/
+  // relates_to/end token），DSH 会话只返回裁剪后的 messages。缺失 chunk 时
+  // 把 messages 归一成最小 m.room.message，避免聊天页静默空白。
+  const rawChunk: unknown[] = Array.isArray(payload.chunk)
+    ? payload.chunk
+    : Array.isArray(payload.messages)
+      ? payload.messages.map((m) => {
+          const mm = (m || {}) as Record<string, unknown>;
+          return {
+            type: "m.room.message",
+            event_id: String(mm.event_id || ""),
+            sender: String(mm.sender || ""),
+            origin_server_ts: Number(mm.origin_server_ts || 0),
+            content: {
+              msgtype: String(mm.msgtype || "m.text"),
+              body: String(mm.body || ""),
+            },
+          };
+        })
+      : [];
+
   // m.replace 编辑事件聚合（Element 同款——替换事件不独立
   // 显示，m.new_content 写回原消息 + edited 标记）。预扫一轮建映射。
   // ts/eventId = 编辑事件自身的 origin_server_ts / event_id（读模型
@@ -637,7 +663,7 @@ export async function fetchRoomMessages(
       | undefined;
     return !!(rel && rel.rel_type === "m.replace" && rel.event_id);
   };
-  for (const raw of payload.chunk || []) {
+  for (const raw of rawChunk) {
     if (typeof raw !== "object" || raw === null) continue;
     const ev = raw as Record<string, unknown>;
     if (ev.type !== "m.room.message" || !isReplaceEvent(ev)) continue;
@@ -662,7 +688,7 @@ export async function fetchRoomMessages(
           : undefined,
     });
   }
-  const messages: RoomMessage[] = (payload.chunk || [])
+  const messages: RoomMessage[] = rawChunk
     .filter(
       (ev): ev is Record<string, unknown> =>
         typeof ev === "object" && ev !== null,

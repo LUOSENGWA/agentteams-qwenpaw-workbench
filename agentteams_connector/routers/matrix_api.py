@@ -671,7 +671,19 @@ def build_matrix_router() -> APIRouter:
                 "msgtype": str(content.get("msgtype") or ""),
                 "origin_server_ts": int(ev.get("origin_server_ts") or 0),
             })
-        return {"ok": True, "room_id": room_id, "messages": out}
+        # 兼容两代客户端：
+        # · workbench 聊天页 = raw Matrix chunk/end/start（保留 content/
+        #   formatted/relates_to，编辑/线程/附件映射在前端完成；历史翻页依赖
+        #   end token）；
+        # · DSH 会话视图 = 已裁剪的 messages（仅时间线字段）。
+        return {
+            "ok": True,
+            "room_id": room_id,
+            "messages": out,
+            "chunk": payload.get("chunk") or [],
+            "end": str(payload.get("end") or ""),
+            "start": str(payload.get("start") or ""),
+        }
 
     @router.get("/matrix/rooms/{room_id}/info")
     async def room_info_endpoint(room_id: str) -> Dict[str, Any]:
