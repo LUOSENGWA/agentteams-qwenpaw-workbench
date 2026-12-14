@@ -1,3 +1,20 @@
+## 0.5.2-beta9.272（1.2.9+ 统一线 · 批次 9 子批 272：sync task 猝死根因修复（deque.pop 索引误用）· 2026-12-14）
+
+> 背景：.271 部署后 OPT-2 live 突发验证失败——QP002 连发 6+ 条消息（PUT 均返回 event_id），SSE 监听窗口完整覆盖发送时刻却 **0 个 data 帧**。排障（03:43-04:04Z，探针实证链）：
+
+- `/debug/dial-stats`：`/_matrix/client/v3/sync` count **停在 1**（仅重启后首轮全量 2.2MB，此后 10min+ 零请求）；
+- 容器内 `ss -tnp`：到 homeserver（172.21.0.3:8080）**零 TCP 连接**（两次采样）；
+- 临时探针（仅容器侧，事后还原）：loop-top 探针仅打 1 次；细粒度探针打到 P4（「processing 118 rooms」）后无 P5；task done-callback 抓到 **`TypeError('deque.pop() takes no arguments (1 given)')`**；
+- 对照实验：容器外用插件同款 filter+token 直打 homeserver `/sync` = 7 条突发事件全可见 → homeserver/filter/网络均正常，**唯一病灶在进程内 sync task**。
+
+**根因（既有 bug，自 v0.5.0-beta.12.3 首个版本携带，git blame 实证）**：`_approval_buffer` 是 `collections.deque(maxlen=50)`，`_resolve_approval` 移除匹配项时写 `_approval_buffer.pop(i)`——`deque.pop()` 不接受索引参数，一到该分支必抛 TypeError。事故链：容器重启 → 首轮 baseline payload（118 房 × 最新 10 条）含**历史审批请求**（他人 worker，`_approval_buffer` 被填充）+ 后续出现**同房间 /approval 命令消息** → `_resolve_approval` 命中 `pop(i)` → sync task 死亡 → 此后 /sync 归零、room_message/mention/approval/room_list_update 广播**全灭**（前端靠切房拉取/60s 兜底/手动刷新维持「看起来在更新」）。触发条件 = payload 内「先有他人审批请求进缓冲、后有同房间审批命令」——QP002 这类长存容器每次重启必中。
+
+- **修复①（本体）**：`_resolve_approval` 两处 `pop(i)` → `removed = _approval_buffer[i]; del _approval_buffer[i]`（deque 支持索引读与索引删除，语义不变：精确匹配优先、房间兜底移除最早一条）。
+- **修复②（护栏）**：sync 事件循环 body（117 行）包入 try/except——单条事件处理抛异常只记 warning（room+event_id）不再拖死整个 sync task。本次排障耗时 ~1h 的教训制度化：外部 homeserver payload 属不可信数据面，任何单事件故障不得升级为链路全灭。
+- **测试**：新增 `tests/test_approval_buffer_deque_fix.py` 4 用例（原事故路径精确匹配移除/无 reply 链兜底移除最早/空缓冲 no-op+广播保留/多房间精确匹配优先不误删）。
+- **验证**：聚焦家族（chat_db+dial_gate×2+broadcast_16_23+room_list_diff+storage_api+sync 家族 5+mention_inbox_d8+新文件）**150 passed**；部署容器 live 复验（SSE 帧恢复 + UI 侧并发实测）。
+- **版本**：0.5.2-beta9.272；dist 重建。
+
 ## 0.5.2-beta9.271（1.2.9+ 统一线 · 批次 9 子批 271：房间消息链路 OPT-1~4 · 2026-12-14）
 
 > 背景：房间消息链路全链路审计（获取/更新/渲染/存储/刷新/交互；目标文档 `state/r1-2/ROOM-MESSAGE-OPT-GOALS-20261214.md`）确认四个实存缺陷，本批全部修掉。

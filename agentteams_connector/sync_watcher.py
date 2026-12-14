@@ -701,12 +701,14 @@ async def _resolve_approval(
         for i, item in enumerate(_approval_buffer):
             if (item.get("room_id") == room_id
                     and str(item.get("event_id") or "") in targets):
-                removed = _approval_buffer.pop(i)
+                removed = _approval_buffer[i]
+                del _approval_buffer[i]  # deque 无 pop(index)——用索引读+del
                 break
     if removed is None:
         for i, item in enumerate(_approval_buffer):
             if item.get("room_id") == room_id:
-                removed = _approval_buffer.pop(i)
+                removed = _approval_buffer[i]
+                del _approval_buffer[i]  # deque 无 pop(index)——用索引读+del
                 break
     if removed is not None:
         _approval_eids.pop(str(removed.get("event_id") or ""), None)
@@ -1138,121 +1140,135 @@ async def _run() -> None:
         for room_id, room_data in rooms.items():
             events = ((room_data.get("timeline") or {}).get("events")) or []
             for ev in events:
-                if not isinstance(ev, dict):
-                    continue
-                if ev.get("type") != "m.room.message":
-                    continue
-                eid = str(ev.get("event_id") or "")
-                if eid and eid in _recent_ids:
-                    continue
-                if eid:
-                    _recent_ids.append(eid)
-                sender = str(ev.get("sender") or "")
-                content = ev.get("content") or {}
-                if not isinstance(content, dict):
-                    continue
-                # 协议内部投影（assistant_digest 等 agent 调度输入）不进人类聊天面。
-                if is_agent_internal_projection(content):
-                    continue
-                # 记录该房最新消息 ts（增量扫描探针）。
-                _ts0 = int(ev.get("origin_server_ts") or 0)
-                if _ts0 and _ts0 > _room_last_ts.get(room_id, 0):
-                    _room_last_ts[room_id] = _ts0
-                # ⑤ 房间消息 SSE 触发（P6：12s 轮询 → /sync 事件驱动主路，
-                # IM 式）。载荷只带触发元数据不带正文——内容源 = 前端收到后
-                # 拉该房间最新消息（复用 pollMessages，附件/工作流/媒体渲染
-                # 路径零改动）。排除：基线轮（存量不重放）、无 sender 事件。
-                # R1（16.23）：自己的消息**也**广播——旧 `sender != me`
-                # 过滤下，自己在非活动房间发的消息（乐观回显只覆盖当前
-                # 打开房间的状态）要切房/手动刷新才进消息缓存；前端按
-                # event_id 去重，重复合并幂等无副作用。
-                # 编辑事件（m.replace 带 m.new_content）**必须**广播：否则
-                # 「处理中...」占位根被编辑成正式回复后，前端一直显示旧内容、
-                # 要手动刷新才看见（前端对带 relates_to 的消息走 600ms 合并
-                # 兜底拉取，fetchRoomMessages 已聚合 m.replace 写回原消息）。
-                _rm_ok, _rm_reason = room_message_broadcast_decision(
-                    baseline, sender
-                )
-                if not _rm_ok:
-                    if debug_enabled():
-                        logger.debug(
-                            "room_message skip: room=%s sender=%s reason=%s",
-                            room_id,
-                            sender or "(none)",
-                            _rm_reason,
-                        )
-                else:
-                    # 附最小载荷——文本消息可被前端直接
-                    # 合并渲染（活跃房零回拉）；非文本/复杂消息前端仍走兜底拉取。
-                    await _broadcast(
-                        {
-                            "type": "room_message",
-                            "room_id": str(room_id),
-                            "event_id": eid,
-                            "sender": sender,
-                            "ts": int(ev.get("origin_server_ts") or 0),
-                            "event": {
+                # 事件级护栏（12-14 live 排障教训）：单条事件处理抛异常
+                # 不得拖死整个 sync task——否则 /sync 停摆、IM 式推送
+                # 全灭（曾实证：_resolve_approval 的 deque.pop(i) TypeError
+                # 首轮 payload 即杀死 task，重启后 10min+ 零广播）。
+                try:
+                    if not isinstance(ev, dict):
+                        continue
+                    if ev.get("type") != "m.room.message":
+                        continue
+                    eid = str(ev.get("event_id") or "")
+                    if eid and eid in _recent_ids:
+                        continue
+                    if eid:
+                        _recent_ids.append(eid)
+                    sender = str(ev.get("sender") or "")
+                    content = ev.get("content") or {}
+                    if not isinstance(content, dict):
+                        continue
+                    # 协议内部投影（assistant_digest 等 agent 调度输入）不进人类聊天面。
+                    if is_agent_internal_projection(content):
+                        continue
+                    # 记录该房最新消息 ts（增量扫描探针）。
+                    _ts0 = int(ev.get("origin_server_ts") or 0)
+                    if _ts0 and _ts0 > _room_last_ts.get(room_id, 0):
+                        _room_last_ts[room_id] = _ts0
+                    # ⑤ 房间消息 SSE 触发（P6：12s 轮询 → /sync 事件驱动主路，
+                    # IM 式）。载荷只带触发元数据不带正文——内容源 = 前端收到后
+                    # 拉该房间最新消息（复用 pollMessages，附件/工作流/媒体渲染
+                    # 路径零改动）。排除：基线轮（存量不重放）、无 sender 事件。
+                    # R1（16.23）：自己的消息**也**广播——旧 `sender != me`
+                    # 过滤下，自己在非活动房间发的消息（乐观回显只覆盖当前
+                    # 打开房间的状态）要切房/手动刷新才进消息缓存；前端按
+                    # event_id 去重，重复合并幂等无副作用。
+                    # 编辑事件（m.replace 带 m.new_content）**必须**广播：否则
+                    # 「处理中...」占位根被编辑成正式回复后，前端一直显示旧内容、
+                    # 要手动刷新才看见（前端对带 relates_to 的消息走 600ms 合并
+                    # 兜底拉取，fetchRoomMessages 已聚合 m.replace 写回原消息）。
+                    _rm_ok, _rm_reason = room_message_broadcast_decision(
+                        baseline, sender
+                    )
+                    if not _rm_ok:
+                        if debug_enabled():
+                            logger.debug(
+                                "room_message skip: room=%s sender=%s reason=%s",
+                                room_id,
+                                sender or "(none)",
+                                _rm_reason,
+                            )
+                    else:
+                        # 附最小载荷——文本消息可被前端直接
+                        # 合并渲染（活跃房零回拉）；非文本/复杂消息前端仍走兜底拉取。
+                        await _broadcast(
+                            {
+                                "type": "room_message",
+                                "room_id": str(room_id),
                                 "event_id": eid,
                                 "sender": sender,
                                 "ts": int(ev.get("origin_server_ts") or 0),
-                                "body": str(content.get("body") or ""),
-                                "msgtype": str(content.get("msgtype") or ""),
-                                "relates_to": content.get("m.relates_to"),
-                                "formatted": content.get("formatted")
-                                if content.get("format")
-                                == "org.matrix.custom.html"
-                                else None,
-                            },
-                        }
-                    )
-                # ① 任务状态变化：agentteams.workflow payload（基线轮跳过）。
-                if not baseline:
-                    wf = content.get("agentteams.workflow")
-                    new_content = content.get("m.new_content")
-                    if isinstance(new_content, dict) and new_content.get(
-                        "agentteams.workflow"
-                    ):
-                        wf = new_content.get("agentteams.workflow")
-                    if isinstance(wf, dict):
-                        _track_workflow(wf, str(room_id))
-                # ③ 工具审批请求（Tool Guard HITL）/④ 审批命令（解决信号）。
-                # 编辑消息（m.replace 带 m.new_content）不算新请求/新命令。
-                body0 = str(content.get("body") or "")
-                if not content.get("m.new_content"):
-                    if sender and sender != me:
-                        _ap = parse_approval_request(body0)
-                        if _ap:
-                            await _notify_approval(
-                                _ap[0], _ap[1], _ap[2], sender, body0,
-                                str(room_id), event_id=eid,
-                                ts=int(ev.get("origin_server_ts") or 0),
+                                "event": {
+                                    "event_id": eid,
+                                    "sender": sender,
+                                    "ts": int(ev.get("origin_server_ts") or 0),
+                                    "body": str(content.get("body") or ""),
+                                    "msgtype": str(content.get("msgtype") or ""),
+                                    "relates_to": content.get("m.relates_to"),
+                                    "formatted": content.get("formatted")
+                                    if content.get("format")
+                                    == "org.matrix.custom.html"
+                                    else None,
+                                },
+                            }
+                        )
+                    # ① 任务状态变化：agentteams.workflow payload（基线轮跳过）。
+                    if not baseline:
+                        wf = content.get("agentteams.workflow")
+                        new_content = content.get("m.new_content")
+                        if isinstance(new_content, dict) and new_content.get(
+                            "agentteams.workflow"
+                        ):
+                            wf = new_content.get("agentteams.workflow")
+                        if isinstance(wf, dict):
+                            _track_workflow(wf, str(room_id))
+                    # ③ 工具审批请求（Tool Guard HITL）/④ 审批命令（解决信号）。
+                    # 编辑消息（m.replace 带 m.new_content）不算新请求/新命令。
+                    body0 = str(content.get("body") or "")
+                    if not content.get("m.new_content"):
+                        if sender and sender != me:
+                            _ap = parse_approval_request(body0)
+                            if _ap:
+                                await _notify_approval(
+                                    _ap[0], _ap[1], _ap[2], sender, body0,
+                                    str(room_id), event_id=eid,
+                                    ts=int(ev.get("origin_server_ts") or 0),
+                                )
+                                continue
+                        if _is_approval_command(body0):
+                            # 命令是审批消息的 thread reply：reply-to/线程根
+                            # = 审批 event_id → 精确匹配 + 方向传导宿主桥。
+                            _relates = content.get("m.relates_to") or {}
+                            await _resolve_approval(
+                                str(room_id),
+                                reply_to=str(
+                                    ((_relates.get("m.in_reply_to") or {})
+                                     .get("event_id")) or ""
+                                ),
+                                thread_root=str(_relates.get("event_id") or ""),
+                                approved=_approval_command_kind(body0) == "approve",
                             )
                             continue
-                    if _is_approval_command(body0):
-                        # 命令是审批消息的 thread reply：reply-to/线程根
-                        # = 审批 event_id → 精确匹配 + 方向传导宿主桥。
-                        _relates = content.get("m.relates_to") or {}
-                        await _resolve_approval(
-                            str(room_id),
-                            reply_to=str(
-                                ((_relates.get("m.in_reply_to") or {})
-                                 .get("event_id")) or ""
-                            ),
-                            thread_root=str(_relates.get("event_id") or ""),
-                            approved=_approval_command_kind(body0) == "approve",
-                        )
+                    # ② @提到我（沿用主判据 m.mentions.user_ids + 正文兜底；
+                    # 基线轮抑制——旧 @ 记录不通知，与存量邀请同语义）。
+                    if baseline or not sender or sender == me:
                         continue
-                # ② @提到我（沿用主判据 m.mentions.user_ids + 正文兜底；
-                # 基线轮抑制——旧 @ 记录不通知，与存量邀请同语义）。
-                if baseline or not sender or sender == me:
-                    continue
-                mentions = content.get("m.mentions") or {}
-                user_ids = list(mentions.get("user_ids") or [])
-                body = str(content.get("body") or "")
-                localpart = me.split(":", 1)[0].lstrip("@")
-                if me in user_ids or f"@{localpart}" in body:
-                    await _notify_mention(
-                        sender, body, str(room_id),
-                        event_id=eid, ts=int(ev.get("origin_server_ts") or 0),
+                    mentions = content.get("m.mentions") or {}
+                    user_ids = list(mentions.get("user_ids") or [])
+                    body = str(content.get("body") or "")
+                    localpart = me.split(":", 1)[0].lstrip("@")
+                    if me in user_ids or f"@{localpart}" in body:
+                        await _notify_mention(
+                            sender, body, str(room_id),
+                            event_id=eid, ts=int(ev.get("origin_server_ts") or 0),
+                        )
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning(
+                        "sync event processing failed (room=%s eid=%s): %s",
+                        room_id,
+                        str(ev.get("event_id") or "")
+                        if isinstance(ev, dict)
+                        else "?",
+                        exc,
                     )
         # 立即进入下一轮长连接（事件到达即返回，无需额外 sleep）。
