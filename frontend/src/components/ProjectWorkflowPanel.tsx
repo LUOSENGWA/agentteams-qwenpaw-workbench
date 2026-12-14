@@ -43,6 +43,9 @@ import MetaEditorModal from "./MetaEditorModal";
 import SubprojectTree from "./SubprojectTree";
 import { scopeProjectWorkflow } from "../lib/workflowScope";
 import type { MfgraphLocator } from "../lib/nodeWorkflowDetail";
+import { useProjectSortSettings } from "../lib/projectSort";
+import { useProjectOrg } from "../lib/projectOrg";
+import { projectTopologyOrder } from "../lib/projectViewOrder";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -77,6 +80,9 @@ export function ProjectWorkflowPanel(props: ProjectWorkflowPanelProps) {
   const { project, teamScopeId, events, onOpenProject, onGotoRoom } = props;
   const t = useThemeColors();
   const tr = useT();
+  // 团队范围「项目群」图与项目页左栏/首页总图共用排序 + 分组 + 组内顺序。
+  const sortSettings = useProjectSortSettings();
+  const org = useProjectOrg();
   if (!project) {
     // beta9.43 P8：团队 scope + 未选项目 = 该团队「项目群」子图（events 按
     // team_id 过滤；组内点项目节点 = 与选中项目同路径下钻 onOpenProject）。
@@ -85,6 +91,14 @@ export function ProjectWorkflowPanel(props: ProjectWorkflowPanelProps) {
       ? (events || []).filter((e) => (e.team_id || "") === teamScopeId)
       : [];
     if (teamScopeId && teamEvents.length > 0) {
+      const topologyOrder = projectTopologyOrder(
+        teamEvents,
+        sortSettings.sort,
+        sortSettings.customOrder,
+        sortSettings.groupOrders,
+        org,
+        tr,
+      );
       return (
         <div
           style={{
@@ -107,6 +121,9 @@ export function ProjectWorkflowPanel(props: ProjectWorkflowPanelProps) {
           <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "0 12px 12px" }}>
             <AggregateTopology
               events={teamEvents}
+              projectOrder={topologyOrder.projectOrder}
+              orgGroups={topologyOrder.orgGroups}
+              projectGroupOf={topologyOrder.projectGroupOf}
               hideRooms
               t={t}
               tr={tr}

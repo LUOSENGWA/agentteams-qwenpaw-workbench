@@ -7,8 +7,8 @@
 // - 新增「组内顺序」独立持久化（GROUP_ORDER_KEY，groupId → runId[]）：分组列表
 //   里拖拽只改本组桶，其他组显示顺序零变化（此前组内拖拽写的是扁平全局序，会
 //   连带重排其他组）。无显式组内序的组沿用全局 customOrder。
-// - 本文件为纯函数 + localStorage 薄封装（无 host/React 依赖），可被 node
-//   --experimental-strip-types 直跑（tests/project-group-order.test.ts）。
+// - 纯函数 + localStorage 薄封装可在 node 直跑（tests/project-group-order.test.ts）；
+//   useProjectSortSettings 才延迟取宿主 React（模块顶层零 window/host 访问）。
 
 export type ProjectSort = "recent" | "name" | "custom";
 
@@ -16,6 +16,21 @@ const SORT_KEY = "agentteams-qwenpaw-workbench:proj-sort";
 const CUSTOM_ORDER_KEY = "agentteams-qwenpaw-workbench:proj-custom-order";
 /** 组内顺序（）：与全局 customOrder 分开的持久化键。 */
 const GROUP_ORDER_KEY = "agentteams-qwenpaw-workbench:proj-group-order";
+/** 本模块持久化键的公共前缀（跨标签页 storage 事件只关心这些键）。 */
+const SETTINGS_STORAGE_PREFIX = "agentteams-qwenpaw-workbench:proj-";
+/** 同标签页写盘通知（localStorage 的 storage 事件只在其他标签页触发）。 */
+export const PROJECT_SORT_SETTINGS_EVENT =
+  "agentteams-qwenpaw-workbench:project-sort-settings";
+
+function notifyProjectSortSettings(): void {
+  try {
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+      window.dispatchEvent(new Event(PROJECT_SORT_SETTINGS_EVENT));
+    }
+  } catch {
+    // 订阅通知失败不影响设置本身（UI 会在下一次挂载/持久化事件时读到新值）。
+  }
+}
 
 export function readProjectSort(): ProjectSort {
   try {
@@ -32,6 +47,7 @@ export function writeProjectSort(sort: ProjectSort): void {
   } catch {
     // Storage unavailable: keep the in-memory setting only.
   }
+  notifyProjectSortSettings();
 }
 
 export function readProjectCustomOrder(): string[] {
@@ -49,6 +65,7 @@ export function writeProjectCustomOrder(order: string[]): void {
   } catch {
     // Storage unavailable: keep the in-memory order only.
   }
+  notifyProjectSortSettings();
 }
 
 /** 分组 → 组内 runId 顺序（组内拖拽产物；缺省 = 该组沿用全局 customOrder）。 */
@@ -77,6 +94,59 @@ export function writeProjectGroupOrders(orders: ProjectGroupOrders): void {
   } catch {
     // Storage unavailable: keep the in-memory order only.
   }
+  notifyProjectSortSettings();
+}
+
+export interface ProjectSortSettings {
+  sort: ProjectSort;
+  customOrder: string[];
+  /** 分组 → 组内顺序（组内拖拽产物；缺省 = 该组沿用全局 customOrder）。 */
+  groupOrders: ProjectGroupOrders;
+}
+
+function readProjectSortSettings(): ProjectSortSettings {
+  return {
+    sort: readProjectSort(),
+    customOrder: readProjectCustomOrder(),
+    groupOrders: readProjectGroupOrders(),
+  };
+}
+
+/** 订阅项目排序设置变化：同页写盘（自定义事件）+ 跨标签页（storage 事件）。
+ * 返回退订函数；非浏览器环境 = 空订阅（node 单测可直接 import 纯函数）。 */
+export function subscribeProjectSortSettings(listener: () => void): () => void {
+  if (
+    typeof window === "undefined" ||
+    typeof window.addEventListener !== "function" ||
+    typeof window.removeEventListener !== "function"
+  ) {
+    return () => {};
+  }
+  const onStorage = (event: StorageEvent) => {
+    const key = event?.key;
+    if (key && !key.startsWith(SETTINGS_STORAGE_PREFIX)) return;
+    listener();
+  };
+  window.addEventListener(PROJECT_SORT_SETTINGS_EVENT, listener);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener(PROJECT_SORT_SETTINGS_EVENT, listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+/** 排序设置的唯一读取面：首次渲染读盘，同页写盘 / 跨标签页变化自动刷新。 */
+export function useProjectSortSettings(): ProjectSortSettings {
+  const React = window.QwenPaw.host.React;
+  const [settings, setSettings] = React.useState<ProjectSortSettings>(
+    readProjectSortSettings,
+  );
+  React.useEffect(() => {
+    const refresh = () => setSettings(readProjectSortSettings());
+    refresh();
+    return subscribeProjectSortSettings(refresh);
+  }, []);
+  return settings;
 }
 
 /** 该组的组内顺序数组（不存在 = 空 = 沿用全局序）。 */

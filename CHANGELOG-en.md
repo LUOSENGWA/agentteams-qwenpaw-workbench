@@ -1,3 +1,13 @@
+## 0.5.2-beta9.286 (2026-12-14): project sort/group sync across the project sidebar, home workflow overview, project-scope workflow panel and artifacts panel.
+
+- **One persisted sort source**: `lib/projectSort.ts` gains `useProjectSortSettings` (same-tab custom event + cross-tab storage subscription). The project sidebar sort Segmented now initializes from `readProjectSort` and persists via `writeProjectSort` (previously it never wrote the setting while the home overview only read it, so the two pages drifted). The home overview and artifacts panel reuse the same setting and refresh live.
+- **One grouped-order implementation**: new `lib/projectViewOrder.ts` (`orderProjectDisplay` / `projectTopologyOrder`) centralizes "sort mode → user/fixed-source/ungrouped bucket order → per-group order (custom sort only)", shared by the project sidebar, home overview, project-scope team topology and artifacts panel. The home overview group filter now uses `projectGroupBuckets` (fixed-source and effective groups included); `AggregateTopology` dedupes group labels by group id and renders them only when the caller supplies a grouping projection.
+- **Home workflow overview**: added the same persisted sort Segmented (time / name / custom); its `projectOrder` now carries group order + per-group order instead of diverging from the project page.
+- **Artifacts panel**: removed the duplicate customOrder reader and wired its sort mode to the shared setting; the global artifacts tree uses the shared helper for grouping (user groups → fixed-source groups → ungrouped, in project-group order, replacing the previous name-sorted grouping that omitted fixed-source groups).
+- **Tests**: new `frontend/tests/project-sort-group-sync.test.ts` (sort persistence/subscription, bucket order + per-group order, topology projection, wiring assertions; 7 cases).
+- **Verification**: tsc 0 / i18n gate (DICT=3828 missing=0 dup=0, no new keys) / vitest-gate 8/8 / new node tests 7/7 / vite build OK.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.286; dist rebuilt.
+
 ## 0.5.2-beta9.285 (2026-12-14): hot-follow runtime config surfaces after plugin/package writes, and clean up Pi config-card leftovers.
 
 - **`manage/ResourceCards.tsx`**: added `surfaceTick` / `refreshSurface`; `WorkerPackagesPanel` and `WorkerDshPluginsPanel` notify the parent after a successful write so the runtime surface is re-probed and capability cards follow new declarations without a page refresh.

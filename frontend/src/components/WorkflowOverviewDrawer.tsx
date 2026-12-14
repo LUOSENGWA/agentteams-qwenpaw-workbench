@@ -11,11 +11,18 @@ import { useT } from "../i18n";
 import { AggregateTopology } from "../workflowboard/AggregateTopology";
 import {
   isProjectArchived,
-  projectGroupOf,
+  projectGroupBucketId,
+  projectGroupBuckets,
+  UNGROUPED_GROUP_ID,
   useProjectOrg,
 } from "../lib/projectOrg";
 import { TaskInspectionDrawer } from "../workflowboard/panels";
-import { orderProjects, readProjectSort, readProjectCustomOrder } from "../lib/projectSort";
+import {
+  useProjectSortSettings,
+  writeProjectSort,
+  type ProjectSort,
+} from "../lib/projectSort";
+import { projectTopologyOrder } from "../lib/projectViewOrder";
 import MetaEditorModal from "./MetaEditorModal";
 
 const host = window.QwenPaw.host;
@@ -38,29 +45,41 @@ export function WorkflowOverviewDrawer(props: WorkflowOverviewDrawerProps) {
   const tr = useT();
   // 项目分组 / 归档筛选（与左栏项目列表同一份本地组织面，参照 QwenPaw 会话）。
   const org = useProjectOrg();
+  // 排序/自定义顺序/组内顺序与项目页左栏同一份持久化设置（自动热同步）。
+  const { sort, customOrder, groupOrders } = useProjectSortSettings();
   const [orgTab, setOrgTab] = React.useState<"active" | "archived">("active");
   const [orgFilter, setOrgFilter] = React.useState<string>("all");
+  const groupBuckets = React.useMemo(
+    () => projectGroupBuckets(events || [], org),
+    [events, org],
+  );
+  const bucketIdOf = React.useCallback(
+    (ev: WorkflowEvent) =>
+      projectGroupBucketId(ev.runId, ev.source, org.projectGroup),
+    [org.projectGroup],
+  );
   const filteredEvents = React.useMemo(
     () =>
       (events || []).filter((ev) => {
         if ((orgTab === "archived") !== isProjectArchived(ev.runId)) return false;
         if (orgFilter === "all") return true;
-        const gid = projectGroupOf(ev.runId);
-        return orgFilter === "__none__" ? !gid : gid === orgFilter;
+        return bucketIdOf(ev) === orgFilter;
       }),
-    [events, orgTab, orgFilter, org],
+    [events, orgTab, orgFilter, org, bucketIdOf],
   );
-  // 首页总图排序与项目页项目列表共用同一持久化设置（recent/name/custom）。
-  const projectOrder = React.useMemo(() => {
-    const sort = readProjectSort();
-    const custom = readProjectCustomOrder();
-    return orderProjects(
-      filteredEvents.map((ev) => ({ runId: ev.runId, title: ev.title, ts: ev.ts })),
-      sort,
-      custom,
-    ).map((p) => p.runId);
-    // filteredEvents reference changes with org filters; re-read storage on each open render.
-  }, [filteredEvents]);
+  // 首页总图与项目页项目列表共用显示顺序（排序 + 分组桶顺序 + 组内顺序）。
+  const topologyOrder = React.useMemo(
+    () =>
+      projectTopologyOrder(
+        filteredEvents,
+        sort,
+        customOrder,
+        groupOrders,
+        org,
+        tr,
+      ),
+    [filteredEvents, sort, customOrder, groupOrders, org, tr],
+  );
   // 任务节点 = 巡检 Drawer（同款组件复用；ev = 任务归属项目，从快照反查）。
   const [inspectTaskId, setInspectTaskId] = React.useState<string | null>(null);
   const [metaSupported, setMetaSupported] = React.useState(true);
@@ -104,6 +123,20 @@ export function WorkflowOverviewDrawer(props: WorkflowOverviewDrawerProps) {
                 { label: tr("已归档"), value: "archived" },
               ]}
             />
+            <div data-testid="wf-overview-sort">
+              <antd.Segmented
+                size="small"
+                value={sort}
+                onChange={(v: string | number) =>
+                  writeProjectSort(v as ProjectSort)
+                }
+                options={[
+                  { label: tr("时间 ↓"), value: "recent" },
+                  { label: tr("名称 A-Z"), value: "name" },
+                  { label: tr("自定义"), value: "custom" },
+                ]}
+              />
+            </div>
             <antd.Select
               size="small"
               value={orgFilter}
@@ -111,8 +144,13 @@ export function WorkflowOverviewDrawer(props: WorkflowOverviewDrawerProps) {
               style={{ width: 132 }}
               options={[
                 { value: "all", label: tr("全部") },
-                { value: "__none__", label: tr("未分组") },
-                ...org.groups.map((g) => ({ value: g.id, label: g.name })),
+                { value: UNGROUPED_GROUP_ID, label: tr("未分组") },
+                ...groupBuckets
+                  .filter((b) => !b.fixed && b.id !== UNGROUPED_GROUP_ID)
+                  .map((b) => ({ value: b.id, label: b.name })),
+                ...groupBuckets
+                  .filter((b) => b.fixed)
+                  .map((b) => ({ value: b.id, label: tr(b.name) })),
               ]}
             />
             <span style={{ fontSize: 11, color: t.textSecondary }}>
@@ -121,9 +159,9 @@ export function WorkflowOverviewDrawer(props: WorkflowOverviewDrawerProps) {
           </div>
           <AggregateTopology
             events={displayEvents}
-            projectOrder={projectOrder}
-            orgGroups={org.groups}
-            projectGroupOf={projectGroupOf}
+            projectOrder={topologyOrder.projectOrder}
+            orgGroups={topologyOrder.orgGroups}
+            projectGroupOf={topologyOrder.projectGroupOf}
             t={t}
             tr={tr}
             onOpenProject={(runId) => {

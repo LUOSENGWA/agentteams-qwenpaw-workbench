@@ -1,3 +1,13 @@
+## 0.5.2-beta9.286（2026-12-14）：项目排序/分组跨页同步——项目页左栏、首页工作流总图、项目页团队范围图、产物面板统一持久化排序与分组顺序。
+
+- **单一排序源**：`lib/projectSort.ts` 新增 `useProjectSortSettings`（同页自定义事件 + 跨标签页 storage 订阅）；项目页左栏排序 Segmented 首次从 `readProjectSort` 初始化、切换即 `writeProjectSort` 持久化（此前项目页从不写该设置，首页总图只读存储，两页排序状态与顺序漂移）。首页总图与产物面板复用同一设置并实时刷新。
+- **分组显示顺序单一实现**：新增 `lib/projectViewOrder.ts` 的 `orderProjectDisplay` / `projectTopologyOrder`，统一「排序 → 用户组/固定来源组/未分组桶顺序 → 组内顺序（仅自定义排序）」；项目左栏、首页总图、项目页团队范围图与产物面板共用。首页总图分组筛选改用 `projectGroupBuckets`（含固定来源组与有效分组），`AggregateTopology` 组标签按组 id 去重、仅在调用方提供分组投影时渲染。
+- **首页总图**：新增与项目页同一份排序 Segmented（时间/名称/自定义）；`projectOrder` 现含分组顺序 + 组内顺序，不再与项目页分组错位。
+- **产物面板**：删除重复的 customOrder 读取器，排序模式接入共享持久化设置；全局产物树分组改用共享 helper（用户组 → 固定来源组 → 未分组，按项目分组顺序，修复原先按组名排序与固定来源组缺席）。
+- **测试**：新增 `frontend/tests/project-sort-group-sync.test.ts`（排序持久化/订阅、分组桶顺序 + 组内顺序、拓扑投影、接线断言；7 用例）。
+- **验证**：tsc 0 / i18n 门（DICT=3828 缺0重0，无新增 key）/ vitest-gate 8/8 / 新 node 单测 7/7 / vite build OK。
+- **版本**：plugin.json + frontend/package.json → 0.5.2-beta9.286；dist 重建。
+
 ## 0.5.2-beta9.285（2026-12-14）：插件/包写操作后热跟随运行时配置面 + 清理 Pi 配置卡残留。
 
 - **`manage/ResourceCards.tsx`**：新增 `surfaceTick` 与 `refreshSurface`，`WorkerPackagesPanel` / `WorkerDshPluginsPanel` 写成功后回调父级重探测运行时 surface，能力卡按新声明热跟随，无需刷新页面。

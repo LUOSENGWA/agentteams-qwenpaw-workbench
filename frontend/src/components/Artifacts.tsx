@@ -62,22 +62,15 @@ import { MfGitGraph } from "./MfGitGraph";
 import { filterByTeamScope, teamScopeOptions } from "../lib/artifactScope";
 import {
   isProjectArchived,
-  projectGroupOf,
   useProjectOrg,
+  UNGROUPED_GROUP_ID,
 } from "../lib/projectOrg";
-
-// 自定义排序（用户教义 D-SEL-1「同一个选择器 + 可自定义排序」）：与
-// ProjectSidebar 左栏「自定义」共用同一 localStorage key = 一端拖出的
-// 用户顺序另一端生效。
-const PROJ_CUSTOM_ORDER_KEY = "agentteams-qwenpaw-workbench:proj-custom-order";
-function readProjCustomOrder(): string[] {
-  try {
-    const v = JSON.parse(window.localStorage.getItem(PROJ_CUSTOM_ORDER_KEY) || "[]");
-    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
-}
+import {
+  useProjectSortSettings,
+  writeProjectSort,
+  type ProjectSort,
+} from "../lib/projectSort";
+import { orderProjectDisplay } from "../lib/projectViewOrder";
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
@@ -163,9 +156,6 @@ function Artifacts(props: ArtifactsProps) {
   const [expandedKeys, setExpandedKeys] = React.useState<ReactNS.Key[]>([
     K_ROOT,
   ]);
-  const [projSort, setProjSort] = React.useState<
-    "time_desc" | "name" | "custom"
-  >("time_desc");
   const [teamFilter, setTeamFilter] = React.useState<string>("all");
   const [preview, setPreview] = React.useState<PreviewFile | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -175,6 +165,8 @@ function Artifacts(props: ArtifactsProps) {
   const [graphTick, setGraphTick] = React.useState(0);
   // beta9.123：产物树与项目左栏共用同一份 projectOrg 分组 / 归档（同步）。
   const org = useProjectOrg();
+  // 项目排序/自定义顺序/组内顺序与项目左栏、首页总图共用同一份持久化设置。
+  const { sort: projSort, customOrder, groupOrders } = useProjectSortSettings();
   const [orgTab, setOrgTab] = React.useState<"active" | "archived">("active");
   const { narrow } = useWbViewport();
   // 窄屏 drill-in——点节点 = 钻进右栏（整宽）+ ← 返回，与聊天同心智。
@@ -221,35 +213,41 @@ function Artifacts(props: ArtifactsProps) {
     return m;
   }, [events]);
 
-  // 可见项目（排序 + 团队筛选，纯前端，零后端改动）；项目作用域模式 =
-  // 仅该项目（单一项目，团队筛选/项目排序控件不渲染）。
-  const visibleProjects = React.useMemo(() => {
-    if (project) return [project];
-    // beta9.46 TOPO-Q4：L2 团队 scope（fail-closed 语义见 src/lib/artifactScope.ts；
-    // beta9.47 抽纯谓词供单测）。
-    let list = filterByTeamScope(events, visibleTeamIds);
-    // 活跃/已归档 与项目左栏同源（projectOrg.archive）。
-    list = list.filter((e) => (orgTab === "archived") === isProjectArchived(e.runId));
-    if (teamFilter !== "all")
-      list = list.filter((e) => e.team_id === teamFilter);
-    if (projSort === "custom") {
-      // 用户顺序（localStorage 共享 key）优先；未排过的新项目按 1e9 尾随
-      // （避免 Infinity - Infinity = NaN 破坏稳定排序）。
-      const rank = new Map(readProjCustomOrder().map((id, i) => [id, i]));
-      list.sort((a, b) => {
-        const ra = rank.get(a.runId);
-        const rb = rank.get(b.runId);
-        return (ra === undefined ? 1e9 : ra) - (rb === undefined ? 1e9 : rb);
-      });
-      return list;
+  // 可见项目（排序 + 分组 + 团队筛选，纯前端，零后端改动）；项目作用域模式 =
+  // 仅该项目（单一项目，团队筛选/项目排序控件不渲染）。顺序/分组与项目左栏、
+  // 首页总图共用 orderProjectDisplay（含组顺序 + 组内顺序）。
+  const projectDisplay = React.useMemo(() => {
+    let list: WorkflowEvent[];
+    if (project) {
+      list = [project];
+    } else {
+      // beta9.46 TOPO-Q4：L2 团队 scope（fail-closed 语义见 src/lib/artifactScope.ts；
+      // beta9.47 抽纯谓词供单测）。
+      list = filterByTeamScope(events, visibleTeamIds);
+      // 活跃/已归档 与项目左栏同源（projectOrg.archive）。
+      list = list.filter((e) => (orgTab === "archived") === isProjectArchived(e.runId));
+      if (teamFilter !== "all")
+        list = list.filter((e) => e.team_id === teamFilter);
     }
-    list.sort((a, b) =>
-      projSort === "name"
-        ? (a.title || "").localeCompare(b.title || "")
-        : (b.ts || 0) - (a.ts || 0),
+    return orderProjectDisplay(
+      list,
+      projSort,
+      customOrder,
+      groupOrders,
+      org,
     );
-    return list;
-  }, [events, projSort, teamFilter, project, visibleTeamIds, orgTab, org]);
+  }, [
+    events,
+    projSort,
+    customOrder,
+    groupOrders,
+    teamFilter,
+    project,
+    visibleTeamIds,
+    orgTab,
+    org,
+  ]);
+  const visibleProjects = projectDisplay.order;
 
   // beta9.46 TOPO-Q4：L2 团队 scope = 团队选项同样收窄到可见集合（不出现
   // 「看得到选不了」；谓词 = src/lib/artifactScope.ts，beta9.47 抽纯函数）。
@@ -659,50 +657,36 @@ function Artifacts(props: ArtifactsProps) {
     if (project) {
       nodes.push(...projNodes);
     } else {
-      // 组头（与项目左栏分组一致；顺序按组名，未分组殿后）。
+      // 组头（与项目左栏分组一致：用户组 → 固定来源组 → 未分组，
+      // 组顺序/组内顺序由 projectDisplay 统一给出）。
       const projectNodeByPid = new Map<string, MfTreeNode>();
       projNodes.forEach((n) => {
         const keyStr = String(n.key);
         if (keyStr.startsWith("mf:proj::")) projectNodeByPid.set(keyStr.slice("mf:proj::".length), n);
       });
-      const sortedGroups = [...org.groups].sort((a, b) => a.name.localeCompare(b.name, "zh"));
-      const byGid = new Map<string, MfTreeNode[]>();
-      const ungrouped: MfTreeNode[] = [];
-      for (const ev of visibleProjects) {
-        const node = projectNodeByPid.get(ev.runId);
-        if (!node) continue;
-        const gid = projectGroupOf(ev.runId);
-        if (!gid) {
-          ungrouped.push(node);
-          continue;
-        }
-        if (!byGid.has(gid)) byGid.set(gid, []);
-        byGid.get(gid)!.push(node);
-      }
-      sortedGroups.forEach((g) => {
-        const kids = byGid.get(g.id) || [];
+      const groups: { id: string; name: string; fixed?: boolean; projects: WorkflowEvent[] }[] =
+        projectDisplay.grouped
+          ? projectDisplay.groups
+          : [{ id: UNGROUPED_GROUP_ID, name: "未分组", projects: visibleProjects }];
+      groups.forEach((group) => {
+        const kids = group.projects
+          .map((ev) => projectNodeByPid.get(ev.runId))
+          .filter((node): node is MfTreeNode => !!node);
         if (!kids.length) return;
+        const name =
+          group.fixed || group.id === UNGROUPED_GROUP_ID
+            ? tr(group.name)
+            : group.name;
         nodes.push({
-          key: "mf:grp::" + g.id,
+          key: "mf:grp::" + group.id,
           title: (
             <span style={{ fontWeight: 600 }}>
-              {g.name}（{kids.length}）
+              {name}（{kids.length}）
             </span>
           ),
           children: kids,
         });
       });
-      if (ungrouped.length) {
-        nodes.push({
-          key: "mf:grp::__none__",
-          title: (
-            <span style={{ fontWeight: 600 }}>
-              {tr("未分组")}（{ungrouped.length}）
-            </span>
-          ),
-          children: ungrouped,
-        });
-      }
     }
     // 房间组（房间产物 = 绑定项目的 MFGraph 树）。
     // beta9.35 F-R1（v2）：项目作用域模式 = 当前项目权威房间 id（controller
@@ -788,18 +772,18 @@ function Artifacts(props: ArtifactsProps) {
         children: nodes,
       },
     ];
-  }, [visibleProjects, treeByProject, rooms, roomToProject, probe, project, projectRooms, tr, org]);
+  }, [projectDisplay, visibleProjects, treeByProject, rooms, roomToProject, probe, project, projectRooms, tr]);
 
   // 组头默认展开 → 项目节点首屏仍可见（不把项目藏进折叠组）。
   React.useEffect(() => {
     if (project) return;
     const keys = [
       K_ROOT,
-      ...org.groups.map((g) => "mf:grp::" + g.id),
+      ...projectDisplay.groups.map((g) => "mf:grp::" + g.id),
       "mf:grp::__none__",
     ];
     setExpandedKeys((prev) => Array.from(new Set([...prev, ...keys])));
-  }, [project, org]);
+  }, [project, projectDisplay]);
 
   const onTreeExpand = React.useCallback(
     (keys: ReactNS.Key[]) => {
@@ -1141,12 +1125,10 @@ function Artifacts(props: ArtifactsProps) {
           <antd.Select
             size="small"
             value={projSort}
-            onChange={(v: unknown) =>
-              setProjSort(v as "time_desc" | "name" | "custom")
-            }
+            onChange={(v: unknown) => writeProjectSort(v as ProjectSort)}
             style={{ width: 112 }}
             options={[
-              { value: "time_desc", label: tr("最近活跃") },
+              { value: "recent", label: tr("最近活跃") },
               { value: "name", label: tr("名称") },
               { value: "custom", label: tr("自定义") },
             ]}

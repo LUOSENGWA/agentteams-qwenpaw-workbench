@@ -647,17 +647,24 @@ export function AggregateTopology(props: AggregateTopologyProps) {
 
   const selectedNode = selected ? nodes.get(selected) : undefined;
   const infoNode = infoId ? nodes.get(infoId) : undefined;
-  const groupLabels: { name: string; y: number }[] = [];
-  const seen = new Set<string>();
-  nodes.forEach((n) => {
-    if (n.kind !== "project" || !visible.has(n.id)) return;
-    const gid = projectGroupOf ? projectGroupOf(n.projectId) : "";
-    const name = gid ? orgGroups.find((g) => g.id === gid)?.name || gid : tr("未分组");
-    if (seen.has(name)) return;
-    seen.add(name);
-    const p = layout.pos.get(n.id);
-    if (p) groupLabels.push({ name, y: p.y });
-  });
+  // 组标签只在调用方提供分组投影时出现（首页总图/项目页团队范围图）；
+  // 未分组/单项目等无投影场景不再画一个误导性的「未分组」标签。
+  const groupLabels: { id: string; name: string; y: number }[] = [];
+  if (projectGroupOf) {
+    const seen = new Set<string>();
+    nodes.forEach((n) => {
+      if (n.kind !== "project" || !visible.has(n.id)) return;
+      const gid = projectGroupOf(n.projectId) || "__none__";
+      if (seen.has(gid)) return;
+      seen.add(gid);
+      const name =
+        gid === "__none__"
+          ? tr("未分组")
+          : orgGroups.find((g) => g.id === gid)?.name || gid;
+      const p = layout.pos.get(n.id);
+      if (p) groupLabels.push({ id: gid, name, y: p.y });
+    });
+  }
 
   return (
     <div>
@@ -814,7 +821,9 @@ export function AggregateTopology(props: AggregateTopologyProps) {
           </svg>
           {groupLabels.map((g) => (
             <div
-              key={"g" + g.name}
+              key={"g" + g.id}
+              data-group-id={g.id}
+              data-testid={"agg-group-" + g.id}
               style={{
                 position: "absolute",
                 left: PAD - 8,
