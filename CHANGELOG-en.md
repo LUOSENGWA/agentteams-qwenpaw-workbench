@@ -1,3 +1,11 @@
+## 0.5.2-beta9.270 (room messages: catch-up / pagination / batching / cache / ETag · 2026-12-14)
+
+- **Catch-up**: polling read a fixed 10 messages; `fetchRoomMessagesCatchup` now walks 50 per page, at most 10 pages (500 messages), stopping at the first known event.
+- **Two-generation contract**: the connector returns raw `chunk/end/start` and the trimmed `messages` timeline; the chat page prefers `chunk` and normalizes `messages` when only that is present, fixing blank new rooms and missing pagination.
+- **Cursor forwarding**: `from`/`dir` are passed through to Matrix `/messages`, so `loadOlder` and catch-up can advance.
+- **Batched write/render**: SSE text bursts persist in 250 ms per-room batches and render in one 80 ms merge.
+- **Room list**: stable `/teams/sync` ETag + 304; `TeamOverview` partitions/sorts memoized on room data.
+
 ## 0.5.1 (first stable release: chat parity finish · provider/model pairing · pre-release audit cleanup · 2026-11-17)
 
 First stable release, leaving the `0.5.0-beta` line: packages the `0.5.0-beta.17.2`–`17.6` chat line, enforced provider/model pairing on every write path, and the full pre-release audit cleanup. Per-version details live in the `beta.17.x` entries below; release notes in `方案与设计/工作台插件/release/RELEASE-v0.5.1.md`.
