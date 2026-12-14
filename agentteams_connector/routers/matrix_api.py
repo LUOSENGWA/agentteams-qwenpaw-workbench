@@ -5,7 +5,7 @@ import json
 
 from typing import Any, Dict, List
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
@@ -594,7 +594,12 @@ def build_matrix_router() -> APIRouter:
         return {"ok": True, "messages": found}
 
     @router.get("/matrix/rooms/{room_id}/messages")
-    async def room_messages(room_id: str, limit: int = 50) -> Dict[str, Any]:
+    async def room_messages(
+        room_id: str,
+        limit: int = 50,
+        from_: str = Query("", alias="from"),
+        direction: str = Query("b", alias="dir"),
+    ) -> Dict[str, Any]:
         """房间最近消息时间线（全 sender，dir=b 单页）。
 
         DSH worker 的「会话」= Matrix 房间（适配器为每个房间分配稳定 DSH
@@ -613,11 +618,15 @@ def build_matrix_router() -> APIRouter:
             raise HTTPException(status_code=401, detail="未登录，请先在配置页登录")
         limit = max(1, min(int(limit), 100))
 
+        direction = direction if direction in ("b", "f") else "b"
         params = {
-            "dir": "b",
+            "dir": direction,
             "limit": str(limit),
             "filter": _json.dumps({"types": ["m.room.message"]}),
         }
+        if from_:
+            # Matrix /messages 的翻页游标；缺省 = 从最新端开始。
+            params["from"] = from_
         qs = _urlparse_mod.urlencode(params)
         raw_path = (
             f"/_matrix/client/v3/rooms/{_urlparse_mod.quote(room_id, safe='')}"

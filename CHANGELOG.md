@@ -1,3 +1,11 @@
+## 0.5.2-beta9.267（1.2.9+ 统一线 · 批次 9 子批 267：房间消息翻页/追平游标 · 2026-12-14）
+
+> 背景：.266 已让聊天页拿到 raw chunk/end；但 connector `room_messages` 未接收 `from`/`dir`，每次仍回最新页 → “Load earlier messages”/断连追平实际无法前进。
+
+- **后端**：`GET /matrix/rooms/{id}/messages` 增加 `from`（Matrix 翻页游标）与 `dir`（b/f，非法回退 b），透传到 Matrix `/messages`；仍返回 chunk/end/start + messages。
+- **效果**：loadOlder、fetchRoomMessagesCatchup、visibility 追平可真正向历史推进；live 两页 event 集合不同、end 有效。
+- **版本**：0.5.2-beta9.267；dist 重建。
+
 ## 0.5.2-beta9.266（1.2.9+ 统一线 · 批次 9 子批 266：房间消息两代契约修复 · 2026-12-14）
 
 > 背景：聊天页 `fetchRoomMessages` 只读 raw Matrix `chunk`，而 connector 的 `room_messages` 只返回裁剪后的 `messages`（无 content/end）→ 新房间/无缓存房间会静默空白，且无法翻页。
