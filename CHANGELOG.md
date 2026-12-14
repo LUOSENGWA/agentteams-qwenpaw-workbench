@@ -1,3 +1,13 @@
+## 0.5.2-beta9.265（1.2.9+ 统一线 · 批次 9 子批 265：房间消息追平 / 批量存储 / 批量渲染 · 2026-12-14）
+
+> 背景：房间数据/消息的获取、刷新、存储、渲染链路审计。已有 SSE 事件驱动 + 600ms 合并 + 60s 断连兜底 + ETag 房间列表 + 本地 SQLite 缓存 + 渲染窗口，保留不动；修三个实存热点。
+
+- **消息追平（fetch/refresh）**：`pollMessages` 原固定 `limit=10`，断连/复杂事件后 >10 条新消息会丢中间段；新增 `fetchRoomMessagesCatchup`，从最新页向更早翻到命中已知 event（50/页、最多 6 页），升序去重合并。
+- **持久化批处理（store）**：SSE 每条 m.text 原一次 `PUT /storage/chat`；改为 250ms 按房间合并批量 upsert，写入次数按突发量下降。
+- **渲染批处理（render）**：活跃房简单消息原每帧一次 `setMessages`；改为 80ms 合并一次 `mergeForward`，房间切换丢弃 UI 批（缓存已独立落盘）。
+- **版本**：0.5.2-beta9.265；dist 重建。
+- **验证**：tsc/i18n/vite；新增 `chat-catchup` 3 用例；L1 20/20、DSH 13/13、vitest 8/8。
+
 ## 0.5.2-beta9.264（1.2.9+ 统一线 · 批次 9 子批 264：DSH schema entry_count · 2026-12-14）
 
 > 背景：DSH schema 只读面补 entry 数量，UI 直接显示 profile 实际 entry 数。

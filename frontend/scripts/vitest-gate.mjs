@@ -57,6 +57,7 @@ const RUNNER = path.join(__dirname, "vitest-shim-runner.mjs");
 
 const DEFAULT_FILES = [
   "tests/chat-inline-worker-runs.vitest.test.ts",
+  "tests/chat-catchup.vitest.test.ts",
   "tests/chat-replace-aggregate.vitest.test.ts",
   "tests/chat-render2.vitest.test.ts",
   "tests/chat-run-blocks.vitest.test.ts",

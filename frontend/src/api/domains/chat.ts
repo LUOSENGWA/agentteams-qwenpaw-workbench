@@ -573,6 +573,35 @@ export async function markAllRoomsRead(
   }
 }
 
+/** 事件驱动的增量追平：从最新一页向更早翻，直到命中已知 event 或达到
+ * page 上限。修复 poll 只拉 10 条导致「断连期间 >10 条新消息永久丢失」。
+ * 返回按 ts+event_id 升序去重后的并集；known 为空时只取第一页（不深翻）。 */
+export async function fetchRoomMessagesCatchup(
+  roomId: string,
+  known: ReadonlySet<string>,
+  opts: { pageSize?: number; maxPages?: number } = {},
+): Promise<RoomMessage[]> {
+  const pageSize = Math.max(1, Math.min(100, Math.trunc(opts.pageSize ?? 50)));
+  const maxPages = Math.max(1, Math.min(20, Math.trunc(opts.maxPages ?? 6)));
+  const byId = new Map<string, RoomMessage>();
+  let from: string | undefined;
+  for (let pageNo = 0; pageNo < maxPages; pageNo += 1) {
+    const page = await fetchRoomMessages(roomId, pageSize, from);
+    if (page.error) break;
+    let hitKnown = false;
+    for (const m of page.messages) {
+      byId.set(m.event_id, m);
+      if (known.has(m.event_id)) hitKnown = true;
+    }
+    if (hitKnown || page.messages.length === 0 || !page.end) break;
+    if (known.size === 0) break; // 首开/无窗口：不向深历史追
+    from = page.end;
+  }
+  const out = Array.from(byId.values());
+  out.sort((a, b) => a.origin_server_ts - b.origin_server_ts || (a.event_id < b.event_id ? -1 : a.event_id > b.event_id ? 1 : 0));
+  return out;
+}
+
 export async function fetchRoomMessages(
   roomId: string,
   limit = 50,

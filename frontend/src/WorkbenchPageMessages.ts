@@ -5,6 +5,7 @@
 import {
   fetchEventContext,
   fetchRoomMessages,
+  fetchRoomMessagesCatchup,
   fetchTeamsSync,
   getCachedMessages,
   markAllRoomsRead,
@@ -432,10 +433,10 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
   const pollMessages = React.useCallback(async () => {
     if (!activeRoom) return;
     try {
-      const page = await fetchRoomMessages(activeRoom.room_id, 10);
       const known = new Set(
         messagesRef.current.map((m) => m.event_id),
       );
+      const page = { messages: await fetchRoomMessagesCatchup(activeRoom.room_id, known) };
       const fresh = page.messages.filter((m) => !known.has(m.event_id));
       if (fresh.length) {
         // I2：与窗口路径同一合并原语（去重追加；ref 二次防御并发前插）。
