@@ -1,3 +1,11 @@
+## 0.5.2-beta9.274（1.2.9+ 统一线 · 批次 9 子批 274：CHANGELOG-en 补齐收口发布 · 2026-12-14）
+
+> 背景（.273 代际 UI 深度回归电池发现的缺陷）：英文 changelog 自 2026-12-11 的 beta9.217 条目后冻结——.218~.273 共 56 个批次（含 .253「版本线补齐」桥接条目与 .254~.273 完整条目）从未写入英文文件，而 CHANGELOG.md（zh）一直维持到 .273。Changelog modal 按 locale 选文档（zh = CHANGELOG.md / en = CHANGELOG-en.md，beta9.85 机制），英文 locale 用户看到的是落后数十代际的更新日志。本批把缺失的英文条目补齐（镜像中文文件）并重建嵌入内容。
+
+- **CHANGELOG-en.md 补齐**：.253~.273 完整条目（拓扑修复 .258~.260 / runtime config pending-restart .257 / intake 任务注册 .256 / 项目侧栏注册表合并 .255 / 新项目房间绑定 .254 / 新项目走项目房接口 .261 / i18n 门回绿 .262 / DSH profile schema 只读面 .263~.264 / 房间消息链路 .265~.271 / sync task deque.pop 修复 .272 / 跨房间异步守卫 .273）+ 镜像中文 .253「版本线补齐」惯例的桥接指针条目（.218~.252 逐批记录见 AgentTeamGuide/state/r1-2/PROGRESS items 946-1221）。
+- **版本**：plugin.json + frontend/package.json → 0.5.2-beta9.274；dist 重建 = 首个内嵌英文 changelog 与中文文件一致的完整 bundle。
+- **验证**：真实浏览器 UI 电池——英文 locale Changelog modal 打开且顶部 = .274/.273 条目（A3 = PASS）；zh locale 内容不变；UI↔API 项目计数交叉核 = 39/39。
+
 ## 0.5.2-beta9.273（1.2.9+ 统一线 · 批次 9 子批 273：跨房间异步守卫（发送中切房 → 旧房消息刷到新房屏上的既有竞态）· 2026-12-14）
 
 > 背景：.271/.272 房间消息链路收口时记录在案、未修的唯一前端缺陷（审计文档「既有竞态记录」节）：切房后发送响应回来时，`handleSend` 闭包捕获的旧 `activeRoom` → `refreshMessages(oldRoom)` → `setMessages` 把旧房消息写到当前显示的新房屏幕上。

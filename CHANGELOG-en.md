@@ -1,3 +1,192 @@
+## 0.5.2-beta9.274 (1.2.9+ unified line · batch 9.274: CHANGELOG-en catch-up release · 2026-12-14)
+
+> **Background (defect found by the .273-generation UI deep-regression battery)**: the English changelog had been frozen at the beta9.217 entry (2026-12-11) — the 56 batches of .218–.273 (incl. the .253 "version-line completion" bridge entry and the full entries of .254–.273) were never written into the English file, while CHANGELOG.md (zh) stayed current through .273. The Changelog modal selects its document by locale (zh = CHANGELOG.md / en = CHANGELOG-en.md, mechanism since beta9.85), so English-locale users saw a changelog dozens of generations behind the live version. This batch backfills the missing English entries (mirroring the Chinese file) and rebuilds the embedded content.
+
+- **CHANGELOG-en.md backfill**: full entries for .253–.273 (project topology fixes .258–.260, runtime-config pending-restart .257, intake task registration .256, project sidebar registry merge .255, new-project room binding .254, new-project wizard via project-room API .261, i18n gate re-green .262, DSH profile schema read-only face .263/.264, room-message pipeline .265–.271, sync-task deque.pop fix .272, cross-room async guard .273) + a bridge pointer entry mirroring the Chinese .253 "版本线补齐" convention (per-batch records of .218–.252 refer to AgentTeamGuide/state/r1-2/PROGRESS items 946–1221).
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.274; dist rebuilt = first complete bundle whose embedded English changelog matches the Chinese file.
+- **Verification**: real-browser UI battery — en-locale Changelog modal opens and shows the .274/.273 entries at the top (A3 = PASS); zh locale content unchanged; UI↔API project-count cross-check = 39/39.
+
+## 0.5.2-beta9.273 (1.2.9+ unified line · batch 9.273: cross-room async guard (switching rooms mid-send flushed old-room messages onto the new room's screen, pre-existing race) · 2026-12-14)
+
+> Background: the only frontend defect recorded-but-unfixed during the .271/.272 room-message pipeline close-out (see the "pre-existing race record" section of the audit doc): after switching rooms, when the send response came back, the stale `activeRoom` captured by the `handleSend` closure → `refreshMessages(oldRoom)` → `setMessages` wrote old-room messages onto the currently displayed new room's screen.
+
+- **Problem classification**: the closures of 6 async action callbacks (send / approve / reaction / file-send / edit / undo) capture `activeRoom` at creation time; if the user switches rooms during the `await`, the room in the closure is stale by the time the response returns. `refreshMessages(room)` writes screen-state fields (messages / messagesEnd / hasMore / loading / roomError / cache markers) without ever checking whether the requested room is still the on-screen room → old-room data lands on the new room's screen, and `messagesRef` (the screen-state mirror) is mixed with the wrong room's array — all subsequent SSE direct-merge / polling / unread logic then operates on the wrong room's data. `pollMessages` (poll response arriving after a room switch) and `loadMore` (paginated fetch returning after a switch) have the same class of screen writes.
+- **Fix**: `useWorkbenchMessages` gains `displayedRoomIdRef` = a synchronous mirror of the currently on-screen room's room_id (an effect keeps it in step with activeRoom). `refreshMessages` / `pollMessages` / `loadMore` read this ref at the moment the async work lands: requested room ≠ on-screen room → write only that room's own data plane (history cursor `hist.commit` / module cache `setCachedMessages` / persistence `putCachedMessages`), touching no screen state; read receipts are sent only for the currently on-screen room (no false read-receipts for already-left old rooms). Room-opening paths (`openRoom` / `handleGotoRoom` / invite-accept flow) pre-set the ref synchronously before `refreshMessages` (at the `setActiveRoom` instant the ref has not yet followed state), so the first screen-write of opening a room is not wrongly blocked by the guard.
+- **Verification**: tsc 0 / i18n DICT=3722 missing=0 dup=0 / vitest-gate default set 8/8 + chat family 11 files / 125 cases all green (roomHistory state machine / mergeForward / stripInflightPending / cache primitives — zero regression) / vite build OK. No backend changes (the .272 focused-family 150-passed baseline is unchanged).
+- **Version**: 0.5.2-beta9.273; dist rebuilt.
+
+## 0.5.2-beta9.272 (1.2.9+ unified line · batch 9.272: sync task sudden-death root-cause fix (deque.pop index misuse) · 2026-12-14)
+
+> Background: after the .271 deployment, the OPT-2 live burst test failed — QP002 sent 6+ messages in a row (every PUT returned an event_id), yet the SSE listen window fully covering the send times showed **0 data frames**. Troubleshooting (03:43–04:04Z, probe-evidence chain):
+
+- `/debug/dial-stats`: `/_matrix/client/v3/sync` count **stuck at 1** (only the first full 2.2MB after restart, then zero requests for 10+ min);
+- in-container `ss -tnp`: **zero TCP connections** to the homeserver (172.21.0.3:8080) (two samples);
+- temporary probe (container side only, restored afterwards): the loop-top probe fired once; the fine-grained probe reached P4 ("processing 118 rooms") but never P5; the task done-callback caught **`TypeError('deque.pop() takes no arguments (1 given)')`**;
+- control experiment: hitting the homeserver `/sync` from outside the container with the plugin's own filter+token = all 7 burst events visible → homeserver/filter/network all healthy; **the only lesion was the in-process sync task**.
+
+**Root cause (pre-existing bug, carried since v0.5.0-beta.12.3's first version, git-blame-proven)**: `_approval_buffer` is a `collections.deque(maxlen=50)`; `_resolve_approval` removed its match with `_approval_buffer.pop(i)` — `deque.pop()` does not accept an index argument, so that branch always threw a TypeError. Accident chain: container restart → first baseline payload (118 rooms × latest 10 messages) containing **historical approval requests** (other workers', filling `_approval_buffer`) + later an **/approval command message in the same room** → `_resolve_approval` hits `pop(i)` → sync task dies → /sync then stays at zero and the room_message/mention/approval/room_list_update broadcasts are **all dead** (the frontend kept "looking updated" via room-switch fetches / the 60s fallback / manual refresh). Trigger = "another worker's approval request enters the buffer first, then an approval command in the same room" — long-lived containers like QP002 hit this on every restart.
+
+- **Fix 1 (core)**: the two `pop(i)` calls in `_resolve_approval` → `removed = _approval_buffer[i]; del _approval_buffer[i]` (deques support index reads and index deletes; semantics unchanged: exact-match priority, room-fallback removes the oldest entry).
+- **Fix 2 (guardrail)**: the 117-line sync event-loop body is wrapped in try/except — a single event handler raising now only logs a warning (room+event_id) instead of killing the whole sync task. The ~1h this incident cost is institutionalized: external homeserver payloads are an untrusted data plane, and a single-event fault must never escalate into a pipeline-wide outage.
+- **Tests**: new `tests/test_approval_buffer_deque_fix.py`, 4 cases (exact-match removal on the original accident path / oldest-fallback removal without a reply chain / empty-buffer no-op + broadcast retained / multi-room exact-match priority without wrong removals).
+- **Verification**: focused family (chat_db + dial_gate×2 + broadcast_16_23 + room_list_diff + storage_api + sync family 5 + mention_inbox_d8 + new file) **150 passed**; container live re-verification (SSE frames recovered + concurrent UI measurement).
+- **Version**: 0.5.2-beta9.272; dist rebuilt.
+
+## 0.5.2-beta9.271 (1.2.9+ unified line · batch 9.271: room-message pipeline OPT-1~4 · 2026-12-14)
+
+> Background: the full-pipeline audit of the room-message chain (fetch/update/render/store/refresh/interaction; goal doc `state/r1-2/ROOM-MESSAGE-OPT-GOALS-20261214.md`) confirmed four real defects; this batch fixes all of them.
+
+- **OPT-1 (P1, user-visible bug) pending double-render leak after successful send**: the old path, after `handleSend` succeeded, only called `refreshMessages`, while `mergeForward` dedupes by `event_id` — the optimistic copy's fake id (`pending-*`) never matches the real id → the "sending…" spinner stays forever + the real event double-renders; the fake id also rode `setCachedMessages` into the module-level messagesCache (still present after switching rooms and back). Fix = new pure function `roomHistory.stripInflightPending` (strips only in-flight copies with `pending===true` and a `pending-` id prefix; failed-state copies are kept) + the `handleSend` success path removes the optimistic copy immediately (the real event arrives via the SSE main path; since 16.23 one's own messages are also broadcast) + `refreshMessages`/`loadMore` strip in-flight copies from the merge base first.
+- **OPT-2 burst frame drops**: Matrix `/sync` timeline `limit=2` means each room returns only its **latest 2** events per 30s window — when a room gets >2 new events in a window, the trimmed events never enter the room_message broadcast / mention detection / approval parsing (active rooms have no fetch trigger, so the middle segment is invisible until a tab switch / visibility change / the 60s disconnect fallback). `limit` 2→10 covers most agent burst output; the extreme >10 events/30s/room case is closed by the frontend's existing catchup trigger. Cost = initial sync size rises (once at startup, not steady-state).
+- **OPT-3 read-receipt storm**: the SSE direct-merge path sent one receipt per message in an active room (measured ~2 msg/s = 2 POST/s, each receipt = 2 backend account-data writes) → per-room trailing debounce of 1.5s: bursts collapse into one receipt (only the newest event in the window is sent). Receipts are best-effort semantics (unread-badge clearing is slightly delayed; Element makes the same trade-off).
+- **OPT-4 dead-end failed messages**: failed rows were explicitly excluded from the hover action bar and had no retry handler anywhere in the chain (the red "!" was pure display; failed messages stranded forever). Failed rows' hover now gets a "Resend/Remove" bar: resend = remove the failed entry, then run handleSend's optimistic path with the original body/reply/thread/file references; remove = clear from screen + module-level cache (failed copies never enter chat.db, so the module cache must be explicitly cleared or "Remove" would only work once).
+- **Doc backfill (OPT-5)**: the 10-26 research doc "Message Pipeline Refactor Research" gained a "landing-status backfill" section (R1/R2/R4①/R4② are landed, preventing misreading as un-landed); `originalJump.ts` comment "120 pages ≈ 6000 messages" → "20 pages ≈ 2000 messages" (PAGE_SIZE=100/page); `Workbench Plugin Version Index.md` gained supplemental lines for 9.230–9.271 (per-version details follow this repo's CHANGELOG).
+- **Tests**: new `frontend/tests/chat-send-pending-lifecycle.vitest.test.ts`, 7 cases (strip semantics / failed kept / mergeForward composition / full lifecycle); `test_dial_gate_14_6.test_sync_filter_slim_and_typed` updated to the new contract (limit∈(2,10]).
+- **Verification**: tsc 0 / i18n DICT=3722 missing=0 dup=0 / vitest-gate 7/7 + chat family 19/19 / roomHistory smoke all green / vite build OK / backend pytest (chat_db+storage_api+broadcast_16_23+room_list_diff+sync family+dial_gate) 133 passed; full suite 870 passed / 2 pre-existing failures (KB permission semantics + stale task_kind assertion, unrelated to this round).
+- **Version**: 0.5.2-beta9.271; dist rebuilt.
+
+## 0.5.2-beta9.269 (1.2.9+ unified line · batch 9.269: room-list partition memoization · 2026-12-14)
+
+> Background: RoomList recomputed the partitioning/sorting of 100 rooms (mainRooms/groups/dms/allByRecent) on any parent-state change.
+
+- `sortRooms` → `useCallback([roomSort])`; `mainRooms/groups/dms/allByRecent` → `useMemo([rooms, favorites, sortRooms])` — zero re-sorting when room data is unchanged.
+- Version 0.5.2-beta9.269; dist rebuilt.
+
+## 0.5.2-beta9.268 (1.2.9+ unified line · batch 9.268: teams/sync ETag/304 · 2026-12-14)
+
+> Background: the frontend `fetchTeamsSync` already sent conditional requests with ETags, but the connector's `/teams/sync` never returned an ETag → every 15s revalidation got a 200 with the full room tree.
+
+- **Backend**: `/teams/sync` now returns a stable ETag (sha256 of the payload excluding cached/elapsed fields) + `Cache-Control: no-cache`; an `If-None-Match` hit → **304 empty body**; `force=true` still returns the full 200.
+- **Effect**: steady-state room-list revalidation drops from full JSON to 304; live QP002 verified `ETag → 304`, force = 200.
+- **Version**: 0.5.2-beta9.268; dist rebuilt.
+
+## 0.5.2-beta9.267 (1.2.9+ unified line · batch 9.267: room-message paging/catchup cursor · 2026-12-14)
+
+> Background: .266 already gave the chat page the raw chunk/end; but the connector's `room_messages` did not accept `from`/`dir`, so every call still returned the latest page → "Load earlier messages" / disconnect catchup could not actually advance.
+
+- **Backend**: `GET /matrix/rooms/{id}/messages` now accepts `from` (the Matrix paging cursor) and `dir` (b/f; invalid values fall back to b), passed through to Matrix `/messages`; still returns chunk/end/start + messages.
+- **Effect**: loadOlder, fetchRoomMessagesCatchup, and visibility catchup genuinely advance toward history; live two pages have different event sets and a valid end cursor.
+- **Version**: 0.5.2-beta9.267; dist rebuilt.
+
+## 0.5.2-beta9.266 (1.2.9+ unified line · batch 9.266: room-message two-generation contract fix · 2026-12-14)
+
+> Background: the chat page's `fetchRoomMessages` only read the raw Matrix `chunk`, while the connector's `room_messages` only returned the trimmed `messages` (no content/end) → new/uncached rooms silently rendered blank, with no paging possible.
+
+- **Backend contract**: `GET /matrix/rooms/{id}/messages` now returns both `chunk`/`end`/`start` (raw Matrix, for the workbench's editing/threading/attachments/paging mapping) and `messages` (the DSH conversation timeline, backward compatible).
+- **Frontend compat**: `fetchRoomMessages` prefers the raw `chunk`; when absent it normalizes `messages` into minimal `m.room.message` entries instead of rendering blank.
+- **Tests**: new `chat-messages-shape`, 2 cases (chunk keeps content/formatted/end; messages normalization).
+- **Version**: 0.5.2-beta9.266; dist rebuilt.
+
+## 0.5.2-beta9.265 (1.2.9+ unified line · batch 9.265: room-message catchup / batched storage / batched rendering · 2026-12-14)
+
+> Background: audit of the room data/message fetch-refresh-store-render chain. The existing SSE event drive + 600ms coalescing + 60s disconnect fallback + ETag room list + local SQLite cache + render window were kept as-is; three real hotspots were fixed.
+
+- **Message catchup (fetch/refresh)**: `pollMessages` had a fixed `limit=10`; after disconnects/complex events, >10 new messages lost their middle segment. New `fetchRoomMessagesCatchup` pages from the newest page toward older ones until it hits a known event (50/page, max 6 pages), then merges in ascending order with dedup.
+- **Persistence batching (store)**: each SSE m.text previously did one `PUT /storage/chat`; now upserts are batched per room on a 250ms merge — write count drops with burst volume.
+- **Render batching (render)**: simple messages in the active room previously did one `setMessages` per frame; now one `mergeForward` per 80ms merge; room switches discard the UI batch (caching persists independently).
+- **Version**: 0.5.2-beta9.265; dist rebuilt.
+- **Verification**: tsc/i18n/vite; new `chat-catchup`, 3 cases; L1 20/20, DSH 13/13, vitest 8/8.
+
+## 0.5.2-beta9.264 (1.2.9+ unified line · batch 9.264: DSH schema entry_count · 2026-12-14)
+
+> Background: the DSH schema read-only face gains an entry count so the UI shows the profile's actual entry number.
+
+- **Schema panel**: the sha256 line appends `{n} entries` (computed by the controller, never guessed by the frontend).
+- **Controller/proxy**: `/dsh-schema` returns `entry_count` (best-effort; omitted on failure).
+- **Version**: 0.5.2-beta9.264; dist rebuilt.
+- **Verification**: live `dsh-lab-lead` entry_count=111; tsc/i18n/vite.
+
+## 0.5.2-beta9.263 (1.2.9+ unified line · batch 9.263: DSH profile schema read-only face · 2026-12-14)
+
+> Background: phase B of DSH dynamic schema P0 — the controller already provides `GET /workers/{name}/dsh-schema`; the workbench needed a visible entry point.
+
+- **Worker plugin (DSH) panel**: new "Profile schema (read-only)" collapsible section showing the schema sha256 + raw JSON Schema; composed config values are not returned.
+- **Backend proxy**: new `GET /workers/{worker}/dsh-schema`; an older controller's 404 → `{available:false, reason:"controller_too_old"}`, no token → `no_token`.
+- **Version**: plugin.json + frontend/package.json + dist → 0.5.2-beta9.263.
+- **Verification**: tsc / i18n missing=0 dup=0 / vite build / L1 20/20 / DSH 13/13 / vitest 8/8 / backend pytest 30 passed.
+
+## 0.5.2-beta9.262 (1.2.9+ unified line · batch 9.262: i18n gate re-green + new-project failure text reuse · 2026-12-13)
+
+> Background: the "registration requirement" and new-project failure notices added at .261 were missing from the dictionary; the i18n gate reported 2 missing.
+
+- **i18n**: added the English dictionary entry for `注册要求`; the new-project failure notice reuses the existing `项目创建失败：{e}（可重试——房间会复用）` string — deduplicated, no near-duplicate string added.
+- **Version**: plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.262.
+- **Verification**: tsc --noEmit / i18n gate missing=0 dup=0 / vite build / wizard 23 items / backend 2 items / jsdom battery 20+13 all green.
+
+## 0.5.2-beta9.261 (1.2.9+ unified line · batch 9.261: new projects go through the project-room creation API; DMs no longer serve as project rooms · 2026-12-13)
+
+> Background: an architecture review confirmed that beta9.254–.256 bound the new-project wizard's DM as the project room, violating "team rooms / worker rooms / DMs must not serve as project rooms". Project creation must go through the project creation API, and the service's creation transaction registers the project room; the workbench only creates the project room on the Matrix plane (room.meta roomKind=project_room) and calls the creation API.
+
+- **New-project wizard**: switched to the plugin backend's `POST /api/agentteams-proxy/projects/create`: first create the project room (inviting the chosen Leader/Manager), then call the controller's project creation API with `project_room_id`; no longer calls `bindProjectRoom(DM)`. The DM / the registered Leader's DM is used only as `source_room_id` (provenance); the intake is sent into the project room.
+- **Project room list**: the server-side `rooms` now returns only authoritative `project_rooms` bindings; legacy meta/origin/task-origin moved into a separate `provenance` field, and the UI no longer displays DMs as project rooms.
+- **Version**: plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.261.
+- **Verification**: `tsc --noEmit` / wizard 23 pure-function tests / 2 new plugin-backend route tests / vite build passed; QP002/003 UI screenshots to be added after the live deployment.
+
+## 0.5.2-beta9.260 (1.2.9+ unified line · batch 9.260: topology vertical row-spacing relaxed, arrows detached from branch lines · 2026-12-14)
+
+> Background: at .259 the arrows still sat near the branch line — with vertical row spacing of CARD_H+22, the available height from the branch to the child card could not fit the marker plus the gap at once.
+
+- **Vertical row spacing 22→36** (`rowStep = CARD_H + 36`); the `verticalPath` branch offset is min(8, gap/3); the arrow marker now has a clear gap from the horizontal branch line, visually landing above the child card.
+- **Version**: plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.260.
+- **Verification**: the project-page DAG arrows no longer cross the horizontal branch lines.
+
+## 0.5.2-beta9.259 (1.2.9+ unified line · batch 9.259: topology arrows no longer sit on branch lines · 2026-12-14)
+
+> Background: after .258 removed the duplicated edges, the arrows still formed a funnel — in the vertical layout's compact row spacing, only 4px remained from midY to the child node (shorter than the marker length), so the arrow base crossed the horizontal branch line.
+
+- **Vertical branch line moved toward the parent node**: `verticalPath`'s midY is now `y1 + min(6, max(2, gap/3))`, keeping ≥7px from the end to the child node; the arrow marker lands fully below the branch line.
+- **Version**: plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.259.
+- **Verification**: the project-page DAG arrows sit above the child cards and no longer cross the horizontal branch lines.
+
+## 0.5.2-beta9.258 (1.2.9+ unified line · batch 9.258: project topology duplicated edges / arrow funnel fix · 2026-12-14)
+
+> Background: in the project page's right-side workflow topology, the mid-edge arrows looked like "funnels / misplaced". Root cause = the vertical layout's branching ran `placeRoot` again after the generic layout's `roots.forEach(place)`, pushing the same edge batch twice (6 edges rendered as 12 paths), with the arrow markers stacked repeatedly on the branch line.
+
+- **De-duplicated vertical-layout edges**: the vertical branch now owns its own `placeRoot` edge generation; the generic `place` is used only by the horizontal layout. Each topology edge renders exactly once.
+- **Version**: plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.258.
+- **Verification**: the project-page DAG's SVG `path[marker-end]` count = edge count (no longer ×2); arrows no longer stack into a funnel.
+
+## 0.5.2-beta9.257 (1.2.9+ unified line · batch 9.257: reopening runtime config keeps the pending restart · 2026-12-14)
+
+> Background: after writing a DSH/Pi runtime config value returned pendingRestart, closing and reopening the Worker detail left only a one-line "pending" in the card footer — the pending-keys list and the "restart now" button disappeared (`load()` reset pendingKeys to empty instead of reading GET /config's pendingRestart). Users would think the save was lost or that the restart could not be completed.
+
+- **`load()` back-fills pendingRestart**: after `GET /api/members/{name}/config` succeeds, `setPendingKeys(config.pendingRestart)`; reopening the card still shows the pending keys and "restart now".
+- **Version**: plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.257.
+- **Deployment**: QP002 (L1) / QP003 (L2) hot-deployed .257; verified via a DSH worker's pending state that reopening the card still shows the restart entry.
+
+## 0.5.2-beta9.256 (1.2.9+ unified line · batch 9.256: intake explicitly registers the public task · 2026-12-14)
+
+> Background: project E2E-254 was created and its room bound, but after receiving the intake the Leader started troubleshooting/executing directly without calling `agt task create` → the project had 0 tasks and the project_uid chain was empty. One root cause was an old worker image lacking the `agt task` subcommand (fixed separately), plus the intake text did not make "register the task first" a hard requirement.
+
+- **Intake gains a registration-requirement line**: in new-project mode, after 【Project ID】 it appends 【Registration Requirement】 — first run `agt task create --title "..." --leader <leader> --project-id <uid> --spec "see the original request in this room"` to register the task, then start executing; reply with the task id when done. The label goes through `tr("注册要求")` and is i18n-overridable.
+- **Version**: plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.256.
+- **Deployment**: QP002 (L1) / QP003 (L2) hot-deployed .256; E2E observation of whether the leader registers the task and carries the project_uid.
+
+## 0.5.2-beta9.255 (1.2.9+ unified line · batch 9.255: project sidebar merges the project registry · 2026-12-14)
+
+> Background: ProjectSidebar consumed only workflowEvents (projects with workflow events). A freshly created empty project from the wizard has no DAG events, so the project page sidebar did not show it (measured: UI "Projects (4)" lacked the newly created E2E-254 project); users would conclude the project "failed to create / vanished".
+
+- **Project sidebar merges the registry**: ProjectSidebar now pulls the project registry via fetchProjectSummaries (GET /api/v1/projects, 30s cache) and merges it with workflowEvents by project_id (deduplicated); workflow rows take priority (live DAG/status), registry rows fill in empty projects (runId=project_id, title=name, status/team_id passed through). Refreshed on a 60s poll.
+- **Verification**: a newly created E2E project appears in the Projects sidebar and is selectable; an empty project without workflow events can open the project page and see its room (GET /rooms already returns kind=project).
+- **Version**: plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.255.
+- **Deployment**: QP002 (L1) / QP003 (L2) hot-deployed .255; UI/API smoke ran with the release.
+
+## 0.5.2-beta9.254 (1.2.9+ unified line · batch 9.254: new-project wizard room binding + controller rooms contract close-out · 2026-12-14)
+
+> Background: project_rooms is the source of truth for project→room, but the new-task wizard's project creation only wrote projects.origin_room_id (provenance) and never wrote project_rooms → the project page was empty and task→project reverse lookup failed. Before .253 the workbench side only had the read face GET /projects/{id}/rooms, no binding write face.
+
+- **New-project wizard binds the intake room**: HomePageNewTask, after POST /projects succeeds, calls the new bindProjectRoom(project_uid, dm.room_id, role=project, is_primary=true) (PUT /api/v1/projects/{id}/rooms); failure only warns, does not block (project/room are already ready, binding can be completed manually). After binding the project page rail immediately has the room, and task intake can reverse-lookup the project from project_rooms.
+- **Controller rooms contract**: the service fixed the ref-resolution order in putProjectRoom/deleteProjectRoom (GetProjectByRef first, then authorize by UID); project_key addressing no longer 404s; by-UID and by-key both return 201/200 (measured on r182).
+- **Version**: plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.254.
+- **Deployment**: .254 deployed to both QP002 (L1) and QP003 (L2) instances; health/UI smoke and the front-back regression ran with the release.
+
+## 0.5.2-beta9.253 (1.2.9+ unified line · version-line completion · 2026-12-14)
+
+> Note: per-batch change records for .218–.252 are in AgentTeamGuide/state/r1-2/PROGRESS (items 946–1221); this entry sets the current version-line top value so the changelog does not stay frozen at .217 while the live version moves on.
+
+- **Version**: plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.253; no new functional changes (continuing the already-delivered DSH conversation face / subagent conversations / conversation deletion, MCP & Skills capability cards, and Runtime config dynamic face).
+- **Deployment**: QP002 (L1) / QP003 (L2) both instances deployed .253; health on both endpoints = .253, UI smoke passed on both, regression battery L1 20/20 + DSH 13/13 EXIT 0.
+
 ## 0.5.2-beta9.217 (1.2.9+ unified line · batch 9.217: non-QwenPaw runtime "chats" crash fix + entry-card gating · 2026-12-11)
 
 > **Background (user report)**: clicking the "Chats" card on a deepseek-harness worker blanked the whole page. Root cause = Controller `/workers/{name}/chats` permanently returns 400 for non-qwenpaw workers ("worker chats are only supported for qwenpaw workers") → WorkerChats `load()` catch → `setGate("err")` → the re-render hit one of the 4 gate early-returns before the remaining 3 hooks (useMemo + 2×useCallback) = React "Rendered fewer hooks than expected" = component-tree unmount. Latent for months because QwenPaw workers always get 200 from /chats, so the gate stays empty and the early returns never fire.
