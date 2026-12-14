@@ -1,3 +1,12 @@
+## 0.5.2-beta9.283 (2026-12-14): DSH native settings restructured into a proper "Plugins & features" section (Agent loop / Agent team / Subagent / Shell / Web search & fetch / Context compaction / System prompt); models/providers keep using the shared ModelPicker, and Native entries remains the full fallback with JSON editing.
+
+- **`WorkerDshPluginsPanel.tsx`**: added a surface-driven "Plugins & features" collapse inside Worker Plugins (DSH): groups by DSH native plugin (agent-loop / agent-team / subagent / bash-sandbox / web / web-fetch-http / compaction-basic / system-prompt), renders Switch / InputNumber / Input / JSON controls by the surface field types, with i18n labels and help. Each entry saves independently (only changed fields, existing loader patch preserved) and reloads the surface afterwards.
+- **New `DshEntryFieldEditor.tsx` / `WorkerDshFeaturesSection.tsx` / `lib/dshEntryDraft.ts` / `lib/dshFeatureMeta.ts`**: shared field controls and entry draft/payload helpers. The full "Native entries" list, inventory hash and field editor are kept; the editor now has a Form/JSON switch and structured cards have an "Advanced JSON editing" entry.
+- **No DSH-specific model/provider form**: Worker model settings keep using the unified `ModelPicker` (`WorkerDetailPane` / `ManagerDetailPane` → `ModelEditModal` → `ModelPicker` → `PUT /workers/{name}`), the same entry for DSH / Pi and every other runtime; model entries such as `llm-deepseek` / `llm-pi-ai` / `agent-default-model` / `session-title-llm` remain editable through Native entries.
+- **i18n**: 105 new en keys; i18n gate DICT=3834 missing=0 dup=0.
+- **Verification**: tsc 0 / i18n gate green / vitest-gate 8/8 / vite build OK; deployed .283 to both instances with health verified; existing Native entries probe passes; new Playwright check covers the structured features section and the shared model picker entry.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.283; dist rebuilt.
+
 ## 0.5.2-beta9.282 (2026-12-14): topology Room nodes now use the synced room cache for authoritative room names (fall back: event name → room cache → task-group title).
 
 ## 0.5.2-beta9.281 (2026-12-14): workflow topology default-collapse for large portfolios (P3) — when project roots > 12 only the project layer is shown until a root is expanded; small datasets keep the 3-layer default.

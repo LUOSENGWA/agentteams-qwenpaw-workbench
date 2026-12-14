@@ -50,9 +50,19 @@ import {
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
 import { useForceReload } from "../lib/useForceReload";
+import {
+  buildDshEntryConfig,
+  buildDshEntryDraft,
+  dshEntryCurrentConfig,
+  type DshEntryDraft,
+} from "../lib/dshEntryDraft";
 import { PackageIcon } from "./icons";
 import { WorkerCollapseCard } from "./WorkerPanelsShared";
 import DshPluginConfigForm, { dshSchemaFields } from "./DshPluginConfigForm";
+import DshEntryFieldEditor from "./DshEntryFieldEditor";
+import WorkerDshFeaturesSection, {
+  type DshEntrySaveResult,
+} from "./WorkerDshFeaturesSection";
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
@@ -96,8 +106,11 @@ function WorkerDshPluginsPanel({
   const [surface, setSurface] = React.useState<WorkerDshEntrySurfaceResult | null>(null);
   const [entryCtx, setEntryCtx] = React.useState<{
     entry: WorkerDshEntrySurfaceEntry;
-    values: Record<string, unknown>;
-    json: Record<string, string>;
+    current: Record<string, unknown>;
+    initial: DshEntryDraft;
+    draft: DshEntryDraft;
+    mode: "form" | "json";
+    jsonText: string;
   } | null>(null);
   const [entrySaving, setEntrySaving] = React.useState(false);
   const [entryErr, setEntryErr] = React.useState("");
@@ -338,54 +351,77 @@ function WorkerDshPluginsPanel({
     }
   };
 
-  // ── 动态 entry-config（allowlist 条目）：打开编辑器 → 字段值 → PUT ──
-  const openEntry = (entry: WorkerDshEntrySurfaceEntry): void => {
-    const patch = (data?.patchLayer ?? []).find(
-      (p): p is { id?: string; config?: Record<string, unknown> } =>
-        p != null && typeof p === "object" &&
-        (p as { id?: string }).id === entry.id,
-    );
-    const current =
-      patch && patch.config && typeof patch.config === "object" && !Array.isArray(patch.config)
-        ? patch.config
-        : {};
-    const defaults = entry.defaults ?? {};
-    const values: Record<string, unknown> = {};
-    const json: Record<string, string> = {};
-    for (const field of entry.fields ?? []) {
-      const type = (entry.types ?? {})[field] ?? "";
-      const initial =
-        field in current ? current[field] : (defaults as Record<string, unknown>)[field];
-      if (type === "boolean") values[field] = Boolean(initial);
-      else if (type === "integer" || type === "number")
-        values[field] = typeof initial === "number" ? initial : undefined;
-      else if (type === "string")
-        values[field] = typeof initial === "string" ? initial : "";
-      else json[field] = initial === undefined ? "" : JSON.stringify(initial, null, 2);
-    }
+  // ── 动态 entry-config（allowlist 条目）：结构化表单 + 原生条目兜底共用 ──
+  const openEntry = (
+    entry: WorkerDshEntrySurfaceEntry,
+    mode: "form" | "json" = "form",
+  ): void => {
+    const current = dshEntryCurrentConfig(entry, data?.patchLayer);
+    const draft = buildDshEntryDraft(entry, current);
     setEntryErr("");
-    setEntryCtx({ entry, values, json });
+    setEntryCtx({
+      entry,
+      current,
+      initial: draft,
+      draft,
+      mode,
+      jsonText: mode === "json" ? JSON.stringify(current, null, 2) : "",
+    });
+  };
+
+  const switchEntryMode = (next: "form" | "json"): void => {
+    if (!entryCtx || entryCtx.mode === next) return;
+    setEntryErr("");
+    if (next === "json") {
+      const built = buildDshEntryConfig(
+        entryCtx.entry,
+        entryCtx.draft,
+        entryCtx.initial,
+        entryCtx.current,
+      );
+      if (!built.ok) {
+        setEntryErr(tr("字段值必须是合法 JSON") + " · " + built.field);
+        return;
+      }
+      setEntryCtx({
+        ...entryCtx,
+        mode: "json",
+        jsonText: JSON.stringify(built.config, null, 2),
+      });
+      return;
+    }
+    setEntryCtx({ ...entryCtx, mode: "form", draft: entryCtx.initial });
   };
 
   const saveEntry = async (): Promise<void> => {
     if (!entryCtx) return;
-    const { entry, values, json } = entryCtx;
-    const config: Record<string, unknown> = {};
-    for (const field of entry.fields ?? []) {
-      const type = (entry.types ?? {})[field] ?? "";
-      if (type === "boolean" || type === "integer" || type === "number" || type === "string") {
-        const v = values[field];
-        if (v !== undefined && v !== "") config[field] = v;
-      } else {
-        const raw = (json[field] ?? "").trim();
-        if (raw === "") continue;
-        try {
-          config[field] = JSON.parse(raw);
-        } catch {
-          setEntryErr(tr("字段值必须是合法 JSON") + " · " + field);
-          return;
-        }
+    const { entry } = entryCtx;
+    let config: Record<string, unknown>;
+    if (entryCtx.mode === "json") {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(entryCtx.jsonText || "{}");
+      } catch {
+        setEntryErr(tr("配置必须是合法 JSON 对象"));
+        return;
       }
+      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+        setEntryErr(tr("配置必须是合法 JSON 对象"));
+        return;
+      }
+      config = parsed as Record<string, unknown>;
+    } else {
+      const built = buildDshEntryConfig(
+        entry,
+        entryCtx.draft,
+        entryCtx.initial,
+        entryCtx.current,
+      );
+      if (!built.ok) {
+        setEntryErr(tr("字段值必须是合法 JSON") + " · " + built.field);
+        return;
+      }
+      config = built.config;
     }
     setEntrySaving(true);
     setEntryErr("");
@@ -400,6 +436,25 @@ function WorkerDshPluginsPanel({
       setEntrySaving(false);
     }
   };
+
+  const saveFeatureEntry = React.useCallback(
+    async (
+      entry: WorkerDshEntrySurfaceEntry,
+      config: Record<string, unknown>,
+    ): Promise<DshEntrySaveResult> => {
+      try {
+        await updateWorkerDshEntryConfig(worker.name, textOf(entry.id), config);
+        antd.message.success(
+          tr("{id} 已保存（重启 worker 后生效）", { id: textOf(entry.id) }),
+        );
+        await load();
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, error: httpErrorDetail(e) || tr("保存失败") };
+      }
+    },
+    [worker.name, tr, load],
+  );
 
   const columns = React.useMemo(
     () => [
@@ -694,6 +749,14 @@ function WorkerDshPluginsPanel({
           ]}
         />
       ) : null}
+      {surface?.available ? (
+        <WorkerDshFeaturesSection
+          entries={surface.entries ?? []}
+          patchLayer={data?.patchLayer}
+          onSave={saveFeatureEntry}
+          onAdvanced={(entry) => openEntry(entry, "json")}
+        />
+      ) : null}
       {surface?.available && (surface.entries ?? []).some((e) => e.writable === true) ? (
         <antd.Collapse
           size="small"
@@ -788,64 +851,50 @@ function WorkerDshPluginsPanel({
             }
           }}
         >
-          <div style={{ display: "grid", gap: 8 }}>
-            {(entryCtx.entry.fields ?? []).map((field) => {
-              const type = (entryCtx.entry.types ?? {})[field] ?? "";
-              return (
-                <label key={field} style={{ display: "grid", gap: 2 }}>
-                  <span style={{ fontSize: 12, fontFamily: "monospace" }}>
-                    {field}
-                    <span style={{ color: t.textSecondary }}> · {type || "json"}</span>
-                  </span>
-                  {type === "boolean" ? (
-                    <antd.Switch
-                      checked={Boolean(entryCtx.values[field])}
-                      onChange={(v: boolean) =>
-                        setEntryCtx((prev) =>
-                          prev ? { ...prev, values: { ...prev.values, [field]: v } } : prev,
-                        )
-                      }
-                    />
-                  ) : type === "integer" || type === "number" ? (
-                    <antd.InputNumber
-                      style={{ width: 220 }}
-                      value={entryCtx.values[field] as number | undefined}
-                      onChange={(v: number | null) =>
-                        setEntryCtx((prev) =>
-                          prev
-                            ? { ...prev, values: { ...prev.values, [field]: v ?? undefined } }
-                            : prev,
-                        )
-                      }
-                    />
-                  ) : type === "string" ? (
-                    <antd.Input
-                      value={String(entryCtx.values[field] ?? "")}
-                      onChange={(e: { target: { value: string } }) =>
-                        setEntryCtx((prev) =>
-                          prev
-                            ? { ...prev, values: { ...prev.values, [field]: e.target.value } }
-                            : prev,
-                        )
-                      }
-                    />
-                  ) : (
-                    <antd.Input.TextArea
-                      rows={3}
-                      value={entryCtx.json[field] ?? ""}
-                      onChange={(e: { target: { value: string } }) =>
-                        setEntryCtx((prev) =>
-                          prev ? { ...prev, json: { ...prev.json, [field]: e.target.value } } : prev,
-                        )
-                      }
-                      style={{ fontFamily: "monospace", fontSize: 12 }}
-                    />
-                  )}
-                </label>
-              );
-            })}
+          <div style={{ display: "grid", gap: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <antd.Segmented
+                size="small"
+                value={entryCtx.mode}
+                options={[
+                  { label: tr("表单"), value: "form" },
+                  { label: tr("JSON"), value: "json" },
+                ]}
+                onChange={(v: string | number) =>
+                  switchEntryMode(String(v) === "json" ? "json" : "form")
+                }
+              />
+              <span style={{ fontSize: 11, color: t.textSecondary }}>
+                {tr("字段与默认值来自 worker 的 dump schema")}
+              </span>
+            </div>
+            {entryCtx.mode === "json" ? (
+              <antd.Input.TextArea
+                rows={16}
+                value={entryCtx.jsonText}
+                onChange={(e: { target: { value: string } }) =>
+                  setEntryCtx((prev) =>
+                    prev ? { ...prev, jsonText: e.target.value } : prev,
+                  )
+                }
+                style={{ fontFamily: "monospace", fontSize: 12 }}
+              />
+            ) : (
+              <DshEntryFieldEditor
+                entry={entryCtx.entry}
+                fields={entryCtx.entry.fields ?? []}
+                draft={entryCtx.draft}
+                onChange={(draft) =>
+                  setEntryCtx((prev) => (prev ? { ...prev, draft } : prev))
+                }
+              />
+            )}
             <span style={{ fontSize: 11, color: t.textSecondary }}>
-              {tr("写入 loader 补丁条目 {id}；headless 下次启动生效。", { id: textOf(entryCtx.entry.id) })}
+              {entryCtx.mode === "json"
+                ? tr("直接编辑该配置项的 loader patch JSON；未写出的字段使用 DSH 默认值。")
+                : tr("写入 loader 补丁条目 {id}；headless 下次启动生效。", {
+                    id: textOf(entryCtx.entry.id),
+                  })}
             </span>
             {entryErr ? <antd.Alert type="error" showIcon message={entryErr} /> : null}
           </div>

@@ -1,3 +1,12 @@
+## 0.5.2-beta9.283（2026-12-14）：DSH 原生配置改为结构化「插件与功能」设置（Agent 循环 / Agent 团队 / 子代理 / Shell / Web 搜索与抓取 / 上下文压缩 / 系统提示词）；模型与 Provider 继续走统一 ModelPicker，Native entries 保留全量兜底与 JSON 编辑。
+
+- **`WorkerDshPluginsPanel.tsx`**：在「Worker 插件（DSH）」内新增 surface 驱动的「插件与功能」折叠区：按 DSH 原生插件分组（agent-loop / agent-team / subagent / bash-sandbox / web / web-fetch-http / compaction-basic / system-prompt），字段按 surface `types` 出 Switch / InputNumber / Input / JSON 控件，标签与帮助走 i18n；每个 entry 独立保存（只写改动字段并保留既有 loader patch），写后重拉 surface 热刷新。
+- **新增 `DshEntryFieldEditor.tsx` / `WorkerDshFeaturesSection.tsx` / `lib/dshEntryDraft.ts` / `lib/dshFeatureMeta.ts`**：共享字段控件与 entry 草稿/载荷构建；「原生配置项（entries）」全量列表、inventory hash 与字段编辑器保留，编辑器新增「表单 / JSON」切换与结构化条目的「高级 JSON 编辑」入口，原生字段编辑仍按类型驱动。
+- **模型/Provider 不另造 DSH 表单**：Worker 模型配置继续复用统一 `ModelPicker`（`WorkerDetailPane` / `ManagerDetailPane` → `ModelEditModal` → `ModelPicker` → `PUT /workers/{name}`），DSH / Pi 与其它运行时同一入口；`llm-deepseek` / `llm-pi-ai` / `agent-default-model` / `session-title-llm` 等模型条目仍可在 Native entries 兜底中编辑。
+- **i18n**：新增 105 个 en 键；i18n 门 DICT=3834 缺=0 重=0。
+- **验证**：tsc 0 / i18n 门绿 / vitest-gate 8/8 / vite build OK；双端部署 .283 并核对 health；既有 Native entries 探针通过；新增 Playwright 检查结构化插件区渲染与统一模型选择器入口。
+- **版本**：plugin.json + frontend/package.json → 0.5.2-beta9.283；dist 重建。
+
 ## 0.5.2-beta9.282（2026-12-14）：拓扑 Room 节点使用房间缓存中的权威房名（无 room_name 时回退 Room 缓存，再到任务组标题）。
 
 ## 0.5.2-beta9.281（2026-12-14）：工作流拓扑大数据默认折叠（P3）——项目根 >12 时默认只显示项目层（点击根展开子树），小数据仍默认 3 层。
