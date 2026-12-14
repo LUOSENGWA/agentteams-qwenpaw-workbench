@@ -93,6 +93,14 @@
 - **验证**：tsc 0 / i18n DICT=3722 缺=0 重=0 / vitest-gate 7/7 + chat 家族 19/19 / roomHistory 冒烟全绿 / vite build OK / 后端 pytest（chat_db+storage_api+broadcast_16_23+room_list_diff+sync 家族+dial_gate）133 passed；全量套件 870 passed / 2 既有失败（KB 权限语义 + task_kind 断言过期，与本轮无关）。
 - **版本**：0.5.2-beta9.271；dist 重建。
 
+## 0.5.2-beta9.270（房间消息：追平/翻页/批量/缓存/ETag · 2026-12-14）
+
+- **消息追平**：poll 固定 10 条 → `fetchRoomMessagesCatchup`（50/页、最多 10 页/500 条，命中已知 event 即停）。
+- **两代契约**：后端 `room_messages` 同时返回 raw `chunk/end/start` 与裁剪 `messages`；前端优先 chunk，缺失时归一化，修复新房间空白/无法翻页。
+- **翻页游标**：后端透传 `from`/`dir` 到 Matrix `/messages`，`loadOlder`/追平可真正向历史推进。
+- **批量写/渲染**：SSE 每条 m.text 一次 PUT → 250ms 按房合并；每条 setMessages → 80ms 合并。
+- **房间列表**：`/teams/sync` 稳定 ETag + 304；`TeamOverview` 分区/排序 useMemo。
+
 ## 0.5.2-beta9.269（1.2.9+ 统一线 · 批次 9 子批 269：房间列表分区 memo · 2026-12-14）
 
 > 背景：RoomList 在任意父级状态变化时都会重算 100 房的分区/排序（mainRooms/groups/dms/allByRecent）。

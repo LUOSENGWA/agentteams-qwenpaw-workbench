@@ -94,6 +94,14 @@
 - **Verification**: tsc 0 / i18n DICT=3722 missing=0 dup=0 / vitest-gate 7/7 + chat family 19/19 / roomHistory smoke all green / vite build OK / backend pytest (chat_db+storage_api+broadcast_16_23+room_list_diff+sync family+dial_gate) 133 passed; full suite 870 passed / 2 pre-existing failures (KB permission semantics + stale task_kind assertion, unrelated to this round).
 - **Version**: 0.5.2-beta9.271; dist rebuilt.
 
+## 0.5.2-beta9.270 (room messages: catch-up / pagination / batching / cache / ETag · 2026-12-14)
+
+- **Catch-up**: polling read a fixed 10 messages; `fetchRoomMessagesCatchup` now walks 50 per page, at most 10 pages (500 messages), stopping at the first known event.
+- **Two-generation contract**: the connector returns raw `chunk/end/start` and the trimmed `messages` timeline; the chat page prefers `chunk` and normalizes `messages` when only that is present, fixing blank new rooms and missing pagination.
+- **Cursor forwarding**: `from`/`dir` are passed through to Matrix `/messages`, so `loadOlder` and catch-up can advance.
+- **Batched write/render**: SSE text bursts persist in 250 ms per-room batches and render in one 80 ms merge.
+- **Room list**: stable `/teams/sync` ETag + 304; `TeamOverview` partitions/sorts memoized on room data.
+
 ## 0.5.2-beta9.269 (1.2.9+ unified line · batch 9.269: room-list partition memoization · 2026-12-14)
 
 > Background: RoomList recomputed the partitioning/sorting of 100 rooms (mainRooms/groups/dms/allByRecent) on any parent-state change.
