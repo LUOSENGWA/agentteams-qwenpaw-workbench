@@ -600,8 +600,10 @@ def build_matrix_router() -> APIRouter:
         from_: str = Query("", alias="from"),
         direction: str = Query("b", alias="dir"),
     ) -> Dict[str, Any]:
-        """房间最近消息时间线（全 sender，dir=b 单页）。
+        """房间消息时间线（全 sender；dir=b/f + from 游标翻页）。
 
+        raw `chunk/end/start` 供 workbench 聊天页（保留 content/formatted/
+        relates_to 与历史游标）；`messages` 是 DSH 会话视图的裁剪时间线。
         DSH worker 的「会话」= Matrix 房间（适配器为每个房间分配稳定 DSH
         会话并持久化到对象存储）；Controller 的 /chats 端点仅支持 qwenpaw
         worker（DSH 恒 400），故 DSH 会话视图走 Matrix 房间历史（本路由）。
