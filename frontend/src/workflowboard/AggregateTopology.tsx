@@ -594,8 +594,8 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     const bw = content.clientWidth;
     const bh = content.clientHeight;
     if (!bw || !bh) return;
-    // Keep the automatic fit readable on tall/narrow canvases; below this
-    // floor the user scrolls instead of reading a 35%-scaled graph.
+    // Keep the automatic fit readable on tall/narrow canvases: below this
+    // floor the user scrolls instead of shrinking the graph further.
     const next = Math.min(2.4, Math.max(0.7, Math.min(bw / Math.max(1, layout.width), bh / Math.max(1, layout.height))));
     setZoom(next);
     setPan({
