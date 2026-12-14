@@ -4,7 +4,7 @@ import asyncio
 
 from typing import Any, Dict, List
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
@@ -525,6 +525,109 @@ def build_matrix_router() -> APIRouter:
                 break
             from_token = end
         return {"ok": True, "messages": found}
+
+    @router.get("/matrix/rooms/{room_id}/messages")
+    async def room_messages(
+        room_id: str,
+        limit: int = 50,
+        from_: str = Query("", alias="from"),
+        direction: str = Query("b", alias="dir"),
+    ) -> Dict[str, Any]:
+        """房间消息时间线（全 sender；dir=b/f + from 游标翻页）。
+
+        raw `chunk/end/start` 供 workbench 聊天页（保留 content/formatted/
+        relates_to 与历史游标）；`messages` 是 DSH 会话视图的裁剪时间线。
+        DSH worker 的「会话」= Matrix 房间（适配器为每个房间分配稳定 DSH
+        会话并持久化到对象存储）；Controller 的 /chats 端点仅支持 qwenpaw
+        worker（DSH 恒 400），故 DSH 会话视图走 Matrix 房间历史（本路由）。
+        """
+        import json as _json
+        import urllib.parse as _urlparse_mod
+        cfg = config_mod.load_config()
+        matrix_cfg = cfg.get("matrix") or {}
+        token = (matrix_cfg.get("access_token") or "").strip()
+        homeservers = _ordered_addresses(cfg, "matrix")
+        if not homeservers:
+            raise HTTPException(status_code=502, detail="未配置 Matrix 地址")
+        if not token:
+            raise HTTPException(status_code=401, detail="未登录，请先在配置页登录")
+        limit = max(1, min(int(limit), 100))
+
+        direction = direction if direction in ("b", "f") else "b"
+        params = {
+            "dir": direction,
+            "limit": str(limit),
+            "filter": _json.dumps({"types": ["m.room.message"]}),
+        }
+        if from_:
+            # Matrix /messages 的翻页游标；缺省 = 从最新端开始。
+            params["from"] = from_
+        qs = _urlparse_mod.urlencode(params)
+        raw_path = (
+            f"/_matrix/client/v3/rooms/{_urlparse_mod.quote(room_id, safe='')}"
+            f"/messages?{qs}"
+        )
+        payload: Optional[Dict[str, Any]] = None
+        last_error = "无可用地址"
+        for hs in homeservers:
+            try:
+                async with GatedAsyncClient(timeout=12.0, verify=False) as client:
+                    resp = await client.get(
+                        hs.rstrip("/") + raw_path,
+                        headers=_headers_for(
+                            cfg, "matrix", hs,
+                            {"Authorization": f"Bearer {token}"}),
+                    )
+                if resp.status_code >= 400:
+                    raise matrix_client.MatrixError(
+                        f"Matrix GET /messages -> {resp.status_code}: "
+                        f"{resp.text[:200]}"
+                    )
+                payload = resp.json()
+                _mark_working("matrix", hs)
+                break
+            except matrix_client.MatrixError as exc:
+                raise HTTPException(
+                    status_code=502, detail=f"Matrix messages 失败：{exc}"
+                ) from exc
+            except Exception as exc:  # noqa: BLE001
+                last_error = selfcheck._classify_error(exc)
+        if payload is None:
+            raise HTTPException(
+                status_code=502,
+                detail=f"messages 请求失败：{last_error}{_pinned_note(cfg)}",
+            )
+        from ..sync_watcher import is_agent_internal_projection
+        out: List[Dict[str, Any]] = []
+        for ev in (payload.get("chunk") or []):
+            if not isinstance(ev, dict) or ev.get("type") != "m.room.message":
+                continue
+            content = ev.get("content") or {}
+            if is_agent_internal_projection(content):
+                continue
+            body = str(content.get("body") or "")
+            if not body:
+                continue
+            out.append({
+                "event_id": str(ev.get("event_id") or ""),
+                "sender": str(ev.get("sender") or ""),
+                "body": body[:2000],
+                "msgtype": str(content.get("msgtype") or ""),
+                "origin_server_ts": int(ev.get("origin_server_ts") or 0),
+            })
+        # 兼容两代客户端：
+        # · workbench 聊天页 = raw Matrix chunk/end/start（保留 content/
+        #   formatted/relates_to，编辑/线程/附件映射在前端完成；历史翻页依赖
+        #   end token）；
+        # · DSH 会话视图 = 已裁剪的 messages（仅时间线字段）。
+        return {
+            "ok": True,
+            "room_id": room_id,
+            "messages": out,
+            "chunk": payload.get("chunk") or [],
+            "end": str(payload.get("end") or ""),
+            "start": str(payload.get("start") or ""),
+        }
 
     @router.get("/matrix/rooms/{room_id}/info")
     async def room_info_endpoint(room_id: str) -> Dict[str, Any]:

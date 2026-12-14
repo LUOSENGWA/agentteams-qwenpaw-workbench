@@ -1,3 +1,11 @@
+## 0.5.2-beta9.270（房间消息：追平/翻页/批量/缓存/ETag · 2026-12-14）
+
+- **消息追平**：poll 固定 10 条 → `fetchRoomMessagesCatchup`（50/页、最多 10 页/500 条，命中已知 event 即停）。
+- **两代契约**：后端 `room_messages` 同时返回 raw `chunk/end/start` 与裁剪 `messages`；前端优先 chunk，缺失时归一化，修复新房间空白/无法翻页。
+- **翻页游标**：后端透传 `from`/`dir` 到 Matrix `/messages`，`loadOlder`/追平可真正向历史推进。
+- **批量写/渲染**：SSE 每条 m.text 一次 PUT → 250ms 按房合并；每条 setMessages → 80ms 合并。
+- **房间列表**：`/teams/sync` 稳定 ETag + 304；`TeamOverview` 分区/排序 useMemo。
+
 ## 0.5.1（首个正式版：聊天对齐收口 · 模型成对写入 · 发版前审计清理 · 2026-11-17）
 
 首个正式版，脱离 `0.5.0-beta` 线：内容 = `0.5.0-beta.17.2`–`17.6` 聊天线 + 模型 provider/model 成对写入强制执行 + 发版前全量审计清理。逐版明细见下方各 `beta.17.x` 条目，发布说明见 `方案与设计/工作台插件/release/RELEASE-v0.5.1.md`。

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import Any, Dict, List, Optional
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request, Response
 
 from .. import config as config_mod, matrix_client, selfcheck
 from ..dial_gate import GatedAsyncClient, should_failover_status
@@ -30,11 +32,33 @@ from ..router import (
 )
 
 
+def _sync_etag(payload: Dict[str, Any]) -> str:
+    """Stable ETag over the room/member payload (exclude cached/elapsed)."""
+    stable = {k: v for k, v in payload.items() if k not in ("cached", "elapsed")}
+    raw = json.dumps(stable, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return '"' + hashlib.sha256(raw.encode("utf-8")).hexdigest() + '"'
+
+
+def _sync_response(request: Request, payload: Dict[str, Any]) -> Response:
+    etag = _sync_etag(payload)
+    headers = {"ETag": etag, "Cache-Control": "no-cache"}
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+    return Response(
+        content=json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+        media_type="application/json",
+        headers=headers,
+    )
+
+
 def build_teams_router() -> APIRouter:
     """teams/sync 域子路由（build_router 原段逐字搬移）。"""
     router = APIRouter()
     @router.get("/teams/sync")
-    async def teams_sync(force: bool = False) -> Dict[str, Any]:
+    async def teams_sync(
+        request: Request,
+        force: bool = False,
+    ) -> Response:
         """One-shot /sync aggregation (dashboard 同款做法): rooms + members
  + Worker groups in a single Matrix request, cached 60s."""
         import asyncio
@@ -48,11 +72,11 @@ def build_teams_router() -> APIRouter:
                 and cached_entry["data"] is not None
                 and now - cached_entry["ts"] < _ROOMS_CACHE_TTL
             ):
-                return {
+                return _sync_response(request, {
                     **cached_entry["data"],
                     "cached": True,
                     "elapsed": 0.0,
-                }
+                })
 
         cfg = config_mod.load_config()
         matrix_cfg = cfg.get("matrix") or {}
@@ -107,7 +131,7 @@ def build_teams_router() -> APIRouter:
             len(parsed["worker_tree"]),
             elapsed,
         )
-        return payload
+        return _sync_response(request, payload)
 
     @router.get("/workflow/events")
     async def workflow_events(force: bool = False) -> Dict[str, Any]:

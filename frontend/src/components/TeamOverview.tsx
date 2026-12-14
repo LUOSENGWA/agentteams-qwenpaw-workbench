@@ -132,22 +132,42 @@ function TeamOverview(props: TeamOverviewProps) {
   // 「房间列表没做时间排序」= 感知无时间序。群/DM 过滤仍分区展示。
   // 排序=用户偏好（recent 默认时间新到旧 / name A-Z），
   // 替代此前恒定时间序。roomSort 来自 state（闭包每渲染更新，无需 memo）。
-  const sortRooms = (list: TeamRoom[]) =>
-    roomSort === "name"
-      ? [...list].sort((a, b) =>
-          (a.name || "").localeCompare(b.name || "", "zh-Hans-CN"),
-        )
-      : [...list].sort((a, b) => (b.last_ts || 0) - (a.last_ts || 0));
+  const sortRooms = React.useCallback(
+    (list: TeamRoom[]) =>
+      roomSort === "name"
+        ? [...list].sort((a, b) =>
+            (a.name || "").localeCompare(b.name || "", "zh-Hans-CN"),
+          )
+        : [...list].sort((a, b) => (b.last_ts || 0) - (a.last_ts || 0)),
+    [roomSort],
+  );
   const isFav = (r: TeamRoom) => favorites.includes(r.room_id);
   // @我/高亮未读的房间独立置顶
   // 分区（unread_highlight>0），主列表剔除——被 @ 的房间不再沉在时间序
   // 深处。无高亮时该分区整体隐藏（不占位）。
   const isMention = (r: TeamRoom) => (r.unread_highlight || 0) > 0;
   // 收藏区独立置顶；主列表剔除收藏（不重复展示，同 Element Favourites 分区语义）。
-  const mainRooms = rooms.filter((r) => !isFav(r) && !isMention(r));
-  const groups = sortRooms(mainRooms.filter((r) => (r.member_count ?? 0) > 2));
-  const dms = sortRooms(mainRooms.filter((r) => (r.member_count ?? 0) <= 2));
-  const allByRecent = sortRooms(mainRooms);
+  const mainRooms = React.useMemo(
+    () =>
+      rooms.filter(
+        (r) =>
+          !favorites.includes(r.room_id) &&
+          (r.unread_highlight || 0) <= 0,
+      ),
+    [rooms, favorites],
+  );
+  const groups = React.useMemo(
+    () => sortRooms(mainRooms.filter((r) => (r.member_count ?? 0) > 2)),
+    [mainRooms, sortRooms],
+  );
+  const dms = React.useMemo(
+    () => sortRooms(mainRooms.filter((r) => (r.member_count ?? 0) <= 2)),
+    [mainRooms, sortRooms],
+  );
+  const allByRecent = React.useMemo(
+    () => sortRooms(mainRooms),
+    [mainRooms, sortRooms],
+  );
   // 私聊视图按对象角色分区
   // （Leader/Worker/Manager/其他，组内仍按 roomSort 序）。仅当提供了
   // 角色映射时启用——无 L1 管理数据时自动退回扁平列表。
