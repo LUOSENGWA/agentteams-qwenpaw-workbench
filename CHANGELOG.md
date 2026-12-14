@@ -1,3 +1,10 @@
+## 0.5.2-beta9.269（1.2.9+ 统一线 · 批次 9 子批 269：房间列表分区 memo · 2026-12-14）
+
+> 背景：RoomList 在任意父级状态变化时都会重算 100 房的分区/排序（mainRooms/groups/dms/allByRecent）。
+
+- `sortRooms` → `useCallback([roomSort])`；`mainRooms/groups/dms/allByRecent` → `useMemo([rooms, favorites, sortRooms])`，房间数据不变时零重排。
+- 版本 0.5.2-beta9.269；dist 重建。
+
 ## 0.5.2-beta9.268（1.2.9+ 统一线 · 批次 9 子批 268：teams/sync ETag/304 · 2026-12-14）
 
 > 背景：前端 `fetchTeamsSync` 已按 ETag 发条件请求，但 connector `/teams/sync` 从未返回 ETag → 每次 15s 再验证都回 200 全量房间树。
