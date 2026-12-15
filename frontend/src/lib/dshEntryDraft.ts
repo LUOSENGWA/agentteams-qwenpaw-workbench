@@ -45,6 +45,22 @@ export function dshEntryCurrentConfig(
     : {};
 }
 
+/** Whether the profile patch layer currently carries an entry for this id
+ * (even an empty config block is an explicit patch). */
+export function dshEntryHasPatch(
+  entry: WorkerDshEntrySurfaceEntry,
+  patchLayer: unknown[] | undefined,
+): boolean {
+  const id = typeof entry.id === "string" ? entry.id : "";
+  if (!id) return false;
+  return (patchLayer ?? []).some(
+    (p) =>
+      p != null &&
+      typeof p === "object" &&
+      (p as { id?: string }).id === id,
+  );
+}
+
 function usesJson(meta: DshFieldMeta): boolean {
   return dshFieldUsesJson(meta);
 }

@@ -1,7 +1,12 @@
 // runtimeLabels：face 标题词典 + 字段兜底（F-CFG-I18N）。
 import assert from "node:assert/strict";
 
-import { fieldLabel, labelFor } from "../src/lib/runtimeLabels.ts";
+import {
+  applyModeReason,
+  fieldHelp,
+  fieldLabel,
+  labelFor,
+} from "../src/lib/runtimeLabels.ts";
 
 let n = 0;
 const ok = (name: string, fn: () => void): void => {
@@ -41,6 +46,30 @@ ok("字段标题：surface label 优先", () => {
 
 ok("字段标题：无 label 用尾段且去分隔符", () => {
   assert.equal(fieldLabel("hermes", "gateway.max_retry_count", ""), "max retry count");
+});
+
+ok("Pi v8 face / field labels and help", () => {
+  assert.equal(labelFor("pi", "model"), "模型网关");
+  assert.equal(labelFor("pi", "settings"), "Pi 设置");
+  assert.equal(labelFor("pi", "mcp"), "MCP 服务");
+  assert.equal(labelFor("pi", "runtime"), "运行时限制");
+  assert.equal(fieldLabel("pi", "model.wire", "Model API wire"), "模型 API 协议");
+  assert.equal(fieldLabel("pi", "model.contextWindow", ""), "上下文窗口");
+  assert.equal(fieldLabel("pi", "runtime.packageOpTimeoutSeconds", ""), "包操作超时（秒）");
+  assert.match(fieldHelp("pi", "model.wire") ?? "", /openai-completions/);
+  assert.match(fieldHelp("pi", "mcp.servers") ?? "", /mcp\.json/);
+});
+
+ok("DSH runtime labels and restart explanation", () => {
+  assert.equal(labelFor("deepseek-harness", "prompt"), "提示词");
+  assert.equal(labelFor("deepseek-harness", "heartbeat"), "自主检查");
+  assert.equal(fieldLabel("deepseek-harness", "prompt.identity", ""), "身份提示词");
+  assert.match(fieldHelp("deepseek-harness", "model.baseUrl") ?? "", /DEEPSEEK_BASE_URL/);
+  assert.match(
+    applyModeReason("pi", "restart"),
+    /仅.*容器启动|only at container start/,
+  );
+  assert.match(applyModeReason("deepseek-harness", "next-turn"), /新的 dsh 进程/);
 });
 
 console.log(`runtime-labels: ${n} tests passed`);

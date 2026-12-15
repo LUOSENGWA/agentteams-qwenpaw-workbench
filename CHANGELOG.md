@@ -1,3 +1,15 @@
+## 0.5.2-beta9.300（2026-12-15）：DSH/Pi 配置面全量插件目录与枚举/生效方式 UX
+
+- **DSH 全量条目**：不再把 50+ 可写条目藏在「原生配置项（entries）」的无分组清单里。新增「全部插件配置（按提供插件分组）」（`WorkerDshEntryCatalog`）：按 `entry.name` 分组、跨插件/条目/字段/说明搜索、全部/可写/只读过滤、诚实计数（总数 / schemaful / 可写 / 只读无字段 / 无 schema / patch 数）与 inventory hash、schema sha 展示；可写条目保留表单/JSON 编辑入口，schemaful 非可写与无 schema 条目只读展示、不造控件。常用 8 张「插件与功能」卡保留。
+- **枚举/选项元数据**：工作台从 worker 的 raw `dsh-schema` dump 归一化 enum/const/union/bounds/description/required/default，补全仅返回 types/defaults 的 controller；同时消费新 controller 的 `field_meta` 与新增 `entry.enums` / `entry.descriptions`（优先级：field_meta > entry 映射 > raw dump 推导）。schemaful 可写条目按元数据渲染 Select / Switch / 数值 / JSON，枚举字段不再当自由文本；无 schema 标签的字段仍用 humanize 兜底。
+- **profile patch 状态**：条目卡/目录行显示「已写入 patch / 使用默认值」，条目编辑器展示当前 patch JSON、未保存标记、校验与 JSON 回退（保留既有保存链路）。
+- **刷新**：插件 install/remove 同时失效 `worker-dsh-plugins` / `worker-dsh-schema` / `worker-dsh-entry-surface` 并立即重拉；inventory hash/schema 变化在面板顶部提示，目录条目与表单随插件集合刷新；插件配置保存、条目保存、Pi 包 install/remove/update/enable/disable 均显式失效并重读。
+- **Pi v8 / 生效方式**：新增 Pi/DSH 运行配置中文 face/字段标签与帮助（`model.wire`、`settings.*`、`mcp.servers`、`runtime.*` 等）；`RuntimeConfigPanel` 增加按后端 applies 的生效方式图例与说明，`SchemaField` 为 hot 显示绿色「热生效」；模型 id/provider 仍只走统一 ModelPicker，不新增 DSH/Pi 专属模型表单；Pi 包面板注明扩展 manifest 无 config schema，避免假表单。
+- **生效审计（未改 backend）**：DSH 动态 profile-patch entry = next-turn（bridge 每轮启动新 dsh 进程并重读 profile patch；新 controller 响应 `applies=next-turn`，旧响应不回退成 restart）；Pi v8 全部 restart（entrypoint 仅在容器启动时物化 `models.json`/`settings.json`/`mcp.json`）；integration controller 的 DSH surface v12 仍把 prompt/mcp/skills/model 声明为 restart（dsh-config-truth 分支 v9 的 next-turn 未进该 integration，需 backend 合入/部署后才能 UI 标 next-turn）。
+- **剩余（backend / out of scope）**：DSH 默认 worker 镜像 env 未切 rc.2c（新建 worker 仍可能用旧镜像）；Pi 上游扩展 manifest 不声明 config schema；DSH runtime surface 的 prompt/mcp/skills next-turn 对齐需 backend；DSH 插件 enable/disable 后端已有但工作台仍未接 UI；记忆/KB 不在本轮范围。
+- **测试**：新增 `frontend/tests/dshSchemaSurface.test.mts`（5）与 `frontend/tests/dshEntryCatalog.test.mts`（7），扩展 `frontend/tests/runtime-labels.test.ts`（9）；node `.mts` 171/171、tsc 0、i18n DICT=4013 缺0重0、vitest-gate 8/8、vite build OK（816 modules，dist 4,148.18 kB）。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.300；dist rebuilt。
+
 ## 0.5.2-beta9.299（2026-12-15）：admin 新建项目 owner 回退解析
 
 - L1 admin 会话的 Matrix 身份对 controller `/api/v1/me` 是 401（不是 Human Matrix identity），.298 的 owner 解析仍为空。改为 `/me` 失败时用 Matrix `user_id` 匹配 controller human 列表（active），取 Human CR name 作为 `owner_human_uid`；admin 会话现在可创建项目。

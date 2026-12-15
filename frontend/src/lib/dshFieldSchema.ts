@@ -35,6 +35,10 @@ export interface DshEntryMetaSource {
   defaults?: Record<string, unknown>;
   required?: string[];
   field_meta?: Record<string, DshFieldMeta>;
+  /** Additive controller maps (newer dsh-config-surface): field → enum /
+   *  const choices and field → description. Older controllers omit them. */
+  enums?: Record<string, unknown[]>;
+  descriptions?: Record<string, string>;
 }
 
 export interface DshNamedField {
@@ -105,6 +109,81 @@ function isNullOnlySchema(raw: unknown): boolean {
   return false;
 }
 
+function isEmptyDshFieldMeta(meta: DshFieldMeta): boolean {
+  return (
+    !meta.type &&
+    meta.const === undefined &&
+    !(meta.enum && meta.enum.length > 0) &&
+    !(meta.union && meta.union.length > 0) &&
+    !meta.properties &&
+    !meta.items &&
+    !meta.additionalProperties
+  );
+}
+
+function isLiteralDshFieldMeta(meta: DshFieldMeta): boolean {
+  if (meta.properties || meta.items || meta.additionalProperties) return false;
+  if (meta.union && meta.union.length > 0) return false;
+  return meta.const !== undefined || (meta.enum !== undefined && meta.enum.length > 0);
+}
+
+function literalDshFieldMetaValues(meta: DshFieldMeta): unknown[] {
+  if (meta.const !== undefined) return [meta.const];
+  return meta.enum ? meta.enum.slice() : [];
+}
+
+function dedupeDshFieldValues(values: unknown[]): unknown[] {
+  const out: unknown[] = [];
+  const seen = new Set<string>();
+  for (const value of values) {
+    let key: string;
+    try {
+      key = JSON.stringify(value);
+    } catch {
+      key = String(value);
+    }
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(value);
+  }
+  return out;
+}
+
+/** Merge a single normalized anyOf/oneOf branch into the parent metadata.
+ * The DSH dump wraps every field in a nullable/loader-expression anyOf, so
+ * the branch carries enum/union/properties/items/default metadata that must
+ * survive the unwrap. The parent node's own description/default/etc. win. */
+function mergeDshSingleBranch(target: DshFieldMeta, branch: DshFieldMeta): void {
+  if (!target.type && branch.type) target.type = branch.type;
+  if (target.const === undefined && branch.const !== undefined) target.const = branch.const;
+  if (!target.enum && branch.enum) target.enum = branch.enum.slice();
+  if (!target.union && branch.union) target.union = branch.union;
+  if (!target.properties && branch.properties) target.properties = branch.properties;
+  if (!target.items && branch.items) target.items = branch.items;
+  if (!target.additionalProperties && branch.additionalProperties) {
+    target.additionalProperties = branch.additionalProperties;
+  }
+  if (!target.description && branch.description) target.description = branch.description;
+  if (!target.pattern && branch.pattern) target.pattern = branch.pattern;
+  if (target.default === undefined && branch.default !== undefined) {
+    target.default = branch.default;
+  }
+  if (target.minimum === undefined && branch.minimum !== undefined) {
+    target.minimum = branch.minimum;
+  }
+  if (target.maximum === undefined && branch.maximum !== undefined) {
+    target.maximum = branch.maximum;
+  }
+  if (target.exclusiveMinimum === undefined && branch.exclusiveMinimum !== undefined) {
+    target.exclusiveMinimum = branch.exclusiveMinimum;
+  }
+  if (target.exclusiveMaximum === undefined && branch.exclusiveMaximum !== undefined) {
+    target.exclusiveMaximum = branch.exclusiveMaximum;
+  }
+  if (branch.nullable) target.nullable = true;
+  if (branch.required) target.required = true;
+}
+
 function normalizeRequiredArray(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter((v): v is string => typeof v === "string");
@@ -116,6 +195,9 @@ function normalizeRequiredArray(raw: unknown): string[] {
  * field_meta (`union`, `required: true`, `nullable`). */
 export function normalizeDshFieldMeta(raw: unknown): DshFieldMeta | undefined {
   if (!isRecord(raw)) return undefined;
+  // `$ref` escape branches (DSH's loaderExpression) carry no plain config
+  // metadata; the controller ignores them too instead of rendering them.
+  if (typeof raw.$ref === "string") return undefined;
   const meta: DshFieldMeta = {};
   if (typeof raw.title === "string" && raw.title) meta.title = raw.title;
 
@@ -194,23 +276,37 @@ export function normalizeDshFieldMeta(raw: unknown): DshFieldMeta | undefined {
     if (rawBranches) {
       const branches: DshFieldMeta[] = [];
       for (const branchRaw of rawBranches) {
+        if (isRecord(branchRaw) && typeof branchRaw.$ref === "string") continue;
         if (isNullOnlySchema(branchRaw)) {
           meta.nullable = true;
           continue;
         }
         const branch = normalizeDshFieldMeta(branchRaw);
-        if (branch) branches.push(branch);
+        if (branch && !isEmptyDshFieldMeta(branch)) branches.push(branch);
       }
-      if (branches.length > 1) meta.union = branches;
-      else if (branches.length === 1 && !meta.type && meta.const === undefined && !meta.enum) {
-        const only = branches[0];
-        if (only.type && !meta.type) meta.type = only.type;
-        if (only.const !== undefined && meta.const === undefined) meta.const = only.const;
-        if (only.enum && !meta.enum) meta.enum = only.enum.slice();
-        if (only.minimum !== undefined) meta.minimum = only.minimum;
-        if (only.maximum !== undefined) meta.maximum = only.maximum;
-        if (only.exclusiveMinimum !== undefined) meta.exclusiveMinimum = only.exclusiveMinimum;
-        if (only.exclusiveMaximum !== undefined) meta.exclusiveMaximum = only.exclusiveMaximum;
+      if (branches.length > 1) {
+        // DSH encodes plain enums as anyOf of const branches; collapse those
+        // to one enum so the editor renders a Select instead of a union of
+        // single-value choices. Mixed unions keep their branches.
+        if (branches.some((branch) => branch.nullable)) meta.nullable = true;
+        if (branches.every(isLiteralDshFieldMeta)) {
+          const values = dedupeDshFieldValues(
+            branches.flatMap(literalDshFieldMetaValues),
+          );
+          if (values.length > 0) meta.enum = values;
+        } else {
+          meta.union = branches;
+        }
+      } else if (branches.length === 1) {
+        mergeDshSingleBranch(meta, branches[0]);
+      }
+      if (branches.length > 0) {
+        const first = branches[0];
+        if (meta.default === undefined && first.default !== undefined) {
+          meta.default = first.default;
+        }
+        if (!meta.description && first.description) meta.description = first.description;
+        if (!meta.pattern && first.pattern) meta.pattern = first.pattern;
       }
     }
   }
@@ -236,6 +332,20 @@ export function dshEntryFieldMeta(
     Object.prototype.hasOwnProperty.call(entry.defaults, field)
   ) {
     meta.default = entry.defaults[field];
+  }
+  if (entry.enums && Object.prototype.hasOwnProperty.call(entry.enums, field)) {
+    const rawValues = entry.enums[field];
+    if (Array.isArray(rawValues) && rawValues.length > 0) {
+      const hasNull = rawValues.some((value) => value === null);
+      const values = rawValues.filter((value) => value !== null);
+      if (hasNull) meta.nullable = true;
+      if (meta.enum === undefined && meta.const === undefined && values.length > 0) {
+        meta.enum = values.slice();
+      }
+    }
+  }
+  if (!meta.description && entry.descriptions && entry.descriptions[field]) {
+    meta.description = entry.descriptions[field];
   }
   if (entry.required?.includes(field)) meta.required = true;
   return meta;

@@ -36,6 +36,7 @@ import {
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
 import { useForceReload } from "../lib/useForceReload";
+import { invalidateTags } from "../requestCache";
 import { PackageIcon } from "./icons";
 import { WorkerCollapseCard } from "./WorkerPanelsShared";
 
@@ -146,6 +147,7 @@ function WorkerPackagesPanel({
       setActing(false);
     }
     // 无论成败都重拉栈（状态可能已变；30s 缓存已被写操作失效）。
+    invalidateTags(["worker-packages"]);
     await load();
     if (ok) onChanged?.();
   };
@@ -420,6 +422,11 @@ function WorkerPackagesPanel({
       {loading && !data ? (
         <antd.Skeleton active title={false} paragraph={{ rows: 2 }} />
       ) : null}
+      <span style={{ fontSize: 11, color: t.textSecondary, display: "block", marginBottom: 8 }}>
+        {tr(
+          "Pi 扩展 manifest 目前不声明配置 schema；本卡管理包/扩展清单与其安装、移除、启停、更新。模型与 Pi 设置/MCP/运行限额在上方「运行配置」与「模型配置」卡中。",
+        )}
+      </span>
       {/* 安装行（读成功后可用）：source 输入 + 安装按钮（v1 信任闸）。 */}
       {!loading && available ? (
         <div

@@ -9,6 +9,10 @@ import {
   NOT_MODIFIED,
   conditionalValue,
 } from "../../requestCache";
+import {
+  DSH_ENTRY_WRITE_TAGS,
+  DSH_PLUGIN_OPERATION_TAGS,
+} from "../../lib/dshSurfaceRefresh.ts";
 
 // ── 技能中心 ──────────────────────────────────────────────
 /** GET /api/v1/skills 契约（skill-catalog-api.md，已合 main）：技能目录条目。
@@ -907,6 +911,11 @@ export interface WorkerDshEntrySurfaceEntry {
   types?: Record<string, string>;
   required?: string[];
   field_meta?: Record<string, DshFieldMeta>;
+  /** Additive schema metadata from newer controllers: field name → enum /
+   *  const choices (the same values the worker's dump schema carries). */
+  enums?: Record<string, unknown[]>;
+  /** Additive schema metadata from newer controllers: field name → help. */
+  descriptions?: Record<string, string>;
   applies?: "next-turn" | "restart";
 }
 
@@ -968,9 +977,7 @@ export async function updateWorkerDshEntryConfig(
     120_000,
   )) as Record<string, unknown>;
   invalidateTags([
-    "worker-dsh-entry-surface",
-    "worker-dsh-plugins",
-    "worker-dsh-schema",
+    ...DSH_ENTRY_WRITE_TAGS,
   ]);
   return r;
 }
@@ -1140,8 +1147,10 @@ export async function updateWorkerDshPluginConfig(
     },
     120_000,
   )) as Record<string, unknown>;
-  // 插件集合变化会改变 dsh-config-surface 的 inventory_hash，一并失效。
-  invalidateTags(["worker-dsh-plugins", "worker-dsh-entry-surface"]);
+  // 写 profile patch 会改变 dsh-plugins 的 patchLayer 与 entry surface 的
+  // 当前值，一并失效；插件装/卸另见 startWorkerDshPluginOperation（还要
+  // 失效 raw schema）。
+  invalidateTags([...DSH_ENTRY_WRITE_TAGS]);
   return r;
 }
 
@@ -1164,7 +1173,7 @@ export async function startWorkerDshPluginOperation(
     },
     30_000,
   )) as Record<string, unknown>;
-  invalidateTags(["worker-dsh-plugins", "worker-dsh-entry-surface"]);
+  invalidateTags([...DSH_PLUGIN_OPERATION_TAGS]);
   return r;
 }
 

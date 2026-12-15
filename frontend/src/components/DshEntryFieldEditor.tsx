@@ -8,6 +8,7 @@ import type * as ReactNS from "react";
 import type { WorkerDshEntrySurfaceEntry } from "../api/domains/worker";
 import { useT } from "../i18n";
 import { dshFeatureFieldMeta } from "../lib/dshFeatureMeta";
+import { dshFieldDisplayName } from "../lib/dshEntryCatalog";
 import { dshEntryApply } from "../lib/dshApply.ts";
 import { dshEntryFieldMeta } from "../lib/dshFieldSchema.ts";
 import {
@@ -40,7 +41,9 @@ export default function DshEntryFieldEditor({
       {fields.map((field) => {
         const meta = dshEntryFieldMeta(entry, field);
         const feature = dshFeatureFieldMeta(entryId, field);
-        const label = feature?.label ? tr(feature.label) : undefined;
+        const label = feature?.label
+          ? tr(feature.label)
+          : meta.title || dshFieldDisplayName(field);
         const help = feature?.help ? tr(feature.help) : "";
         return (
           <React.Fragment key={field}>

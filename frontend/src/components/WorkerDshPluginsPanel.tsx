@@ -52,13 +52,16 @@ import {
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
 import { useForceReload } from "../lib/useForceReload";
+import { invalidateTags } from "../requestCache";
 import {
   buildDshEntryConfig,
   buildDshEntryDraft,
   dshEntryDraftFromConfig,
   dshEntryCurrentConfig,
+  dshEntryHasPatch,
   filterDshEntryFields,
   parseDshEntryConfigText,
+  sameDshEntryValue,
   type DshEntryDraft,
 } from "../lib/dshEntryDraft";
 import {
@@ -70,6 +73,11 @@ import {
   dshFieldErrorMessage,
   dshPluginConfigValidationErrors,
 } from "../lib/dshFieldSchema.ts";
+import { enrichDshEntrySurface } from "../lib/dshSchemaSurface";
+import {
+  DSH_PLUGIN_OPERATION_TAGS,
+  dshSurfaceIdentityChanged,
+} from "../lib/dshSurfaceRefresh";
 import { PackageIcon } from "./icons";
 import { WorkerCollapseCard } from "./WorkerPanelsShared";
 import DshPluginConfigForm, { dshSchemaFields } from "./DshPluginConfigForm";
@@ -77,6 +85,7 @@ import DshEntryFieldEditor from "./DshEntryFieldEditor";
 import WorkerDshFeaturesSection, {
   type DshEntrySaveResult,
 } from "./WorkerDshFeaturesSection";
+import WorkerDshEntryCatalog from "./WorkerDshEntryCatalog";
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
@@ -126,11 +135,20 @@ function WorkerDshPluginsPanel({
   // 动态 entry-config surface（controller dsh-config-surface）：可写条目的
   // 字段/默认值/类型由 worker 自己的 dump schema 给出（schema-driven writable set）。
   const [surface, setSurface] = React.useState<WorkerDshEntrySurfaceResult | null>(null);
+  const [surfaceNotice, setSurfaceNotice] = React.useState<{
+    prev: string;
+    next: string;
+  } | null>(null);
+  const lastSurfaceIdentity = React.useRef<{
+    inventoryHash?: string;
+    schemaSha?: string;
+  } | null>(null);
   const [entryCtx, setEntryCtx] = React.useState<{
     entry: WorkerDshEntrySurfaceEntry;
     current: Record<string, unknown>;
     initial: DshEntryDraft;
     draft: DshEntryDraft;
+    patched: boolean;
     mode: "form" | "json";
     jsonText: string;
   } | null>(null);
@@ -149,6 +167,20 @@ function WorkerDshPluginsPanel({
       setData(pluginsResult);
       setSchema(schemaResult);
       setSurface(surfaceResult);
+      if (surfaceResult?.available) {
+        const nextIdentity = {
+          inventoryHash: textOf(surfaceResult.inventory_hash),
+          schemaSha: textOf(surfaceResult.schema_sha256),
+        };
+        const previous = lastSurfaceIdentity.current;
+        if (previous && dshSurfaceIdentityChanged(previous, nextIdentity)) {
+          setSurfaceNotice({
+            prev: previous.inventoryHash || previous.schemaSha || "",
+            next: nextIdentity.inventoryHash || nextIdentity.schemaSha || "",
+          });
+        }
+        lastSurfaceIdentity.current = nextIdentity;
+      }
     } catch (e) {
       // 后端已把 404 降级成 200；到这里只剩硬错误（401/403/5xx/502/
       // 网络）——行内 warning，不弹窗（与包面板同口径）。
@@ -161,7 +193,7 @@ function WorkerDshPluginsPanel({
   // 手动刷新必穿透 30s 缓存（worker:dsh-plugins:*）——统一走 useForceReload。
   const { reload, loading: reloadLoading } = useForceReload(
     load,
-    ["worker-dsh-plugins", "worker-dsh-entry-surface"],
+    DSH_PLUGIN_OPERATION_TAGS,
   );
 
   React.useEffect(() => {
@@ -173,6 +205,14 @@ function WorkerDshPluginsPanel({
   const unavailable = data != null && data.available === false;
   const taskActive =
     task != null && (task.state === "running" || task.state === "restarting");
+  // Older controllers expose only types/defaults on the entry surface. The
+  // worker dump already fetched for the read-only schema view carries the
+  // enum/const/union/bounds/description metadata; fill the gaps without
+  // expanding the controller-exposed field set.
+  const surfaceEntries = React.useMemo(
+    () => enrichDshEntrySurface(surface?.entries ?? [], schema?.schema),
+    [surface, schema],
+  );
 
   // ── 异步任务轮询（POST 202 之后开始；unmount 清理定时器）──
   const pollRef = React.useRef<{ timer: number; attempts: number } | null>(
@@ -210,7 +250,9 @@ function WorkerDshPluginsPanel({
         });
       }
       setActing(false);
-      // 无论成败都重拉库存（写操作已失效 30s 缓存）。
+      // 插件装/卸会同时改变插件库存、raw schema 和 dynamic entry surface；
+      // 失效三个缓存后立即重拉，inventory hash 变化会在面板顶部提示。
+      invalidateTags([...DSH_PLUGIN_OPERATION_TAGS]);
       void load();
     },
     [tr, load, onChanged],
@@ -379,6 +421,10 @@ function WorkerDshPluginsPanel({
           : tr("已保存（下一轮生效）"),
       );
       setCfgCtx(null);
+      // A plugin config write changes the profile patch layer; reload the
+      // plugin inventory + entry surface so current values / patch tags
+      // reflect the write immediately.
+      await load();
       onChanged?.();
     } catch (e) {
       setCfgErr(httpErrorDetail(e) || tr("保存插件配置失败"));
@@ -400,6 +446,7 @@ function WorkerDshPluginsPanel({
       current,
       initial: draft,
       draft,
+      patched: dshEntryHasPatch(entry, data?.patchLayer),
       mode,
       jsonText: mode === "json" ? JSON.stringify(current, null, 2) : "",
     });
@@ -466,6 +513,25 @@ function WorkerDshPluginsPanel({
     return out;
   }, [entryValidation]);
 
+  const entryModalDirty = React.useMemo(() => {
+    if (!entryCtx) return false;
+    if (entryCtx.mode === "json") {
+      const parsed = parseDshEntryConfigText(entryCtx.jsonText);
+      if (!parsed.ok) return true;
+      return !sameDshEntryValue(
+        filterDshEntryFields(entryCtx.entry, parsed.config),
+        entryCtx.current,
+      );
+    }
+    const built = buildDshEntryConfig(
+      entryCtx.entry,
+      entryCtx.draft,
+      entryCtx.initial,
+      entryCtx.current,
+    );
+    return !built.ok || !sameDshEntryValue(built.config, entryCtx.current);
+  }, [entryCtx]);
+
   const saveEntry = async (): Promise<void> => {
     if (!entryCtx) return;
     const { entry } = entryCtx;
@@ -508,7 +574,7 @@ function WorkerDshPluginsPanel({
           ? tr("{id} 已保存（需重启 Worker）", { id: textOf(entry.id) })
           : tr("{id} 已保存（下一轮生效）", { id: textOf(entry.id) }),
       );
-      void load();
+      await load();
       onChanged?.();
     } catch (e) {
       setEntryErr(httpErrorDetail(e) || tr("保存失败"));
@@ -698,6 +764,19 @@ function WorkerDshPluginsPanel({
         />
       ) : null}
       {fetchErr ? <antd.Alert type="warning" showIcon message={fetchErr} /> : null}
+      {surfaceNotice ? (
+        <antd.Alert
+          type="info"
+          showIcon
+          closable
+          onClose={() => setSurfaceNotice(null)}
+          message={tr(
+            "配置面已随插件集合刷新：inventory hash {prev} → {next}（条目与表单已重载）",
+            { prev: surfaceNotice.prev || "—", next: surfaceNotice.next || "—" },
+          )}
+          style={{ marginBottom: 8 }}
+        />
+      ) : null}
       {!featuresOnly && opResult ? (
         <antd.Alert
           type={opResult.ok ? "success" : "warning"}
@@ -842,46 +921,19 @@ function WorkerDshPluginsPanel({
       ) : null}
       {surface?.available ? (
         <WorkerDshFeaturesSection
-          entries={surface.entries ?? []}
+          entries={surfaceEntries}
           patchLayer={data?.patchLayer}
           onSave={saveFeatureEntry}
           onAdvanced={(entry) => openEntry(entry, "json")}
         />
       ) : null}
-      {surface?.available && (surface.entries ?? []).some((e) => e.writable === true) ? (
-        <antd.Collapse
-          size="small"
-          style={{ marginTop: 8 }}
-          items={[
-            {
-              key: "entries",
-              label: tr("原生配置项（entries）"),
-              children: (
-                <div style={{ display: "grid", gap: 6 }}>
-                  <div style={{ fontSize: 11, color: t.textSecondary }}>
-                    {tr("inventory hash：{hash}", { hash: textOf(surface.inventory_hash) })}
-                    {" · "}
-                    {tr("{n} writable", {
-                      n: (surface.entries ?? []).filter((e) => e.writable === true).length,
-                    })}
-                  </div>
-                  {(surface.entries ?? [])
-                    .filter((e) => e.writable === true)
-                    .map((e) => (
-                      <div key={textOf(e.id)} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <span style={{ fontFamily: "monospace", fontSize: 12 }}>{textOf(e.id)}</span>
-                        <span style={{ fontSize: 11, color: t.textSecondary, flex: 1 }}>
-                          {(e.fields ?? []).join(", ")}
-                        </span>
-                        <antd.Button size="small" onClick={() => openEntry(e)}>
-                          {tr("配置")}
-                        </antd.Button>
-                      </div>
-                    ))}
-                </div>
-              ),
-            },
-          ]}
+      {surface?.available ? (
+        <WorkerDshEntryCatalog
+          entries={surfaceEntries}
+          patchLayer={data?.patchLayer}
+          inventoryHash={surface.inventory_hash}
+          schemaSha={surface.schema_sha256}
+          onEdit={(entry, mode) => openEntry(entry, mode)}
         />
       ) : null}
       {cfgCtx ? (
@@ -958,7 +1010,38 @@ function WorkerDshPluginsPanel({
               <span style={{ fontSize: 11, color: t.textSecondary }}>
                 {tr("字段与默认值来自 worker 的 dump schema")}
               </span>
+              {entryModalDirty ? (
+                <antd.Tag color="orange" style={{ margin: 0, fontSize: 10 }}>
+                  {tr("未保存")}
+                </antd.Tag>
+              ) : null}
             </div>
+            <antd.Collapse
+              size="small"
+              items={[
+                {
+                  key: "entry-current",
+                  label: tr("当前 profile patch 值"),
+                  children: entryCtx.patched ? (
+                    <pre
+                      style={{
+                        margin: 0,
+                        fontFamily: "monospace",
+                        fontSize: 11,
+                        whiteSpace: "pre-wrap",
+                        wordBreak: "break-word",
+                      }}
+                    >
+                      {JSON.stringify(entryCtx.current, null, 2)}
+                    </pre>
+                  ) : (
+                    <span style={{ fontSize: 11, color: t.textSecondary }}>
+                      {tr("尚未写入 profile patch；未填字段使用 schema 默认值。")}
+                    </span>
+                  ),
+                },
+              ]}
+            />
             {entryCtx.mode === "json" ? (
               <antd.Input.TextArea
                 rows={16}

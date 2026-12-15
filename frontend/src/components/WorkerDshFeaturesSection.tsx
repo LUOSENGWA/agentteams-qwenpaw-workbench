@@ -17,6 +17,7 @@ import {
   buildDshEntryConfig,
   buildDshEntryDraft,
   dshEntryCurrentConfig,
+  dshEntryHasPatch,
   sameDshEntryValue,
   type DshEntryDraft,
 } from "../lib/dshEntryDraft";
@@ -40,18 +41,21 @@ interface FeatureCardModel {
   meta: DshFeatureEntryMeta;
   entry: WorkerDshEntrySurfaceEntry;
   current: Record<string, unknown>;
+  patched: boolean;
 }
 
 function FeatureEntryCard({
   meta,
   entry,
   current,
+  patched,
   onSave,
   onAdvanced,
 }: {
   meta: DshFeatureEntryMeta;
   entry: WorkerDshEntrySurfaceEntry;
   current: Record<string, unknown>;
+  patched: boolean;
   onSave: (
     entry: WorkerDshEntrySurfaceEntry,
     config: Record<string, unknown>,
@@ -137,6 +141,12 @@ function FeatureEntryCard({
         </span>
         <antd.Tag style={{ margin: 0, fontSize: 10 }}>
           {tr(dshApplyLabelKey(dshEntryApply(entry)))}
+        </antd.Tag>
+        <antd.Tag
+          color={patched ? "blue" : "default"}
+          style={{ margin: 0, fontSize: 10 }}
+        >
+          {tr(patched ? "已写入 patch" : "使用默认值")}
         </antd.Tag>
         {dirty ? (
           <antd.Tag color="orange" style={{ margin: 0, fontSize: 10 }}>
@@ -262,6 +272,7 @@ export default function WorkerDshFeaturesSection({
           meta,
           entry,
           current: dshEntryCurrentConfig(entry, patchLayer),
+          patched: dshEntryHasPatch(entry, patchLayer),
         });
       }
       if (cards.length > 0) out.push({ group, cards });
@@ -284,7 +295,7 @@ export default function WorkerDshFeaturesSection({
             <div style={{ display: "grid", gap: 12 }}>
               <span style={{ fontSize: 11, color: t.textSecondary }}>
                 {tr(
-                  "模型与 Provider 统一在 Worker「模型配置」中设置；这里只放 DSH 原生运行配置（模型/Provider 项除外），其余条目见下方「原生配置项（entries）」。",
+                  "模型与 Provider 统一在 Worker「模型配置」中设置；这里的常用项只是子集，全部可写/只读条目按提供插件分组列在下方「全部插件配置」。",
                 )}
               </span>
               {groups.map(({ group, cards }) => (
@@ -300,12 +311,13 @@ export default function WorkerDshFeaturesSection({
                       {tr(group.help)}
                     </span>
                   </div>
-                  {cards.map(({ meta, entry, current }) => (
+                  {cards.map(({ meta, entry, current, patched }) => (
                     <FeatureEntryCard
                       key={textOf(entry.id)}
                       meta={meta}
                       entry={entry}
                       current={current}
+                      patched={patched}
                       onSave={onSave}
                       onAdvanced={onAdvanced}
                     />

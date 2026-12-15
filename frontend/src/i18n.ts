@@ -13,6 +13,7 @@ import { upgradeDict } from "./i18n/domains/upgrade.ts";
 import { workerDict } from "./i18n/domains/worker.ts";
 import { workflowDict } from "./i18n/domains/workflow.ts";
 import { kanbanDict } from "./i18n/domains/kanban.ts";
+import { runtimeConfigDict } from "./i18n/domains/runtimeConfig.ts";
 import { missingDict } from "./i18n/domains/missing.ts";
 
 /** 宿主实例（延迟读，函数调用点求值）：i18n 的 import 时机可能早于宿主注入
@@ -40,6 +41,7 @@ const DICT: Record<string, { en: string; zh?: string }> = {
   ...workerDict,
   ...workflowDict,
   ...kanbanDict,
+  ...runtimeConfigDict,
   ...missingDict,
 };
 

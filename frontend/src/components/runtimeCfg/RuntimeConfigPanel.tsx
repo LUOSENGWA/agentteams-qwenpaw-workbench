@@ -26,7 +26,13 @@ import {
   type PanelField,
 } from "../../lib/configSectionModel";
 import type { RuntimeSurface } from "../../api/domains/memberConfig";
-import { fieldLabel, labelFor } from "../../lib/runtimeLabels";
+import {
+  applyModeLabel,
+  applyModeReason,
+  fieldHelp,
+  fieldLabel,
+  labelFor,
+} from "../../lib/runtimeLabels";
 import {
   BoltIcon,
   BoxIcon,
@@ -224,11 +230,12 @@ export default function RuntimeConfigPanel(props: RuntimeConfigPanelProps): JSX.
   const v = values ?? {};
   const renderField = (f: PanelField) => {
     const star = f.key.includes("*");
+    const help = f.description || fieldHelp(runtime, f.key) || "";
     return (
       <CfgRow
         key={f.key}
         label={translate(fieldLabel(runtime, f.key, f.label))}
-        tip={f.description}
+        tip={help ? translate(help) : undefined}
       >
         <SchemaField
           field={f}
@@ -308,6 +315,22 @@ export default function RuntimeConfigPanel(props: RuntimeConfigPanelProps): JSX.
       : tabs.reduce((n, tab) => n + tab.fields.length, 0)
     : tabs.reduce((n, tab) => n + tab.fields.length, 0);
 
+  // 生效方式图例：每个出现过的 applies 都给一句来自后端声明/worker 路径的
+  // 说明（为什么需要重启 / 何时下一轮生效），避免只看到红标没有原因。
+  const applyLegend = React.useMemo(() => {
+    const kinds = new Set<string>();
+    for (const face of filterByBucket(runtime, surface, bucket)) {
+      for (const field of face.fields) kinds.add(field.applies);
+    }
+    return ["hot", "next-turn", "restart"]
+      .filter((kind) => kinds.has(kind))
+      .map((kind) => ({
+        kind,
+        label: translate(applyModeLabel(kind)),
+        reason: translate(applyModeReason(runtime, kind)),
+      }));
+  }, [runtime, surface, bucket, translate]);
+
   const summaryBlock = summaryRows?.length ? (
     <div style={{ display: "grid", gap: 2, padding: "6px 8px", border: "1px solid " + t.border, borderRadius: 6, marginBottom: 8 }}>
       <span style={{ fontSize: 11, fontWeight: 600, color: t.text }}>{translate("运行时绑定（只读）")}</span>
@@ -341,6 +364,38 @@ export default function RuntimeConfigPanel(props: RuntimeConfigPanelProps): JSX.
   return (
     <div style={{ display: "grid", gap: 10, minWidth: 0, maxWidth: "100%" }}>
       {summaryBlock}
+      {applyLegend.length > 0 ? (
+        <div
+          style={{
+            display: "grid",
+            gap: 4,
+            padding: "6px 8px",
+            border: "1px solid " + t.border,
+            borderRadius: 6,
+          }}
+        >
+          <span style={{ fontSize: 11, fontWeight: 600, color: t.text }}>
+            {translate("生效方式")}
+          </span>
+          {applyLegend.map((item) => (
+            <span key={item.kind} style={{ fontSize: 11, color: t.textSecondary }}>
+              <antd.Tag
+                color={
+                  item.kind === "restart"
+                    ? "red"
+                    : item.kind === "hot"
+                      ? "green"
+                      : undefined
+                }
+                style={{ marginInlineEnd: 4, fontSize: 10 }}
+              >
+                {item.label}
+              </antd.Tag>
+              {item.reason}
+            </span>
+          ))}
+        </div>
+      ) : null}
       {/* 工具行：搜索 + 显示高级 + 已改计数 + 重置 */}
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         <antd.Input
