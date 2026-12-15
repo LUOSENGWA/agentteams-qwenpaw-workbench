@@ -111,6 +111,7 @@ function WorkerDshPluginsPanel({
   sheet,
   onChanged,
   featuresOnly = false,
+  pluginsOnly = false,
 }: {
   worker: WorkerInfo;
   /** 竖屏弹窗模式（NarrowSheet 承载）：去卡片外框，内容零改动。 */
@@ -121,6 +122,9 @@ function WorkerDshPluginsPanel({
    *  与 controller_too_old 提示，只保留 DSH entry-surface 配置（旧 shape
    *  回退，非新页面）。 */
   featuresOnly?: boolean;
+  /** The dynamic entry surfaces moved to the Runtime Config card; keep this
+   * card for profile plugin inventory/operations only. */
+  pluginsOnly?: boolean;
 }) {
   const tr = useT();
   const t = useThemeColors();
@@ -924,7 +928,7 @@ function WorkerDshPluginsPanel({
           ]}
         />
       ) : null}
-      {surface?.available ? (
+      {!pluginsOnly && surface?.available ? (
         <WorkerDshFeaturesSection
           entries={surfaceEntries}
           patchLayer={data?.patchLayer}
@@ -932,7 +936,7 @@ function WorkerDshPluginsPanel({
           onAdvanced={(entry) => openEntry(entry, "json")}
         />
       ) : null}
-      {surface?.available ? (
+      {!pluginsOnly && surface?.available ? (
         <>
           {modelManagedEntries.length > 0 ? (
             <div

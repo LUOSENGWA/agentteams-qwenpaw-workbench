@@ -483,14 +483,27 @@ export default function ResourceCards({
       switch (id) {
         case "cfg":
           return nonQwenpawRuntime ? (
-            <WorkerRuntimeConfigSurface
-              key={`surf-${worker.name}`}
-              name={worker.name}
-              runtime={worker.runtime ?? ""}
-              l1={!!canManage || !!hasToken}
-              sheet
-              onChanged={() => invalidateTags(["admin", "teams"])}
-            />
+            <>
+              <WorkerRuntimeConfigSurface
+                key={`surf-${worker.name}`}
+                name={worker.name}
+                runtime={worker.runtime ?? ""}
+                l1={!!canManage || !!hasToken}
+                sheet
+                onChanged={() => invalidateTags(["admin", "teams"])}
+              />
+              {(worker.runtime ?? "").trim().toLowerCase() === "deepseek-harness" &&
+              !dshPluginsUnsupported ? (
+                <div style={{ marginTop: 12 }}>
+                  <WorkerDshPluginsPanel
+                    worker={worker}
+                    sheet
+                    featuresOnly
+                    onChanged={refreshSurface}
+                  />
+                </div>
+              ) : null}
+            </>
           ) : (
             <WorkerRuntimeConfig
               name={worker.name}
@@ -586,6 +599,7 @@ export default function ResourceCards({
                 worker={worker}
                 sheet
                 featuresOnly={dshPluginsUnsupported}
+                pluginsOnly={!dshPluginsUnsupported}
                 onChanged={refreshSurface}
               />
             );

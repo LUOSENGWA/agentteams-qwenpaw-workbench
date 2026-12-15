@@ -1,3 +1,11 @@
+## 0.5.2-beta9.306（2026-12-15）：DSH 原生功能进入运行配置；模型设置收敛到统一弹窗
+
+- DSH「运行时配置」卡现在包含 `WorkerDshFeaturesSection`（Agent 循环/团队/子代理/Shell/Web/压缩/系统提示等原生卡片）与 full entry catalog；Worker 插件卡只保留 profile 插件库存/安装/卸载。DSH 运行时配置不再只有 10 个固定键。
+- DSH/Pi 的模型路由设置（baseUrl/wire/maxTokens/contextWindow/reasoning）从 Runtime Config 移入统一「模型配置」弹窗的「模型路由设置（运行时）」区，与模型选择器同一次保存；运行时配置不再出现第二个模型页签。
+- Pi surface 扩展（后端 v10 配合）：retry maxAgentDelayMs/provider maxRetryDelayMs、branchSummary、codemode mode/inlineBudget、enableSkillCommands、steering/followUp modes；renderer 同步物化到 settings.json。
+- **Verification**：tsc / i18n / node `.mts` / vitest-gate / vite build；标的后端 Pi v10/知识库自动索引需镜像重建后 live 复验。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.306；dist rebuilt。
+
 ## 0.5.2-beta9.305（2026-12-15）：Pi/DSH 生效说明与 v9 对齐
 
 - Pi 运行配置的 apply reason 不再写“Pi v8 全部 restart”：模型/设置/MCP 说明为 bridge 重渲染 + 回收 idle room 后下一轮生效；运行限额仍重启。DSH restart 说明明确仅 maxTokens/wire/turnTimeout 等容器 env 绑定字段。

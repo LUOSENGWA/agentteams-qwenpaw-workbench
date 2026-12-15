@@ -12,7 +12,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (rel: string): string =>
   readFileSync(path.join(here, "..", rel), "utf8");
 
-test("Pi v8 faces map to the generic runtime-config buckets", () => {
+test("Pi v10 faces map to the generic runtime-config buckets", () => {
   assert.equal(faceBucket("pi", "model"), "config");
   assert.equal(faceBucket("pi", "settings"), "config");
   assert.equal(faceBucket("pi", "mcp"), "mcp");
@@ -26,7 +26,7 @@ test("plugin/package writes re-probe the runtime surface", () => {
     /const \[surfaceTick, setSurfaceTick\] = React\.useState\(0\)/,
   );
   assert.match(resourceCards, /\[nonQwenpawRuntime, worker\.runtime, surfaceTick\]/);
-  assert.equal((resourceCards.match(/onChanged=\{refreshSurface\}/g) ?? []).length, 2);
+  assert.equal((resourceCards.match(/onChanged=\{refreshSurface\}/g) ?? []).length, 3);
 
   const packages = read("src/components/WorkerPackagesPanel.tsx");
   const dshPlugins = read("src/components/WorkerDshPluginsPanel.tsx");

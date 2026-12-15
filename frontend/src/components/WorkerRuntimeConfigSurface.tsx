@@ -117,7 +117,14 @@ export default function WorkerRuntimeConfigSurface(props: {
         else setLoadErr(e.detail);
         return;
       }
-      setSurface(sRes.value);
+      const nextSurface =
+        runtime === "deepseek-harness" || runtime === "pi"
+          ? {
+              ...sRes.value,
+              faces: sRes.value.faces.filter((f) => f.id !== "model"),
+            }
+          : sRes.value;
+      setSurface(nextSurface);
       if (cRes.status === "rejected") {
         const supported = supportedRuntimeList(cRes.reason);
         if (supported) {

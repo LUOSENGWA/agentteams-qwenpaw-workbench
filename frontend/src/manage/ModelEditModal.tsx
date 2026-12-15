@@ -20,6 +20,11 @@ import type {
   SettingsObject,
 } from "../api/domains/codingcli";
 import { fetchModelAccess } from "../api/domains/modelAccess";
+import {
+  fetchMemberConfig,
+  fetchRuntimeSurface,
+  type SurfaceField,
+} from "../api/domains/memberConfig";
 import type {
   ModelAccessCapability,
   ModelAccessPair,
@@ -58,6 +63,11 @@ const antd = host.antd;
 
 type UnionState = ReturnType<typeof useModelUnionOptions>;
 
+export interface ModelAdvancedSave {
+  patch: Record<string, unknown>;
+  ifRev: string;
+}
+
 export interface ModelEditModalProps {
   open: boolean;
   title: string;
@@ -74,7 +84,12 @@ export interface ModelEditModalProps {
   /** L1（有 controller token）——Coding CLI 数据面仅 L1 可用。 */
   l1?: boolean;
   onCancel: () => void;
-  onSave: (model: string, provider: string, subagentModel: string | null) => Promise<boolean>;
+  onSave: (
+    model: string,
+    provider: string,
+    subagentModel: string | null,
+    advanced?: ModelAdvancedSave,
+  ) => Promise<boolean>;
 }
 
 export default function ModelEditModal({
@@ -99,8 +114,15 @@ export default function ModelEditModal({
   const [subagentModel, setSubagentModel] = React.useState("");
   /** 子代理 Provider：只用于过滤候选/回填，提交仍是子代理 model 名。 */
   const [subagentProvider, setSubagentProvider] = React.useState("");
+  const [advFields, setAdvFields] = React.useState<SurfaceField[]>([]);
+  const [advDraft, setAdvDraft] = React.useState<Record<string, unknown>>({});
+  const [advInitial, setAdvInitial] = React.useState<Record<string, unknown>>({});
+  const [advRev, setAdvRev] = React.useState("");
+  const [advLoading, setAdvLoading] = React.useState(false);
+  const [advError, setAdvError] = React.useState("");
 
   const showSubagent = runtime === "qwenpaw";
+  const showRuntimeModel = runtime === "deepseek-harness" || runtime === "pi";
 
   React.useEffect(() => {
     if (open) {
@@ -149,6 +171,57 @@ export default function ModelEditModal({
       alive = false;
     };
   }, [open, workerName]);
+
+  // Runtime model routing (gateway base URL / wire / budgets) belongs to the
+  // same unified model configuration, not to a second Model tab in Runtime
+  // Config. It is fetched only for DSH/Pi Worker details; Managers have no
+  // Worker member config.
+  React.useEffect(() => {
+    if (!open || !workerName || !showRuntimeModel) {
+      setAdvFields([]);
+      setAdvDraft({});
+      setAdvInitial({});
+      setAdvRev("");
+      setAdvError("");
+      return;
+    }
+    let alive = true;
+    setAdvLoading(true);
+    setAdvError("");
+    Promise.all([fetchRuntimeSurface(runtime || ""), fetchMemberConfig(workerName)])
+      .then(([surface, cfg]) => {
+        if (!alive) return;
+        const modelFace = surface.faces.find((f) => f.id === "model");
+        const fields = (modelFace?.fields ?? []).filter(
+          (f) =>
+            f.key.startsWith("model.") &&
+            f.key !== "model.model" &&
+            f.key !== "model.provider",
+        );
+        const modelValue =
+          cfg.values.model && typeof cfg.values.model === "object"
+            ? (cfg.values.model as Record<string, unknown>)
+            : {};
+        const initial: Record<string, unknown> = {};
+        for (const f of fields) {
+          const rel = f.key.slice("model.".length);
+          initial[f.key] = modelValue[rel];
+        }
+        setAdvFields(fields);
+        setAdvInitial(initial);
+        setAdvDraft(initial);
+        setAdvRev(cfg.rev);
+      })
+      .catch((e) => {
+        if (alive) setAdvError(e instanceof Error ? e.message : String(e));
+      })
+      .finally(() => {
+        if (alive) setAdvLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open, workerName, runtime, showRuntimeModel]);
 
   // C2：fail-closed（locked 整个弹窗只读）+ main/spawn surface 授予集
   //（空 = 无授予集 → 候选/校验均按现状，兼容旧控制器）。
@@ -236,10 +309,15 @@ export default function ModelEditModal({
   };
 
   const subagentEffective = subagentSame ? "" : subagentModel;
+  const advancedDirty = advFields.some(
+    (f) =>
+      JSON.stringify(advDraft[f.key]) !== JSON.stringify(advInitial[f.key]),
+  );
   const dirty =
     model !== currentModel ||
     provider !== currentProvider ||
-    subagentEffective !== currentSubagentModel;
+    subagentEffective !== currentSubagentModel ||
+    advancedDirty;
 
   // C2：若要保存的值不在授予集合（例如历史值）→ 允许显示但保存按钮禁用
   //（提示「该组合不在授权范围」）。授予集为空 = 无限制（现状）。
@@ -261,7 +339,25 @@ export default function ModelEditModal({
     // subagentSame=false → 选中的模型名（或 null 保持）
     // 非 qwenpaw → null（不传=不影响）
     const sub = showSubagent ? (subagentSame ? "" : (subagentModel || null)) : null;
-    await onSave(model, provider, sub);
+    let advanced: ModelAdvancedSave | undefined;
+    if (advancedDirty) {
+      const modelPatch: Record<string, unknown> = {};
+      for (const f of advFields) {
+        if (JSON.stringify(advDraft[f.key]) === JSON.stringify(advInitial[f.key])) continue;
+        const rel = f.key.slice("model.".length);
+        const v = advDraft[f.key];
+        if (v === undefined || v === null) continue;
+        modelPatch[rel] = v;
+      }
+      if (Object.keys(modelPatch).length > 0) {
+        if (!advRev) {
+          antd.message.error(tr("运行时模型设置版本缺失，请关闭后重试"));
+          return;
+        }
+        advanced = { patch: { model: modelPatch }, ifRev: advRev };
+      }
+    }
+    await onSave(model, provider, sub, advanced);
   };
 
   return (
@@ -272,8 +368,10 @@ export default function ModelEditModal({
       onOk={handleOk}
       okText={tr("保存")}
       cancelText={tr("取消")}
-      confirmLoading={saving}
-      okButtonProps={{ disabled: !dirty || locked || !mainPairOk || !subagentPairOk }}
+      confirmLoading={saving || advLoading}
+      okButtonProps={{
+        disabled: !dirty || locked || !mainPairOk || !subagentPairOk || advLoading,
+      }}
       width={Math.min(560, window.innerWidth - 48)}
       destroyOnClose
     >
@@ -352,6 +450,77 @@ export default function ModelEditModal({
             ) : null}
           </div>
         </div>
+
+        {showRuntimeModel && workerName ? (
+          <div
+            style={{
+              display: "grid",
+              gap: 10,
+              padding: "12px 14px",
+              borderRadius: 8,
+              border: `1px solid ${t.border}`,
+              background: t.cardBg,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 13, fontWeight: 600, color: t.text }}>
+                {tr("模型路由设置（运行时）")}
+              </span>
+              <span style={{ fontSize: 11, color: t.textSecondary }}>
+                {tr("与模型选择器同一处保存；wire/baseUrl 属于模型配置")}
+              </span>
+            </div>
+            {advLoading ? (
+              <antd.Spin size="small" />
+            ) : advError ? (
+              <span style={{ fontSize: 11, color: "#faad14" }}>
+                {tr("运行时模型设置暂不可用：{e}", { e: advError })}
+              </span>
+            ) : advFields.length === 0 ? (
+              <span style={{ fontSize: 11, color: t.textSecondary }}>
+                {tr("此运行时没有额外的模型路由设置")}
+              </span>
+            ) : (
+              <div style={{ display: "grid", gap: 8 }}>
+                {advFields.map((f: SurfaceField) => {
+                  const value = advDraft[f.key];
+                  const label = tr(f.label || f.key);
+                  const set = (v: unknown) =>
+                    setAdvDraft((prev) => ({ ...prev, [f.key]: v }));
+                  return (
+                    <div key={f.key} style={{ display: "grid", gap: 4 }}>
+                      <div style={labelStyle}>{label}</div>
+                      {f.type === "enum" ? (
+                        <antd.Select
+                          style={{ width: "100%" }}
+                          value={typeof value === "string" ? value : undefined}
+                          options={(f.enum ?? []).map((x) => ({ value: x, label: x }))}
+                          onChange={set}
+                        />
+                      ) : f.type === "int" || f.type === "number" ? (
+                        <antd.InputNumber
+                          style={{ width: "100%" }}
+                          value={typeof value === "number" ? value : undefined}
+                          onChange={set}
+                        />
+                      ) : f.type === "bool" || f.type === "boolean" ? (
+                        <antd.Switch
+                          checked={value === true}
+                          onChange={set}
+                        />
+                      ) : (
+                        <antd.Input
+                          value={typeof value === "string" ? value : ""}
+                          onChange={(e: { target: { value: string } }) => set(e.target.value)}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : null}
 
         {showSubagent ? (
           <div

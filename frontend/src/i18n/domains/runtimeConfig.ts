@@ -3,6 +3,22 @@
 
 export const runtimeConfigDict: Record<string, { en: string }> = {
   "模型网关": { en: "Model gateway" },
+  "运行时模型设置版本缺失，请关闭后重试": {
+    en: "The runtime model settings revision is missing; close and reopen this dialog.",
+  },
+  "模型路由设置（运行时）": {
+    en: "Model routing (runtime)",
+  },
+  "与模型选择器同一处保存；wire/baseUrl 属于模型配置": {
+    en: "Saved together with the model selector; wire/baseUrl belong to model configuration",
+  },
+  "运行时模型设置暂不可用：{e}": {
+    en: "Runtime model settings unavailable: {e}",
+  },
+  "此运行时没有额外的模型路由设置": {
+    en: "This runtime has no additional model routing settings",
+  },
+
   "运行时限制": { en: "Runtime limits" },
   "提示词": { en: "Prompt" },
   "MCP 服务": { en: "MCP" },

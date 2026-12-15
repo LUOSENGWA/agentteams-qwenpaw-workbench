@@ -1,3 +1,11 @@
+## 0.5.2-beta9.306 (2026-12-15): DSH native features move into Runtime Config; model settings unified
+
+- DSH Runtime Config now includes the curated native feature cards (agent loop/team/subagent/shell/web/compaction/system prompt) and the full entry catalog; the Worker Plugins card keeps profile plugin inventory/install/remove only. DSH runtime config is no longer just the fixed 10-key surface.
+- DSH/Pi model routing settings (baseUrl/wire/maxTokens/contextWindow/reasoning) move from Runtime Config into the unified Model configuration modal ("Model routing (runtime)") and save with the model selector; Runtime Config no longer has a second model tab.
+- Pi surface v10 adds retry maxAgentDelayMs/provider maxRetryDelayMs, branchSummary, codemode mode/inlineBudget, enableSkillCommands, steering/followUp modes; the renderer materializes them into settings.json.
+- **Verification**: tsc / i18n / node `.mts` / vitest-gate / vite build; live with reconstructed Pi v10/knowledge indexer image pending.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.306; dist rebuilt.
+
 ## 0.5.2-beta9.305 (2026-12-15): Pi/DSH apply reasons aligned with v9
 
 - Pi runtime-config reason no longer claims "Pi v8 all restart": model/settings/MCP are described as next-turn via bridge re-render + idle room recycle; runtime limits still restart. DSH restart reason now names only the container-env fields (maxTokens/wire/turnTimeoutSeconds).

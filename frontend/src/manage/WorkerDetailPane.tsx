@@ -76,7 +76,8 @@ import { WbTooltip } from "../components/WbTooltip";
 import type { WorkerSessionState } from "../workerSessionState";
 import { resourceControlDeniedHint } from "../lib/resourceControl";
 import { tracingUrl } from "../lib/tracingUrl";
-import ModelEditModal from "./ModelEditModal";
+import ModelEditModal, { type ModelAdvancedSave } from "./ModelEditModal";
+import { putMemberConfig } from "../api/domains/memberConfig";
 import CheckpointCard from "./CheckpointCard";
 import RuntimeHandoffCard from "./RuntimeHandoffCard";
 import WorkerChatsModal from "./WorkerChatsModal";
@@ -334,7 +335,12 @@ export default function WorkerDetailPane({
   }, [worker.name, onRefreshAdmin, tr]);
 
   const handleModelSave = React.useCallback(
-    async (mIn: string, pIn: string, subIn: string | null): Promise<boolean> => {
+    async (
+      mIn: string,
+      pIn: string,
+      subIn: string | null,
+      advanced?: ModelAdvancedSave,
+    ): Promise<boolean> => {
       // 基线仍加载中（含「读取完成但弹窗字段尚未复位」的竞态窗口）→ 不写，
       // 防把「正在读取…占位文案」当成 provider 下发。
       const loadingText = tr("正在读取 Worker 配置…");
@@ -359,6 +365,9 @@ export default function WorkerDetailPane({
         // （subagentModel=null=清除/与主模型相同；modelProvider=undefined
         // 时不带该键=保持控制器现值）。
         await updateWorkerModel(worker.name, m, pSend, subIn);
+        if (advanced && advanced.patch && Object.keys(advanced.patch).length > 0) {
+          await putMemberConfig(worker.name, advanced.patch, advanced.ifRev);
+        }
         const copy =
           vd.level === "warn"
             ? tr("已保存（提示：{t}）", {
