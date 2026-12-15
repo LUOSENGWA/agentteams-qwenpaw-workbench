@@ -1,3 +1,10 @@
+## 0.5.2-beta9.297 (2026-12-15): project member UI sends If-Match
+
+- Member modal add/PATCH/DELETE/transfer/leave requests carry `If-Match: acl-<acl_version>`; a 412 shows a concurrent-change warning, refreshes, and asks for retry.
+- 409/403/404 handling and optional service If-Match semantics remain; `invite_to_room=true` is still never sent.
+- **Verification**: tsc / i18n / node `.mts` / vitest-gate / vite build.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.297; dist rebuilt.
+
 ## 0.5.2-beta9.296 (2026-12-15): restore wide-screen artifacts master-detail
 
 - Fixed the .295 wide-screen regression where selecting a project hid the global artifacts tree and felt like a page jump: wide screens keep the tree + right pane; narrow screens retain the existing drill-in (listOpen) and touch/mouse behavior.

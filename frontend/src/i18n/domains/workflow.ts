@@ -847,4 +847,10 @@ export const workflowDict: Record<string, { en: string }> = {
     en: "The project owner must transfer ownership before leaving.",
   },
   "返回项目产物": { en: "Back to project artifacts" },
+  "项目成员已被其他人修改（412），请刷新后重试": {
+    en: "Project members were changed by someone else (412). Refresh and retry.",
+  },
+  "项目成员已被其他人修改，已刷新，请重试": {
+    en: "Project members were changed by someone else; refreshed. Please retry.",
+  },
 };

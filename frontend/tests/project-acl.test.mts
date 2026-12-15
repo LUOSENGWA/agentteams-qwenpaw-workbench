@@ -291,6 +291,7 @@ test("paths encode project and principal segments; error kinds classify honestly
   assert.equal(projectAclErrorKind(403), "forbidden");
   assert.equal(projectAclErrorKind(404), "not_found");
   assert.equal(projectAclErrorKind(409), "conflict");
+  assert.equal(projectAclErrorKind(412), "stale");
   assert.equal(projectAclErrorKind(400), "invalid");
   assert.equal(projectAclErrorKind(422), "invalid");
   assert.equal(projectAclErrorKind(503), "server");

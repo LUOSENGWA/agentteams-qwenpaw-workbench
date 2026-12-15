@@ -264,11 +264,12 @@ export async function controllerRequest(
   method: "GET" | "POST" | "PUT" | "DELETE" | "PATCH",
   path: string,
   body?: Record<string, unknown>,
+  headers?: Record<string, string>,
 ): Promise<unknown> {
   const clean = path.replace(/^\/+/, "");
   return requestJson(`/agentteams-proxy/controller/api/v1/${clean}`, {
     method,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(headers || {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
 }

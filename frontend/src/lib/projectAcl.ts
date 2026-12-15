@@ -369,6 +369,7 @@ export type ProjectAclErrorKind =
   | "forbidden"
   | "not_found"
   | "conflict"
+  | "stale"
   | "invalid"
   | "server"
   | "network"
@@ -380,6 +381,7 @@ export function projectAclErrorKind(status: number | null): ProjectAclErrorKind 
   if (status === 401 || status === 403) return "forbidden";
   if (status === 404) return "not_found";
   if (status === 409) return "conflict";
+  if (status === 412) return "stale";
   if (status === 400 || status === 422) return "invalid";
   if (status >= 500) return "server";
   return "unknown";

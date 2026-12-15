@@ -20,6 +20,11 @@ import {
   type ProjectAclDetail,
 } from "../../lib/projectAcl";
 
+function aclIfMatch(etag?: string): Record<string, string> | undefined {
+  const value = etag?.trim();
+  return value ? { "If-Match": value } : undefined;
+}
+
 /** GET project ACL. 404 returns null so the UI can distinguish "endpoint not
  * available / project not visible" from transport/auth errors; any other
  * failure is rethrown with its original HTTP detail. */
@@ -40,11 +45,13 @@ export async function inviteProjectAclHuman(
   projectId: string,
   principalUid: string,
   role: string,
+  etag?: string,
 ): Promise<void> {
   await controllerRequest(
     "POST",
     projectAclPath(projectId),
     buildProjectAclHumanInviteBody(principalUid, role),
+    aclIfMatch(etag),
   );
 }
 
@@ -54,11 +61,13 @@ export async function inviteProjectAclTeam(
   teamUid: string,
   accessMode: ProjectAclAccessMode,
   workspaceScope?: string,
+  etag?: string,
 ): Promise<void> {
   await controllerRequest(
     "POST",
     projectAclPath(projectId),
     buildProjectAclTeamInviteBody(teamUid, accessMode, workspaceScope),
+    aclIfMatch(etag),
   );
 }
 
@@ -67,11 +76,13 @@ export async function updateProjectAclHumanRole(
   projectId: string,
   principalUid: string,
   role: string,
+  etag?: string,
 ): Promise<void> {
   await controllerRequest(
     "PATCH",
     projectAclPrincipalPath(projectId, "human", principalUid),
     buildProjectAclHumanPatchBody(role),
+    aclIfMatch(etag),
   );
 }
 
@@ -81,11 +92,13 @@ export async function updateProjectAclTeamAccess(
   teamUid: string,
   accessMode: ProjectAclAccessMode,
   workspaceScope?: string,
+  etag?: string,
 ): Promise<void> {
   await controllerRequest(
     "PATCH",
     projectAclPrincipalPath(projectId, "team", teamUid),
     buildProjectAclTeamPatchBody(accessMode, workspaceScope),
+    aclIfMatch(etag),
   );
 }
 
@@ -94,10 +107,13 @@ export async function removeProjectAclPrincipal(
   projectId: string,
   principalType: "human" | "team",
   principalUid: string,
+  etag?: string,
 ): Promise<void> {
   await controllerRequest(
     "DELETE",
     projectAclPrincipalPath(projectId, principalType, principalUid),
+    undefined,
+    aclIfMatch(etag),
   );
 }
 
@@ -106,15 +122,22 @@ export async function removeProjectAclPrincipal(
 export async function transferProjectAclOwner(
   projectId: string,
   principalUid: string,
+  etag?: string,
 ): Promise<void> {
   await controllerRequest(
     "POST",
     projectAclPath(projectId, "/transfer-owner"),
     buildProjectAclTransferOwnerBody(principalUid),
+    aclIfMatch(etag),
   );
 }
 
 /** POST /acl/leave (owner must transfer first; service enforces). */
-export async function leaveProjectAcl(projectId: string): Promise<void> {
-  await controllerRequest("POST", projectAclPath(projectId, "/leave"));
+export async function leaveProjectAcl(projectId: string, etag?: string): Promise<void> {
+  await controllerRequest(
+    "POST",
+    projectAclPath(projectId, "/leave"),
+    undefined,
+    aclIfMatch(etag),
+  );
 }

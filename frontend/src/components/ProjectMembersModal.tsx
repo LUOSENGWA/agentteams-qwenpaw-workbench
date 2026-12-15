@@ -94,6 +94,8 @@ function aclErrorText(error: unknown, tr: TFn): string {
       return tr("项目或成员不存在（404）") + suffix;
     case "conflict":
       return tr("操作冲突（409）") + suffix;
+    case "stale":
+      return tr("项目成员已被其他人修改（412），请刷新后重试") + suffix;
     case "invalid":
       return tr("请求无效") + suffix;
     case "server":
@@ -182,7 +184,12 @@ export function ProjectMembersModal(props: ProjectMembersModalProps) {
         await loadAcl(true);
         return true;
       } catch (error) {
-        antd.message.error(aclErrorText(error, tr));
+        if (httpErrorStatus(error) === 412) {
+          antd.message.warning(tr("项目成员已被其他人修改，已刷新，请重试"));
+          await loadAcl(true);
+        } else {
+          antd.message.error(aclErrorText(error, tr));
+        }
         return false;
       } finally {
         setBusy(null);
@@ -254,6 +261,7 @@ export function ProjectMembersModal(props: ProjectMembersModalProps) {
   }));
 
   const acl = state.status === "ok" ? state.acl : null;
+  const aclEtag = acl ? `acl-${acl.acl_version}` : undefined;
   const caps = projectAclCapabilities(acl, { isAdmin, principalCandidates });
   const ownerMember = projectAclOwnerMember(acl);
   const ownerId = projectAclOwnerId(acl);
@@ -274,7 +282,7 @@ export function ProjectMembersModal(props: ProjectMembersModalProps) {
     }
     void runAction(
       "add-human",
-      () => inviteProjectAclHuman(projectId, principal, effectiveHumanRole),
+      () => inviteProjectAclHuman(projectId, principal, effectiveHumanRole, aclEtag),
       tr("已添加成员"),
     ).then((ok) => {
       if (!ok) return;
@@ -291,7 +299,7 @@ export function ProjectMembersModal(props: ProjectMembersModalProps) {
     }
     void runAction(
       "add-team",
-      () => inviteProjectAclTeam(projectId, teamUid, teamMode),
+      () => inviteProjectAclTeam(projectId, teamUid, teamMode, undefined, aclEtag),
       tr("已添加团队授权"),
     ).then((ok) => {
       if (ok) setTeamInput("");
@@ -302,7 +310,7 @@ export function ProjectMembersModal(props: ProjectMembersModalProps) {
     if (!isAssignableRole(role)) return;
     void runAction(
       `role:${principalUid}`,
-      () => updateProjectAclHumanRole(projectId, principalUid, role),
+      () => updateProjectAclHumanRole(projectId, principalUid, role, aclEtag),
       tr("已更新成员角色"),
     );
   };
@@ -311,7 +319,7 @@ export function ProjectMembersModal(props: ProjectMembersModalProps) {
     if (mode !== "rw" && mode !== "ro") return;
     void runAction(
       `mode:${teamUid}`,
-      () => updateProjectAclTeamAccess(projectId, teamUid, mode),
+      () => updateProjectAclTeamAccess(projectId, teamUid, mode, undefined, aclEtag),
       tr("已更新团队权限"),
     );
   };
@@ -326,7 +334,7 @@ export function ProjectMembersModal(props: ProjectMembersModalProps) {
       () =>
         runAction(
           `remove-human:${principalUid}`,
-          () => removeProjectAclPrincipal(projectId, "human", principalUid),
+          () => removeProjectAclPrincipal(projectId, "human", principalUid, aclEtag),
           tr("已移除成员"),
         ),
     );
@@ -343,7 +351,7 @@ export function ProjectMembersModal(props: ProjectMembersModalProps) {
       () =>
         runAction(
           `remove-team:${teamUid}`,
-          () => removeProjectAclPrincipal(projectId, "team", teamUid),
+          () => removeProjectAclPrincipal(projectId, "team", teamUid, aclEtag),
           tr("已移除团队授权"),
         ),
     );
@@ -359,7 +367,7 @@ export function ProjectMembersModal(props: ProjectMembersModalProps) {
       () =>
         runAction(
           `transfer:${principalUid}`,
-          () => transferProjectAclOwner(projectId, principalUid),
+          () => transferProjectAclOwner(projectId, principalUid, aclEtag),
           tr("已转让项目所有权"),
         ),
     );
@@ -374,13 +382,18 @@ export function ProjectMembersModal(props: ProjectMembersModalProps) {
         if (busy !== null) return false;
         setBusy("leave");
         try {
-          await leaveProjectAcl(projectId);
+          await leaveProjectAcl(projectId, aclEtag);
           antd.message.success(tr("已退出项目"));
           onProjectLeft?.();
           onClose();
           return true;
         } catch (error) {
-          antd.message.error(aclErrorText(error, tr));
+          if (httpErrorStatus(error) === 412) {
+            antd.message.warning(tr("项目成员已被其他人修改，已刷新，请重试"));
+            await loadAcl(true);
+          } else {
+            antd.message.error(aclErrorText(error, tr));
+          }
           return false;
         } finally {
           setBusy(null);

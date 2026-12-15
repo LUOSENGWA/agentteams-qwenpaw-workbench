@@ -1,3 +1,10 @@
+## 0.5.2-beta9.297（2026-12-15）：项目成员 UI 发送 If-Match
+
+- 项目成员弹窗的 add/PATCH/DELETE/transfer/leave 请求携带 `If-Match: acl-<acl_version>`；服务端 412 时提示成员已被他人修改、刷新并重试，不吞错误。
+- 保留 409/403/404 及可选 If-Match 的服务端语义；`invite_to_room=true` 仍不发送。
+- **Verification**：tsc / i18n / node `.mts` / vitest-gate / vite build。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.297；dist rebuilt。
+
 ## 0.5.2-beta9.296（2026-12-15）：产物宽屏 master-detail 回归修复
 
 - 修复 .295 在宽屏全局产物页点选项目后隐藏左树造成的“整页跳转”感：宽屏恢复左树+右栏 master-detail，点项目只更新右栏；窄屏仍使用既有 drill-in（listOpen），触屏/鼠标交互不回归。
