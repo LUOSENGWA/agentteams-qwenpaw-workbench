@@ -1,3 +1,10 @@
+## 0.5.2-beta9.292（2026-12-15）：AgentTeams 新品牌 Logo
+
+- **工作台内**：顶栏、首页标题等使用新的 AgentTeams 绿色 A 标识；资产为 128×128 方形画布内的透明 mark（沿用 `frontend/src/assets/agentteams-logo.svg` 路径，现有 28/24/18px 展示不拉伸）。
+- **QwenPaw App Center**：`plugin.json meta.pawapp.icon_url` 更换为新品牌黑色 app icon（1024 PNG 内嵌 data URI）；保留 `icon` emoji 作为加载失败回退。
+- **验证**：tsc / i18n / node `.mts` 144 / vitest-gate 8 / vite build；QP002/QP003 health 版本 `.292`。
+- **版本**：plugin.json + frontend/package.json → 0.5.2-beta9.292；dist 重建。
+
 ## 0.5.2-beta9.291（2026-12-15）：Controller 路由能力探测——旧 Controller 隐藏新功能
 
 - **能力探测**：知识库探测 `GET /api/v1/knowledge/scopes`（404/405 → 隐藏，其余状态视为可用）；外部 Agent 探测 `GET /api/v1/agents`（404 → 隐藏，200/405 → 可用，401/403/5xx/网络不隐藏）。探测经工作台 Controller 代理执行，结果按 `config_rev` + 认证身份缓存，配置/登录变化时重新探测；不设版本号门。DSH 插件库存按 Worker 探测 `dsh-plugins`/`dsh-config-surface`，仅 `controller_too_old` 视为路由缺失。

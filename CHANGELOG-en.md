@@ -1,3 +1,10 @@
+## 0.5.2-beta9.292 (2026-12-15): AgentTeams brand logo refresh
+
+- **In-app**: the top bar and Home title now use the new AgentTeams green-A mark; the asset is a transparent mark centered on a 128×128 square canvas (same `frontend/src/assets/agentteams-logo.svg` path; existing 28/24/18px slots keep the aspect ratio).
+- **QwenPaw App Center**: `plugin.json meta.pawapp.icon_url` now embeds the new black app icon (1024 PNG data URI); the `icon` emoji remains the load-failure fallback.
+- **Verification**: tsc / i18n / node `.mts` 144 / vitest-gate 8 / vite build; QP002/QP003 health reports `.292`.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.292; dist rebuilt.
+
 ## 0.5.2-beta9.291 (2026-12-15): controller route-capability probes — old controllers hide new features
 
 - **Capability probes**: Knowledge probes `GET /api/v1/knowledge/scopes` (404/405 → hidden; every other status counts as available); external agents probe `GET /api/v1/agents` (404 → hidden; 200/405 → available; 401/403/5xx/network never hide). Probes go through the workbench controller proxy, are cached by `config_rev` + auth identity, and re-run when config/login changes; there is no version-number gate. DSH plugin inventory is probed per worker (`dsh-plugins` / `dsh-config-surface`); only `controller_too_old` counts as a missing route.
