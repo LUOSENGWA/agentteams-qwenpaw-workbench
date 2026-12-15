@@ -1,3 +1,10 @@
+## 0.5.2-beta9.296（2026-12-15）：产物宽屏 master-detail 回归修复
+
+- 修复 .295 在宽屏全局产物页点选项目后隐藏左树造成的“整页跳转”感：宽屏恢复左树+右栏 master-detail，点项目只更新右栏；窄屏仍使用既有 drill-in（listOpen），触屏/鼠标交互不回归。
+- 保留 .295 的两项有效修正：项目页右栏（project 作用域）产物不显示左侧树；左树项目标题不再显示 completed 标签挡住名称。
+- **Verification**：tsc / i18n / node `.mts` / vitest-gate / vite build。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.296；dist rebuilt。
+
 ## 0.5.2-beta9.295（2026-12-15）：产物左栏与项目内产物布局修正
 
 - 产物左栏项目标题不再显示 completed 状态标签，释放项目名显示宽度（状态仍在顶层/项目视图可见）。

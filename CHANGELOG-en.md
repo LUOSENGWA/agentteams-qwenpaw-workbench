@@ -1,3 +1,10 @@
+## 0.5.2-beta9.296 (2026-12-15): restore wide-screen artifacts master-detail
+
+- Fixed the .295 wide-screen regression where selecting a project hid the global artifacts tree and felt like a page jump: wide screens keep the tree + right pane; narrow screens retain the existing drill-in (listOpen) and touch/mouse behavior.
+- Kept the two valid .295 fixes: project-rail artifacts has no left tree; project titles no longer carry blocking completed tags.
+- **Verification**: tsc / i18n / node `.mts` / vitest-gate / vite build.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.296; dist rebuilt.
+
 ## 0.5.2-beta9.295 (2026-12-15): artifacts sidebar and project-scope layout
 
 - Removed completed/status tags from project titles in the artifacts project tree to stop them blocking the name.

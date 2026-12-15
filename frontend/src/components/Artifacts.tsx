@@ -339,14 +339,14 @@ function Artifacts(props: ArtifactsProps) {
   // 一个项目或房间」提示 = 首屏空白）。仅在未选中过（selectedKey === K_ROOT）
   // 时触发 = 不覆盖用户后续手动选择。
   React.useEffect(() => {
-    if (selectedKey !== K_ROOT || !project) return;
+    if (selectedKey !== K_ROOT) return;
     const first = visibleProjects[0];
     if (first?.runId) {
       setSelectedKey(kProj(first.runId));
       setListOpen(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visibleProjects, project]);
+  }, [visibleProjects]);
 
   // workspace 文件（head 快照树）懒加载：展开或选中即触发；在途去重。
   // 0.5.2-beta7.2：文件 = GET /snapshots/{head}/tree（递归扁平）；无
@@ -1038,24 +1038,10 @@ function Artifacts(props: ArtifactsProps) {
     </div>
   ) : null;
 
-  // 项目内产物：选中项目（或项目作用域右栏）后不再显示左侧项目/工作区树，
-  // 主区直接展示该项目的产物；全局管理页提供返回项目列表，项目右栏提供返回工作区。
-  const projectFocused =
-    Boolean(project) ||
-    (!project &&
-      (selectedKey.startsWith("mf:proj::") ||
-        selectedKey.startsWith("mf:sp::") ||
-        selectedKey.startsWith("mf:ws::") ||
-        selectedKey.startsWith("mf:room::")));
-  const focusedProjectUID = project
-    ? project.runId
-    : selectedKey.startsWith("mf:proj::") ||
-        selectedKey.startsWith("mf:sp::") ||
-        selectedKey.startsWith("mf:ws::")
-      ? selectedKey.split("::")[1] || ""
-      : selectedKey.startsWith("mf:room::")
-        ? roomToProject.get(selectedKey.split("::")[1] || "")?.runId || ""
-        : "";
+  // 只有项目作用域的产物（项目页右栏）不显示左侧树；全局产物页在宽屏保持
+  // master-detail 左树 + 右栏，窄屏才走既有钻入式（listOpen）。不要在宽屏把
+  // 选中项目/工作区做成“跳转到详情页”——那是窄屏专属适配。
+  const projectFocused = Boolean(project);
   const focusedWorkspaceName = React.useMemo(() => {
     if (!selectedKey.startsWith("mf:ws::")) return "";
     const parts = selectedKey.split("::");
@@ -1067,36 +1053,17 @@ function Artifacts(props: ArtifactsProps) {
     }
     return wid.slice(0, 12);
   }, [selectedKey, treeByProject]);
-  const projectFocusTitle = project
-    ? focusedWorkspaceName || ""
-    : focusedProjectUID
-      ? rightTitle
-      : "";
-  const projectBackButton = projectFocused ? (
-    project ? (
-      selectedKey !== kProj(project.runId) ? (
-        <antd.Button
-          icon={<LeftIcon />}
-          size="small"
-          type="text"
-          onClick={() => setSelectedKey(kProj(project.runId))}
-        >
-          {tr("返回项目产物")}
-        </antd.Button>
-      ) : null
-    ) : (
-      <antd.Button
-        icon={<LeftIcon />}
-        size="small"
-        type="text"
-        onClick={() => {
-          setSelectedKey(K_ROOT);
-          setListOpen(false);
-        }}
-      >
-        {tr("返回项目列表")}
-      </antd.Button>
-    )
+  const projectFocusTitle = project ? focusedWorkspaceName || "" : "";
+  const projectBackButton = projectFocused && project &&
+    selectedKey !== kProj(project.runId) ? (
+    <antd.Button
+      icon={<LeftIcon />}
+      size="small"
+      type="text"
+      onClick={() => setSelectedKey(kProj(project.runId))}
+    >
+      {tr("返回项目产物")}
+    </antd.Button>
   ) : null;
 
   // beta9.121：Tree/Graph 共用同一左栏——Graph 使用左树当前选中项目。
@@ -1266,21 +1233,8 @@ function Artifacts(props: ArtifactsProps) {
               }}
             >
               {projectBackButton}
-              {project ? scopeTag : (
-                <span
-                  style={{
-                    fontWeight: 600,
-                    fontSize: 12.5,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                    minWidth: 0,
-                  }}
-                >
-                  {projectFocusTitle}
-                </span>
-              )}
-              {project && projectFocusTitle ? (
+              {scopeTag}
+              {projectFocusTitle ? (
                 <span
                   style={{
                     fontSize: 12.5,
