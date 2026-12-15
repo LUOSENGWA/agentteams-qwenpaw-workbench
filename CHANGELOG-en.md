@@ -1,3 +1,10 @@
+## 0.5.2-beta9.302 (2026-12-15): DSH model entries are no longer duplicated
+
+- The DSH dynamic plugin catalog keeps every non-model entry; `llm-*`, `agent-default-model`, `session-title-llm` model/provider entries are managed by the Worker's unified Model configuration and are no longer given a second raw model form.
+- The catalog keeps full inventory counts and a model-entry notice; non-model entries remain grouped/searchable with enum options and honest read-only reasons.
+- **Verification**: tsc / i18n / node `.mts` / vitest-gate / vite build; QP live pending.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.302; dist rebuilt.
+
 ## 0.5.2-beta9.301 (2026-12-15): L2 global artifacts trusts project ACL
 
 - Manage → Artifact Management no longer applies the old accessibleTeams `team_id` pre-filter; QA multi (direct reviewer + team) and R182 Test Project (human/no-team direct reader) are visible to L2 on QP003. Backend project ACL remains authoritative for the project list.

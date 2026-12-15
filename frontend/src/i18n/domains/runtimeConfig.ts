@@ -167,6 +167,9 @@ export const runtimeConfigDict: Record<string, { en: string }> = {
   "显示 {n} / {total}": { en: "Showing {n} / {total}" },
   "有 schema {n}": { en: "With schema {n}" },
   "未知插件": { en: "Unknown plugin" },
+  "模型/Provider 条目由 Worker「模型配置」统一选择器管理；动态表单不重复展示 {n} 个模型条目。": {
+    en: "Model/provider entries are managed by the Worker Model configuration (the single selector); the dynamic form does not duplicate {n} model entries.",
+  },
   "模型与 Provider 统一在 Worker「模型配置」中设置；这里的常用项只是子集，全部可写/只读条目按提供插件分组列在下方「全部插件配置」。": {
     en: "Models and providers stay in the Worker Model card; the common items here are only a subset — all writable/read-only entries are grouped by providing plugin in All plugin config below.",
   },

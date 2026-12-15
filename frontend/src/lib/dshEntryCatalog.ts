@@ -104,6 +104,20 @@ export function dshEntryDisplayName(entry: WorkerDshEntrySurfaceEntry): string {
   return dshFieldDisplayName(id);
 }
 
+/** Model/provider entries are owned by the unified Worker ModelPicker. They
+ * remain in the raw profile patch (the controller must not hide them from the
+ * worker), but the dynamic catalog must not offer a second raw model form. */
+export function dshEntryIsModelManaged(entry: WorkerDshEntrySurfaceEntry): boolean {
+  const id = textOf(entry.id);
+  if (!id) return false;
+  if (id.startsWith("llm-")) return true;
+  return (
+    id === "agent-default-model" ||
+    id === "session-title-llm" ||
+    id === "session-title-llm"
+  );
+}
+
 export function dshEntryIsSchemaful(entry: WorkerDshEntrySurfaceEntry): boolean {
   if (entry.writable === true) return true;
   return textOf(entry.status) === "schema";

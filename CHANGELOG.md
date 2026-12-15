@@ -1,3 +1,10 @@
+## 0.5.2-beta9.302（2026-12-15）：DSH 模型条目不再重复展示
+
+- DSH 动态插件配置目录继续提供全部非模型 entry；`llm-*`、`agent-default-model`、`session-title-llm` 等模型/Provider 条目改由 Worker 统一「模型配置」选择器管理，不再在动态表单里重复一套模型输入。
+- 目录保留完整 inventory 计数与提示（模型条目数量），非模型条目仍按插件分组、可搜索、可选枚举、可查看只读原因。
+- **Verification**：tsc / i18n / node `.mts` / vitest-gate / vite build；QP live 待验证。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.302；dist rebuilt。
+
 ## 0.5.2-beta9.301（2026-12-15）：L2 全局产物页信任项目 ACL
 
 - 全局 Manage→产物管理不再叠加 accessibleTeams 的 `team_id` 预过滤；QA 多人项目（直接 reviewer + 团队）和 R182 Test Project（human/no-team + 直接 reader）在 QP003 的 L2 视图可见。项目范围仍由 controller/service 项目 ACL 返回的清单决定。

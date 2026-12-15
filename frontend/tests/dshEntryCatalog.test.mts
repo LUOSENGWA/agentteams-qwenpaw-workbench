@@ -11,6 +11,7 @@ import {
   buildDshEntryCatalog,
   dshEntryCatalogCounts,
   dshEntryDisplayName,
+  dshEntryIsModelManaged,
   dshEntryReadonlyReason,
   dshFieldDisplayName,
   dshPluginDisplayName,
@@ -168,6 +169,14 @@ test("refresh helpers invalidate the whole dynamic surface after plugin operatio
   assert.equal(dshSurfaceIdentityChanged(null, { inventoryHash: "b" }), false);
 });
 
+test("unified ModelPicker owns model/provider entries; the catalog filters them out", () => {
+  const e = (id: string, name = "@deepseek-ai/dsh-x") => ({ id, name, status: "schema" });
+  for (const id of ["llm-deepseek", "llm-pi-ai", "agent-default-model", "session-title-llm"])
+    assert.equal(dshEntryIsModelManaged(e(id)), true, id);
+  for (const id of ["agent-loop", "tool-subagent", "web-deepseek-api"])
+    assert.equal(dshEntryIsModelManaged(e(id)), false, id);
+});
+
 test("panel/API wiring uses the catalog, enrichment and full-surface invalidation", () => {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const read = (rel: string): string =>
@@ -177,6 +186,8 @@ test("panel/API wiring uses the catalog, enrichment and full-surface invalidatio
   assert.match(panel, /enrichDshEntrySurface/);
   assert.match(panel, /invalidateTags\(\[\.\.\.DSH_PLUGIN_OPERATION_TAGS\]\)/);
   assert.match(panel, /const surfaceEntries = React\.useMemo/);
+  assert.match(panel, /dshEntryIsModelManaged/);
+  assert.match(panel, /modelManagedEntries/);
   const api = read("src/api/domains/worker.ts");
   assert.match(api, /DSH_PLUGIN_OPERATION_TAGS/);
   assert.match(api, /DSH_ENTRY_WRITE_TAGS/);

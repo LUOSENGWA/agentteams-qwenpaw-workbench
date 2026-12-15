@@ -74,6 +74,7 @@ import {
   dshPluginConfigValidationErrors,
 } from "../lib/dshFieldSchema.ts";
 import { enrichDshEntrySurface } from "../lib/dshSchemaSurface";
+import { dshEntryIsModelManaged } from "../lib/dshEntryCatalog";
 import {
   DSH_PLUGIN_OPERATION_TAGS,
   dshSurfaceIdentityChanged,
@@ -212,6 +213,10 @@ function WorkerDshPluginsPanel({
   const surfaceEntries = React.useMemo(
     () => enrichDshEntrySurface(surface?.entries ?? [], schema?.schema),
     [surface, schema],
+  );
+  const modelManagedEntries = React.useMemo(
+    () => surfaceEntries.filter((entry) => dshEntryIsModelManaged(entry)),
+    [surfaceEntries],
   );
 
   // ── 异步任务轮询（POST 202 之后开始；unmount 清理定时器）──
@@ -928,13 +933,29 @@ function WorkerDshPluginsPanel({
         />
       ) : null}
       {surface?.available ? (
-        <WorkerDshEntryCatalog
-          entries={surfaceEntries}
-          patchLayer={data?.patchLayer}
-          inventoryHash={surface.inventory_hash}
-          schemaSha={surface.schema_sha256}
-          onEdit={(entry, mode) => openEntry(entry, mode)}
-        />
+        <>
+          {modelManagedEntries.length > 0 ? (
+            <div
+              style={{
+                marginTop: 8,
+                fontSize: 11,
+                color: t.textSecondary,
+              }}
+            >
+              {tr(
+                "模型/Provider 条目由 Worker「模型配置」统一选择器管理；动态表单不重复展示 {n} 个模型条目。",
+                { n: modelManagedEntries.length },
+              )}
+            </div>
+          ) : null}
+          <WorkerDshEntryCatalog
+            entries={surfaceEntries.filter((entry) => !dshEntryIsModelManaged(entry))}
+            patchLayer={data?.patchLayer}
+            inventoryHash={surface.inventory_hash}
+            schemaSha={surface.schema_sha256}
+            onEdit={(entry, mode) => openEntry(entry, mode)}
+          />
+        </>
       ) : null}
       {cfgCtx ? (
         <antd.Modal
