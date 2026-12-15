@@ -1,3 +1,11 @@
+## 0.5.2-beta9.295 (2026-12-15): artifacts sidebar and project-scope layout
+
+- Removed completed/status tags from project titles in the artifacts project tree to stop them blocking the name.
+- In project-focused artifacts the left project/workspace tree is no longer rendered; the global artifacts page offers a back-to-project-list action and the project rail shows the selected project's workspaces/files directly.
+- Global artifacts now starts on the project list (no auto-first-project selection with the sidebar still taking space); selecting a project enters its artifacts.
+- **Verification**: tsc / i18n / node `.mts` / vitest-gate / vite build.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.295; dist rebuilt.
+
 ## 0.5.2-beta9.294 (2026-12-15): project members dialog polish
 
 - Show the legacy owner note and the "no owner yet" hint only when there is truly no owner (fixes the contradictory copy).

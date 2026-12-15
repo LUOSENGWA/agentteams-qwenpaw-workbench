@@ -339,14 +339,14 @@ function Artifacts(props: ArtifactsProps) {
   // 一个项目或房间」提示 = 首屏空白）。仅在未选中过（selectedKey === K_ROOT）
   // 时触发 = 不覆盖用户后续手动选择。
   React.useEffect(() => {
-    if (selectedKey !== K_ROOT) return;
+    if (selectedKey !== K_ROOT || !project) return;
     const first = visibleProjects[0];
     if (first?.runId) {
       setSelectedKey(kProj(first.runId));
       setListOpen(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visibleProjects]);
+  }, [visibleProjects, project]);
 
   // workspace 文件（head 快照树）懒加载：展开或选中即触发；在途去重。
   // 0.5.2-beta7.2：文件 = GET /snapshots/{head}/tree（递归扁平）；无
@@ -632,20 +632,6 @@ function Artifacts(props: ArtifactsProps) {
           <span style={{ overflowWrap: "anywhere", fontWeight: 600, minWidth: 0 }}>
             {ev.title || ev.runId}
           </span>
-          {ev.status ? (
-            <antd.Tag
-              style={{ margin: 0, fontSize: 10, lineHeight: "16px" }}
-            >
-              {ev.status}
-            </antd.Tag>
-          ) : probe && !probe.available ? (
-            <antd.Tag
-              color="default"
-              style={{ margin: 0, fontSize: 10, lineHeight: "16px" }}
-            >
-              {tr("MFGraph 未接通")}
-            </antd.Tag>
-          ) : null}
         </span>
       );
       projNodes.push(
@@ -1052,6 +1038,67 @@ function Artifacts(props: ArtifactsProps) {
     </div>
   ) : null;
 
+  // 项目内产物：选中项目（或项目作用域右栏）后不再显示左侧项目/工作区树，
+  // 主区直接展示该项目的产物；全局管理页提供返回项目列表，项目右栏提供返回工作区。
+  const projectFocused =
+    Boolean(project) ||
+    (!project &&
+      (selectedKey.startsWith("mf:proj::") ||
+        selectedKey.startsWith("mf:sp::") ||
+        selectedKey.startsWith("mf:ws::") ||
+        selectedKey.startsWith("mf:room::")));
+  const focusedProjectUID = project
+    ? project.runId
+    : selectedKey.startsWith("mf:proj::") ||
+        selectedKey.startsWith("mf:sp::") ||
+        selectedKey.startsWith("mf:ws::")
+      ? selectedKey.split("::")[1] || ""
+      : selectedKey.startsWith("mf:room::")
+        ? roomToProject.get(selectedKey.split("::")[1] || "")?.runId || ""
+        : "";
+  const focusedWorkspaceName = React.useMemo(() => {
+    if (!selectedKey.startsWith("mf:ws::")) return "";
+    const parts = selectedKey.split("::");
+    const pid = parts[1] || "";
+    const wid = parts[2] || "";
+    for (const sp of treeByProject[pid]?.tree?.subprojects || []) {
+      const ws = sp.workspaces.find((w) => w.id === wid);
+      if (ws) return ws.name || wid.slice(0, 12);
+    }
+    return wid.slice(0, 12);
+  }, [selectedKey, treeByProject]);
+  const projectFocusTitle = project
+    ? focusedWorkspaceName || ""
+    : focusedProjectUID
+      ? rightTitle
+      : "";
+  const projectBackButton = projectFocused ? (
+    project ? (
+      selectedKey !== kProj(project.runId) ? (
+        <antd.Button
+          icon={<LeftIcon />}
+          size="small"
+          type="text"
+          onClick={() => setSelectedKey(kProj(project.runId))}
+        >
+          {tr("返回项目产物")}
+        </antd.Button>
+      ) : null
+    ) : (
+      <antd.Button
+        icon={<LeftIcon />}
+        size="small"
+        type="text"
+        onClick={() => {
+          setSelectedKey(K_ROOT);
+          setListOpen(false);
+        }}
+      >
+        {tr("返回项目列表")}
+      </antd.Button>
+    )
+  ) : null;
+
   // beta9.121：Tree/Graph 共用同一左栏——Graph 使用左树当前选中项目。
   const graphProjectId = React.useMemo(() => {
     if (selectedKey.startsWith("mf:proj::")) return selectedKey.slice("mf:proj::".length);
@@ -1199,7 +1246,67 @@ function Artifacts(props: ArtifactsProps) {
       {/* 主体：树视图 = 宽屏两栏（树 + 右栏，可拖拽分栏）/ 窄屏钻入式；
           图形视图 = MFGraph git 风格 lane 图（beta9.31 T7，同一刷新节拍）。 */}
       <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
-        {!narrow && !panelNarrow ? (
+        {projectFocused ? (
+          <div
+            style={{
+              flex: 1,
+              minWidth: 0,
+              display: "flex",
+              flexDirection: "column",
+              gap: 8,
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                flexWrap: "wrap",
+                minWidth: 0,
+              }}
+            >
+              {projectBackButton}
+              {project ? scopeTag : (
+                <span
+                  style={{
+                    fontWeight: 600,
+                    fontSize: 12.5,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                    minWidth: 0,
+                  }}
+                >
+                  {projectFocusTitle}
+                </span>
+              )}
+              {project && projectFocusTitle ? (
+                <span
+                  style={{
+                    fontSize: 12.5,
+                    color: t.textSecondary,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                    minWidth: 0,
+                  }}
+                >
+                  {projectFocusTitle}
+                </span>
+              ) : null}
+            </div>
+            {subView === "graph" ? (
+              <MfGitGraph
+                projects={visibleProjects}
+                projectId={graphProjectId}
+                probe={probe}
+                refreshTick={graphTick}
+              />
+            ) : (
+              rightBody
+            )}
+          </div>
+        ) : !narrow && !panelNarrow ? (
           <>
             <div
               ref={treeColRef}

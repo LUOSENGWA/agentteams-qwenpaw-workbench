@@ -846,4 +846,6 @@ export const workflowDict: Record<string, { en: string }> = {
   "项目所有者需先转让所有权才能退出。": {
     en: "The project owner must transfer ownership before leaving.",
   },
+  "返回项目列表": { en: "Back to projects" },
+  "返回项目产物": { en: "Back to project artifacts" },
 };
