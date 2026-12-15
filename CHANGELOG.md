@@ -1,3 +1,10 @@
+## 0.5.2-beta9.301（2026-12-15）：L2 全局产物页信任项目 ACL
+
+- 全局 Manage→产物管理不再叠加 accessibleTeams 的 `team_id` 预过滤；QA 多人项目（直接 reviewer + 团队）和 R182 Test Project（human/no-team + 直接 reader）在 QP003 的 L2 视图可见。项目范围仍由 controller/service 项目 ACL 返回的清单决定。
+- 保留项目右栏产物与既有宽/窄屏行为；不改变 L1 全量视图。
+- **Verification**：tsc / i18n / node `.mts` / vitest-gate / vite build；QP live 待验证。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.301；dist rebuilt。
+
 ## 0.5.2-beta9.300（2026-12-15）：DSH/Pi 配置面全量插件目录与枚举/生效方式 UX
 
 - **DSH 全量条目**：不再把 50+ 可写条目藏在「原生配置项（entries）」的无分组清单里。新增「全部插件配置（按提供插件分组）」（`WorkerDshEntryCatalog`）：按 `entry.name` 分组、跨插件/条目/字段/说明搜索、全部/可写/只读过滤、诚实计数（总数 / schemaful / 可写 / 只读无字段 / 无 schema / patch 数）与 inventory hash、schema sha 展示；可写条目保留表单/JSON 编辑入口，schemaful 非可写与无 schema 条目只读展示、不造控件。常用 8 张「插件与功能」卡保留。

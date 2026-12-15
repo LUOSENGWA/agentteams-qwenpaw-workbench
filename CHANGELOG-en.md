@@ -1,3 +1,10 @@
+## 0.5.2-beta9.301 (2026-12-15): L2 global artifacts trusts project ACL
+
+- Manage → Artifact Management no longer applies the old accessibleTeams `team_id` pre-filter; QA multi (direct reviewer + team) and R182 Test Project (human/no-team direct reader) are visible to L2 on QP003. Backend project ACL remains authoritative for the project list.
+- Project rail artifacts and wide/narrow behavior remain; L1 full view unchanged.
+- **Verification**: tsc / i18n / node `.mts` / vitest-gate / vite build; QP live pending.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.301; dist rebuilt.
+
 ## 0.5.2-beta9.300 (2026-12-15): full plugin catalog + enum/apply-mode UX for DSH/Pi config
 
 - **DSH full entry surface**: the 50+ writable entries are no longer hidden in an ungrouped "Native entries" list. New "All plugin config (grouped by providing plugin)" (`WorkerDshEntryCatalog`): groups by `entry.name`, searches plugin/entry/fields/descriptions, filters all/writable/read-only, shows honest counts (total / schemaful / writable / read-only-without-fields / no-schema / patched) plus inventory hash and schema sha; writable entries keep form/JSON edit paths, schemaful non-writable and schemaless entries stay read-only with no fake controls. The 8 curated "Plugins & features" cards remain.

@@ -321,8 +321,8 @@ function ManagePage(props: ManagePageProps) {
   // L1 域守卫（rail 行对 L2 已隐藏；此处守深链/记忆域误入）：
   // 模型/CRD/人员/集群 = 整域 L1 管理面，L2 一律回团队域。
   // beta9.38：知识库对 L2 开放（团队作用域 workspace-files 只读通道），不再守卫。
-  // beta9.46 TOPO-Q4：产物管理对 L1+L2 开放（L2 = 团队 scope，见下方
-  // l2VisibleTeams），不再入 L1_SECTIONS 守卫。
+  // 产物管理对 L1+L2 开放；项目清单由项目 ACL 过滤，不再叠加团队 scope
+  // 预过滤（直接 human 授权与非 accessibleTeams 团队项目也必须可见）。
   const L1_SECTIONS = ["models", "crd", "people", "cluster"] as const;
   React.useEffect(() => {
     if (!isAdmin && (L1_SECTIONS as readonly string[]).includes(section)) {
@@ -330,18 +330,6 @@ function ManagePage(props: ManagePageProps) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section, isAdmin]);
-
-  // beta9.46 TOPO-Q4：L2（Matrix 登录路径）产物管理 = 团队 scope
-  // （accessibleTeams = L2 可视团队正源，controller /me 语义）；L1 = 全局
-  // scope（undefined = 不过滤）。fail-closed：非 admin 且无有效 L2 身份
-  // （controllerAuth 缺失 / state 非 matrix_scoped）= 空 scope（诚实空态），
-  // 绝不泄露全局清单。
-  const l2VisibleTeams = React.useMemo(() => {
-    if (isAdmin) return undefined;
-    if (controllerAuth && controllerAuth.state === "matrix_scoped")
-      return controllerAuth.accessibleTeams || [];
-    return [];
-  }, [isAdmin, controllerAuth]);
 
   const renderFullPage = () =>
     section === "codingruns" ? (
@@ -354,11 +342,10 @@ function ManagePage(props: ManagePageProps) {
       // 复用通用 Controller 代理；组件自取数，不依赖 ManageData）。
       <ExternalSection isAdmin={!!isAdmin} />
     ) : section === "artifacts" ? (
-      // 产物管理 = Artifacts 全局模式（不传 project prop = 全项目列表 +
-      // 团队筛选 + 逐项目树；L2 = visibleTeamIds 团队 scope；项目作用域模式
-      // 由 WorkbenchPage 项目页右栏 artifactsRailEl 传 project 消费，与本全页域
-      // 互不干涉）。
-      <Artifacts visibleTeamIds={l2VisibleTeams} />
+      // 产物管理 = Artifacts 全局模式（不传 project prop；项目清单已由
+      // controller/service 项目 ACL 过滤，旧的 accessibleTeams/team_id 预过滤
+      // 会误伤直接 human 授权与非 accessibleTeams 团队的项目，已移除）。
+      <Artifacts />
     ) : section === "knowledge"
       ? renderKnowledge?.()
       : section === "skills"
