@@ -129,7 +129,7 @@ const HERMES: Record<string, string> = {
   bedrock: "Bedrock",
 };
 
-// DSH / Pi headless runtime faces (surface v12 / v8). These are our own
+// DSH / Pi headless runtime faces (surface v12 / v9). These are our own
 // Chinese names for the face ids; upstream labels remain the fallback.
 const DEEPSEEK_HARNESS: Record<string, string> = {
   model: "模型网关",
@@ -273,15 +273,15 @@ export function applyModeReason(runtime: RuntimeName, applies: string): string {
   const rt = (runtime || "").toLowerCase();
   if (rt === "pi") {
     if (applies === "restart") {
-      return "Pi worker 仅在容器启动时由 entrypoint 把 runtime.yaml 物化为 models.json/settings.json/mcp.json；surface 声明为需重启，保存后需重启 Worker。";
+      return "Pi 运行限额仅在 bridge 启动时读取（maxRoomProcesses/idleReapMinutes/turnTimeout 等）；surface 声明为需重启，保存后需重启 Worker。模型/设置/MCP 已可下一轮生效。";
     }
     if (applies === "hot" || applies === "next-turn") {
-      return `后端 surface 声明为${applyModeLabel(applies)}（Pi v8 当前字段均为 restart）。`;
+      return "Pi bridge 刷新 runtime.yaml 后重渲染并回收 idle room 进程，下一轮生效；运行限额仍需重启。";
     }
   }
   if (rt === "deepseek-harness") {
     if (applies === "restart") {
-      return "DSH worker 的 runtime.yaml/env 由容器启动时物化（entrypoint/镜像）；surface 声明为需重启，保存后需重启 Worker。";
+      return "DSH 仅容器 env 绑定字段（model.maxTokens/wire、runtime.turnTimeoutSeconds）在启动时注入；surface 声明为需重启，保存后需重启 Worker。";
     }
     if (applies === "next-turn") {
       return "DSH bridge 每轮启动新的 dsh 进程并重读 runtime.yaml/适配器配置；下一轮生效，无需重启 Worker。";

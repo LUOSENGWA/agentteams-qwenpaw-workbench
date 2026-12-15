@@ -1,3 +1,9 @@
+## 0.5.2-beta9.305 (2026-12-15): Pi/DSH apply reasons aligned with v9
+
+- Pi runtime-config reason no longer claims "Pi v8 all restart": model/settings/MCP are described as next-turn via bridge re-render + idle room recycle; runtime limits still restart. DSH restart reason now names only the container-env fields (maxTokens/wire/turnTimeoutSeconds).
+- **Verification**: tsc / i18n / node `.mts` / runtime-labels / vite build; live copy pending.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.305; dist rebuilt.
+
 ## 0.5.2-beta9.304 (2026-12-15): unified model selector gets the in-use model catalog
 
 - `model-access` now returns `catalog`: distinct model ids referenced by current Worker/Manager specs (including the target Worker), and `catalogUnavailable` stays false only when enumeration succeeds. Higress/SGLang catalog layers still merge; no provider is invented.

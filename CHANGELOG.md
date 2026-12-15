@@ -1,3 +1,9 @@
+## 0.5.2-beta9.305（2026-12-15）：Pi/DSH 生效说明与 v9 对齐
+
+- Pi 运行配置的 apply reason 不再写“Pi v8 全部 restart”：模型/设置/MCP 说明为 bridge 重渲染 + 回收 idle room 后下一轮生效；运行限额仍重启。DSH restart 说明明确仅 maxTokens/wire/turnTimeout 等容器 env 绑定字段。
+- **Verification**：tsc / i18n / node `.mts` / runtime-labels / vite build；live 说明文案待复验。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.305；dist rebuilt。
+
 ## 0.5.2-beta9.304（2026-12-15）：统一模型选择器接入当前在用模型目录
 
 - controller `model-access` 现在返回 `catalog`：当前 Worker/Manager spec 里实际引用的模型（至少包含当前 Worker 模型），并只在成功枚举时把 `catalogUnavailable` 置 false；Higress/SGLang 目录仍可叠加，不回退成猜的 provider。

@@ -67,8 +67,9 @@ ok("DSH runtime labels and restart explanation", () => {
   assert.match(fieldHelp("deepseek-harness", "model.baseUrl") ?? "", /DEEPSEEK_BASE_URL/);
   assert.match(
     applyModeReason("pi", "restart"),
-    /仅.*容器启动|only at container start/,
+    /运行限额仅在 bridge 启动时读取|runtime limits.*bridge starts/,
   );
+  assert.match(applyModeReason("pi", "next-turn"), /重渲染并回收 idle room/);
   assert.match(applyModeReason("deepseek-harness", "next-turn"), /新的 dsh 进程/);
 });
 

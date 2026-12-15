@@ -118,6 +118,15 @@ export const runtimeConfigDict: Record<string, { en: string }> = {
   },
   "热生效": { en: "Applies immediately" },
   "生效方式": { en: "Apply mode" },
+  "Pi 运行限额仅在 bridge 启动时读取（maxRoomProcesses/idleReapMinutes/turnTimeout 等）；surface 声明为需重启，保存后需重启 Worker。模型/设置/MCP 已可下一轮生效。": {
+    en: "Pi runtime limits (maxRoomProcesses/idleReapMinutes/turnTimeout etc.) are read only when the bridge starts; the surface declares restart, so restart the Worker after saving. Model/settings/MCP now apply next turn.",
+  },
+  "Pi bridge 刷新 runtime.yaml 后重渲染并回收 idle room 进程，下一轮生效；运行限额仍需重启。": {
+    en: "The Pi bridge re-renders runtime.yaml and recycles idle room processes; applies next turn. Runtime limits still require a restart.",
+  },
+  "DSH 仅容器 env 绑定字段（model.maxTokens/wire、runtime.turnTimeoutSeconds）在启动时注入；surface 声明为需重启，保存后需重启 Worker。": {
+    en: "Only DSH container-env fields (model.maxTokens/wire, runtime.turnTimeoutSeconds) are injected at start; the surface declares restart, so restart the Worker after saving.",
+  },
   "Pi worker 仅在容器启动时由 entrypoint 把 runtime.yaml 物化为 models.json/settings.json/mcp.json；surface 声明为需重启，保存后需重启 Worker。": {
     en: "The Pi worker materialises runtime.yaml into models.json/settings.json/mcp.json only at container start via its entrypoint; the surface declares restart, so restart the Worker after saving.",
   },
