@@ -26,13 +26,15 @@ export async function restartManager(
 /** 主模型保存后的生效语义（per-runtime apply 表，不用「非 qwenpaw 一律重启」）：
  * - qwenpaw：worker 进程内 reload（applyActiveModelHot）→ 立即生效；
  * - deepseek-harness：bridge 每轮重读 runtime.yaml 且每轮新起 DSH 进程 → 下一轮生效；
- * - pi（及其它没有热路径证据的 runtime）：room 进程启动时固定模型 → 需重启 Worker。
+ * - pi：bridge 刷新 runtime.yaml 后重渲染，并回收 idle room 进程 → 下一轮生效；
+ * - 其它没有热路径证据的 runtime：需重启 Worker。
  * 纯函数，导出供测试。 */
 export type ModelApplyKind = "hot" | "next-turn" | "restart";
 
 export function modelApplyKind(runtime: string): ModelApplyKind {
   if (runtime === "qwenpaw") return "hot";
   if (runtime === "deepseek-harness") return "next-turn";
+  if (runtime === "pi") return "next-turn";
   return "restart";
 }
 

@@ -63,19 +63,19 @@ try {
       "模型已保存（下一轮生效）",
     );
   });
-  ok("pi → 模型已保存（重启 Worker 后生效）", () => {
-    assert.equal(modelSaveCopyKey("pi"), "模型已保存（重启 Worker 后生效）");
+  ok("pi → 模型已保存（下一轮生效）", () => {
+    assert.equal(modelSaveCopyKey("pi"), "模型已保存（下一轮生效）");
   });
-  ok("modelApplyKind：qwenpaw=hot / deepseek-harness=next-turn / pi=restart", () => {
+  ok("modelApplyKind：qwenpaw=hot / deepseek-harness=next-turn / pi=next-turn", () => {
     assert.equal(modelApplyKind("qwenpaw"), "hot");
     assert.equal(modelApplyKind("deepseek-harness"), "next-turn");
-    assert.equal(modelApplyKind("pi"), "restart");
+    assert.equal(modelApplyKind("pi"), "next-turn");
     assert.equal(modelApplyKind("openclaw"), "restart");
   });
   ok("modelSaveNeedsRestart：仅 restart 语义 runtime 为 true", () => {
     assert.equal(modelSaveNeedsRestart("qwenpaw"), false);
     assert.equal(modelSaveNeedsRestart("deepseek-harness"), false);
-    assert.equal(modelSaveNeedsRestart("pi"), true);
+    assert.equal(modelSaveNeedsRestart("pi"), false);
     assert.equal(modelSaveNeedsRestart("openclaw"), true);
   });
   ok("copaw → 模型已保存（重启 Worker 后生效）", () => {

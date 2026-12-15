@@ -1,3 +1,10 @@
+## 0.5.2-beta9.303 (2026-12-15): Pi model save now applies on the next turn
+
+- The Pi worker bridge re-renders runtime.yaml when it changes and recycles idle room processes; model/settings/MCP values are loaded by the next room process without restarting the Worker container (runtime limits still need restart).
+- The unified model selector's save message follows the per-runtime apply table: qwenpaw immediate, DSH/Pi next-turn, others restart. `r2-restart` updated.
+- **Verification**: tsc / i18n / node `.mts` / vitest-gate / vite build; Pi image and live pending.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.303; dist rebuilt.
+
 ## 0.5.2-beta9.302 (2026-12-15): DSH model entries are no longer duplicated
 
 - The DSH dynamic plugin catalog keeps every non-model entry; `llm-*`, `agent-default-model`, `session-title-llm` model/provider entries are managed by the Worker's unified Model configuration and are no longer given a second raw model form.

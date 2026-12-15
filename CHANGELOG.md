@@ -1,3 +1,10 @@
+## 0.5.2-beta9.303（2026-12-15）：Pi 模型保存改为下一轮生效
+
+- Pi worker bridge 在 runtime.yaml 变化时重跑 renderer，并回收 idle room 进程；模型、设置、MCP 的新值由下一轮新起的 room 进程加载，无需重启 Worker 容器（运行限额仍需重启）。
+- 统一模型选择器保存提示按运行时 apply 表显示：qwenpaw 立即、DSH/Pi 下一轮、其余仍重启。`r2-restart` 回归同步。
+- **Verification**：tsc / i18n / node `.mts` / vitest-gate / vite build；Pi 镜像与 live 待验证。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.303；dist rebuilt。
+
 ## 0.5.2-beta9.302（2026-12-15）：DSH 模型条目不再重复展示
 
 - DSH 动态插件配置目录继续提供全部非模型 entry；`llm-*`、`agent-default-model`、`session-title-llm` 等模型/Provider 条目改由 Worker 统一「模型配置」选择器管理，不再在动态表单里重复一套模型输入。
