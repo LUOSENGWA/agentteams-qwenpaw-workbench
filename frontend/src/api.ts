@@ -18,6 +18,7 @@ export * from "./api/domains/chat";
 export type { InviteRoom, MemberMessage, RoomInfo, RoomInfoMember, SpawnNode, TeamFileEntry, TeamMember, TeamRoom, WorkerSpawnGroup, WorkerTreeTeam } from "./api/domains/teams";
 export { acceptInvite, fetchMemberMessages, fetchRoomInfo, fetchTeamFiles, fetchTeamsRooms, fetchTeamsStructure, fetchTeamsSync, fetchWorkerSpawns, openDm, rejectInvite } from "./api/domains/teams";
 export * from "./api/domains/workflow";
+export * from "./api/domains/projectAcl";
 export * from "./api/domains/inbox";
 export * from "./api/domains/approvals";
 export * from "./api/domains/kb";

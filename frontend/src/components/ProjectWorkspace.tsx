@@ -39,6 +39,8 @@ export interface ProjectWorkspaceProps {
   artifacts: ReactNS.ReactNode;
   /** 右栏：项目历史（快照历史 + 任务转换事件）。 */
   history: ReactNS.ReactNode;
+  /** 打开项目成员/ACL 弹窗（页面持有弹窗）；undefined = 未选中项目时隐藏。 */
+  onOpenMembers?: () => void;
   /** 右栏子 tab（持久化于 WorkbenchPage ui-state）。 */
   rightTab: WbRightTab;
   onRightTabChange: (next: WbRightTab) => void;
@@ -78,6 +80,7 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
     workflow,
     artifacts,
     history,
+    onOpenMembers,
     rightTab,
     onRightTabChange,
     railOpen,
@@ -215,6 +218,25 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
         {railTabBtn("artifacts", tr("产物"), BoxIcon)}
         {railTabBtn("history", tr("历史"), HistoryIcon)}
         <div style={{ flex: 1 }} />
+        {onOpenMembers ? (
+          <button
+            type="button"
+            onClick={onOpenMembers}
+            title={tr("项目成员")}
+            style={{
+              border: `1px solid ${t.border}`,
+              background: "transparent",
+              cursor: "pointer",
+              color: t.textSecondary,
+              borderRadius: 6,
+              fontSize: 11,
+              padding: "1px 6px",
+              lineHeight: "16px",
+            }}
+          >
+            {tr("成员")}
+          </button>
+        ) : null}
         {/* beta9.30 T5：展开大窗口 / 收起回面板（narrow tier 不显示展开—— 
             右栏已是近全屏 Drawer，无更大形态）。文案各一个字。 */}
         {canExpand ? (

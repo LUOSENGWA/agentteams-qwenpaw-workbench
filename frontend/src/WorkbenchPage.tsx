@@ -60,6 +60,10 @@ import { ProjectSidebar } from "./components/ProjectSidebar";
 import { ProjectRoomsColumn } from "./components/ProjectRoomsColumn";
 import { ProjectWorkflowPanel } from "./components/ProjectWorkflowPanel";
 import { ProjectHistoryPanel } from "./components/ProjectHistoryPanel";
+import {
+  ProjectMembersModal,
+  type ProjectMembershipContext,
+} from "./components/ProjectMembersModal";
 import { WorkflowOverviewDrawer } from "./components/WorkflowOverviewDrawer";
 import { TeamRoomsPanel } from "./components/TeamRoomsPanel";
 import { resolveTabRoute, type WbManageSection } from "./lib/tabRoute";
@@ -70,6 +74,7 @@ import {
   isTopLevelTabHiddenByCapabilities,
 } from "./lib/controllerCapabilities";
 import { normalizeRoomId } from "./lib/projectRooms";
+import { projectAclPrincipalCandidates } from "./lib/projectAcl";
 import {
   buildProjectRoomIndex,
   buildTeamRoomIndex,
@@ -225,6 +230,7 @@ export default function WorkbenchPage() {
   const [wfOverviewOpen, setWfOverviewOpen] = React.useState(false);
 
   const [projectFilesRoom, setProjectFilesRoom] = React.useState<TeamRoom | null>(null);
+  const [projectMembersOpen, setProjectMembersOpen] = React.useState(false);
   const openProjectFiles = React.useCallback(
     (room: TeamRoom) => setProjectFilesRoom(room),
     [],
@@ -1123,6 +1129,28 @@ export default function WorkbenchPage() {
       workflowEvents.find((ev) => ev.runId === selectedProjectId) ?? null,
     [workflowEvents, selectedProjectId],
   );
+  // 项目成员弹窗上下文：身份候选（Controller 名称 / Matrix 账号 / 同账号
+  // Human CR 名）与可选的人员/团队候选。人员列表在 L2 下为空（L1-only），
+  // 弹窗会退化为自由输入 principal；后端始终是权限权威。
+  const projectMembersContext = React.useMemo<ProjectMembershipContext>(
+    () => ({
+      isAdmin,
+      principalCandidates: projectAclPrincipalCandidates({
+        controllerAuthName: controllerAuth?.name,
+        matrixUserId: config?.matrix?.user_id,
+        humans: adminData?.humans,
+      }),
+      humans: (adminData?.humans ?? []).map((human) => ({
+        name: human.name,
+        ...(human.displayName ? { displayName: human.displayName } : {}),
+      })),
+      teams: (adminData?.teams ?? []).map((team) => ({
+        name: team.name,
+        ...(team.teamName ? { displayName: team.teamName } : {}),
+      })),
+    }),
+    [isAdmin, controllerAuth?.name, config?.matrix?.user_id, adminData],
+  );
   // beta9.19 F4：房间作用域 = 「点开哪个项目/子项目/群就显示哪部分的工作流」。
   // 自动作用域：项目页打开属于当前项目的房间（activeRoom ∈ 项目房间集）→
   // 工作流右栏自动切到该房间的工作流部分。房间集 = 权威 /rooms 列表
@@ -1244,6 +1272,7 @@ export default function WorkbenchPage() {
       onOpenRoom={(rid) => {
         void openRoomScoped(rid);
       }}
+      onOpenMembers={() => setProjectMembersOpen(true)}
       onOpenHistory={() => {
         setRightTab("history");
         setRailOpen(true);
@@ -1312,6 +1341,9 @@ export default function WorkbenchPage() {
       workflow={workflowRailEl}
       artifacts={artifactsRailEl}
       history={historyRailEl}
+      onOpenMembers={
+        selectedProjectEv ? () => setProjectMembersOpen(true) : undefined
+      }
       rightTab={rightTab}
       onRightTabChange={setRightTab}
       railOpen={railOpen}
@@ -2091,6 +2123,20 @@ export default function WorkbenchPage() {
         onClose={() => setAttentionOpen(false)}
         onAnswered={() => void refreshAttention(false)}
       />
+      {selectedProjectEv ? (
+        <ProjectMembersModal
+          open={projectMembersOpen}
+          projectId={selectedProjectEv.runId}
+          projectTitle={selectedProjectEv.title || selectedProjectEv.runId}
+          onClose={() => setProjectMembersOpen(false)}
+          onProjectLeft={() => {
+            setSelProject("");
+            setProjectMembersOpen(false);
+            void refreshWorkflow(true);
+          }}
+          {...projectMembersContext}
+        />
+      ) : null}
       <MobileQuickBar
         visible={quickBarVisible}
         tab={tab}

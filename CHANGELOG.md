@@ -1,3 +1,14 @@
+## 0.5.2-beta9.293（2026-12-15）：项目成员 / ACL 管理 UI
+
+- **入口**：项目概览头部「项目成员」与项目页右栏「成员」打开项目成员弹窗；所有项目成员可查看，接口缺失/不可见（404）与 403 等错误如实提示。
+- **展示**：项目所有者（含仅有历史字段、尚无直接成员行时的提示及所有者团队）、直接成员角色、团队授权 `access_mode`/`workspace_scope`，以及加载/刷新/空态/错误状态。
+- **管理（前端仅对 L1 管理员或直接 project owner/admin 显示，后端始终是权限权威）**：添加人类成员（L1 人员列表可用时给候选，否则提示原因并允许自由输入 principal 用户名/human_uid）、添加团队授权（团队候选或自由输入 + rw/ro）、修改成员角色/团队访问模式、移除成员/团队、所有者转让（仅直接 owner，二次确认，旧 owner 降为 admin）、非所有者退出（二次确认）。L1 管理员可为尚无所有者的项目添加首个 owner；不发送 `invite_to_room`，团队授权不带 role。
+- **实现**：新增 `frontend/src/lib/projectAcl.ts`（响应归一、角色/访问模式别名、身份候选与能力门控、请求体/路径构造、错误分类）、`frontend/src/api/domains/projectAcl.ts`（GET/POST/PATCH/DELETE/transfer-owner/leave）与 `frontend/src/components/ProjectMembersModal.tsx`；`ProjectOverview.tsx` / `ProjectWorkspace.tsx` / `WorkbenchPage.tsx` 接线；i18n 增补项目成员文案。
+- **测试**：新增 `frontend/tests/project-acl.test.mts`（映射/门控/请求构造/源码接线）、`frontend/tests/project-acl-api.test.mts`（HTTP 方法/路径/请求体）与 `frontend/tests/project-members-renderer.test.mts`（SSR：owner / L1 / 直接 admin / 只读 / 退出）；全量 node `.mts` 159 通过。
+- **验证**：tsc 0 / i18n 门 DICT=3920 缺0重0 / node `.mts` 159 / vitest-gate 8/8 / vite build OK（811 modules）。
+- **已知边界**：人员列表仍为 L1-only，L2 owner 以自由输入 principal 补齐；`workspace_scope` 目前仅登记展示，文件级范围执行以服务端为准；旧 ACL 行若使用 Controller 名称/Matrix 账号/Human CR 名之外的 human_uid，前端可能只显示只读（不猜测身份，后端仍校验）；无 owner 的历史项目需 L1 管理员先补齐 owner 才能执行所有权转让。
+- **版本**：plugin.json + frontend/package.json → 0.5.2-beta9.293；dist 重建。
+
 ## 0.5.2-beta9.292（2026-12-15）：AgentTeams 新品牌 Logo
 
 - **工作台内**：顶栏、首页标题等使用新的 AgentTeams 绿色 A 标识；资产为 128×128 方形画布内的透明 mark（沿用 `frontend/src/assets/agentteams-logo.svg` 路径，现有 28/24/18px 展示不拉伸）。
