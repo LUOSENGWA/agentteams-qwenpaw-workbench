@@ -1,3 +1,10 @@
+## 0.5.2-beta9.299 (2026-12-15): admin project-create owner fallback
+
+- L1 admin Matrix sessions get 401 from controller `/api/v1/me` (not a Human Matrix identity), leaving .298's owner empty. Now `/me` failure falls back to matching `matrix.user_id` against the controller human list (active) and uses the Human CR name as `owner_human_uid`; the admin session can create projects.
+- No owner is fabricated when the fallback fails; standalone creation skips the probe.
+- **Verification**: Python projects_api tests / tsc / i18n / node `.mts` / vitest-gate / vite build; QP live pending.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.299; dist rebuilt.
+
 ## 0.5.2-beta9.298 (2026-12-15): fix new-project 400 by passing human owner
 
 - The project-create proxy now resolves the logged-in human via controller `/api/v1/me` using the Matrix session token and sends `owner_human_uid` for non-standalone projects. This fixes L1 interactive sessions being seen by the service as a system principal and rejected with `owner_human_uid is required`.

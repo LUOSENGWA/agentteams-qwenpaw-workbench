@@ -1,3 +1,10 @@
+## 0.5.2-beta9.299（2026-12-15）：admin 新建项目 owner 回退解析
+
+- L1 admin 会话的 Matrix 身份对 controller `/api/v1/me` 是 401（不是 Human Matrix identity），.298 的 owner 解析仍为空。改为 `/me` 失败时用 Matrix `user_id` 匹配 controller human 列表（active），取 Human CR name 作为 `owner_human_uid`；admin 会话现在可创建项目。
+- 匹配失败仍不伪造 owner，由 service 校验报错；standalone 不探测。
+- **Verification**：Python projects_api tests / tsc / i18n / node `.mts` / vitest-gate / vite build；QP live 待验证。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.299；dist rebuilt。
+
 ## 0.5.2-beta9.298（2026-12-15）：修复新建项目缺少人类 owner 导致 400
 
 - 项目创建代理在创建项目房间后，用当前 Matrix 会话 token 通过 controller `/api/v1/me` 解析登录 human，并在 `POST /api/v1/projects` body 携带 `owner_human_uid`；修复 L1 交互会话因 controller system 身份被 service 以 `owner_human_uid is required` 拒绝的问题。

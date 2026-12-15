@@ -72,3 +72,30 @@ def test_create_project_standalone_skips_room(monkeypatch: Any) -> None:
     assert calls["post"]["owner_scope"] == "global"
     assert calls["post"]["project_room_id"] == ""
     assert "owner_human_uid" not in calls["post"]
+
+
+def test_human_name_for_matrix_matches_active_human() -> None:
+    humans = [
+        {"name": "l2-tester", "matrixUserID": "@l2-tester:hs", "phase": "Active"},
+        {"name": "admin", "matrixUserID": "@admin:hs", "phase": "Active"},
+        {"name": "gone", "matrixUserID": "@gone:hs", "phase": "Inactive"},
+    ]
+    assert projects_api._human_name_for_matrix(humans, "@admin:hs") == "admin"
+    assert projects_api._human_name_for_matrix({"humans": humans}, "@l2-tester:hs") == "l2-tester"
+    assert projects_api._human_name_for_matrix(humans, "@gone:hs") == ""
+    assert projects_api._human_name_for_matrix(humans, "@missing:hs") == ""
+
+
+def test_session_owner_human_falls_back_to_human_list_for_admin(monkeypatch: Any) -> None:
+    async def fake_get(cfg: Dict[str, Any], path: str, bearer: str) -> Any:
+        if path == "/api/v1/me":
+            return None
+        if path == "/api/v1/humans":
+            return [{"name": "admin", "matrixUserID": "@admin:hs", "phase": "Active"}]
+        return None
+
+    monkeypatch.setattr(projects_api, "_controller_get_json", fake_get)
+    assert projects_api._session_owner_human.__name__ == "_session_owner_human"
+    cfg = {"matrix": {"access_token": "tok", "user_id": "@admin:hs"}}
+    import asyncio
+    assert asyncio.run(projects_api._session_owner_human(cfg, "tok")) == "admin"

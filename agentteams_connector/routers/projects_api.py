@@ -79,40 +79,81 @@ async def _controller_post(cfg: Dict[str, Any], path: str, body: Dict[str, Any])
     raise HTTPException(status_code=502, detail=last_error or "Controller create project failed")
 
 
+async def _controller_get_json(
+    cfg: Dict[str, Any], path: str, bearer: str
+) -> Any:
+    """GET a controller path with an explicit bearer; None on any failure."""
+    token = (bearer or "").strip()
+    if not token:
+        return None
+    bases = _ordered_addresses(cfg, "controller")
+    if not bases:
+        return None
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+    for base in bases:
+        url = base.rstrip("/") + path
+        try:
+            async with GatedAsyncClient(timeout=10.0, verify=False) as client:
+                resp = await client.get(url, headers=headers)
+        except Exception:  # noqa: BLE001 - identity probes are best-effort
+            continue
+        if resp.status_code != 200:
+            continue
+        try:
+            return resp.json()
+        except Exception:  # noqa: BLE001
+            continue
+    return None
+
+
+def _human_name_for_matrix(humans: Any, matrix_user_id: str) -> str:
+    if not matrix_user_id:
+        return ""
+    items = humans
+    if isinstance(humans, dict):
+        items = humans.get("humans") or humans.get("items") or []
+    if not isinstance(items, list):
+        return ""
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        if str(item.get("matrixUserID") or "") != matrix_user_id:
+            continue
+        if str(item.get("phase") or "").lower() != "active":
+            continue
+        name = str(item.get("name") or "").strip()
+        if name:
+            return name
+    return ""
+
+
 async def _session_owner_human(cfg: Dict[str, Any], matrix_token: str) -> str:
     """Resolve the logged-in human for project ownership.
 
     The controller receives a service caller which may be a system/admin
     principal even for an interactive L1 session; project create therefore
-    needs the human owner explicitly. Use the current Matrix session token
-    to ask /api/v1/me. Any failure is non-fatal: the caller will surface the
-    service's owner_must_be_human/owner_human_uid validation instead of
-    silently inventing a principal.
+    needs the human owner explicitly. First ask /api/v1/me with the Matrix
+    session token. The L1 admin Matrix identity is not a Human Matrix
+    identity for /me, so fall back to matching matrix.user_id against the
+    controller human list (the admin session is a valid Human CR in live
+    r182). Any failure is non-fatal: the caller will surface the service's
+    owner validation instead of inventing a principal.
     """
     token = (matrix_token or "").strip()
     if not token:
         return ""
-    bases = _ordered_addresses(cfg, "controller")
-    if not bases:
-        return ""
-    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
-    for base in bases:
-        url = base.rstrip("/") + "/api/v1/me"
-        try:
-            async with GatedAsyncClient(timeout=10.0, verify=False) as client:
-                resp = await client.get(url, headers=headers)
-        except Exception:  # noqa: BLE001 - a failed identity probe must not mask create validation
-            continue
-        if resp.status_code != 200:
-            continue
-        try:
-            payload = resp.json()
-        except Exception:  # noqa: BLE001
-            continue
-        name = str(payload.get("name") or "").strip()
+    me = await _controller_get_json(cfg, "/api/v1/me", token)
+    if isinstance(me, dict):
+        name = str(me.get("name") or "").strip()
         if name:
             return name
-    return ""
+    matrix_cfg = cfg.get("matrix") or {}
+    matrix_user_id = str(matrix_cfg.get("user_id") or "").strip()
+    if not matrix_user_id:
+        return ""
+    controller_token = (_token_or_none(cfg) or token).strip()
+    humans = await _controller_get_json(cfg, "/api/v1/humans", controller_token)
+    return _human_name_for_matrix(humans, matrix_user_id)
 
 
 def build_projects_router() -> APIRouter:
