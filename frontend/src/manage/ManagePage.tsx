@@ -49,6 +49,10 @@ import FilesSection from "./FilesSection";
 import ClusterSection from "./ClusterSection";
 import Artifacts from "../components/Artifacts";
 import type { ControllerAuthStatus } from "../api/domains/settings";
+import {
+  gateManageSection,
+  type ControllerCapabilities,
+} from "../lib/controllerCapabilities";
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
@@ -73,6 +77,9 @@ export interface ManagePageProps extends ManageData {
   /** beta9.46 TOPO-Q4：controller 双认证态（L2 团队 scope 数据源 =
    *  accessibleTeams，controller /me 语义；只被产物管理全页域消费）。 */
   controllerAuth?: ControllerAuthStatus | null;
+  /** Controller 路由能力探测：旧 Controller 隐藏知识库 / 外部 Agent 新域，
+   *  深链/记忆域自动重定向回团队域（不渲染隐藏域、不回退旧 /kb 通道）。 */
+  controllerCapabilities?: ControllerCapabilities;
   /** P0-B item4：全页域渲染（原独立 tab 组件，WorkbenchPage 注入）。 */
   renderKnowledge?: () => ReactNS.ReactNode;
   renderModels?: () => ReactNS.ReactNode;
@@ -129,17 +136,27 @@ const SECTION_TITLE: Record<ManageSection, string> = {
 function ManagePage(props: ManagePageProps) {
   const t = useThemeColors();
   const tr = useT();
-  const { initialSection, onSectionChange, isAdmin, controllerAuth } = props;
+  const {
+    initialSection,
+    onSectionChange,
+    isAdmin,
+    controllerAuth,
+    controllerCapabilities,
+  } = props;
   const canManage = !!isAdmin || (controllerAuth?.state === "matrix_scoped" && (controllerAuth.permissionLevel ?? 3) <= 2);
   const nav = useManageNav(initialSection);
   // 域变更统一走 tracked（内部 state + 上抛 WorkbenchPage 持久化）。
   const { setSection: navSetSection } = nav;
   const setSection = React.useCallback(
     (s: ManageSection) => {
-      navSetSection(s);
-      onSectionChange?.(s);
+      const next = gateManageSection(
+        s,
+        controllerCapabilities,
+      ) as ManageSection;
+      navSetSection(next);
+      onSectionChange?.(next);
     },
-    [navSetSection, onSectionChange],
+    [controllerCapabilities, navSetSection, onSectionChange],
   );
   // #1407 强一致读标记：最近一次「写后强读」经上游 ETag 复核（响应带
   // X-Consistency: strong）时页头显「已同步（强一致）」；无头（端点不
@@ -274,7 +291,7 @@ function ManagePage(props: ManagePageProps) {
   }, [sectionRequest]);
 
   const {
-    section,
+    section: requestedSection,
     teamView,
     selectedTeam,
     selectedWorker,
@@ -287,6 +304,17 @@ function ManagePage(props: ManagePageProps) {
     setPeopleView,
     setClusterView,
   } = nav;
+  // 能力门控后的有效域：旧 Controller 上隐藏域一律按团队域渲染（深链、命令
+  // 面板、持久化记忆（initialSection）多入口共用同一门，绝不先渲染一帧）。
+  const section = gateManageSection(
+    requestedSection,
+    controllerCapabilities,
+  ) as ManageSection;
+
+  // 隐藏域被记忆/深链请求时，同步导航内部状态 + 上抛持久化层（回到团队域）。
+  React.useEffect(() => {
+    if (section !== requestedSection) setSection(section);
+  }, [section, requestedSection, setSection]);
 
   // P0-B item4：全页域判定（知识库/模型/自检/配置/产物管理绕过栏 grid 单栏铺满）。
   const isFullPage = (FULL_PAGE_SECTIONS as readonly string[]).includes(section);
@@ -705,7 +733,12 @@ function ManagePage(props: ManagePageProps) {
         >
           {cols >= 2 && railOpen ? (
             <div style={paneStyle}>
-              <ManageRail section={section} onSelect={setSection} isAdmin={isAdmin} />
+              <ManageRail
+                section={section}
+                onSelect={setSection}
+                isAdmin={isAdmin}
+                capabilities={controllerCapabilities}
+              />
             </div>
           ) : null}
           <div style={paneStyle}>{renderFullPage()}</div>
@@ -731,6 +764,7 @@ function ManagePage(props: ManagePageProps) {
                 onSelect={setSection}
                 collapsed={cols === 4 && !railOpen}
                 isAdmin={isAdmin}
+                capabilities={controllerCapabilities}
               />
             </div>
           ) : null}
@@ -762,6 +796,7 @@ function ManagePage(props: ManagePageProps) {
               setRailPersist(false);
             }}
             isAdmin={isAdmin}
+            capabilities={controllerCapabilities}
           />
         </antd.Drawer>
       ) : null}

@@ -90,6 +90,9 @@ interface HomePageProps {
   inboxUnread?: number;
   /** ：全局搜索快捷入口（搜消息和群聊）。 */
   onGlobalSearch?: () => void;
+  /** Controller 具备 knowledge service 路由时才显示知识库快捷入口；
+   *  默认 true（旧调用/测试无需改动）。 */
+  knowledgeAvailable?: boolean;
 }
 
 /** 首页 = 全局总览（进门先看卡片，团队/群聊才是第二个 tab）。 */
@@ -110,6 +113,7 @@ function HomePage(props: HomePageProps) {
     treeSource = "",
     inboxUnread = 0,
     onGlobalSearch,
+    knowledgeAvailable = true,
   } = props;
   const t = useThemeColors();
   const tr = useT();
@@ -509,12 +513,14 @@ function HomePage(props: HomePageProps) {
             desc={inboxUnread > 0 ? tr("有 {n} 条通知", { n: inboxUnread }) : tr("审批与房间 @你")}
             onClick={() => onGotoTab("inbox")}
           />
-          <QuickBtn
-            icon={<NotesIcon size={20} />}
-            label={tr("知识库")}
-            desc={tr("团队知识一屏览")}
-            onClick={() => onGotoTab("knowledge")}
-          />
+          {knowledgeAvailable ? (
+            <QuickBtn
+              icon={<NotesIcon size={20} />}
+              label={tr("知识库")}
+              desc={tr("团队知识一屏览")}
+              onClick={() => onGotoTab("knowledge")}
+            />
+          ) : null}
           <QuickBtn
             icon={<BoltIcon size={20} />}
             label={tr("技能中心")}

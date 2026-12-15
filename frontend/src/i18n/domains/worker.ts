@@ -116,6 +116,8 @@ export const workerDict: Record<string, { en: string }> = {
   },
   // ── Worker DSH 插件面板（deepseek-harness 运行时 profile 插件通道）──
   "Worker 插件（DSH）": { en: "Worker Plugins (DSH)" },
+  "DSH 功能配置": { en: "DSH feature configuration" },
+  "DSH 原生配置项（下一轮生效）": { en: "DSH native settings (apply on the next turn)" },
   "Profile schema（只读）": { en: "Profile schema (read-only)" },
   "schema sha256：{hash}": { en: "schema sha256: {hash}" },
   "{n} entries": { en: "{n} entries" },

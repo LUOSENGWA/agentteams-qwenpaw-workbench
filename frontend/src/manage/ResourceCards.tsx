@@ -42,6 +42,8 @@ import {
   fetchRuntimeSurface,
   MemberConfigError,
   probeWorkspaceFilesSupported,
+  probeWorkerDshCapabilities,
+  type WorkerDshCapabilities,
 } from "../api";
 import WorkerEnvPanel from "../components/WorkerEnvPanel";
 import WorkerHeartbeatPanel from "../components/WorkerHeartbeatPanel";
@@ -122,6 +124,8 @@ export default function ResourceCards({
   // P8c：非 qwenpaw 运行时先探一次 surface（该运行时有没有配置面）。
   // 有 → 显示「运行配置」卡（surface 驱动）；404/405 → 不显示该卡。
   const nonQwenpawRuntime = isQwenpawOnlyDisabled(worker.runtime);
+  const isDshRuntime =
+    (worker.runtime ?? "").trim().toLowerCase() === "deepseek-harness";
   const [surfaceReady, setSurfaceReady] = React.useState(false);
   const [surface, setSurface] = React.useState<RuntimeSurface | null>(null);
   // 插件/包写操作会改变运行时配置面（新增或移除 face）。面板成功后回调
@@ -232,6 +236,38 @@ export default function ResourceCards({
       alive = false;
     };
   }, [nonQwenpawRuntime, worker.name]);
+
+  // DSH 插件库存 / entry-surface 能力探测（#1780）：只把「Controller 路由
+  // 缺失」判为 unsupported（后端 404 → controller_too_old）；鉴权/网络抖动
+  // 为 unknown，保持现有 UI（不误隐藏）。隐藏库存面板时 entry-surface 配置
+  // 仍保留（另起「DSH 功能配置」卡，不隐藏旧 shape 回退的配置面）。
+  const [dshCapabilities, setDshCapabilities] =
+    React.useState<WorkerDshCapabilities>({
+      plugins: "unknown",
+      entrySurface: "unknown",
+    });
+  React.useEffect(() => {
+    if (!isDshRuntime || !worker.name) {
+      setDshCapabilities({ plugins: "unknown", entrySurface: "unknown" });
+      return;
+    }
+    let alive = true;
+    setDshCapabilities({ plugins: "unknown", entrySurface: "unknown" });
+    void probeWorkerDshCapabilities(worker.name)
+      .then((caps) => {
+        if (alive) setDshCapabilities(caps);
+      })
+      .catch(() => {
+        /* 网络/鉴权未知：保持 unknown（不隐藏） */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [isDshRuntime, worker.name]);
+  const dshPluginsUnsupported =
+    isDshRuntime && dshCapabilities.plugins === "unsupported";
+  const dshEntrySurfaceUnsupported =
+    isDshRuntime && dshCapabilities.entrySurface === "unsupported";
 
   const envCount = React.useMemo(
     () => Object.keys(worker.env ?? {}).length,
@@ -383,19 +419,26 @@ export default function ResourceCards({
     // LLM 调优卡 = QwenPaw 原生能力（重试/限流/流式超时）。OpenClaw /
     // Hermes 的等价字段在各自 surface 里（models/gateway/agent face），
     // 由「运行配置」渲染，不再重复一张卡。
-    list.push(
-      {
-        id: "llm",
-        title: tr("LLM 调优"),
-        desc: tr("重试 / 限流 + 流式超时（流式组热生效）"),
-        icon: BrainIcon,
-        width: 720,
-        qwenpawOnly: true,
-      },
-      {
+    list.push({
+      id: "llm",
+      title: tr("LLM 调优"),
+      desc: tr("重试 / 限流 + 流式超时（流式组热生效）"),
+      icon: BrainIcon,
+      width: 720,
+      qwenpawOnly: true,
+    });
+    // DSH 插件库存卡：Controller 无 dsh-plugins 且无 dsh-config-surface 时
+    // 整卡隐藏；仅有 dsh-config-surface 时降级为「DSH 功能配置」卡（保留
+    // entry-surface 配置，只是不再显示插件库存/安装入口）。
+    if (!(dshPluginsUnsupported && dshEntrySurfaceUnsupported)) {
+      list.push({
         id: "plugins",
-        title: tr("Worker 插件"),
-        desc: tr("qwenpaw：插件表（只读）· pi：包声明模型 · dsh：profile 插件通道"),
+        title: dshPluginsUnsupported
+          ? tr("DSH 功能配置")
+          : tr("Worker 插件"),
+        desc: dshPluginsUnsupported
+          ? tr("DSH 原生配置项（下一轮生效）")
+          : tr("qwenpaw：插件表（只读）· pi：包声明模型 · dsh：profile 插件通道"),
         icon: BrickIcon,
         width: 720,
         // 双模型卡（01号 §7 定案）：qwenpaw → WorkerPluginsPanel（只读
@@ -403,17 +446,17 @@ export default function ResourceCards({
         // pi → WorkerPackagesPanel（包栈 + install/remove/update，
         // Controller 代理 worker bridge 管理面）；其余非 qwenpaw runtime
         // → 诚实空态「通道未接」。故不再 qwenpawOnly（16.31 过滤不适用）。
-      },
-      {
-        id: "upgrade",
-        title: tr("运行时升级"),
-        desc: tr("QwenPaw 运行时就地升级（L1 · 二次确认）"),
-        icon: MonitorIcon,
-        width: 900,
-        // QwenPaw-only：升级对象 = 容器内 QwenPaw 运行时。
-        qwenpawOnly: true,
-      },
-    );
+      });
+    }
+    list.push({
+      id: "upgrade",
+      title: tr("运行时升级"),
+      desc: tr("QwenPaw 运行时就地升级（L1 · 二次确认）"),
+      icon: MonitorIcon,
+      width: 900,
+      // QwenPaw-only：升级对象 = 容器内 QwenPaw 运行时。
+      qwenpawOnly: true,
+    });
     // 16.31 运行时过滤：非 qwenpaw → 去掉 QwenPaw-only 卡（通用卡保留；
     // 极端组合下全空 = 空 grid，布局自适应不塌，面板内部 gate 仍兜底）。
     // 0.5.1-beta1.3：L2（!hasToken）再滤掉 L1 管理面卡（cfg/llm/upgrade）。
@@ -425,7 +468,7 @@ export default function ResourceCards({
           bucketHasFields[c.id] === true,
       )
       .filter((c) => (canManage || hasToken) || !L1_ONLY_CARD_IDS.has(c.id));
-  }, [worker.envEditable, worker.env, worker.mcpServers, worker.skills, worker.runtime, worker.name, envCount, tr, nonQwenpawRuntime, surfaceReady, bucketHasFields, wfilesSupported, hasToken]);
+  }, [worker.envEditable, worker.env, worker.mcpServers, worker.skills, worker.runtime, worker.name, envCount, tr, nonQwenpawRuntime, surfaceReady, bucketHasFields, wfilesSupported, hasToken, dshPluginsUnsupported, dshEntrySurfaceUnsupported]);
 
   // 16.31：切 worker（运行时/envEditable 变化）后已打开的卡若被过滤掉
   // → 关掉弹窗（防 openCard 悬空 = 空标题空内容 Modal）。
@@ -542,6 +585,7 @@ export default function ResourceCards({
               <WorkerDshPluginsPanel
                 worker={worker}
                 sheet
+                featuresOnly={dshPluginsUnsupported}
                 onChanged={refreshSurface}
               />
             );
@@ -672,7 +716,14 @@ export default function ResourceCards({
           return null;
       }
     },
-    [worker, hasToken, onOpenSettings, nonQwenpawRuntime, refreshSurface],
+    [
+      worker,
+      hasToken,
+      onOpenSettings,
+      nonQwenpawRuntime,
+      refreshSurface,
+      dshPluginsUnsupported,
+    ],
   );
 
   const open = openCard ? cards.find((c) => c.id === openCard) ?? null : null;

@@ -21,8 +21,10 @@
  * 动词映射），本面板不重复判定（400/403/409 原样透传展示）。
  *
  * 诚实降级：Controller 端点 404 → 后端 200 {available:false,
- * reason:"controller_too_old"} → 一行 info 提示；无 token →
- * reason:"no_token" 同款降级；initialized=false → 「profile 尚未初始化」
+ * reason:"controller_too_old"}。DSH 插件库存面板是 #1780 新功能：上层
+ * 已按能力探测把该卡降级/隐藏（featuresOnly 仅保留 entry-surface 配置），
+ * 本面板对 controller_too_old 不再显示 info 提示；无 token →
+ * reason:"no_token" 降级提示；initialized=false → 「profile 尚未初始化」
  * 空态（worker 从未以 DSH headless profile 启动过）。
  *
  * 纪律：React/antd 取宿主（window.QwenPaw.host）；i18n 键全量注册 en。
@@ -98,12 +100,17 @@ function WorkerDshPluginsPanel({
   worker,
   sheet,
   onChanged,
+  featuresOnly = false,
 }: {
   worker: WorkerInfo;
   /** 竖屏弹窗模式（NarrowSheet 承载）：去卡片外框，内容零改动。 */
   sheet?: boolean;
   /** 写成功后的通知：让父级重探测运行时 surface（插件集合可能改变配置面）。 */
   onChanged?: () => void;
+  /** Controller 无 DSH 插件端点（#1780 旧 Controller）：隐藏插件库存面板
+   *  与 controller_too_old 提示，只保留 DSH entry-surface 配置（旧 shape
+   *  回退，非新页面）。 */
+  featuresOnly?: boolean;
 }) {
   const tr = useT();
   const t = useThemeColors();
@@ -634,9 +641,9 @@ function WorkerDshPluginsPanel({
       open={open}
       sheet={sheet}
       icon={<PackageIcon size={13} />}
-      title={tr("Worker 插件（DSH）")}
+      title={featuresOnly ? tr("DSH 功能配置") : tr("Worker 插件（DSH）")}
       titleExtra={
-        available && data?.initialized !== false ? (
+        !featuresOnly && available && data?.initialized !== false ? (
           <antd.Tag style={{ marginInlineEnd: 0, fontSize: 10 }}>
             {plugins.length}
           </antd.Tag>
@@ -646,7 +653,7 @@ function WorkerDshPluginsPanel({
       onCollapse={() => setOpen(false)}
       headerExtra={
         <>
-          {available && data?.initialized !== false ? (
+          {!featuresOnly && available && data?.initialized !== false ? (
             <span style={{ fontSize: 11, color: t.textSecondary }}>
               {tr("共 {n} 个 · 激活 {m} 个", {
                 n: plugins.length,
@@ -668,7 +675,10 @@ function WorkerDshPluginsPanel({
       }
     >
       {/* 诚实降级：controller 未注册该端点（404）/ 无 token → 一行提示。 */}
-      {unavailable && data ? (
+      {!featuresOnly &&
+      unavailable &&
+      data &&
+      data.reason !== "controller_too_old" ? (
         <antd.Alert
           type={
             data.reason === "controller_too_old" || data.reason === "no_token"
@@ -688,7 +698,7 @@ function WorkerDshPluginsPanel({
         />
       ) : null}
       {fetchErr ? <antd.Alert type="warning" showIcon message={fetchErr} /> : null}
-      {opResult ? (
+      {!featuresOnly && opResult ? (
         <antd.Alert
           type={opResult.ok ? "success" : "warning"}
           showIcon
@@ -703,7 +713,7 @@ function WorkerDshPluginsPanel({
         />
       ) : null}
       {/* 异步任务进行中：running（pnpm 执行）/ restarting（应用重启）。 */}
-      {taskActive ? (
+      {!featuresOnly && taskActive ? (
         <antd.Alert
           type="info"
           showIcon
@@ -724,7 +734,7 @@ function WorkerDshPluginsPanel({
         <antd.Skeleton active title={false} paragraph={{ rows: 2 }} />
       ) : null}
       {/* 安装行（读成功且 profile 已初始化后可用）：spec 输入 + 安装按钮。 */}
-      {!loading && available && data?.initialized !== false ? (
+      {!featuresOnly && !loading && available && data?.initialized !== false ? (
         <div
           style={{
             display: "flex",
@@ -757,19 +767,19 @@ function WorkerDshPluginsPanel({
         </div>
       ) : null}
       {/* 空态：profile 尚未初始化。 */}
-      {!loading && available && data?.initialized === false ? (
+      {!featuresOnly && !loading && available && data?.initialized === false ? (
         <div style={{ fontSize: 12, color: t.textSecondary }}>
           {tr("worker 的 DSH profile 尚未初始化（从未以 headless DSH profile 启动过）")}
         </div>
       ) : null}
       {/* 空态：已初始化但无插件。 */}
-      {!loading && available && data?.initialized !== false && plugins.length === 0 ? (
+      {!featuresOnly && !loading && available && data?.initialized !== false && plugins.length === 0 ? (
         <div style={{ fontSize: 12, color: t.textSecondary }}>
           {tr("该 worker 的 DSH profile 未安装任何插件")}
         </div>
       ) : null}
       {/* 激活 bundles + cordis.patch.yml 原文（折叠）。 */}
-      {!loading && available && data?.initialized !== false && data.bundles?.length ? (
+      {!featuresOnly && !loading && available && data?.initialized !== false && data.bundles?.length ? (
         <div style={{ fontSize: 11, marginBottom: 6 }}>
           <span style={{ color: t.textSecondary }}>{tr("激活 bundles")}</span>
           <span style={{ fontFamily: "monospace", marginLeft: 4 }}>
@@ -777,7 +787,7 @@ function WorkerDshPluginsPanel({
           </span>
         </div>
       ) : null}
-      {!loading && available && data?.initialized !== false && textOf(data.patchLayerRaw) ? (
+      {!featuresOnly && !loading && available && data?.initialized !== false && textOf(data.patchLayerRaw) ? (
         <antd.Collapse
           size="small"
           style={{ marginBottom: 8 }}
@@ -794,7 +804,7 @@ function WorkerDshPluginsPanel({
           ]}
         />
       ) : null}
-      {!loading && available && data?.initialized !== false && plugins.length > 0 ? (
+      {!featuresOnly && !loading && available && data?.initialized !== false && plugins.length > 0 ? (
         <antd.Table
           size="small"
           rowKey={(row: WorkerDshPluginEntry, index?: number) =>

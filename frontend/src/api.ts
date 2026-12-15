@@ -34,3 +34,4 @@ export * from "./api/domains/externalAgent";
 export * from "./api/domains/meta";
 export * from "./api/domains/diagnostics";
 export * from "./api/domains/cluster";
+export * from "./api/domains/capabilities";

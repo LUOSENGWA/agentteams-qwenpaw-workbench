@@ -36,6 +36,10 @@ import {
   WrenchIcon,
 } from "../components/icons";
 import type { ManageSection } from "./useManageNav";
+import {
+  isManageSectionHiddenByCapabilities,
+  type ControllerCapabilities,
+} from "../lib/controllerCapabilities";
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
@@ -83,6 +87,7 @@ export default function ManageRail({
   onSelect,
   collapsed = false,
   isAdmin = true,
+  capabilities,
 }: {
   section: ManageSection;
   onSelect: (s: ManageSection) => void;
@@ -92,6 +97,8 @@ export default function ManageRail({
   /** 四栏收起态（16.30）：icon-only，按钮居中（56px 栏），
    * title/aria-label 承载标签；非收起态行为完全不变。 */
   collapsed?: boolean;
+  /** Controller 能力探测结果（旧 Controller 隐藏知识库 / 外部 Agent 新域）。 */
+  capabilities?: ControllerCapabilities;
 }) {
   const t = useThemeColors();
   const tr = useT();
@@ -100,7 +107,11 @@ export default function ManageRail({
       aria-label={tr("管理导航")}
       style={{ display: "flex", flexDirection: "column", gap: 4, width: "100%" }}
     >
-      {RAIL_ITEMS.filter((item) => !item.adminOnly || isAdmin).map(
+      {RAIL_ITEMS.filter(
+        (item) =>
+          (!item.adminOnly || isAdmin) &&
+          !isManageSectionHiddenByCapabilities(item.key, capabilities),
+      ).map(
         ({ key, label, Icon }) => {
         const active = section === key;
         return (

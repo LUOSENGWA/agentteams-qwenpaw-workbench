@@ -33,7 +33,7 @@ import WorkerChats from "./components/WorkerChats";
 import ManagePage from "./manage/ManagePage";
 import SkillCenter from "./components/SkillCenter";
 import JoinSection from "./components/JoinSection";
-import type { ManageSectionRequest } from "./manage/useManageNav";
+import type { ManageSection, ManageSectionRequest } from "./manage/useManageNav";
 import { AttentionDecisionModal } from "./components/AttentionDecisionModal";
 import ControllerTokenGate from "./components/ControllerTokenGate";
 import { TeamIcon, HomeIcon, MessageIcon, BellIcon, SearchIcon, FolderIcon, TargetIcon, TopologyIcon, DoorIcon } from "./components/icons";
@@ -63,6 +63,12 @@ import { ProjectHistoryPanel } from "./components/ProjectHistoryPanel";
 import { WorkflowOverviewDrawer } from "./components/WorkflowOverviewDrawer";
 import { TeamRoomsPanel } from "./components/TeamRoomsPanel";
 import { resolveTabRoute, type WbManageSection } from "./lib/tabRoute";
+import {
+  gateManageSection,
+  gateTopLevelTab,
+  isManageSectionHiddenByCapabilities,
+  isTopLevelTabHiddenByCapabilities,
+} from "./lib/controllerCapabilities";
 import { normalizeRoomId } from "./lib/projectRooms";
 import {
   buildProjectRoomIndex,
@@ -324,6 +330,7 @@ export default function WorkbenchPage() {
     controllerAuth,
     refreshControllerAuth,
     isAdmin,
+    controllerCapabilities,
     refreshAdmin,
     attention,
     refreshAttention,
@@ -583,12 +590,24 @@ export default function WorkbenchPage() {
     React.useState<ManageSectionRequest | null>(null);
   const requestManageSection = React.useCallback(
     (s: ManageSectionRequest) => {
-      setManageSectionReq(s);
-      setManageSection(typeof s === "string" ? s : s.section);
+      // 新功能域在旧 Controller 上不可用：深链请求直接落到兼容的团队域，
+      // 既不下发隐藏域，也不回退任何旧通道（如旧 /kb/*）。
+      const gated: ManageSectionRequest =
+        typeof s === "string"
+          ? (gateManageSection(s, controllerCapabilities) as ManageSection)
+          : {
+              ...s,
+              section: gateManageSection(
+                s.section,
+                controllerCapabilities,
+              ) as ManageSection,
+            };
+      setManageSectionReq(gated);
+      setManageSection(typeof gated === "string" ? gated : gated.section);
       setTab("team");
       scrollTabIntoView("team");
     },
-    [setManageSection, setTab, scrollTabIntoView],
+    [controllerCapabilities, setManageSection, setTab, scrollTabIntoView],
   );
   // P0-B item4：ManagePage 域变更上抛（稳定引用，不击穿 React.memo）。
   const handleManageSectionChange = React.useCallback(
@@ -701,10 +720,18 @@ export default function WorkbenchPage() {
         void refreshWorkflow(true);
         setTaskBoardOpen(true);
       }
-      setTab(route.tab);
-      scrollTabIntoView(route.tab);
+      const targetTab = gateTopLevelTab(route.tab, controllerCapabilities);
+      setTab(targetTab);
+      scrollTabIntoView(targetTab);
     },
-    [setRightTab, requestManageSection, setTab, scrollTabIntoView, refreshWorkflow],
+    [
+      controllerCapabilities,
+      setRightTab,
+      requestManageSection,
+      setTab,
+      scrollTabIntoView,
+      refreshWorkflow,
+    ],
   );
   const openManageSection = React.useCallback(
     // 与 navigateToTab 同一条 sectionRequest 深链通道：ManagePage 被 rc-tabs
@@ -820,10 +847,11 @@ export default function WorkbenchPage() {
   const quickBarVisible = useQuickBarVisible();
   const handleQuickBarSelect = React.useCallback(
     (key: string) => {
-      setTab(key);
-      scrollTabIntoView(key);
+      const target = gateTopLevelTab(key, controllerCapabilities);
+      setTab(target);
+      scrollTabIntoView(target);
     },
-    [setTab, scrollTabIntoView],
+    [controllerCapabilities, setTab, scrollTabIntoView],
   );
 
   // R2 显式跳转：跳转完成（定位高亮 / /context 兜底）→ 先释放 pending
@@ -906,6 +934,24 @@ export default function WorkbenchPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [manageSection, isAdmin, configLoadState]);
+
+  // 能力门控的持久化域：知识库 / 外部 Agent 在旧 Controller 上不存在。
+  // 深层只改 state 不够（rc-tabs 保活），同时把持久化记忆改回兼容的团队域。
+  React.useEffect(() => {
+    if (
+      isManageSectionHiddenByCapabilities(manageSection, controllerCapabilities)
+    ) {
+      setManageSection("team");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [manageSection, controllerCapabilities, setManageSection]);
+
+  // 「接入/纳管」是 .290 新入口：Controller 无外部 Agent 路由时 tab 隐藏，
+  // 持久化的 join tab / 深链自动落回首页（不出现空内容区）。
+  React.useEffect(() => {
+    const target = gateTopLevelTab(tab, controllerCapabilities);
+    if (target !== tab) setTab(target);
+  }, [tab, controllerCapabilities, setTab]);
 
   // P6：聊天双元素提取（宽/窄屏两分支共用一份 JSX——props 长，禁止复制）。
   // 17.6：key=room_id——per-room 隔离锚：换房即整树 remount，房内状态
@@ -1337,6 +1383,7 @@ export default function WorkbenchPage() {
           onSectionChange={handleManageSectionChange}
           isAdmin={isAdmin}
           controllerAuth={controllerAuth}
+          controllerCapabilities={controllerCapabilities}
           renderKnowledge={() => (
             <KnowledgeBase refreshTick={knowledgeTick} />
           )}
@@ -1731,6 +1778,10 @@ export default function WorkbenchPage() {
           { key: "join", label: tabLabel(DoorIcon, tr("接入/纳管")) },
           { key: "inbox", label: tabLabel(BellIcon, tr("通知")) },
         ]
+          .filter(
+            (item) =>
+              !isTopLevelTabHiddenByCapabilities(item.key, controllerCapabilities),
+          )
           .map((item) => {
           const active = tab === item.key;
           return (
@@ -1887,17 +1938,27 @@ export default function WorkbenchPage() {
                 onDm={handleDmStable}
                 treeSource={treeSource}
                 inboxUnread={inboxUnread}
+                knowledgeAvailable={
+                  !isManageSectionHiddenByCapabilities(
+                    "knowledge",
+                    controllerCapabilities,
+                  )
+                }
                 onGlobalSearch={openGlobalSearch}
               />
             ),
           },
           { key: "projects", label: tr("项目"), children: projectTabChildren },
           { key: "team", label: tr("管理"), children: teamTabChildren },
-          {
-            key: "join",
-            label: tr("接入/纳管"),
-            children: <JoinSection />,
-          },
+          ...(isTopLevelTabHiddenByCapabilities("join", controllerCapabilities)
+            ? []
+            : [
+                {
+                  key: "join",
+                  label: tr("接入/纳管"),
+                  children: <JoinSection />,
+                },
+              ]),
           {
             key: "inbox",
             label: (
@@ -2033,6 +2094,11 @@ export default function WorkbenchPage() {
       <MobileQuickBar
         visible={quickBarVisible}
         tab={tab}
+        hiddenKeys={
+          isTopLevelTabHiddenByCapabilities("join", controllerCapabilities)
+            ? ["join"]
+            : undefined
+        }
         onSelect={handleQuickBarSelect}
       />
     </main>

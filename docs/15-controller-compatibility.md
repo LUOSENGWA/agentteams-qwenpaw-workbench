@@ -58,6 +58,20 @@
 - `GET /api/v1/tasks/recoverable`（中断任务可恢复性）：**存在性取决于 Controller 世代**——night-line（d41 alpha10.21 实测 = 403 契约体，要求 worker/team-leader 服务账号身份）= 已注册；**mainline@c4d29479b（1.2.9+ 世代）= 未注册（ml1 实测 404）**。工作台未消费（前端无调用点），两种世代下均不进入上表消费矩阵；此处仅说明端点存在性。
 - 「旧 Controller」= v1.2.7 及更早任一版本；缺失时一律「隐藏或原样显示错误码」——不崩、不编造数据。
 
+## 0.5.2-beta9.288 起的路由能力门控（旧 Controller 隐藏新功能）
+
+从 0.5.2-beta9.288（知识库）、beta9.290（接入/纳管 + 外部 Agent）起，工作台对依赖新 Controller 路由的**新功能入口**做路由能力探测：**只按路由是否存在判定，不用版本号**。探测经工作台 Controller 代理执行；结果在前端缓存，配置 revision 变化（保存 / 验证 / 登录）时重新探测。旧 Controller 上这些新功能入口不渲染；旧 Controller 兼容的核心功能（项目 / 团队 / Worker 详情 / 聊天等）不受影响。
+
+| 新功能（工作台 UI 位置） | 探测端点（经 Controller 代理） | 隐藏判定 | 其他结果（鉴权 / 网络 / 5xx） |
+|------|------|------|------|
+| 知识库（0.5.2-beta9.288；管理 → 知识库、首页快捷入口） | `GET /api/v1/knowledge/scopes` | 404/405 → 隐藏：管理 rail 行不渲染，保存的管理域或深链重定向到团队域；**不回退旧 `/agentteams-proxy/kb/*` 文件通道** | 仍视为可用（不因 401/403/503/网络抖动隐藏） |
+| 接入/纳管顶层 tab + 管理 → 外部 Agent（0.5.2-beta9.290） | `GET /api/v1/agents` | 404 → 隐藏（顶层 tab、移动端快捷入口、管理 rail 行、管理域 / 深链重定向到首页 / 团队域） | 200 与 405 视为可用（405 = 路由存在：上游 #1811 当前只有 POST /agents 与 GET /agents/{id}，暂无 GET 列表方法）；401/403/5xx/网络不隐藏 |
+| DSH 插件库存面板（Worker 详情 → 插件；上游 #1780） | 逐 Worker `GET /api/v1/workers/{worker}/dsh-plugins`（404 → 代理 `available:false, reason=controller_too_old`） | 路由缺失 → 不渲染 DSH 插件库存面板（含 `controller_too_old` 提示）；若该 Worker 还有 `dsh-config-surface` 配置面，则只保留「DSH 功能配置」入口 | 鉴权 / 网络等无法判定缺失时不隐藏 |
+
+- DSH entry-surface 配置面（`dsh-config-surface`）保留旧 shape 回退，不因 DSH 插件库存端点缺失而隐藏；只有 `dsh-plugins` 与 `dsh-config-surface` 都缺失时，DSH 插件 / 配置卡才整体不出现。
+- 这些探测只决定**新功能入口是否渲染**，不会改变旧 Controller 上核心功能的可用性，也不会触发任何旧通道回退。
+- 401/403/5xx/网络失败不等于「路由不存在」：这些结果不会隐藏功能，避免因鉴权或网络抖动误伤新 Controller。
+
 ## task/v1 代际（TaskForge cutover 栈）
 
 > 上表（v1.2.3→v1.2.8）= **legacy 代际**的端点线。task/v1 代际的端点取决于栈是否启用 TaskForge 网关与切流开关，与具体 v1.2.x tag 正交。工作台 0.5.2-beta9.x 系列**实际消费**以下 task/v1 代际端点（三形态 = main 线 / night-legacy 线 / night+cutover 网关切流线；明细以三层审计 `state/r1-2/WB-API-AUDIT-20261123.md` §1/§2 总表为准）：
@@ -80,11 +94,10 @@
 
 ### 契约缺口探测（诚实降级）
 
-前端会主动探测、但**两线控制器均未实现**的端点（整树核实无此路径；前端 by-design 对 404 优雅降级，不抛错）：
+前端会主动探测、缺失时不抛错的端点（知识库 `scopes` 的路由能力门控见上一节）：
 
 | 探测端点 | UI 用途 | 探测结果处理 |
 |------|------|------|
-| `GET /api/v1/knowledge/scopes` | 知识库知识范围探测 | 404 / 其他错误 → 分类降级展示，不抛错 |
 | `GET /api/v1/model-access?worker=` | 单 Worker 模型授权信息 | 404 → 降级为「无授权信息」（`unsupported=true`），UI 不炸 |
 
 这类探测属「诚实降级」设计：**端点缺失不算错误**；上游实现后对应 UI 自动点亮。
@@ -92,5 +105,6 @@
 ## 规则（工作台侧无版本门）
 
 - 工作台**不做版本门**：一律「数据在才渲染，不在就不渲染」——旧 Controller 上新功能 = 不可见（不是报错），新 Controller 上老功能 = 全可见。
+- 依赖新路由的新功能入口使用路由能力探测：知识库 / 接入纳管 / 外部 Agent / DSH 插件库存按上表隐藏；401/403/5xx/网络失败不隐藏；知识库入口不提供旧的 `/agentteams-proxy/kb/*` 回退。
 - 升级 Controller 不需要重装/升级工作台插件：端点出现后，对应 UI 自动点亮（频道子 tab 有内置 404 占位卡过渡）。
 - 上表「上游 #号」= AgentTeams 上游 PR 号；commit 号 = 合并进 main 的引用点（2026-09-19 核）。

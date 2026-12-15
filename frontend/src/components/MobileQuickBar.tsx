@@ -41,11 +41,14 @@ export function MobileQuickBar(props: {
   visible: boolean;
   tab: string;
   onSelect: (key: string) => void;
+  /** 旧 Controller 上被能力门隐藏的 tab（如 join）从移动端快捷条移除。 */
+  hiddenKeys?: readonly string[];
 }) {
   const tr = useT();
   const t = useThemeColors();
-  const { visible, tab, onSelect } = props;
+  const { visible, tab, onSelect, hiddenKeys } = props;
   if (!visible) return null;
+  const hidden = new Set(hiddenKeys ?? []);
   return (
     <nav
       aria-label={tr("移动端快捷入口")}
@@ -63,7 +66,7 @@ export function MobileQuickBar(props: {
         borderTop: `1px solid ${t.border}`,
       }}
     >
-      {QUICK_BAR_ITEMS.map((item) => {
+      {QUICK_BAR_ITEMS.filter((item) => !hidden.has(item.key)).map((item) => {
         const Icon = ICONS[item.key];
         const active = tab === item.key;
         return (

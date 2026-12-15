@@ -18,6 +18,7 @@ import {
   fetchAuthStatus,
   fetchControllerAuth,
   fetchAttention,
+  probeControllerCapabilities,
   resolveAttentionRoom,
   type AdminData,
   type AttentionAnsweredRecord,
@@ -38,6 +39,13 @@ import { sameSnapshot, useCachedPolling } from "./hooks/useCachedPolling";
 import { usePendingStore } from "./pending/store";
 import { attentionPendingKind, detectMultiSelect } from "./pending/parse";
 import type { PendingItem } from "./pending/types";
+import {
+  mergeControllerCapabilityProbe,
+  shouldProbeControllerCapabilities,
+  UNKNOWN_CONTROLLER_CAPABILITIES,
+  controllerCapabilityCacheKey,
+  type ControllerCapabilities,
+} from "./lib/controllerCapabilities";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -531,6 +539,36 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
     : hasExplicitCtlToken;
   const isAdmin = controllerAuth ? controllerAuth.admin : hasExplicitCtlToken;
 
+  // 新功能能力探测（知识库 service / 外部 Agent API）：只按路由存在性判定，
+  // 不做版本号门；配置 + controller 认证就绪后探测，config_rev 变化（保存/
+  // 验证/登录）时换缓存 key 重新探测。未知（401/403/网络）保留既有状态，
+  // 不因此隐藏可能存在的功能。
+  const capabilityCacheKey = controllerCapabilityCacheKey(
+    config?.config_rev,
+    controllerAuth,
+  );
+  const controllerCapabilityProbeReady = shouldProbeControllerCapabilities(
+    configLoadState,
+    controllerAuth,
+  );
+  const [controllerCapabilities, setControllerCapabilities] =
+    React.useState<ControllerCapabilities>(UNKNOWN_CONTROLLER_CAPABILITIES);
+  React.useEffect(() => {
+    if (!controllerCapabilityProbeReady) return;
+    let alive = true;
+    void probeControllerCapabilities(capabilityCacheKey)
+      .then((caps) => {
+        if (!alive) return;
+        setControllerCapabilities((prev) => mergeControllerCapabilityProbe(prev, caps));
+      })
+      .catch(() => {
+        /* 连接器重载窗口等：保上次能力，不把未知当 unsupported */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [controllerCapabilityProbeReady, capabilityCacheKey]);
+
   // attention 决策面（读聚合）——30s 静默轮询，hasControllerAuth 门控
   // （无任何 Controller 凭证时后端恒 502，轮询无意义）。badge/全局弹窗/P2「待
   // 决策」页共用此数据源（全局数据，不绑任何 tab）。失败保旧值（网络抖动
@@ -715,6 +753,7 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
     refreshControllerAuth,
     hasControllerAuth,
     isAdmin,
+    controllerCapabilities,
     refreshAdmin,
     attention,
     refreshAttention,

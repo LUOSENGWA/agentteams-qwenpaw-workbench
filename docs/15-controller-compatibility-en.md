@@ -58,6 +58,20 @@ The table above covers the v1.2.3→v1.2.4 period. The 0.5.2 workbench series ad
 - `GET /api/v1/tasks/recoverable` (recoverable interrupted tasks): **existence is generation-dependent** — night-line (verified on d41 alpha10.21 = 403 contract body, requires worker/team-leader service-account identity) = registered; **mainline@c4d29479b (1.2.9+ generation) = not registered (404, verified on ml1)**. Not consumed by the workbench (no frontend call site) either way; noted here only for endpoint existence; it does not enter the consumption matrix above.
 - "Older controller" = any of v1.2.7 or earlier; missing features uniformly degrade to "hidden or raw error" — no crashes, no fabricated data.
 
+## Route-capability gating from 0.5.2-beta9.288 (old controllers hide new features)
+
+Starting with 0.5.2-beta9.288 (Knowledge) and beta9.290 (Join/Onboarding + external agents), the workbench probes whether the controller registers the routes used by **new feature entries**: **presence of the route decides, not a version number**. Probes run through the workbench controller proxy; results are cached and re-probed when the config revision changes (save / verify / login). On older controllers these new entries are not rendered; core features that work with old controllers (projects / teams / worker details / chat, etc.) are unaffected.
+
+| New feature (workbench UI location) | Probe endpoint (through the controller proxy) | Hide rule | Other results (auth / network / 5xx) |
+|------|------|------|------|
+| Knowledge (0.5.2-beta9.288; Manage → Knowledge, Home quick entry) | `GET /api/v1/knowledge/scopes` | 404/405 → hidden: the manage rail row is not rendered and a saved manage section or deep link redirects to the team section; **no fallback to the old `/agentteams-proxy/kb/*` file channel** | still considered available (never hidden because of 401/403/503/network flake) |
+| Top-level Join/Onboarding tab + Manage → External Agent (0.5.2-beta9.290) | `GET /api/v1/agents` | 404 → hidden (top-level tab, mobile quick bar entry, manage rail row, manage section/deep link redirect to home / team) | 200 and 405 count as available (405 = route exists: upstream #1811 currently registers POST /agents and GET /agents/{id} but no GET list handler yet); 401/403/5xx/network never hide |
+| DSH plugin inventory panel (Worker detail → Plugins; upstream #1780) | per-worker `GET /api/v1/workers/{worker}/dsh-plugins` (404 → proxy `available:false, reason=controller_too_old`) | route absent → the DSH plugin inventory panel (and its `controller_too_old` notice) is not rendered; when the worker still has a `dsh-config-surface` entry surface, only the "DSH feature configuration" entry remains | auth/network failures cannot prove absence and never hide |
+
+- The DSH entry-surface config (`dsh-config-surface`) keeps its old-shape fallback and is not hidden when only the plugin inventory endpoint is missing; when both `dsh-plugins` and `dsh-config-surface` are missing, the DSH plugin/config card disappears entirely.
+- These probes only decide whether **new feature entries are rendered**; they do not change core features on old controllers and never fall back to a legacy channel.
+- 401/403/5xx/network failures are not "route absent": they never hide a feature, so auth or network flakiness cannot mis-hide new controllers.
+
 ## task/v1 generation (TaskForge cutover stacks)
 
 > The table above (v1.2.3→v1.2.8) is the **legacy-generation** endpoint line. task/v1-generation endpoints depend on whether the stack has the TaskForge gateway + cutover switch enabled, orthogonal to any specific v1.2.x tag. The 0.5.2-beta9.x workbench series **actually consumes** the following task/v1-generation endpoints (three forms = main line / night-legacy line / night+cutover gateway-cutover line; details follow the three-layer audit `state/r1-2/WB-API-AUDIT-20261123.md` §1/§2 master tables):
@@ -80,11 +94,10 @@ The table above covers the v1.2.3→v1.2.4 period. The 0.5.2 workbench series ad
 
 ### Contract-gap probes (honest degradation)
 
-Endpoints the frontend actively probes but that **neither controller line implements** (verified tree-wide: the path does not exist; the frontend by-design degrades gracefully on 404 without throwing):
+Endpoints the frontend actively probes and degrades without throwing (route gating for the knowledge `scopes` endpoint is described in the section above):
 
 | Probe endpoint | UI purpose | Probe-result handling |
 |----------------|------------|-----------------------|
-| `GET /api/v1/knowledge/scopes` | knowledge-scope probing (knowledge base page) | 404 / other errors → classified degraded display, no throw |
 | `GET /api/v1/model-access?worker=` | single-Worker model access info | 404 → degraded to "no access info" (`unsupported=true`), UI stays up |
 
 These probes are an "honest degradation" design by nature: **an absent endpoint is not an error**; once upstream implements it, the corresponding UI lights up automatically.
@@ -92,5 +105,6 @@ These probes are an "honest degradation" design by nature: **an absent endpoint 
 ## Rule (no version gate on the workbench side)
 
 - The workbench **applies no version gate**: everything is "render if the data is there, hide if not" — new features on an old controller are invisible (not errors), and old features on a new controller are all visible.
+- New feature entries that depend on new routes use route-capability probes: Knowledge / Join-Onboarding / external agents / the DSH plugin inventory follow the table above; 401/403/5xx/network failures never hide them; the Knowledge entry has no fallback to the old `/agentteams-proxy/kb/*` channel.
 - Upgrading the controller does **not** require reinstalling/upgrading the workbench plugin: when the endpoints appear, the corresponding UI lights up automatically (the Channels sub-tab has a built-in 404 placeholder card as the transition).
 - "upstream #n" = upstream AgentTeams PR numbers; commit ids = merge points on main (verified 2026-09-19).
