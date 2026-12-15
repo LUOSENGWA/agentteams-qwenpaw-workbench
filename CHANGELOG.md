@@ -1,3 +1,10 @@
+## 0.5.2-beta9.298（2026-12-15）：修复新建项目缺少人类 owner 导致 400
+
+- 项目创建代理在创建项目房间后，用当前 Matrix 会话 token 通过 controller `/api/v1/me` 解析登录 human，并在 `POST /api/v1/projects` body 携带 `owner_human_uid`；修复 L1 交互会话因 controller system 身份被 service 以 `owner_human_uid is required` 拒绝的问题。
+- 仅非 standalone 项目解析；/me 失败时不伪造 owner，仍由 service 校验报错。
+- **Verification**：Python projects_api tests / tsc / i18n / node `.mts` / vitest-gate / vite build。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.298；dist rebuilt。
+
 ## 0.5.2-beta9.297（2026-12-15）：项目成员 UI 发送 If-Match
 
 - 项目成员弹窗的 add/PATCH/DELETE/transfer/leave 请求携带 `If-Match: acl-<acl_version>`；服务端 412 时提示成员已被他人修改、刷新并重试，不吞错误。

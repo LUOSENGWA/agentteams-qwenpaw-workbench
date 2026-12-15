@@ -27,8 +27,13 @@ def test_create_project_creates_project_room_then_calls_api(monkeypatch: Any) ->
         calls["post"] = (path, body)
         return {"project_uid": "p1", "name": body["name"]}
 
+    async def fake_owner(cfg: Dict[str, Any], token: str) -> str:
+        calls["owner"] = token
+        return "alice"
+
     monkeypatch.setattr(projects_api.matrix_client, "create_room", fake_create_room)
     monkeypatch.setattr(projects_api, "_controller_post", fake_post)
+    monkeypatch.setattr(projects_api, "_session_owner_human", fake_owner)
     r = _client().post("/projects/create", json={"name": "Demo", "team": "deepteam", "invite": ["@l:matrix"]})
     assert r.status_code == 200, r.text
     body = r.json()
@@ -40,6 +45,8 @@ def test_create_project_creates_project_room_then_calls_api(monkeypatch: Any) ->
     assert req["project_room_kind"] == "project_room"
     assert req["owner_scope"] == "team" and req["owner_team_id"] == "deepteam"
     assert req["project_uid"] == body["project_key"]
+    assert req["owner_human_uid"] == "alice"
+    assert calls["owner"] == "tok"
     room = calls["room"][2]
     assert room["initial_state"][0]["content"]["roomKind"] == "project_room"
 
@@ -53,10 +60,15 @@ def test_create_project_standalone_skips_room(monkeypatch: Any) -> None:
         calls["post"] = body
         return {"project_uid": "p2", "name": body["name"]}
 
+    async def fail_owner(cfg: Dict[str, Any], token: str) -> str:
+        raise AssertionError("standalone create must not resolve a human owner")
+
     monkeypatch.setattr(projects_api, "_controller_post", fake_post)
+    monkeypatch.setattr(projects_api, "_session_owner_human", fail_owner)
     r = _client().post("/projects/create", json={"name": "Solo"})
     assert r.status_code == 200, r.text
     assert r.json()["room_id"] == ""
     assert calls["post"]["standalone"] is True
     assert calls["post"]["owner_scope"] == "global"
     assert calls["post"]["project_room_id"] == ""
+    assert "owner_human_uid" not in calls["post"]

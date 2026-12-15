@@ -79,6 +79,42 @@ async def _controller_post(cfg: Dict[str, Any], path: str, body: Dict[str, Any])
     raise HTTPException(status_code=502, detail=last_error or "Controller create project failed")
 
 
+async def _session_owner_human(cfg: Dict[str, Any], matrix_token: str) -> str:
+    """Resolve the logged-in human for project ownership.
+
+    The controller receives a service caller which may be a system/admin
+    principal even for an interactive L1 session; project create therefore
+    needs the human owner explicitly. Use the current Matrix session token
+    to ask /api/v1/me. Any failure is non-fatal: the caller will surface the
+    service's owner_must_be_human/owner_human_uid validation instead of
+    silently inventing a principal.
+    """
+    token = (matrix_token or "").strip()
+    if not token:
+        return ""
+    bases = _ordered_addresses(cfg, "controller")
+    if not bases:
+        return ""
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+    for base in bases:
+        url = base.rstrip("/") + "/api/v1/me"
+        try:
+            async with GatedAsyncClient(timeout=10.0, verify=False) as client:
+                resp = await client.get(url, headers=headers)
+        except Exception:  # noqa: BLE001 - a failed identity probe must not mask create validation
+            continue
+        if resp.status_code != 200:
+            continue
+        try:
+            payload = resp.json()
+        except Exception:  # noqa: BLE001
+            continue
+        name = str(payload.get("name") or "").strip()
+        if name:
+            return name
+    return ""
+
+
 def build_projects_router() -> APIRouter:
     router = APIRouter()
 
@@ -138,6 +174,10 @@ def build_projects_router() -> APIRouter:
             create_body["source_room_id"] = body.source_room_id
         if len(key) <= 26 and key[0].isalnum():
             create_body["project_uid"] = key
+        if not standalone:
+            owner = await _session_owner_human(cfg, token)
+            if owner:
+                create_body["owner_human_uid"] = owner
         try:
             project = await _controller_post(cfg, "/api/v1/projects", create_body)
         except HTTPException as exc:

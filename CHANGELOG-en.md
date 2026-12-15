@@ -1,3 +1,10 @@
+## 0.5.2-beta9.298 (2026-12-15): fix new-project 400 by passing human owner
+
+- The project-create proxy now resolves the logged-in human via controller `/api/v1/me` using the Matrix session token and sends `owner_human_uid` for non-standalone projects. This fixes L1 interactive sessions being seen by the service as a system principal and rejected with `owner_human_uid is required`.
+- Standalone creation does not probe; /me failure never invents an owner and leaves service validation visible.
+- **Verification**: Python projects_api tests / tsc / i18n / node `.mts` / vitest-gate / vite build.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.298; dist rebuilt.
+
 ## 0.5.2-beta9.297 (2026-12-15): project member UI sends If-Match
 
 - Member modal add/PATCH/DELETE/transfer/leave requests carry `If-Match: acl-<acl_version>`; a 412 shows a concurrent-change warning, refreshes, and asks for retry.
