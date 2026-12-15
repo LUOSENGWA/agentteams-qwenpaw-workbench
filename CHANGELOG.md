@@ -1,10 +1,10 @@
-## 未发布（待下一 beta）：Controller 路由能力探测——旧 Controller 隐藏新功能
+## 0.5.2-beta9.291（2026-12-15）：Controller 路由能力探测——旧 Controller 隐藏新功能
 
 - **能力探测**：知识库探测 `GET /api/v1/knowledge/scopes`（404/405 → 隐藏，其余状态视为可用）；外部 Agent 探测 `GET /api/v1/agents`（404 → 隐藏，200/405 → 可用，401/403/5xx/网络不隐藏）。探测经工作台 Controller 代理执行，结果按 `config_rev` + 认证身份缓存，配置/登录变化时重新探测；不设版本号门。DSH 插件库存按 Worker 探测 `dsh-plugins`/`dsh-config-surface`，仅 `controller_too_old` 视为路由缺失。
 - **隐藏门控**：旧 Controller 上隐藏管理栏「知识库」行、首页知识库快捷入口及管理页知识库域/深链；隐藏顶层「接入/纳管」tab、移动端快捷入口、管理栏「外部 Agent」行及管理页外部 Agent 域/深链；保存的 tab/管理域会自动重定向到兼容入口。知识库不恢复旧 `/kb/*` 通道。
 - **DSH 面板**：缺少 DSH 插件端点时不再渲染插件库存面板与 `controller_too_old` 提示；DSH entry-surface 配置（旧 shape 回退）保留为「DSH 功能配置」，两者都缺失时不再渲染该卡。
 - **测试**：新增 `frontend/tests/controllerCapabilities.test.mts`（探测分类、缓存 key、门控纯函数、源码接线与 ManageRail SSR 隐藏断言）；i18n 增补两条 DSH 配置文案。
-- **版本**：本次未 bump 版本、未重建 dist（plugin.json / frontend/package.json / 后端版本保持 0.5.2-beta9.290），发布由后续 beta 统一处理。
+- **版本**：plugin.json + frontend/package.json → 0.5.2-beta9.291；dist 重建。
 
 ## 0.5.2-beta9.290（2026-12-14）：工作台插件新增「接入/纳管」用户入口，并补全外部 Agent 管理面（接入码撤销 / Agent 列表诚实降级 / 团队显式选择）。
 

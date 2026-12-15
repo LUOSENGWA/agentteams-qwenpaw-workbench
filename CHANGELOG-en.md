@@ -1,10 +1,10 @@
-## Unreleased (next beta): controller route-capability probes — old controllers hide new features
+## 0.5.2-beta9.291 (2026-12-15): controller route-capability probes — old controllers hide new features
 
 - **Capability probes**: Knowledge probes `GET /api/v1/knowledge/scopes` (404/405 → hidden; every other status counts as available); external agents probe `GET /api/v1/agents` (404 → hidden; 200/405 → available; 401/403/5xx/network never hide). Probes go through the workbench controller proxy, are cached by `config_rev` + auth identity, and re-run when config/login changes; there is no version-number gate. DSH plugin inventory is probed per worker (`dsh-plugins` / `dsh-config-surface`); only `controller_too_old` counts as a missing route.
 - **Hide rules**: on old controllers the manage-rail "Knowledge" row, the Home Knowledge quick entry and the Knowledge manage section/deep link are hidden; the top-level Join/Onboarding tab, mobile quick-bar entry, manage-rail "External Agent" row and its manage section/deep link are hidden; saved tabs/manage sections redirect to a compatible entry. The Knowledge entry restores no legacy `/kb/*` channel.
 - **DSH panel**: when the DSH plugin endpoint is absent, the plugin inventory panel and its `controller_too_old` notice are no longer rendered; the DSH entry-surface config (old-shape fallback) remains as "DSH feature configuration"; when both endpoints are absent the card is not rendered.
 - **Tests**: new `frontend/tests/controllerCapabilities.test.mts` (probe classification, cache key, gating helpers, source wiring and ManageRail SSR hide assertions); two DSH configuration strings added to i18n.
-- **Version**: no version bump and no dist rebuild in this change (plugin.json / frontend/package.json / backend version remain 0.5.2-beta9.290); release handling stays with the next beta.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.291; dist rebuilt.
 
 ## 0.5.2-beta9.290 (2026-12-14): new user-facing Join/Onboarding entry and a completed external-Agent admin surface (join-code revoke, honest agent-list fallback, explicit team selection).
 
