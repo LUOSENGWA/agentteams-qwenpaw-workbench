@@ -159,6 +159,15 @@ export default function ModelEditModal({
   const locked = lockedAll(access) && !l1;
   const mainPairs = !l1 && access ? grantedPairs(access.surfaces, "main") : [];
   const spawnPairs = !l1 && access ? grantedPairs(access.surfaces, "spawn") : [];
+  // Worker/Manager spec catalog from the controller: when the Higress/SGLang
+  // catalog is unavailable, the unified selector still offers the models this
+  // deployment actually uses instead of only the current value.
+  const knownModelIds = React.useMemo(() => {
+    const seen = new Set<string>();
+    for (const m of union.candidates ?? []) if (m) seen.add(m);
+    for (const m of access?.catalog ?? []) if (m) seen.add(m);
+    return [...seen];
+  }, [union.candidates, access]);
   // 子代理候选：有授予集 → 只列授予对；否则列目录。Provider 只做过滤。
   const subagentProviderOptions = React.useMemo(() => {
     if (spawnPairs.length > 0) {
@@ -212,10 +221,10 @@ export default function ModelEditModal({
     if (mainPairs.length > 0) {
       for (const p of mainPairs) push(p.provider, p.model);
     } else {
-      for (const m of union.candidates ?? []) push(providerForModel(union.gatewayOptions, m), m);
+      for (const m of knownModelIds) push(providerForModel(union.gatewayOptions, m), m);
     }
     return [...map].map(([name, models]) => ({ name, models }));
-  }, [mainPairs, union]);
+  }, [mainPairs, union, knownModelIds]);
 
   const isNarrow = typeof window !== "undefined" && window.innerWidth < 640;
   const fieldsLayout = { display: "grid", gap: 14 } as const;

@@ -1,3 +1,10 @@
+## 0.5.2-beta9.304（2026-12-15）：统一模型选择器接入当前在用模型目录
+
+- controller `model-access` 现在返回 `catalog`：当前 Worker/Manager spec 里实际引用的模型（至少包含当前 Worker 模型），并只在成功枚举时把 `catalogUnavailable` 置 false；Higress/SGLang 目录仍可叠加，不回退成猜的 provider。
+- Worker 模型配置弹窗把该 catalog 并入统一选择器候选；L1 管理员不再只看到当前一个模型，DSH/Pi 使用同一 ModelPicker（仍不新建运行时专属模型表）。
+- **Verification**：tsc / i18n / node `.mts` / vitest-gate / vite build；controller 单测；live 待验证。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.304；dist rebuilt。
+
 ## 0.5.2-beta9.303（2026-12-15）：Pi 模型保存改为下一轮生效
 
 - Pi worker bridge 在 runtime.yaml 变化时重跑 renderer，并回收 idle room 进程；模型、设置、MCP 的新值由下一轮新起的 room 进程加载，无需重启 Worker 容器（运行限额仍需重启）。

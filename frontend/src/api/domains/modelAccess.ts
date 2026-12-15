@@ -80,6 +80,9 @@ export interface ModelAccessPayload {
   };
   /** fail-closed：缺 modelAccess → controller 置 locked true（整弹窗只读）。 */
   locked: boolean;
+  /** Models currently referenced by this deployment's Worker/Manager specs.
+   *  A bounded real catalog when a Higress Console session is unavailable. */
+  catalog?: string[];
   catalogUnavailable?: boolean;
 }
 

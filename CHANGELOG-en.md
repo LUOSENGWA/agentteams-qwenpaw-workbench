@@ -1,3 +1,10 @@
+## 0.5.2-beta9.304 (2026-12-15): unified model selector gets the in-use model catalog
+
+- `model-access` now returns `catalog`: distinct model ids referenced by current Worker/Manager specs (including the target Worker), and `catalogUnavailable` stays false only when enumeration succeeds. Higress/SGLang catalog layers still merge; no provider is invented.
+- The Worker model modal merges this catalog into the unified selector; L1 admins see more than the current value, and DSH/Pi keep the same ModelPicker (no runtime-specific model table).
+- **Verification**: tsc / i18n / node `.mts` / vitest-gate / vite build; controller tests; live pending.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.304; dist rebuilt.
+
 ## 0.5.2-beta9.303 (2026-12-15): Pi model save now applies on the next turn
 
 - The Pi worker bridge re-renders runtime.yaml when it changes and recycles idle room processes; model/settings/MCP values are loaded by the next room process without restarting the Worker container (runtime limits still need restart).
