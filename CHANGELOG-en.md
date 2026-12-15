@@ -1,3 +1,10 @@
+## 0.5.2-beta9.294 (2026-12-15): project members dialog polish
+
+- Show the legacy owner note and the "no owner yet" hint only when there is truly no owner (fixes the contradictory copy).
+- Widen role/access-mode selects so Read-only / Read/Write labels are not truncated.
+- Verification: tsc / i18n / node `.mts` / vitest-gate / vite build.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.294; dist rebuilt.
+
 ## 0.5.2-beta9.293 (2026-12-15): project member / ACL management UI
 
 - **Entry**: the project overview header "Project members" button and the project side-rail "Members" button open the project members dialog; every project member can view it, and 404 (endpoint absent or project not visible) plus 403/other errors are reported honestly.

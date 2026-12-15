@@ -434,7 +434,7 @@ export function ProjectMembersModal(props: ProjectMembersModalProps) {
             onChange={(value: string) =>
               changeHumanRole(member.principal_uid, value)
             }
-            style={{ width: 104, flexShrink: 0 }}
+            style={{ width: 132, flexShrink: 0 }}
           />
         ) : (
           <antd.Tag style={{ marginRight: 0, flexShrink: 0 }}>
@@ -664,7 +664,7 @@ export function ProjectMembersModal(props: ProjectMembersModalProps) {
                     onChange={(value: string) => {
                       if (inviteRoles.includes(value)) setHumanRole(value);
                     }}
-                    style={{ width: 104 }}
+                    style={{ width: 132 }}
                   />
                   <antd.Button
                     size="small"
@@ -689,7 +689,7 @@ export function ProjectMembersModal(props: ProjectMembersModalProps) {
                     )}
                   </div>
                 ) : null}
-                {caps.isAdmin && !ownerMember ? (
+                {caps.isAdmin && !ownerMember && !ownerId ? (
                   <div
                     style={{
                       fontSize: 11,
@@ -730,7 +730,7 @@ export function ProjectMembersModal(props: ProjectMembersModalProps) {
                     onChange={(value: string) => {
                       if (value === "rw" || value === "ro") setTeamMode(value);
                     }}
-                    style={{ width: 104 }}
+                    style={{ width: 132 }}
                   />
                   <antd.Button
                     size="small"
@@ -869,7 +869,7 @@ export function ProjectMembersModal(props: ProjectMembersModalProps) {
                             onChange={(value: string) =>
                               changeTeamMode(team.team_uid, value)
                             }
-                            style={{ width: 96, flexShrink: 0 }}
+                            style={{ width: 120, flexShrink: 0 }}
                           />
                         ) : (
                           <antd.Tag style={{ marginRight: 0, flexShrink: 0 }}>
