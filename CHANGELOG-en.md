@@ -1,3 +1,9 @@
+## 0.5.2-beta9.315 (2026-12-16): localize the human scope label in the KB selector
+
+- In the Knowledge scope selector, the human kind/group labels change from "个人" / "个人 · PC" to "个人（human）" / "个人（human）· PC", with English mappings "Human" / "Human · PC"; team / project / agent labels are unchanged. `scopeKindLabel`, `scopeGroupLabel` and the tests are synchronized.
+- **Verification**: tsc / i18n gate / full node `.mts` / vitest-gate / vite build.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.315; dist rebuilt.
+
 ## 0.5.2-beta9.314 (2026-12-16): align provider types with Console, drop invalid pathPrefix, cache consumers/schema skeleton
 
 - **Provider types**: the temporary local list moves from 31 to the **26** types Console can actually create (drops hunyuan / spark / cloudflare / deepl / together-ai); those five are no longer offered in the new-provider dropdown, and the seven core-only types that Console has no handler for are not added. Legacy records using a disabled type render that type as a disabled option.

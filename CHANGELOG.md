@@ -1,3 +1,9 @@
+## 0.5.2-beta9.315（2026-12-16）：KB scope 选择器 human 标签本地化
+
+- Knowledge 页 scope kind 与分组标签的 human 文案由「个人」/「个人 · PC」改为「个人（human）」/「个人（human）· PC」，英文映射为「Human」/「Human · PC」；团队 / 项目 / 智能体文案保持不变。`scopeKindLabel`、`scopeGroupLabel` 与测试同步。
+- **Verification**：tsc / i18n 门 / node `.mts` 全套 / vitest-gate / vite build。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.315；dist rebuilt。
+
 ## 0.5.2-beta9.314（2026-12-16）：Provider 类型对齐 Console，移除无效 pathPrefix，缓存 consumer/schema 骨架
 
 - **Provider 类型对齐**：本地临时清单从 31 改为 Console 实际可用的 **26** 类（移除 hunyuan / spark / cloudflare / deepl / together-ai）；这 5 类不再出现在新建类型下拉；不加入 Console 无 handler 的 core-only 7 类。编辑遗留禁用类型记录时以禁用项回显。

@@ -81,9 +81,9 @@ test("knowledgePlaneOf：agent=ReMe，human/team/project=PC", () => {
 });
 
 test("分组标签：kind 名 + 数据面，未知 kind 回退原文", () => {
-  assert.equal(scopeKindLabel("human"), "个人");
+  assert.equal(scopeKindLabel("human"), "个人（human）");
   assert.equal(scopeKindLabel("agent"), "智能体");
-  assert.equal(scopeGroupLabel("human"), "个人 · PC");
+  assert.equal(scopeGroupLabel("human"), "个人（human）· PC");
   assert.equal(scopeGroupLabel("team"), "团队 · PC");
   assert.equal(scopeGroupLabel("project"), "项目 · PC");
   assert.equal(scopeGroupLabel("agent"), "智能体 · ReMe（私有）");
@@ -104,7 +104,7 @@ test("groupKnowledgeScopes：保持 kind 顺序并附带 plane/label", () => {
     groups.map((g) => g.kind),
     ["human", "team", "project", "agent", "custom"],
   );
-  assert.equal(groups[0].label, "个人 · PC");
+  assert.equal(groups[0].label, "个人（human）· PC");
   assert.equal(groups[0].plane, "pc");
   assert.equal(groups[3].label, "智能体 · ReMe（私有）");
   assert.equal(groups[3].plane, "reme");

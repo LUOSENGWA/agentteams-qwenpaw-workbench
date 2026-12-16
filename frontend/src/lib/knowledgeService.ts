@@ -116,7 +116,7 @@ export interface KnowledgeScopeGroup {
   kind: string;
   /** pc = PowerContext；reme = ReMe（agent 私有工作区）。 */
   plane: KnowledgeDataPlane;
-  /** 分组标题 zh 源键（如「个人 · PC」「智能体 · ReMe（私有）」）。 */
+  /** 分组标题 zh 源键（如「个人（human）· PC」「智能体 · ReMe（私有）」）。 */
   label: string;
   scopes: KnowledgeScope[];
 }
@@ -178,7 +178,7 @@ export function knowledgeKindFilterLabel(
 
 /** 四锚点 kind → 分组中文名（zh 源键）。 */
 const SCOPE_KIND_LABELS: Record<string, string> = {
-  human: "个人",
+  human: "个人（human）",
   team: "团队",
   project: "项目",
   agent: "智能体",
@@ -186,7 +186,7 @@ const SCOPE_KIND_LABELS: Record<string, string> = {
 
 /** 四锚点 kind → 分组标题（kind + 数据面，zh 源键）。 */
 const SCOPE_KIND_GROUP_LABELS: Record<string, string> = {
-  human: "个人 · PC",
+  human: "个人（human）· PC",
   team: "团队 · PC",
   project: "项目 · PC",
   agent: "智能体 · ReMe（私有）",

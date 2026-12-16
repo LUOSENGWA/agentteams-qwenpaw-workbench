@@ -43,7 +43,8 @@ export const kbDict: Record<string, { en: string }> = {
   "版本：{v}": { en: "Revision: {v}" },
   "更新时间：{t}": { en: "Updated at: {t}" },
   // ── beta9.311：KB scope 数据面 / 默认选中 / 空 scope / 分组中文名 ──
-  "个人 · PC": { en: "Personal · PC" },
+  "个人（human）": { en: "Human" },
+  "个人（human）· PC": { en: "Human · PC" },
   "团队 · PC": { en: "Team · PC" },
   "项目 · PC": { en: "Project · PC" },
   "智能体 · ReMe（私有）": { en: "Agent · ReMe (private)" },
