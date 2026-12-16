@@ -8,10 +8,13 @@ import { fileURLToPath } from "node:url";
 
 import {
   firstSelectableHierarchyNode,
+  firstSelectableHierarchyRootNode,
   flattenKnowledgeHierarchy,
+  groupHierarchyChildrenByKind,
   hierarchyAggregateScopes,
   hierarchyKindLabel,
   hierarchyNodeStatus,
+  hierarchyPathForScope,
   hierarchyRootForScope,
   hierarchyRootLabel,
   hierarchyRootNodes,
@@ -186,6 +189,56 @@ test("flattenKnowledgeHierarchy: stable path keys + depth", () => {
   assert.equal(flat[1].parentKey, "team:alpha");
 });
 
+test("cascade path: parent stops, deeper branches reset, levels follow relationships", () => {
+  const hierarchy = parseKnowledgeHierarchy(sampleRaw());
+  // team root: team → project → agent (3 levels)
+  assert.deepEqual(
+    hierarchyPathForScope(hierarchy, "teams", "agent:w1").map((n) => n.id),
+    ["alpha", "p1", "w1"],
+  );
+  // human root: human → team → project → agent (4 levels)
+  assert.deepEqual(
+    hierarchyPathForScope(hierarchy, "humans", "agent:w1").map((n) => n.id),
+    ["alice", "alpha", "p1", "w1"],
+  );
+  // project root: project → agent (2 levels)
+  assert.deepEqual(
+    hierarchyPathForScope(hierarchy, "projects", "agent:w1").map((n) => n.id),
+    ["p1", "w1"],
+  );
+  // Changing an upper select truncates the lower chain.
+  assert.deepEqual(
+    hierarchyPathForScope(hierarchy, "teams", "team:alpha").map((n) => n.id),
+    ["alpha"],
+  );
+  assert.deepEqual(
+    hierarchyPathForScope(hierarchy, "teams", "project:p1").map((n) => n.id),
+    ["alpha", "p1"],
+  );
+  assert.deepEqual(hierarchyPathForScope(hierarchy, "teams", "human:alice"), []);
+});
+
+test("children groups: mixed kinds grouped with kind labels; project_node included", () => {
+  const hierarchy = parseKnowledgeHierarchy(sampleRaw());
+  const project = hierarchy.humans[0].children[0].children[0];
+  const groups = groupHierarchyChildrenByKind(project.children);
+  assert.deepEqual(
+    groups.map((g) => g.kind),
+    ["project_node", "agent"],
+  );
+  assert.deepEqual(
+    groups.map((g) => g.label),
+    ["项目节点", "智能体"],
+  );
+  // Mixed team-level children: project before agent.
+  const team = hierarchy.humans[0].children[0];
+  const w1 = project.children[1];
+  assert.deepEqual(
+    groupHierarchyChildrenByKind([team.children[0], w1]).map((g) => g.kind),
+    ["project", "agent"],
+  );
+});
+
 test("pickDefaultHierarchyRoot: team-first, then humans, then projects", () => {
   const hierarchy = parseKnowledgeHierarchy(sampleRaw());
   assert.equal(pickDefaultHierarchyRoot(hierarchy), "teams");
@@ -323,6 +376,14 @@ test("initial scope helpers: first available node + root for remembered scope", 
   assert.equal(
     firstSelectableHierarchyNode(hierarchy.teams, withoutTeam)?.id,
     "p1",
+  );
+  assert.equal(
+    firstSelectableHierarchyRootNode(hierarchy.teams, map)?.id,
+    "alpha",
+  );
+  assert.equal(
+    firstSelectableHierarchyRootNode(hierarchy.teams, withoutTeam),
+    null,
   );
   assert.equal(hierarchyRootForScope(hierarchy, "human:alice"), "humans");
   assert.equal(hierarchyRootForScope(hierarchy, "team:alpha"), "teams");

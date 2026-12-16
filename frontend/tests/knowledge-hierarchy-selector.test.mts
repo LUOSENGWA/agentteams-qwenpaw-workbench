@@ -1,8 +1,10 @@
-// SSR component contract for the hierarchy selector:
-// - project_node / human rows do not get an aggregate button;
-// - team/project/agent rows get one, disabled when the node is unreadable or
-//   unindexed;
-// - PC/ReMe, 未索引, 不可读, 仅展示 labels are rendered.
+// Cascade selector interaction contract (jsdom + native <select> antd stub):
+// - one Select per relationship level: entry kind → object → next level(s);
+// - changing an upper level resets lower selections;
+// - mixed-kind children are grouped with kind labels;
+// - unreadable/unindexed/project_node options are disabled;
+// - aggregate is a single action for the deepest selected node (team/project/
+//   agent only; human and project_node never).
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,10 +12,13 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
-import React from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { JSDOM } from "jsdom";
 
-import { parseKnowledgeHierarchy } from "../src/lib/knowledgeHierarchy.ts";
+import {
+  firstSelectableHierarchyRootNode,
+  parseKnowledgeHierarchy,
+  scopeById,
+} from "../src/lib/knowledgeHierarchy.ts";
 import type { KnowledgeScope } from "../src/lib/kbProbe.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -25,46 +30,6 @@ const componentPath = path.join(
   "KnowledgeHierarchySelector.tsx",
 );
 
-const Button = (p: Record<string, unknown>) =>
-  React.createElement(
-    "button",
-    {
-      "data-stub": "button",
-      ...(typeof p["data-node-key"] === "string"
-        ? { "data-node-key": p["data-node-key"] }
-        : {}),
-      disabled: p.disabled === true ? "disabled" : undefined,
-    },
-    p.children as React.ReactNode,
-  );
-
-const Tag = (p: Record<string, unknown>) =>
-  React.createElement("span", { "data-tag": "1" }, p.children as React.ReactNode);
-
-const antd = {
-  Button,
-  Tag,
-  Typography: {
-    Text: (p: Record<string, unknown>) =>
-      React.createElement(
-        "span",
-        { "data-typography": "text" },
-        p.children as React.ReactNode,
-      ),
-  },
-};
-
-(globalThis as Record<string, unknown>).window = {
-  QwenPaw: {
-    host: {
-      React,
-      antd,
-      useLocale: () => "zh",
-      useTheme: () => "light",
-    },
-  },
-};
-
 const stubs: Record<string, string> = {
   "../i18n": `
     export const useT = () => (text, vars) => {
@@ -73,16 +38,10 @@ const stubs: Record<string, string> = {
       return out;
     };
   `,
-  "../theme": `
-    export const useThemeColors = () => ({
-      mode: "light", bg: "#fff", cardBg: "#fff", text: "#111",
-      textSecondary: "#666", border: "#ddd", hoverBg: "#eee",
-    });
-  `,
 };
 
 const stubPlugin = {
-  name: "knowledge-hierarchy-selector-stubs",
+  name: "kb-hierarchy-selector-stubs",
   setup(buildApi: {
     onResolve: (opts: { filter: RegExp }, cb: () => { path: string; namespace: string }) => void;
     onLoad: (
@@ -90,13 +49,10 @@ const stubPlugin = {
       cb: (args: { path: string }) => { contents: string; loader: "js" },
     ) => void;
   }) {
-    for (const spec of Object.keys(stubs)) {
-      const escaped = spec.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      buildApi.onResolve({ filter: new RegExp(`^${escaped}$`) }, () => ({
-        path: spec,
-        namespace: "hier-stub",
-      }));
-    }
+    buildApi.onResolve({ filter: /^\.\.\/i18n$/ }, () => ({
+      path: "../i18n",
+      namespace: "hier-stub",
+    }));
     buildApi.onLoad(
       { filter: /.*/, namespace: "hier-stub" },
       (args) => ({ contents: stubs[args.path], loader: "js" }),
@@ -133,138 +89,227 @@ function agent(id: string, scopeId: string = `agent:${id}`) {
   };
 }
 
-const raw = {
-  humans: [
-    {
-      id: "alice",
-      kind: "human",
-      label: "Alice",
-      scopeId: "human:alice",
-      dataPlane: "pc",
-      aggregatable: false,
-      accessibleTeams: ["alpha"],
-      children: [
-        {
-          id: "alpha",
-          kind: "team",
-          label: "Alpha",
-          scopeId: "team:alpha",
-          dataPlane: "pc",
-          aggregatable: true,
-          children: [
-            {
-              id: "p1",
-              kind: "project",
-              label: "Project One",
-              scopeId: "project:p1",
-              teamId: "alpha",
-              dataPlane: "pc",
-              aggregatable: true,
-              children: [
-                {
-                  id: "n1",
-                  kind: "project_node",
-                  label: "Phase 1",
-                  scopeId: null,
-                  nodeType: "phase",
-                  dataPlane: "pc",
-                  aggregatable: false,
-                  children: [],
-                },
-                agent("w1"),
-                agent("w2"),
-                agent("secret"),
-              ],
-            },
-          ],
-        },
-      ],
-    },
-  ],
-  teams: [
-    {
-      id: "alpha",
-      kind: "team",
-      label: "Alpha",
-      scopeId: "team:alpha",
-      dataPlane: "pc",
-      aggregatable: true,
-      children: [
-        {
-          id: "p1",
-          kind: "project",
-          label: "Project One",
-          scopeId: "project:p1",
-          teamId: "alpha",
-          dataPlane: "pc",
-          aggregatable: true,
-          children: [
-            {
-              id: "n1",
-              kind: "project_node",
-              label: "Phase 1",
-              scopeId: null,
-              nodeType: "phase",
-              dataPlane: "pc",
-              aggregatable: false,
-              children: [],
-            },
-            agent("w1"),
-            agent("w2"),
-            agent("secret"),
-          ],
-        },
-      ],
-    },
-  ],
-  projects: [
-    {
-      id: "p1",
-      kind: "project",
-      label: "Project One",
-      scopeId: "project:p1",
-      teamId: "alpha",
-      dataPlane: "pc",
-      aggregatable: true,
-      children: [
-        {
-          id: "n1",
-          kind: "project_node",
-          label: "Phase 1",
-          scopeId: null,
-          nodeType: "phase",
-          dataPlane: "pc",
-          aggregatable: false,
-          children: [],
-        },
-        agent("w1"),
-        agent("w2"),
-        agent("secret"),
-      ],
-    },
-  ],
-  projectNodesAvailable: true,
-  warnings: [],
-};
+function fixture() {
+  const project = {
+    id: "p1",
+    kind: "project",
+    label: "Project One",
+    scopeId: "project:p1",
+    teamId: "alpha",
+    dataPlane: "pc",
+    aggregatable: true,
+    children: [
+      {
+        id: "n1",
+        kind: "project_node",
+        label: "Phase 1",
+        scopeId: null,
+        nodeType: "phase",
+        dataPlane: "pc",
+        aggregatable: false,
+        children: [],
+      },
+      agent("w1"),
+      agent("w2"),
+      agent("secret"),
+    ],
+  };
+  const alpha = {
+    id: "alpha",
+    kind: "team",
+    label: "Alpha",
+    scopeId: "team:alpha",
+    dataPlane: "pc",
+    aggregatable: true,
+    children: [project],
+  };
+  const beta = {
+    id: "beta",
+    kind: "team",
+    label: "Beta",
+    scopeId: "team:beta",
+    dataPlane: "pc",
+    aggregatable: true,
+    children: [],
+  };
+  const alice = {
+    id: "alice",
+    kind: "human",
+    label: "Alice",
+    scopeId: "human:alice",
+    dataPlane: "pc",
+    aggregatable: false,
+    accessibleTeams: ["alpha"],
+    children: [alpha],
+  };
+  return parseKnowledgeHierarchy({
+    humans: [alice],
+    teams: [alpha, beta],
+    projects: [project],
+    projectNodesAvailable: true,
+    warnings: [],
+  });
+}
 
-const scopes = [
+const scopes: KnowledgeScope[] = [
   scope("human:alice", "human"),
   scope("team:alpha", "team"),
+  scope("team:beta", "team"),
   scope("project:p1", "project"),
   scope("agent:w1", "agent"),
   scope("agent:w2", "agent", ""),
 ];
 
-function aggButton(html: string, key: string): string {
-  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const re = new RegExp(
-    `<button[^>]*data-stub="button"[^>]*data-node-key="${escaped}"[^>]*>[\\s\\S]*?</button>`,
-  );
-  return html.match(re)?.[0] || "";
-}
+test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, disabled, aggregate current node", async () => {
+  // ── jsdom + host shims ───────────────────────────────────────────
+  const dom = new JSDOM("<!doctype html><html><body></body></html>", {
+    url: "http://localhost/",
+    pretendToBeVisual: true,
+  });
+  const win = dom.window;
+  const g = globalThis as Record<string, unknown>;
+  g.window = win;
+  g.document = win.document;
+  Object.defineProperty(globalThis, "navigator", {
+    value: win.navigator,
+    configurable: true,
+  });
+  for (const key of [
+    "HTMLElement",
+    "HTMLInputElement",
+    "HTMLTextAreaElement",
+    "HTMLButtonElement",
+    "HTMLElement",
+    "Element",
+    "Node",
+    "Event",
+    "MouseEvent",
+    "KeyboardEvent",
+    "getComputedStyle",
+    "localStorage",
+    "MutationObserver",
+    "requestAnimationFrame",
+    "cancelAnimationFrame",
+    "Blob",
+  ]) {
+    const value = (win as unknown as Record<string, unknown>)[key];
+    if (value !== undefined) g[key] = value;
+  }
+  g.IS_REACT_ACT_ENVIRONMENT = true;
 
-test("KnowledgeHierarchySelector: aggregate buttons only on aggregatable nodes and disabled when unavailable", async () => {
-  const tmp = mkdtempSync(path.join(tmpdir(), "kb-hierarchy-selector-"));
+  const React = (await import("react")).default;
+  const Select = (p: Record<string, unknown>) => {
+    const options = Array.isArray(p.options)
+      ? (p.options as Array<Record<string, unknown>>)
+      : [];
+    const flat: Array<Record<string, unknown>> = [];
+    const children: React.ReactNode[] = [];
+    if (typeof p.placeholder === "string" && p.placeholder) {
+      children.push(
+        React.createElement("option", { key: "__placeholder", value: "" }, p.placeholder),
+      );
+    }
+    for (const opt of options) {
+      if (Array.isArray(opt.options)) {
+        const groupOptions = (opt.options as Array<Record<string, unknown>>).map((child) => {
+          flat.push(child);
+          return React.createElement(
+            "option",
+            {
+              key: `g-${String(child.value)}`,
+              value: String(child.value),
+              disabled: child.disabled === true || undefined,
+            },
+            String(child.label ?? ""),
+          );
+        });
+        children.push(
+          React.createElement(
+            "optgroup",
+            { key: `g-${String(opt.label)}`, label: String(opt.label ?? "") },
+            groupOptions,
+          ),
+        );
+      } else {
+        flat.push(opt);
+        children.push(
+          React.createElement(
+            "option",
+            {
+              key: `o-${String(opt.value)}`,
+              value: String(opt.value),
+              disabled: opt.disabled === true || undefined,
+            },
+            String(opt.label ?? ""),
+          ),
+        );
+      }
+    }
+    const value = p.value === undefined || p.value === null ? "" : String(p.value);
+    return React.createElement(
+      "select",
+      {
+        "data-show-search": p.showSearch === true ? "1" : "0",
+        "data-option-filter": String(p.optionFilterProp || ""),
+        "data-placeholder": String(p.placeholder || ""),
+        disabled: p.disabled === true || undefined,
+        value,
+        onChange: (event: { target: { value: string } }) => {
+          const raw = event.target.value;
+          if (raw === "") {
+            (p.onChange as ((v: unknown) => void) | undefined)?.(undefined);
+            return;
+          }
+          const found = flat.find((item) => String(item.value) === raw);
+          (p.onChange as ((v: unknown) => void) | undefined)?.(
+            found ? found.value : raw,
+          );
+        },
+      },
+      children,
+    );
+  };
+  const Button = (p: Record<string, unknown>) =>
+    React.createElement(
+      "button",
+      {
+        "data-stub": "button",
+        type: "button",
+        disabled: p.disabled === true || undefined,
+        onClick: p.onClick as (() => void) | undefined,
+      },
+      p.children as React.ReactNode,
+    );
+  const Tag = (p: Record<string, unknown>) =>
+    React.createElement("span", { "data-tag": "1" }, p.children as React.ReactNode);
+  const antd = {
+    Select,
+    Button,
+    Tag,
+    Typography: {
+      Text: (p: Record<string, unknown>) =>
+        React.createElement(
+          "span",
+          { "data-typography": "text" },
+          p.children as React.ReactNode,
+        ),
+    },
+  };
+  (win as unknown as { QwenPaw: unknown }).QwenPaw = {
+    host: {
+      React,
+      antd,
+      useLocale: () => "zh",
+      useTheme: () => "light",
+    },
+  };
+  const { createRoot } = await import("react-dom/client");
+  const act = React.act as (cb: () => Promise<void> | void) => Promise<void>;
+
+  const tmp = mkdtempSync(path.join(tmpdir(), "kb-hierarchy-cascade-"));
+  const container = win.document.createElement("div");
+  win.document.body.appendChild(container);
+  let root: { render: (node: unknown) => void; unmount: () => void } | null = null;
   try {
     const outfile = path.join(tmp, "selector.mjs");
     await build({
@@ -280,82 +325,161 @@ test("KnowledgeHierarchySelector: aggregate buttons only on aggregatable nodes a
     const Selector = (await import(pathToFileURL(outfile).href)).default as (
       props: Record<string, unknown>,
     ) => React.ReactElement;
-    const hierarchy = parseKnowledgeHierarchy(raw);
+    const hierarchy = fixture();
+    const scopesMap = scopeById(scopes);
     const noop = () => undefined;
-    const baseProps = {
-      hierarchy,
-      scopes,
-      selectedScope: "",
-      onSelectScope: noop,
-      aggregateActive: false,
-      aggregateKey: "",
-      onAggregate: noop,
-      onClearAggregate: noop,
+
+    function Harness() {
+      const [rootKind, setRootKind] = React.useState("teams");
+      const [selected, setSelected] = React.useState("agent:w1");
+      const onRootChange = (next: "teams" | "humans" | "projects") => {
+        setRootKind(next);
+        const node = firstSelectableHierarchyRootNode(hierarchy[next], scopesMap);
+        setSelected(node?.scopeId || "");
+      };
+      return React.createElement(Selector, {
+        hierarchy,
+        scopes,
+        root: rootKind,
+        onRootChange,
+        selectedScope: selected,
+        onSelectScope: setSelected,
+        aggregateActive: false,
+        onAggregate: noop,
+        onClearAggregate: noop,
+      });
+    }
+
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(React.createElement(Harness));
+    });
+
+    const selects = () =>
+      Array.from(container.querySelectorAll("select")) as HTMLSelectElement[];
+    const options = (select: HTMLSelectElement) =>
+      Array.from(select.querySelectorAll("option"));
+    const opt = (select: HTMLSelectElement, includes: string) =>
+      options(select).find((o) => (o.textContent || "").includes(includes));
+    const button = (text: string) =>
+      (Array.from(container.querySelectorAll("button")) as HTMLButtonElement[]).find(
+        (b) => (b.textContent || "").trim() === text,
+      );
+    const change = async (index: number, value: string) => {
+      await act(async () => {
+        const select = selects()[index];
+        assert.ok(select, `select #${index} exists`);
+        select.value = value;
+        select.dispatchEvent(new win.Event("change", { bubbles: true }));
+      });
     };
 
-    const teamsHtml = renderToStaticMarkup(
-      React.createElement(Selector, {
-        ...baseProps,
-        root: "teams",
-        onRootChange: noop,
-      }) as never,
-    );
-    assert.match(teamsHtml, /Alpha/);
-    assert.match(teamsHtml, /Project One/);
-    assert.match(teamsHtml, /Phase 1/);
-    assert.match(teamsHtml, /ReMe/);
-    assert.match(teamsHtml, /PC/);
-    assert.match(teamsHtml, /未索引/);
-    assert.match(teamsHtml, /不可读/);
-    assert.match(teamsHtml, /仅展示/);
-    // team / project / indexed agent aggregate buttons are enabled.
-    for (const key of [
-      "team:alpha",
-      "team:alpha/project:p1",
-      "team:alpha/project:p1/agent:w1",
-    ]) {
-      const btn = aggButton(teamsHtml, key);
-      assert.ok(btn, `aggregate button for ${key}`);
-      assert.match(btn, /聚合/);
-      assert.doesNotMatch(btn, /disabled/, key);
-    }
-    // Unindexed / unreadable agents still have the button, but disabled.
-    for (const key of [
-      "team:alpha/project:p1/agent:w2",
-      "team:alpha/project:p1/agent:secret",
-    ]) {
-      const btn = aggButton(teamsHtml, key);
-      assert.ok(btn, `aggregate button for ${key}`);
-      assert.match(btn, /disabled/, key);
-    }
-    // Project node contributes no KB scope; never gets an aggregate button.
-    assert.equal(
-      aggButton(teamsHtml, "team:alpha/project:p1/project_node:n1"),
-      "",
-    );
+    // Initial chain: teams → Alpha → Project One → w1 (4 selects).
+    assert.equal(selects().length, 4);
+    assert.ok(selects().every((s) => s.getAttribute("data-show-search") === "1"));
+    assert.ok(selects().every((s) => s.getAttribute("data-option-filter") === "label"));
+    assert.match(container.textContent || "", /Alpha \/ Project One \/ w1/);
+    assert.equal(selects()[1].value, "0", "Alpha selected at object level");
+    assert.equal(selects()[2].value, "0", "Project One selected at next level");
+    assert.equal(selects()[3].value, "1", "w1 selected at agent level");
 
-    const humansHtml = renderToStaticMarkup(
-      React.createElement(Selector, {
-        ...baseProps,
-        root: "humans",
-        onRootChange: noop,
-      }) as never,
-    );
-    // Human row itself has no aggregate affordance; its child team does.
-    assert.equal(aggButton(humansHtml, "human:alice"), "");
-    assert.ok(aggButton(humansHtml, "human:alice/team:alpha"));
-    assert.match(humansHtml, /个人（human）/);
+    const groups = Array.from(
+      selects()[3].querySelectorAll("optgroup"),
+    ).map((g) => g.getAttribute("label"));
+    assert.deepEqual(groups, ["项目节点", "智能体"]);
+    const phase = opt(selects()[3], "Phase 1");
+    assert.ok(phase && phase.textContent?.includes("PC") && phase.textContent?.includes("仅展示"));
+    assert.equal(phase?.disabled, true);
+    const w2 = opt(selects()[3], "w2");
+    assert.ok(w2 && w2.textContent?.includes("未索引"));
+    assert.equal(w2?.disabled, true);
+    const secret = opt(selects()[3], "secret");
+    assert.ok(secret && secret.textContent?.includes("不可读"));
+    assert.equal(secret?.disabled, true);
+    assert.ok(button("聚合"), "aggregate button for current agent w1");
+    assert.equal(button("聚合")?.disabled, false);
 
-    const projectsHtml = renderToStaticMarkup(
-      React.createElement(Selector, {
-        ...baseProps,
-        root: "projects",
-        onRootChange: noop,
-      }) as never,
-    );
-    assert.ok(aggButton(projectsHtml, "project:p1"));
-    assert.equal(aggButton(projectsHtml, "project:p1/project_node:n1"), "");
+    // Change level-2 object to Beta (no children): lower levels vanish.
+    await change(1, "1");
+    assert.equal(selects().length, 2);
+    assert.equal(selects()[1].value, "1");
+    assert.ok(button("聚合"), "team Beta can still aggregate");
+    assert.equal(button("聚合")?.disabled, false);
+
+    // Go back to Alpha: the lower selects reappear empty (reset).
+    await change(1, "0");
+    assert.equal(selects().length, 3);
+    assert.equal(selects()[1].value, "0");
+    assert.equal(selects()[2].value, "", "project level reset after changing team");
+
+    await change(2, "0");
+    assert.equal(selects().length, 4);
+    assert.equal(selects()[2].value, "0");
+    assert.equal(selects()[3].value, "", "agent level reset after changing project");
+
+    await change(3, "1");
+    assert.equal(selects().length, 4);
+    assert.equal(selects()[3].value, "1");
+    assert.ok(button("聚合"));
+
+    // Root change to humans: Alice selected, no aggregate button (human).
+    await change(0, "humans");
+    assert.equal(selects().length, 3);
+    assert.equal(selects()[1].value, "0");
+    assert.equal(selects()[2].value, "", "team level reset after changing root");
+    assert.match(container.textContent || "", /Alice/);
+    assert.equal(button("聚合"), undefined, "human node itself is not aggregatable");
+
+    // Human's child team is aggregatable.
+    await change(2, "0");
+    assert.equal(selects().length, 4);
+    assert.ok(button("聚合"));
+    assert.equal(button("聚合")?.disabled, false);
+
+    // Root change to projects: auto-select first project; aggregate available.
+    await change(0, "projects");
+    assert.equal(selects().length, 3);
+    assert.equal(selects()[1].value, "0");
+    assert.ok(button("聚合"));
+
+    // Empty entry: projects empty → empty hint, no object select.
+    const emptyHierarchy = parseKnowledgeHierarchy({
+      humans: hierarchy.humans,
+      teams: hierarchy.teams,
+      projects: [],
+      projectNodesAvailable: true,
+      warnings: [],
+    });
+    function EmptyHarness() {
+      const [rootKind, setRootKind] = React.useState("projects");
+      const [selected, setSelected] = React.useState("");
+      return React.createElement(Selector, {
+        hierarchy: emptyHierarchy,
+        scopes,
+        root: rootKind,
+        onRootChange: (next: "teams" | "humans" | "projects") => {
+          setRootKind(next);
+          setSelected("");
+        },
+        selectedScope: selected,
+        onSelectScope: setSelected,
+        aggregateActive: false,
+        onAggregate: noop,
+        onClearAggregate: noop,
+      });
+    }
+    await act(async () => {
+      root!.render(React.createElement(EmptyHarness));
+    });
+    assert.equal(selects().length, 1);
+    assert.match(container.textContent || "", /该入口下没有可见资源/);
+    assert.equal(button("聚合"), undefined);
   } finally {
+    if (root) {
+      await act(async () => root!.unmount());
+    }
+    win.document.body.innerHTML = "";
+    dom.window.close();
     rmSync(tmp, { recursive: true, force: true });
   }
 });

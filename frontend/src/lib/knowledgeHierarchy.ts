@@ -48,6 +48,12 @@ export interface KnowledgeHierarchyFlatNode {
   parentKey: string;
 }
 
+export interface KnowledgeHierarchyChildGroup {
+  kind: string;
+  label: string;
+  nodes: KnowledgeHierarchyNode[];
+}
+
 export type KnowledgeHierarchyNodeStatus =
   | "available"
   | "unindexed"
@@ -169,6 +175,49 @@ export function hierarchyRootNodes(
   return hierarchy[root];
 }
 
+/** All nodes under one root grouped by kind (stable known-kind order). */
+export function groupHierarchyChildrenByKind(
+  nodes: KnowledgeHierarchyNode[],
+): KnowledgeHierarchyChildGroup[] {
+  const byKind = new Map<string, KnowledgeHierarchyNode[]>();
+  for (const node of nodes) {
+    if (!byKind.has(node.kind)) byKind.set(node.kind, []);
+    byKind.get(node.kind)!.push(node);
+  }
+  const order = ["human", "team", "project", "project_node", "agent"];
+  const known = order.filter((kind) => byKind.has(kind));
+  const extra = [...byKind.keys()]
+    .filter((kind) => !order.includes(kind))
+    .sort((a, b) => a.localeCompare(b));
+  return [...known, ...extra].map((kind) => ({
+    kind,
+    label: hierarchyKindLabel(kind),
+    nodes: [...(byKind.get(kind) || [])],
+  }));
+}
+
+/** Path from the selected root object down to a scope-bearing node. */
+export function hierarchyPathForScope(
+  hierarchy: KnowledgeHierarchy,
+  root: KnowledgeHierarchyRoot,
+  scopeId: string,
+): KnowledgeHierarchyNode[] {
+  if (!scopeId) return [];
+  const search = (
+    nodes: KnowledgeHierarchyNode[],
+    trail: KnowledgeHierarchyNode[],
+  ): KnowledgeHierarchyNode[] => {
+    for (const node of nodes) {
+      const next = [...trail, node];
+      if (node.scopeId === scopeId) return next;
+      const child = search(node.children, next);
+      if (child.length > 0) return child;
+    }
+    return [];
+  };
+  return search(hierarchy[root], []);
+}
+
 /** First non-empty root, preserving team-first entry priority. */
 export function pickDefaultHierarchyRoot(
   hierarchy: KnowledgeHierarchy,
@@ -281,6 +330,14 @@ export function firstSelectableHierarchyNode(
     if (isHierarchyNodeSelectable(node, scopes)) return node;
   }
   return null;
+}
+
+/** First selectable object at the root level (cascade level 2 default). */
+export function firstSelectableHierarchyRootNode(
+  nodes: KnowledgeHierarchyNode[],
+  scopes: Map<string, KnowledgeScope>,
+): KnowledgeHierarchyNode | null {
+  return nodes.find((node) => isHierarchyNodeSelectable(node, scopes)) || null;
 }
 
 /** Root entry that contains a scope id, or null when it is not in the tree. */

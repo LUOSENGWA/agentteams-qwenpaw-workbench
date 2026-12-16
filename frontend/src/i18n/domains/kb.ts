@@ -84,6 +84,14 @@ export const kbDict: Record<string, { en: string }> = {
   "项目节点数据源未配置，项目仅展示项目与智能体。": {
     en: "Project node data source is not configured; projects show only the project and agents.",
   },
+  // ── beta9.318：层级级联下拉 ──
+  "选择对象": { en: "Select object" },
+  "下一级": { en: "Next level" },
+  "选择下一级": { en: "Select next level" },
+  "当前路径": { en: "Current path" },
+  "没有可打开的知识库 scope（未索引或不可读）": {
+    en: "No KB scope can be opened (not indexed or not accessible)",
+  },
   "聚合模式下不可搜索": { en: "Search is unavailable in aggregate mode" },
   "当前 scope 不在筛选内，已切换到 {id}": {
     en: "Current scope is outside the filter; switched to {id}",

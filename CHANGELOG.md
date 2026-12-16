@@ -1,3 +1,12 @@
+## 0.5.2-beta9.318（2026-12-16）：KB 选择器改为逐级级联下拉（按 controller hierarchy 关系）
+
+- **移除关系树展示**：`.317` 的整树展开/每节点聚合按钮不再使用；`KnowledgeHierarchySelector` 改为一级一个 `Select`：第 1 级归属（团队默认 / 个人（human）/ 项目）→ 第 2 级当前归属的具体对象（team / human / project，可搜索）→ 第 3 级起只有上一选中节点有 `children` 才出现“下一级”下拉；children 按 kind 分组（项目 / 项目节点 / 智能体等）并逐项显示 label、PC/ReMe、未索引/不可读/仅展示；不可读、未索引和 project_node 选项禁用；可继续下钻到叶子（human→team→project→agent 等路径）。
+- **级联与 scope**：当前选中 scope = 最深层选中且有 scopeId 的节点；更改上层选择时链路按新 selectedScope 自动截断，下级选择重置。归属根切换时父层重置并选中新入口首个可用顶层对象；无 remembered scope 时初始选团队根首个可用顶层对象（team 不可用则 humans→projects）；remembered scope 仅在整条路径节点均可用（在 `/knowledge/scopes` 且已索引）时保留。每级 Select 均 `showSearch`，并显示当前路径面包屑；空入口/无可打开 scope 显示提示。
+- **聚合**：只保留当前最深层选中节点上的单个聚合按钮；仅 `aggregatable=true` 的 team/project/agent 节点显示（human、project_node 不显示）。聚合集合仍为该节点子树中在 `/knowledge/scopes` 内的可读 scopes（含未索引但可读的子孙，排除不可读、human、project_node），沿用 .312/.317 的 tree+graph 合并、去重、部分失败提示与聚合 alert；聚合时选择/搜索禁用，可退出。**取舍**：不强制 leaf-only（停留在 team/project 且仍有 children 时仍可聚合），按 API 的 `aggregatable`（团队可聚合）优先；按钮始终对应当前最深层节点及其子树。
+- **fallback 不变**：层级 API 不可用/404 仍回落 .312「数据面 → 归属类型 → scope」平铺选择器；两套条件渲染，不同时出现。搜索、内容、知识树展示未改动。
+- **测试**：新增/更新 `knowledge-hierarchy.test.mts`（12 项：解析/展平/级联路径与重置/children 分组/根默认/交集/aggregatable/聚合集合/feature 接线）、`knowledge-hierarchy-selector.test.mts`（jsdom 交互：逐级 Select、上下级重置、按 kind 分组、禁用项、PC/ReMe、聚合当前节点）；node `.mts` 全套 223、i18n gate DICT=4131 使用=3359、vitest-gate 8/8、vite build；BFF/缓存未改，Python 选定回归沿用 .317 的 94 passed。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.318；dist rebuilt。
+
 ## 0.5.2-beta9.317（2026-12-16）：知识库关系树导航（controller hierarchy API）＋ .312 平铺回落
 
 - **BFF hierarchy 透传**：新增 `GET /knowledge/hierarchy`（插件前端 `/agentteams-proxy/knowledge/hierarchy`），透传 controller `GET /api/v1/knowledge/hierarchy`。正缓存 90s、负缓存 15s（`HierarchyTTLCache` 支持注入 clock 便于测试）；404/405/501 或 controller 不可达返回 `200 {available:false, reason:...}`；无 token 返回 `available:false`。`?force=1` 绕过缓存，供页面手动刷新；当前无 KB 写事件，采用 TTL + 手动刷新（未加写后失效 hook）。

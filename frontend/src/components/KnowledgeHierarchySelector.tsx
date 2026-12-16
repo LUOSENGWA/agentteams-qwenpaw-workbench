@@ -2,12 +2,11 @@ import type * as ReactNS from "react";
 
 import type { KnowledgeScope } from "../lib/kbProbe";
 import {
-  flattenKnowledgeHierarchy,
+  groupHierarchyChildrenByKind,
   hierarchyAggregateScopes,
-  hierarchyKindLabel,
   hierarchyNodeStatus,
+  hierarchyPathForScope,
   hierarchyRootLabel,
-  hierarchyRootNodes,
   isHierarchyNodeAggregatable,
   isHierarchyNodeSelectable,
   scopeById,
@@ -16,7 +15,6 @@ import {
   type KnowledgeHierarchyRoot,
 } from "../lib/knowledgeHierarchy";
 import { useT } from "../i18n";
-import { useThemeColors } from "../theme";
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
@@ -32,16 +30,19 @@ export interface KnowledgeHierarchySelectorProps {
   selectedScope: string;
   onSelectScope: (scopeId: string) => void;
   aggregateActive: boolean;
-  aggregateKey: string;
-  onAggregate: (node: KnowledgeHierarchyNode, key: string) => void;
+  onAggregate: (node: KnowledgeHierarchyNode) => void;
   onClearAggregate: () => void;
 }
 
 /**
- * Relationship-tree entry for KB navigation.  Nodes are the controller's
- * hierarchy; read ACL / indexed state comes from /knowledge/scopes.  Only an
- * available (readable + indexed) node can be selected.  The aggregate action
- * is rendered only on aggregatable=true team/project/agent nodes.
+ * Cascading KB navigation: one Select per relationship level.
+ *
+ * Level 1 = entry kind (teams / humans / projects); level 2 = the concrete
+ * root object; deeper levels appear only when the current node has children.
+ * The current scope is the deepest selected node with a scopeId.  Hierarchy
+ * nodes are intersected with /knowledge/scopes: unavailable nodes are
+ * disabled, and project_node is display-only.  Aggregation is offered for
+ * the deepest selected node when it is aggregatable (team/project/agent).
  */
 export default function KnowledgeHierarchySelector({
   hierarchy,
@@ -51,203 +52,189 @@ export default function KnowledgeHierarchySelector({
   selectedScope,
   onSelectScope,
   aggregateActive,
-  aggregateKey,
   onAggregate,
   onClearAggregate,
 }: KnowledgeHierarchySelectorProps) {
   const tr = useT();
-  const t = useThemeColors();
   const scopesMap = React.useMemo(() => scopeById(scopes), [scopes]);
-  const nodes = hierarchyRootNodes(hierarchy, root);
-  const flat = React.useMemo(() => flattenKnowledgeHierarchy(nodes), [nodes]);
+  const chain = React.useMemo(
+    () => hierarchyPathForScope(hierarchy, root, selectedScope),
+    [hierarchy, root, selectedScope],
+  );
+  const current = chain.length > 0 ? chain[chain.length - 1] : null;
+  const rootNodes = hierarchy[root];
+  const selectDisabled = aggregateActive;
+
+  const statusSuffix = (status: ReturnType<typeof hierarchyNodeStatus>): string => {
+    if (status === "unindexed") return ` · ${tr("未索引")}`;
+    if (status === "unreadable") return ` · ${tr("不可读")}`;
+    if (status === "display_only") return ` · ${tr("仅展示")}`;
+    return "";
+  };
+  const nodeLabel = (node: KnowledgeHierarchyNode): string => {
+    const plane = node.dataPlane === "reme" ? "ReMe" : "PC";
+    return `${node.label || node.id} · ${plane}${statusSuffix(
+      hierarchyNodeStatus(node, scopesMap),
+    )}`;
+  };
+  const disabled = (node: KnowledgeHierarchyNode): boolean =>
+    !isHierarchyNodeSelectable(node, scopesMap);
+
+  const rootSelectOptions = ROOTS.map((item) => ({
+    value: item,
+    label: tr(hierarchyRootLabel(item)),
+  }));
+  const rootNodeOptions = rootNodes.map((node, index) => ({
+    value: index,
+    label: nodeLabel(node),
+    disabled: disabled(node),
+  }));
+  const rootSelectable = rootNodes.some((node) => !disabled(node));
+  const rootValue = chain[0] ? rootNodes.indexOf(chain[0]) : -1;
+
+  const rowLabel = (text: string) => (
+    <antd.Typography.Text
+      type="secondary"
+      style={{ fontSize: 12, width: 64, flexShrink: 0 }}
+    >
+      {text}
+    </antd.Typography.Text>
+  );
+  const emptyHint = (text: string) => (
+    <antd.Typography.Text type="secondary" style={{ fontSize: 11 }}>
+      {text}
+    </antd.Typography.Text>
+  );
+
+  const getNextOptions = (parent: KnowledgeHierarchyNode) => {
+    const groups = groupHierarchyChildrenByKind(parent.children);
+    return groups.map((group) => ({
+      label: tr(group.label),
+      options: group.nodes.map((node) => ({
+        value: parent.children.indexOf(node),
+        label: nodeLabel(node),
+        disabled: disabled(node),
+      })),
+    }));
+  };
+
+  const currentSelectable =
+    !!current &&
+    isHierarchyNodeSelectable(current, scopesMap) &&
+    isHierarchyNodeAggregatable(current);
+  const aggregateScopes =
+    current && isHierarchyNodeAggregatable(current)
+      ? hierarchyAggregateScopes(current, scopesMap)
+      : [];
+  const canAggregate = currentSelectable && aggregateScopes.length > 0;
 
   return (
     <div style={{ display: "grid", gap: 8 }}>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 6,
-          flexWrap: "wrap",
-        }}
-      >
-        <antd.Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          {tr("入口")}
-        </antd.Typography.Text>
-        {ROOTS.map((item) => {
-          const active = item === root;
-          return (
-            <antd.Button
-              key={item}
-              size="small"
-              type={active ? "primary" : "default"}
-              onClick={() => onRootChange(item)}
-              aria-pressed={active}
-            >
-              {tr(hierarchyRootLabel(item))} ({hierarchy[item].length})
-            </antd.Button>
-          );
-        })}
-        {aggregateActive ? (
-          <antd.Button size="small" onClick={onClearAggregate}>
-            {tr("退出聚合")}
-          </antd.Button>
-        ) : null}
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        {rowLabel(tr("归属"))}
+        <antd.Select
+          style={{ width: 170 }}
+          showSearch
+          optionFilterProp="label"
+          value={root}
+          disabled={selectDisabled}
+          onChange={(value: KnowledgeHierarchyRoot) => onRootChange(value)}
+          options={rootSelectOptions}
+        />
       </div>
 
-      {root === "projects" && !hierarchy.projectNodesAvailable ? (
-        <antd.Typography.Text type="secondary" style={{ fontSize: 11 }}>
-          {tr("项目节点数据源未配置，项目仅展示项目与智能体。")}
-        </antd.Typography.Text>
-      ) : null}
+      {rootNodes.length === 0 ? (
+        emptyHint(tr("该入口下没有可见资源"))
+      ) : (
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          {rowLabel(tr(hierarchyRootLabel(root)))}
+          <antd.Select
+            style={{ minWidth: 300 }}
+            showSearch
+            optionFilterProp="label"
+            value={rootValue >= 0 ? rootValue : undefined}
+            disabled={selectDisabled}
+            placeholder={tr("选择对象")}
+            onChange={(value: number | undefined) => {
+              if (typeof value !== "number") return;
+              const node = rootNodes[value];
+              if (node && node.scopeId) onSelectScope(node.scopeId);
+            }}
+            options={rootNodeOptions}
+          />
+          {!rootSelectable ? (
+            emptyHint(tr("没有可打开的知识库 scope（未索引或不可读）"))
+          ) : null}
+        </div>
+      )}
 
-      <div
-        style={{
-          border: `1px solid ${t.border}`,
-          borderRadius: 8,
-          maxHeight: 360,
-          overflow: "auto",
-          padding: 4,
-        }}
-      >
-        {flat.length === 0 ? (
-          <div style={{ fontSize: 12, color: t.textSecondary, padding: 8 }}>
-            {tr("该入口下没有可见资源")}
-          </div>
-        ) : (
-          flat.map(({ key, node, depth }) => {
-            const status = hierarchyNodeStatus(node, scopesMap);
-            const selectable = isHierarchyNodeSelectable(node, scopesMap);
-            const aggregatable = isHierarchyNodeAggregatable(node);
-            const aggregateScopes = aggregatable
-              ? hierarchyAggregateScopes(node, scopesMap)
-              : [];
-            const canAggregate = aggregatable && aggregateScopes.length > 0;
-            const isActiveAggregate = aggregateActive && aggregateKey === key;
-            const selected =
-              !!node.scopeId && node.scopeId === selectedScope && !aggregateActive;
-            const kindLabel = tr(hierarchyKindLabel(node.kind));
-            const statusLabel =
-              status === "unreadable"
-                ? tr("不可读")
-                : status === "unindexed"
-                  ? tr("未索引")
-                  : status === "display_only"
-                    ? tr("仅展示")
-                    : "";
-            const meta = node.nodeType || node.role || "";
-            return (
-              <div
-                key={key}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  paddingLeft: depth * 14 + 2,
-                  paddingRight: 2,
-                  borderRadius: 6,
-                  background: selected
-                    ? "color-mix(in srgb, var(--app-accent, #FF7F16) 10%, transparent)"
-                    : undefined,
+      {chain.map((parent, index) => {
+        if (parent.children.length === 0) return null;
+        const selectedChild = chain[index + 1] || null;
+        const options = getNextOptions(parent);
+        const childSelectable = parent.children.some((node) => !disabled(node));
+        const childValue = selectedChild
+          ? parent.children.indexOf(selectedChild)
+          : -1;
+        return (
+          <div key={`${parent.kind}:${parent.id}:${index}`} style={{ display: "grid", gap: 4 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              {rowLabel(tr("下一级"))}
+              <antd.Select
+                style={{ minWidth: 300 }}
+                showSearch
+                optionFilterProp="label"
+                value={childValue >= 0 ? childValue : undefined}
+                disabled={selectDisabled}
+                placeholder={tr("选择下一级")}
+                onChange={(value: number | undefined) => {
+                  if (typeof value !== "number") return;
+                  const node = parent.children[value];
+                  if (node && node.scopeId) onSelectScope(node.scopeId);
                 }}
-              >
-                <button
-                  type="button"
-                  data-node-key={key}
-                  disabled={!selectable || aggregateActive}
-                  onClick={() => {
-                    if (selectable && node.scopeId) onSelectScope(node.scopeId);
-                  }}
-                  title={
-                    node.scopeId
-                      ? `${node.scopeId}${node.accessibleTeams?.length ? ` · ${node.accessibleTeams.join(", ")}` : ""}`
-                      : undefined
-                  }
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 6,
-                    flex: 1,
-                    minWidth: 0,
-                    padding: "4px 6px",
-                    border: "none",
-                    borderRadius: 6,
-                    background: "transparent",
-                    color: selectable ? t.text : t.textSecondary,
-                    cursor:
-                      selectable && !aggregateActive ? "pointer" : "default",
-                    font: "inherit",
-                    textAlign: "left",
-                    opacity: selectable ? 1 : 0.62,
-                  }}
-                >
-                  <span
-                    style={{
-                      fontSize: 11,
-                      color: t.textSecondary,
-                      flexShrink: 0,
-                    }}
-                  >
-                    {kindLabel}
-                  </span>
-                  <span
-                    style={{
-                      fontSize: 12.5,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                      flex: 1,
-                      minWidth: 0,
-                    }}
-                  >
-                    {node.label || node.id}
-                  </span>
-                  {meta ? (
-                    <span
-                      style={{
-                        fontSize: 11,
-                        color: t.textSecondary,
-                        flexShrink: 0,
-                      }}
-                    >
-                      {meta}
-                    </span>
-                  ) : null}
-                  <antd.Tag style={{ margin: 0, flexShrink: 0 }}>
-                    {node.dataPlane === "reme" ? "ReMe" : "PC"}
-                  </antd.Tag>
-                  {statusLabel ? (
-                    <antd.Tag
-                      color={
-                        status === "unreadable"
-                          ? "red"
-                          : status === "unindexed"
-                            ? "orange"
-                            : undefined
-                      }
-                      style={{ margin: 0, flexShrink: 0 }}
-                    >
-                      {statusLabel}
-                    </antd.Tag>
-                  ) : null}
-                </button>
-                {aggregatable ? (
-                  <antd.Button
-                    size="small"
-                    data-node-key={key}
-                    disabled={!canAggregate || isActiveAggregate}
-                    onClick={() => {
-                      if (canAggregate) onAggregate(node, key);
-                    }}
-                  >
-                    {isActiveAggregate ? tr("聚合中") : tr("聚合")}
-                  </antd.Button>
-                ) : null}
-              </div>
-            );
-          })
-        )}
-      </div>
+                options={options}
+              />
+            </div>
+            {!childSelectable ? (
+              emptyHint(tr("没有可打开的知识库 scope（未索引或不可读）"))
+            ) : null}
+          </div>
+        );
+      })}
+
+      {chain.length > 0 || aggregateActive ? (
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          {chain.length > 0 ? (
+            <antd.Typography.Text
+              type="secondary"
+              style={{ fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+              title={chain.map((node) => node.label || node.id).join(" / ")}
+            >
+              {tr("当前路径")}: {chain.map((node) => node.label || node.id).join(" / ")}
+            </antd.Typography.Text>
+          ) : null}
+          {aggregateActive ? (
+            <>
+              <antd.Tag color="processing" style={{ margin: 0 }}>
+                {tr("聚合中")}
+              </antd.Tag>
+              <antd.Button size="small" onClick={onClearAggregate}>
+                {tr("退出聚合")}
+              </antd.Button>
+            </>
+          ) : current && isHierarchyNodeAggregatable(current) ? (
+            <antd.Button
+              size="small"
+              disabled={!canAggregate}
+              onClick={() => {
+                if (canAggregate) onAggregate(current);
+              }}
+            >
+              {tr("聚合")}
+            </antd.Button>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
