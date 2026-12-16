@@ -2,6 +2,24 @@
 // plugin-entry catalog UI (all keys are Chinese source keys → English).
 
 export const runtimeConfigDict: Record<string, { en: string }> = {
+  "重试最大退避（Agent）": { en: "Retry max agent delay" },
+  "Provider 重试最大延迟": { en: "Provider max retry delay" },
+  "分支摘要预留 tokens": { en: "Branch summary reserve tokens" },
+  "分支摘要跳过提示": { en: "Branch summary skip prompt" },
+  "Codemode 模式": { en: "Codemode mode" },
+  "Codemode 内联预算": { en: "Codemode inline budget" },
+  "启用技能命令": { en: "Enable skill commands" },
+  "插队消息模式": { en: "Steering mode" },
+  "后续消息模式": { en: "Follow-up mode" },
+  "单个 Agent 重试的最大退避毫秒数（默认 60000）。": { en: "Maximum backoff milliseconds for one agent retry (default 60000)." },
+  "Provider 限流时允许的最大重试延迟（默认 60000）。": { en: "Maximum retry delay allowed when the provider rate-limits (default 60000)." },
+  "生成分支摘要时预留的 tokens（默认 16384）。": { en: "Tokens reserved when generating a branch summary (default 16384)." },
+  "生成分支摘要时跳过确认提示（默认 false）。": { en: "Skip the confirmation prompt when generating a branch summary (default false)." },
+  "Pi codemode 扩展运行模式：on=常规可用，only=仅 codemode 工具入口（默认 on）。": { en: "Pi codemode extension mode: on=normal, only=codemode tool entry only (default on)." },
+  "codemode 内联代码的 token 预算（默认 3000）。": { en: "Token budget for inline codemode scripts (default 3000)." },
+  "允许 Pi 的 /skill 命令加载技能（默认 true）。": { en: "Allow Pi /skill commands to load skills (default true)." },
+  "插队消息处理模式：all=全部插队，one-at-a-time=逐条（默认 one-at-a-time）。": { en: "Steering mode: all=all queued, one-at-a-time=one at a time (default one-at-a-time)." },
+  "后续消息处理模式：all=全部，one-at-a-time=逐条（默认 one-at-a-time）。": { en: "Follow-up mode: all=all, one-at-a-time=one at a time (default one-at-a-time)." },
   "模型网关": { en: "Model gateway" },
   "运行时模型设置版本缺失，请关闭后重试": {
     en: "The runtime model settings revision is missing; close and reopen this dialog.",

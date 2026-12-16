@@ -1,3 +1,9 @@
+## 0.5.2-beta9.308（2026-12-16）：Pi v10 设置英文翻译
+
+- 为 Pi v10 新增的 9 个设置字段及 9 条帮助文案补英文（runtimeConfig 字典）；中文源标签在英文 UI 中不再回落中文。
+- **Verification**：tsc / i18n DICT=4040 缺 0 / node `.mts` / build；live 文案待复验。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.308；dist rebuilt。
+
 ## 0.5.2-beta9.307（2026-12-15）：模型高级字段控件与中文标签
 
 - 统一模型弹窗的模型路由字段按 normalize 后的 enum 属性渲染 Select（wire/steering/followUp 等不再退化为文本 Input），并使用运行时字段中文标题。

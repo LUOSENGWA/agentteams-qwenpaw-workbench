@@ -1,3 +1,9 @@
+## 0.5.2-beta9.308 (2026-12-16): English labels for Pi v10 settings
+
+- Added English labels/help for the 9 new Pi v10 settings and their help texts; Chinese source labels no longer fall back to Chinese in the English UI.
+- **Verification**: tsc / i18n DICT=4040 missing 0 / node `.mts` / build; live copy pending.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.308; dist rebuilt.
+
 ## 0.5.2-beta9.307 (2026-12-15): model advanced fields use proper controls/labels
 
 - The unified model modal renders Select controls from normalized enum properties (wire/steering/follow-up no longer degrade to text Inputs) and uses the runtime field Chinese labels.
