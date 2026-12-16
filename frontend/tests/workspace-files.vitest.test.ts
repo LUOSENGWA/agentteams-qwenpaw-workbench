@@ -22,6 +22,7 @@ import { test, expect } from "vitest";
 import {
   listWorkspaceFiles,
   readWorkspaceFile,
+  readWorkspaceReadOnlyFile,
   writeWorkspaceFile,
   fetchWorkspaceFileBlob,
   probeWorkspaceFilesSupported,
@@ -141,6 +142,28 @@ test("②b writeWorkspaceFile：新建文件 → 不带 If-Match 头（controlle
   const headers = calls[0].init?.headers as Record<string, string>;
   expect("If-Match" in headers).toBe(false);
   expect(JSON.parse(String(calls[0].init?.body))).toEqual({ content: "hi" });
+});
+
+test("②c writeWorkspaceFile：非 KB allowlist 路径前端预检拒绝，不发请求", async () => {
+  calls.length = 0;
+  await expect(writeWorkspaceFile("w1", "SOUL.md", "hello")).rejects.toThrow(
+    "path is not in the knowledge base allowlist",
+  );
+  await expect(
+    writeWorkspaceFile("w1", "memory/../SOUL.md", "hello"),
+  ).rejects.toThrow("path contains an invalid segment");
+  expect(calls).toHaveLength(0);
+});
+
+test("②d readWorkspaceReadOnlyFile：非 KB 只读文件走插件只读通道并编码 path", async () => {
+  calls.length = 0;
+  responder = () => ({ status: 200, body: { content: "soul" } });
+  const result = await readWorkspaceReadOnlyFile("w1", "AGENTS.md");
+  expect(result.content).toBe("soul");
+  expect(calls).toHaveLength(1);
+  expect(calls[0].path).toBe(
+    "/agentteams-proxy/kb/w1/file?path=AGENTS.md",
+  );
 });
 
 // ── ③ 404 降级（版本门 / 能力探测 / 回落链）───────────────────────────

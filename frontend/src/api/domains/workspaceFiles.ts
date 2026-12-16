@@ -27,6 +27,7 @@
  * 缓存：无（显式交互驱动新鲜度，按钮语义 = 立即生效，同 fetchWorkerTools）。
  */
 import { controllerRequest, httpErrorStatus, requestJson } from "../shared";
+import { validateKnowledgeBaseWritePath } from "../../lib/workspaceFilesPolicy";
 
 export interface WorkspaceFileEntry {
   kind: "file" | "directory";
@@ -111,6 +112,11 @@ export async function writeWorkspaceFile(
   content: string,
   ifMatch?: string,
 ): Promise<WorkspaceFileWriteResult> {
+  // Controller enforces the same allowlist and returns 400; reject here first
+  // (mirrors the Dashboard BFF pre-flight) so a read-only workspace file never
+  // leaves the UI as a write. The panel also hides edit/save for such paths.
+  const pathError = validateKnowledgeBaseWritePath(path);
+  if (pathError) throw new Error(pathError);
   const q = new URLSearchParams({ path });
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (ifMatch) headers["If-Match"] = ifMatch;
@@ -119,6 +125,24 @@ export async function writeWorkspaceFile(
     `/agentteams-proxy/controller/api/v1/${clean}`,
     { method: "PUT", headers, body: JSON.stringify({ content }) },
   )) as WorkspaceFileWriteResult;
+}
+
+/**
+ * 读只读工作区文件（非 KB 可写路径）的文本预览。
+ *
+ * Controller 的 file-content 只接受 KB allowlist；工作区顶层 AGENTS.md /
+ * SOUL.md 等只读文件历史上由插件 KB 的 Docker 通道提供（/kb/{agent}/file）。
+ * 该接口没有 ETag/写入口；仅用于展示与下载，写路径仍走 Controller 并由
+ * `writeWorkspaceFile` 的 allowlist 预检收口。
+ */
+export async function readWorkspaceReadOnlyFile(
+  name: string,
+  path: string,
+): Promise<{ content: string }> {
+  const q = new URLSearchParams({ path });
+  return (await requestJson(
+    `/agentteams-proxy/kb/${encodeURIComponent(name)}/file?${q.toString()}`,
+  )) as { content: string };
 }
 
 /**

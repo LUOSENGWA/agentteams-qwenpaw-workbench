@@ -1,3 +1,13 @@
+## 0.5.2-beta9.316（2026-12-16）：工作区文件编辑按 KB allowlist 门控（#1870 item 4 移植）
+
+- **Policy 对等移植**：新增 `frontend/src/lib/workspaceFilesPolicy.ts`，与 controller `validateKbPath(path, true)` 对齐：仅 `MEMORY.md`（仅顶层单文件）、`memory/**`、`digest/**` 可写；≤4 段、每段 ≤255 UTF-8 字节、拒绝 `.`/`..`/空段/隐藏路径/反斜杠/NUL/绝对路径；错误文案与 controller 一致；单测覆盖全部正反例。
+- **Worker 文件面板门控**：`WorkerWorkspaceFilesPanel` 仅在「文本 preview_kind 且路径可写」时显示编辑/保存；其余文件只读预览与下载，并显示工作台风格提示「该路径不在知识库可写范围（{scope}）内，仅支持只读预览与下载。」（i18n 中英同步）。文本文件也提供下载按钮；非 KB 文本预览/下载走插件 KB 只读通道，避免 controller file-content/file-download 的 allowlist 400。若出现非 KB 路径（如未来的顶层 AGENTS.md/SOUL.md），不会显示保存入口。
+- **写预检**：`writeWorkspaceFile` 在前端先做同一 allowlist 校验，非法路径不发请求；工作台 BFF（generic controller catch-all）新增 Python 镜像 `agentteams_connector/workspace_files_policy.py`，在 `workspace-files/file-content` PUT 转给 controller 前先 400，controller 仍是最终权威。Dashboard 的专门 BFF 路由在插件侧不存在（写入复用 generic catch-all），本次按实际结构在 catch-all 加门。
+- **顶层文件说明**：当前 Worker 文件面板（.55 起）只提供 memory / digest 两个根；controller tree 不接受空 path，因此它原本就不列出顶层 AGENTS.md/SOUL.md（不是本次隐藏）。ManagerDetailPane 的 SOUL/AGENTS 走 `updateManager`（Manager CR API），不经过 workspace-files；Worker CR 表单的 soul/agents 字段也走 CR。若后续要恢复 dashboard 同款顶层只读树，需要另开 UI/读通道（插件 KB Docker ls/file 或 controller 读端点）。
+- **测试**：新增 `frontend/tests/workspace-files-policy.test.mts`（3 组全量正反例）、`frontend/tests/workspace-files-panel.test.mts`（jsdom 交互：非 KB 无编辑/保存；KB 路径可编辑→保存，下载可用）；`workspace-files.vitest.test.ts` 增补写预检与只读通道用例（13/13）；新增 `tests/test_workspace_files_policy.py`（含 BFF 前置拒绝/放行，48 passed）。
+- **Verification**：tsc / i18n gate（DICT=4118 使用=3348 缺=0 重=0）/ node `.mts` 210 / vitest-gate 默认 8/8 与 workspace-files 13/13 / vite build；Python 相关 124 passed（含新增 48）。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.316；dist rebuilt。
+
 ## 0.5.2-beta9.315（2026-12-16）：KB scope 选择器 human 标签本地化
 
 - Knowledge 页 scope kind 与分组标签的 human 文案由「个人」/「个人 · PC」改为「个人（human）」/「个人（human）· PC」，英文映射为「Human」/「Human · PC」；团队 / 项目 / 智能体文案保持不变。`scopeKindLabel`、`scopeGroupLabel` 与测试同步。

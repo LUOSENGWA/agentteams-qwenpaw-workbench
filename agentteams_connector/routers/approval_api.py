@@ -10,6 +10,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request, Response
 
 from .. import config as config_mod, selfcheck
+from .. import workspace_files_policy
 from ..dial_gate import GatedAsyncClient, should_failover_status
 from ..router import (
     CONTROLLER_ALLOWED_PREFIXES,
@@ -631,6 +632,15 @@ def build_approval_router(kb_shared: Dict[str, Any]) -> APIRouter:
                     status_code=400,
                     detail="Controller 代理仅允许 /api/ 与 /healthz 路径",
                 )
+            # Workspace-files writes use the generic Controller catch-all (the
+            # plugin has no dedicated write BFF route). Pre-flight the same KB
+            # allowlist as the Controller so read-only files never round-trip
+            # only to fail there with 400 (mirrors the Dashboard BFF gate).
+            wf_error = workspace_files_policy.workspace_files_write_path_error(
+                request.method, full_path, request.url.query or ""
+            )
+            if wf_error:
+                raise HTTPException(status_code=400, detail=wf_error)
             headers = {}
             # 唯一凭据策略（controller_auth.preferred_controller_token）：
             # Matrix L1 → Matrix token；否则显式 token > Matrix 兜底。

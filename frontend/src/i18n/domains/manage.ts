@@ -826,6 +826,9 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "文件不存在或已移出允许列表": {
     en: "File not found or outside the allowlist",
   },
+  "该路径不在知识库可写范围（{scope}）内，仅支持只读预览与下载。": {
+    en: "This path is outside the knowledge-base write scope ({scope}); only read-only preview and download are available.",
+  },
   "下载已开始": { en: "Download started" },
   "（空文件）": { en: "(empty file)" },
 
