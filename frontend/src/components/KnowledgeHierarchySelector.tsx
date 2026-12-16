@@ -4,6 +4,7 @@ import type { KnowledgeScope } from "../lib/kbProbe";
 import {
   groupHierarchyChildrenByKind,
   hierarchyAggregateScopes,
+  hierarchyNodeHasUsableContent,
   hierarchyNodeStatus,
   hierarchyPathForScope,
   hierarchyRootLabel,
@@ -14,6 +15,8 @@ import {
   type KnowledgeHierarchyNode,
   type KnowledgeHierarchyRoot,
 } from "../lib/knowledgeHierarchy";
+import { knowledgePlaneFilterLabel } from "../lib/knowledgeService";
+import type { KnowledgePlaneFilter } from "../lib/knowledgeService";
 import { useT } from "../i18n";
 
 const host = window.QwenPaw.host;
@@ -27,8 +30,10 @@ export interface KnowledgeHierarchySelectorProps {
   scopes: KnowledgeScope[];
   root: KnowledgeHierarchyRoot;
   onRootChange: (root: KnowledgeHierarchyRoot) => void;
-  selectedScope: string;
-  onSelectScope: (scopeId: string) => void;
+  plane: KnowledgePlaneFilter;
+  onPlaneChange: (plane: KnowledgePlaneFilter) => void;
+  selectedNodeScope: string;
+  onSelectNode: (node: KnowledgeHierarchyNode) => void;
   aggregateActive: boolean;
   onAggregate: (node: KnowledgeHierarchyNode) => void;
   onClearAggregate: () => void;
@@ -37,20 +42,21 @@ export interface KnowledgeHierarchySelectorProps {
 /**
  * Cascading KB navigation: one Select per relationship level.
  *
- * Level 1 = entry kind (teams / humans / projects); level 2 = the concrete
- * root object; deeper levels appear only when the current node has children.
- * The current scope is the deepest selected node with a scopeId.  Hierarchy
- * nodes are intersected with /knowledge/scopes: unavailable nodes are
- * disabled, and project_node is display-only.  Aggregation is offered for
- * the deepest selected node when it is aggregatable (team/project/agent).
+ * Data plane (all / PC / ReMe) filters which own scopes are openable and
+ * which scopes enter aggregation.  human/team/project containers stay
+ * navigable even when they have no readable own scope; only leaf scopes
+ * without an openable own scope (and project_node) are disabled.  The
+ * deepest selected node drives the aggregate action.
  */
 export default function KnowledgeHierarchySelector({
   hierarchy,
   scopes,
   root,
   onRootChange,
-  selectedScope,
-  onSelectScope,
+  plane,
+  onPlaneChange,
+  selectedNodeScope,
+  onSelectNode,
   aggregateActive,
   onAggregate,
   onClearAggregate,
@@ -58,8 +64,8 @@ export default function KnowledgeHierarchySelector({
   const tr = useT();
   const scopesMap = React.useMemo(() => scopeById(scopes), [scopes]);
   const chain = React.useMemo(
-    () => hierarchyPathForScope(hierarchy, root, selectedScope),
-    [hierarchy, root, selectedScope],
+    () => hierarchyPathForScope(hierarchy, root, selectedNodeScope),
+    [hierarchy, root, selectedNodeScope],
   );
   const current = chain.length > 0 ? chain[chain.length - 1] : null;
   const rootNodes = hierarchy[root];
@@ -72,24 +78,35 @@ export default function KnowledgeHierarchySelector({
     return "";
   };
   const nodeLabel = (node: KnowledgeHierarchyNode): string => {
-    const plane = node.dataPlane === "reme" ? "ReMe" : "PC";
-    return `${node.label || node.id} · ${plane}${statusSuffix(
-      hierarchyNodeStatus(node, scopesMap),
-    )}`;
+    const nodePlane = node.dataPlane === "reme" ? "ReMe" : "PC";
+    const status = hierarchyNodeStatus(node, scopesMap);
+    const planeFiltered =
+      status === "available" &&
+      plane !== "all" &&
+      node.dataPlane !== plane &&
+      !isHierarchyNodeSelectable(node, scopesMap, plane)
+        ? ` · ${tr("当前数据面不可选")}`
+        : "";
+    return `${node.label || node.id} · ${nodePlane}${statusSuffix(status)}${planeFiltered}`;
   };
   const disabled = (node: KnowledgeHierarchyNode): boolean =>
-    !isHierarchyNodeSelectable(node, scopesMap);
+    !isHierarchyNodeSelectable(node, scopesMap, plane);
 
   const rootSelectOptions = ROOTS.map((item) => ({
     value: item,
     label: tr(hierarchyRootLabel(item)),
   }));
+  const planeOptions = (["all", "pc", "reme"] as KnowledgePlaneFilter[]).map(
+    (item) => ({ value: item, label: tr(knowledgePlaneFilterLabel(item)) }),
+  );
   const rootNodeOptions = rootNodes.map((node, index) => ({
     value: index,
     label: nodeLabel(node),
     disabled: disabled(node),
   }));
-  const rootSelectable = rootNodes.some((node) => !disabled(node));
+  const rootUsable = rootNodes.some((node) =>
+    hierarchyNodeHasUsableContent(node, scopesMap, plane),
+  );
   const rootValue = chain[0] ? rootNodes.indexOf(chain[0]) : -1;
 
   const rowLabel = (text: string) => (
@@ -118,18 +135,29 @@ export default function KnowledgeHierarchySelector({
     }));
   };
 
-  const currentSelectable =
-    !!current &&
-    isHierarchyNodeSelectable(current, scopesMap) &&
-    isHierarchyNodeAggregatable(current);
   const aggregateScopes =
     current && isHierarchyNodeAggregatable(current)
-      ? hierarchyAggregateScopes(current, scopesMap)
+      ? hierarchyAggregateScopes(current, scopesMap, plane)
       : [];
-  const canAggregate = currentSelectable && aggregateScopes.length > 0;
+  const canAggregate =
+    !!current &&
+    isHierarchyNodeAggregatable(current) &&
+    aggregateScopes.length > 0;
 
   return (
     <div style={{ display: "grid", gap: 8 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        {rowLabel(tr("数据面"))}
+        <antd.Select
+          style={{ width: 130 }}
+          showSearch
+          optionFilterProp="label"
+          value={plane}
+          disabled={selectDisabled}
+          onChange={(value: KnowledgePlaneFilter) => onPlaneChange(value)}
+          options={planeOptions}
+        />
+      </div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         {rowLabel(tr("归属"))}
         <antd.Select
@@ -158,12 +186,12 @@ export default function KnowledgeHierarchySelector({
             onChange={(value: number | undefined) => {
               if (typeof value !== "number") return;
               const node = rootNodes[value];
-              if (node && node.scopeId) onSelectScope(node.scopeId);
+              if (node) onSelectNode(node);
             }}
             options={rootNodeOptions}
           />
-          {!rootSelectable ? (
-            emptyHint(tr("没有可打开的知识库 scope（未索引或不可读）"))
+          {!rootUsable ? (
+            emptyHint(tr("当前数据面下没有可打开的知识库 scope"))
           ) : null}
         </div>
       )}
@@ -172,7 +200,9 @@ export default function KnowledgeHierarchySelector({
         if (parent.children.length === 0) return null;
         const selectedChild = chain[index + 1] || null;
         const options = getNextOptions(parent);
-        const childSelectable = parent.children.some((node) => !disabled(node));
+        const childUsable = parent.children.some((node) =>
+          hierarchyNodeHasUsableContent(node, scopesMap, plane),
+        );
         const childValue = selectedChild
           ? parent.children.indexOf(selectedChild)
           : -1;
@@ -190,13 +220,13 @@ export default function KnowledgeHierarchySelector({
                 onChange={(value: number | undefined) => {
                   if (typeof value !== "number") return;
                   const node = parent.children[value];
-                  if (node && node.scopeId) onSelectScope(node.scopeId);
+                  if (node) onSelectNode(node);
                 }}
                 options={options}
               />
             </div>
-            {!childSelectable ? (
-              emptyHint(tr("没有可打开的知识库 scope（未索引或不可读）"))
+            {!childUsable ? (
+              emptyHint(tr("当前数据面下没有可打开的知识库 scope"))
             ) : null}
           </div>
         );

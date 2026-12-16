@@ -49,13 +49,16 @@ import { useT } from "../i18n";
 import KnowledgeHierarchySelector from "./KnowledgeHierarchySelector";
 import {
   hierarchyAggregateScopes,
-  firstSelectableHierarchyRootNode,
+  firstUsableHierarchyRootNode,
+  hierarchyNodeOwnScopeSelectable,
   hierarchyRootForScope,
   hierarchyPathForScope,
+  hierarchyScopeForChain,
   isKnowledgeHierarchyAvailable,
   isHierarchyNodeSelectable,
   pickDefaultHierarchyRoot,
   scopeById,
+  truncateHierarchyChainForPlane,
   type KnowledgeHierarchy,
   type KnowledgeHierarchyNode,
   type KnowledgeHierarchyRoot,
@@ -180,6 +183,9 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
   );
   const [hierarchyRoot, setHierarchyRoot] =
     React.useState<KnowledgeHierarchyRoot>("teams");
+  const [hierarchyPlane, setHierarchyPlane] =
+    React.useState<KnowledgePlaneFilter>("all");
+  const [hierarchySelection, setHierarchySelection] = React.useState("");
   const [hierarchyAggregateNode, setHierarchyAggregateNode] =
     React.useState<KnowledgeHierarchyNode | null>(null);
 
@@ -356,10 +362,17 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
     loadHierarchy(false);
   }, [loadHierarchy]);
 
+  // 层级接口降级后再次可用时重新做一次默认/remembered 选择。
+  React.useEffect(() => {
+    if (activeHierarchy) return;
+    hierarchyInitializedRef.current = false;
+  }, [activeHierarchy]);
+
   // 层级模式默认入口 = 团队优先。首次可用且无 remembered scope 时，选中
-  // 团队根下第一个可用（可读+已索引）顶层对象；若 remembered 对应路径
-  // 在树中且整条链路可用，保留它并把入口切到其关系根。legacy 平铺模式
-  // 继续沿用 .312 默认。
+  // 团队根下第一个“自身可打开或有可读子孙”的顶层对象（容器自身无 scope
+  // 也可选中以展开子级）；若 remembered 对应路径在树中且整条链路可导航、
+  // 末端 scope 可打开，保留它并把入口切到其关系根。legacy 平铺模式沿用
+  // .312 默认。
   React.useEffect(() => {
     if (!activeHierarchy || scopes.length === 0) return;
     if (hierarchyInitializedRef.current) return;
@@ -371,24 +384,38 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
       const path = rememberedRoot
         ? hierarchyPathForScope(activeHierarchy, rememberedRoot, remembered)
         : [];
+      const last = path[path.length - 1];
       if (
         rememberedRoot &&
         path.length > 0 &&
-        path.every((node) => isHierarchyNodeSelectable(node, map))
+        path.every((node) =>
+          isHierarchyNodeSelectable(node, map, hierarchyPlane),
+        ) &&
+        last &&
+        hierarchyNodeOwnScopeSelectable(last, map, hierarchyPlane)
       ) {
         setHierarchyRoot(rememberedRoot);
+        setHierarchySelection(remembered);
+        setScope(remembered);
         return;
       }
     }
     for (const root of ["teams", "humans", "projects"] as const) {
-      const node = firstSelectableHierarchyRootNode(activeHierarchy[root], map);
-      if (node && node.scopeId) {
+      const node = firstUsableHierarchyRootNode(
+        activeHierarchy[root],
+        map,
+        hierarchyPlane,
+      );
+      if (node) {
         setHierarchyRoot(root);
-        if (scopeRef.current !== node.scopeId) setScope(node.scopeId);
+        setHierarchySelection(node.scopeId || "");
+        setScope(hierarchyScopeForChain([node], map, hierarchyPlane));
         return;
       }
     }
-  }, [activeHierarchy, scopes]);
+    setHierarchySelection("");
+    setScope("");
+  }, [activeHierarchy, scopes, hierarchyPlane]);
 
   // 层级入口代替平铺筛选：进入层级模式时把 legacy 筛选复位为全部，
   // 保证之后若 API 降级回平铺选择器，当前 scope 不会落在筛选之外。
@@ -498,19 +525,69 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
     resetContentAndSearch();
   };
 
+  const handleHierarchyNodeSelect = (node: KnowledgeHierarchyNode) => {
+    if (!node.scopeId) return;
+    const map = scopeById(scopes);
+    if (!isHierarchyNodeSelectable(node, map, hierarchyPlane)) return;
+    setHierarchySelection(node.scopeId);
+    setScope(
+      hierarchyNodeOwnScopeSelectable(node, map, hierarchyPlane)
+        ? node.scopeId
+        : "",
+    );
+    setScopeNotice("");
+  };
+
+  const handleHierarchyPlaneChange = (next: KnowledgePlaneFilter) => {
+    if (next === hierarchyPlane) return;
+    aggSeqRef.current += 1;
+    setAggregate(false);
+    setHierarchyAggregateNode(null);
+    setHierarchyPlane(next);
+    const map = scopeById(scopes);
+    const path = activeHierarchy
+      ? hierarchyPathForScope(
+          activeHierarchy,
+          hierarchyRoot,
+          hierarchySelection,
+        )
+      : [];
+    const kept = truncateHierarchyChainForPlane(path, map, next);
+    if (kept.length > 0) {
+      const last = kept[kept.length - 1];
+      setHierarchySelection(last.scopeId || "");
+      setScope(hierarchyScopeForChain(kept, map, next));
+    } else {
+      const node = activeHierarchy
+        ? firstUsableHierarchyRootNode(
+            activeHierarchy[hierarchyRoot],
+            map,
+            next,
+          )
+        : null;
+      setHierarchySelection(node?.scopeId || "");
+      setScope(node ? hierarchyScopeForChain([node], map, next) : "");
+    }
+    setScopeNotice("");
+    resetContentAndSearch();
+  };
+
   const handleHierarchyRootChange = (next: KnowledgeHierarchyRoot) => {
     if (next === hierarchyRoot) return;
     aggSeqRef.current += 1;
     setAggregate(false);
     setHierarchyAggregateNode(null);
     setHierarchyRoot(next);
+    const map = scopeById(scopes);
     const node = activeHierarchy
-      ? firstSelectableHierarchyRootNode(
+      ? firstUsableHierarchyRootNode(
           activeHierarchy[next],
-          scopeById(scopes),
+          map,
+          hierarchyPlane,
         )
       : null;
-    setScope(node?.scopeId || "");
+    setHierarchySelection(node?.scopeId || "");
+    setScope(node ? hierarchyScopeForChain([node], map, hierarchyPlane) : "");
     setScopeNotice("");
     resetContentAndSearch();
   };
@@ -672,9 +749,13 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
   const hierarchyAggregateScopeList = React.useMemo(
     () =>
       hierarchyMode && hierarchyAggregateNode
-        ? hierarchyAggregateScopes(hierarchyAggregateNode, scopesMap)
+        ? hierarchyAggregateScopes(
+            hierarchyAggregateNode,
+            scopesMap,
+            hierarchyPlane,
+          )
         : [],
-    [hierarchyMode, hierarchyAggregateNode, scopesMap],
+    [hierarchyMode, hierarchyAggregateNode, scopesMap, hierarchyPlane],
   );
   const aggregateScopes = hierarchyMode
     ? hierarchyAggregateScopeList
@@ -940,8 +1021,10 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
                   scopes={scopes}
                   root={hierarchyRoot}
                   onRootChange={handleHierarchyRootChange}
-                  selectedScope={scope}
-                  onSelectScope={handleScopeChange}
+                  plane={hierarchyPlane}
+                  onPlaneChange={handleHierarchyPlaneChange}
+                  selectedNodeScope={hierarchySelection}
+                  onSelectNode={handleHierarchyNodeSelect}
                   aggregateActive={aggregate}
                   onAggregate={handleHierarchyAggregate}
                   onClearAggregate={handleHierarchyClearAggregate}

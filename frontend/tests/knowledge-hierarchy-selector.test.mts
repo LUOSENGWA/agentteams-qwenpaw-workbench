@@ -15,9 +15,11 @@ import { build } from "esbuild";
 import { JSDOM } from "jsdom";
 
 import {
-  firstSelectableHierarchyRootNode,
+  firstUsableHierarchyRootNode,
+  hierarchyPathForScope,
   parseKnowledgeHierarchy,
   scopeById,
+  truncateHierarchyChainForPlane,
 } from "../src/lib/knowledgeHierarchy.ts";
 import type { KnowledgeScope } from "../src/lib/kbProbe.ts";
 
@@ -132,6 +134,15 @@ function fixture() {
     aggregatable: true,
     children: [],
   };
+  const atp2 = {
+    id: "atp2-133850-team",
+    kind: "team",
+    label: "atp2-133850-team",
+    scopeId: "team:atp2-133850-team",
+    dataPlane: "pc",
+    aggregatable: true,
+    children: [agent("atp2-133850-lead")],
+  };
   const alice = {
     id: "alice",
     kind: "human",
@@ -144,7 +155,7 @@ function fixture() {
   };
   return parseKnowledgeHierarchy({
     humans: [alice],
-    teams: [alpha, beta],
+    teams: [alpha, beta, atp2],
     projects: [project],
     projectNodesAvailable: true,
     warnings: [],
@@ -152,12 +163,14 @@ function fixture() {
 }
 
 const scopes: KnowledgeScope[] = [
-  scope("human:alice", "human"),
+  // human:alice intentionally absent: a human container without its own
+  // readable scope must still expose its teams/agents.
   scope("team:alpha", "team"),
   scope("team:beta", "team"),
   scope("project:p1", "project"),
   scope("agent:w1", "agent"),
   scope("agent:w2", "agent", ""),
+  scope("agent:atp2-133850-lead", "agent"),
 ];
 
 test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, disabled, aggregate current node", async () => {
@@ -331,19 +344,28 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, disa
 
     function Harness() {
       const [rootKind, setRootKind] = React.useState("teams");
+      const [plane, setPlane] = React.useState("all");
       const [selected, setSelected] = React.useState("agent:w1");
       const onRootChange = (next: "teams" | "humans" | "projects") => {
         setRootKind(next);
-        const node = firstSelectableHierarchyRootNode(hierarchy[next], scopesMap);
+        const node = firstUsableHierarchyRootNode(
+          hierarchy[next],
+          scopesMap,
+          plane,
+        );
         setSelected(node?.scopeId || "");
       };
+      const onPlaneChange = (next: "all" | "pc" | "reme") => setPlane(next);
       return React.createElement(Selector, {
         hierarchy,
         scopes,
         root: rootKind,
         onRootChange,
-        selectedScope: selected,
-        onSelectScope: setSelected,
+        plane,
+        onPlaneChange,
+        selectedNodeScope: selected,
+        onSelectNode: (node: { scopeId?: string | null }) =>
+          setSelected(node.scopeId || ""),
         aggregateActive: false,
         onAggregate: noop,
         onClearAggregate: noop,
@@ -374,73 +396,150 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, disa
       });
     };
 
-    // Initial chain: teams → Alpha → Project One → w1 (4 selects).
-    assert.equal(selects().length, 4);
+    // Initial chain: teams → Alpha → Project One → w1.
+    // Selects: data plane, affiliation, team, project, agent = 5.
+    assert.equal(selects().length, 5);
+    assert.deepEqual(
+      options(selects()[0]).map((o) => o.textContent),
+      ["全部", "PC", "ReMe"],
+    );
     assert.ok(selects().every((s) => s.getAttribute("data-show-search") === "1"));
     assert.ok(selects().every((s) => s.getAttribute("data-option-filter") === "label"));
     assert.match(container.textContent || "", /Alpha \/ Project One \/ w1/);
-    assert.equal(selects()[1].value, "0", "Alpha selected at object level");
-    assert.equal(selects()[2].value, "0", "Project One selected at next level");
-    assert.equal(selects()[3].value, "1", "w1 selected at agent level");
+    assert.equal(selects()[0].value, "all");
+    assert.equal(selects()[2].value, "0", "Alpha selected at object level");
+    assert.equal(selects()[3].value, "0", "Project One selected at next level");
+    assert.equal(selects()[4].value, "1", "w1 selected at agent level");
 
     const groups = Array.from(
-      selects()[3].querySelectorAll("optgroup"),
+      selects()[4].querySelectorAll("optgroup"),
     ).map((g) => g.getAttribute("label"));
     assert.deepEqual(groups, ["项目节点", "智能体"]);
-    const phase = opt(selects()[3], "Phase 1");
+    const phase = opt(selects()[4], "Phase 1");
     assert.ok(phase && phase.textContent?.includes("PC") && phase.textContent?.includes("仅展示"));
     assert.equal(phase?.disabled, true);
-    const w2 = opt(selects()[3], "w2");
+    const w2 = opt(selects()[4], "w2");
     assert.ok(w2 && w2.textContent?.includes("未索引"));
     assert.equal(w2?.disabled, true);
-    const secret = opt(selects()[3], "secret");
+    const secret = opt(selects()[4], "secret");
     assert.ok(secret && secret.textContent?.includes("不可读"));
     assert.equal(secret?.disabled, true);
     assert.ok(button("聚合"), "aggregate button for current agent w1");
     assert.equal(button("聚合")?.disabled, false);
 
     // Change level-2 object to Beta (no children): lower levels vanish.
-    await change(1, "1");
-    assert.equal(selects().length, 2);
-    assert.equal(selects()[1].value, "1");
+    await change(2, "1");
+    assert.equal(selects().length, 3);
+    assert.equal(selects()[2].value, "1");
     assert.ok(button("聚合"), "team Beta can still aggregate");
     assert.equal(button("聚合")?.disabled, false);
 
     // Go back to Alpha: the lower selects reappear empty (reset).
-    await change(1, "0");
-    assert.equal(selects().length, 3);
-    assert.equal(selects()[1].value, "0");
-    assert.equal(selects()[2].value, "", "project level reset after changing team");
-
     await change(2, "0");
     assert.equal(selects().length, 4);
     assert.equal(selects()[2].value, "0");
-    assert.equal(selects()[3].value, "", "agent level reset after changing project");
+    assert.equal(selects()[3].value, "", "project level reset after changing team");
 
-    await change(3, "1");
-    assert.equal(selects().length, 4);
-    assert.equal(selects()[3].value, "1");
+    await change(3, "0");
+    assert.equal(selects().length, 5);
+    assert.equal(selects()[3].value, "0");
+    assert.equal(selects()[4].value, "", "agent level reset after changing project");
+
+    await change(4, "1");
+    assert.equal(selects().length, 5);
+    assert.equal(selects()[4].value, "1");
     assert.ok(button("聚合"));
 
     // Root change to humans: Alice selected, no aggregate button (human).
-    await change(0, "humans");
-    assert.equal(selects().length, 3);
-    assert.equal(selects()[1].value, "0");
-    assert.equal(selects()[2].value, "", "team level reset after changing root");
+    await change(1, "humans");
+    assert.equal(selects().length, 4);
+    assert.equal(selects()[2].value, "0");
+    assert.equal(selects()[3].value, "", "team level reset after changing root");
     assert.match(container.textContent || "", /Alice/);
     assert.equal(button("聚合"), undefined, "human node itself is not aggregatable");
 
     // Human's child team is aggregatable.
-    await change(2, "0");
-    assert.equal(selects().length, 4);
+    await change(3, "0");
+    assert.equal(selects().length, 5);
     assert.ok(button("聚合"));
     assert.equal(button("聚合")?.disabled, false);
 
     // Root change to projects: auto-select first project; aggregate available.
-    await change(0, "projects");
-    assert.equal(selects().length, 3);
-    assert.equal(selects()[1].value, "0");
+    await change(1, "projects");
+    assert.equal(selects().length, 4);
+    assert.equal(selects()[2].value, "0");
     assert.ok(button("聚合"));
+
+    // ReMe data plane + a team whose own scope is absent: container navigates
+    // to its readable agent and can aggregate that ReMe descendant.
+    const aggregated: string[] = [];
+    function DataPlaneHarness() {
+      const [rootKind, setRootKind] = React.useState("teams");
+      const [plane, setPlane] = React.useState("reme");
+      const [selected, setSelected] = React.useState("team:atp2-133850-team");
+      const onRootChange = (next: "teams" | "humans" | "projects") => {
+        setRootKind(next);
+        const node = firstUsableHierarchyRootNode(hierarchy[next], scopesMap, plane);
+        setSelected(node?.scopeId || "");
+      };
+      const onPlaneChange = (next: "all" | "pc" | "reme") => {
+        setPlane(next);
+        const path = hierarchyPathForScope(
+          hierarchy,
+          rootKind,
+          selected,
+        );
+        const kept = truncateHierarchyChainForPlane(path, scopesMap, next);
+        if (kept.length > 0) {
+          setSelected(kept[kept.length - 1].scopeId || "");
+        } else {
+          const node = firstUsableHierarchyRootNode(hierarchy[rootKind], scopesMap, next);
+          setSelected(node?.scopeId || "");
+        }
+      };
+      return React.createElement(Selector, {
+        hierarchy,
+        scopes,
+        root: rootKind,
+        onRootChange,
+        plane,
+        onPlaneChange,
+        selectedNodeScope: selected,
+        onSelectNode: (node: { scopeId?: string | null }) =>
+          setSelected(node.scopeId || ""),
+        aggregateActive: false,
+        onAggregate: (node: { id: string }) => aggregated.push(node.id),
+        onClearAggregate: noop,
+      });
+    }
+    await act(async () => {
+      root!.render(React.createElement(DataPlaneHarness));
+    });
+    assert.equal(selects()[0].value, "reme");
+    assert.equal(selects()[2].value, "2", "atp2 team selected at object level");
+    const leadOption = opt(selects()[3], "atp2-133850-lead");
+    assert.ok(leadOption && leadOption.textContent?.includes("ReMe"));
+    assert.equal(leadOption?.disabled, false);
+    assert.ok(button("聚合"));
+    assert.equal(button("聚合")?.disabled, false);
+    await act(async () => {
+      button("聚合")?.click();
+    });
+    assert.deepEqual(aggregated, ["atp2-133850-team"]);
+
+    // Select the readable agent, then switch to PC: the leaf is filtered out
+    // and the team container remains; its PC aggregate set is empty.
+    await change(3, "0");
+    assert.match(container.textContent || "", /atp2-133850-team \/ atp2-133850-lead/);
+    await change(0, "pc");
+    assert.equal(selects()[0].value, "pc");
+    assert.equal(selects().length, 4);
+    const leadPc = opt(selects()[3], "atp2-133850-lead");
+    assert.ok(leadPc);
+    assert.equal(leadPc?.disabled, true);
+    assert.match(leadPc?.textContent || "", /当前数据面不可选/);
+    assert.ok(button("聚合"));
+    assert.equal(button("聚合")?.disabled, true);
 
     // Empty entry: projects empty → empty hint, no object select.
     const emptyHierarchy = parseKnowledgeHierarchy({
@@ -461,8 +560,11 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, disa
           setRootKind(next);
           setSelected("");
         },
-        selectedScope: selected,
-        onSelectScope: setSelected,
+        plane: "all",
+        onPlaneChange: noop,
+        selectedNodeScope: selected,
+        onSelectNode: (node: { scopeId?: string | null }) =>
+          setSelected(node.scopeId || ""),
         aggregateActive: false,
         onAggregate: noop,
         onClearAggregate: noop,
@@ -471,7 +573,7 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, disa
     await act(async () => {
       root!.render(React.createElement(EmptyHarness));
     });
-    assert.equal(selects().length, 1);
+    assert.equal(selects().length, 2);
     assert.match(container.textContent || "", /该入口下没有可见资源/);
     assert.equal(button("聚合"), undefined);
   } finally {

@@ -89,8 +89,11 @@ export const kbDict: Record<string, { en: string }> = {
   "下一级": { en: "Next level" },
   "选择下一级": { en: "Select next level" },
   "当前路径": { en: "Current path" },
-  "没有可打开的知识库 scope（未索引或不可读）": {
-    en: "No KB scope can be opened (not indexed or not accessible)",
+  "当前数据面不可选": {
+    en: "Unavailable under the current data plane",
+  },
+  "当前数据面下没有可打开的知识库 scope": {
+    en: "No KB scope can be opened under the current data plane",
   },
   "聚合模式下不可搜索": { en: "Search is unavailable in aggregate mode" },
   "当前 scope 不在筛选内，已切换到 {id}": {

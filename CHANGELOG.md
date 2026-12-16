@@ -1,3 +1,13 @@
+## 0.5.2-beta9.319（2026-12-16）：修复 KB 容器导航/团队聚合/数据面回归
+
+- **恢复数据面选择器**：层级级联顶部重新提供「数据面」下拉（全部 / PC / ReMe）。PC = human/team/project 的 PC scopes；ReMe = agent scopes；全部 = 两者。数据面用于过滤“自身可打开 scope”和聚合集合（以及叶子节点的可选性），不再作为平铺筛选。
+- **容器可导航**：human / team / project 作为关系容器，即使自身不在 `/knowledge/scopes`、未索引或不可读，只要有 children 就始终可选并继续下钻（选项标记自身状态；project_node 仅展示禁用）。只有叶子 scope（agent，或无子级的容器）需要自身在 `/knowledge/scopes` 中且已索引、数据面匹配才可选；数据面不匹配的叶子（PC 面下的 agent 等）显示「当前数据面不可选」并禁用。修复 live 场景：team atp2 自身无 team scope 时仍可进入并选择可读 agent atp2-133850-lead。
+- **当前 scope 语义**：当前 KB scope 只在选中节点自身 scope 在 `/knowledge/scopes` 中、已索引且符合当前数据面时更新；无自身 scope 的容器被选只用于展开/聚合，当前 scope 置空（不打开无效 scope）。层级选择与当前 scope 分离，root/plane 切换时保留可导航容器前缀（必要时回退到当前根首个可用对象）。
+- **聚合修正**：去掉 `hierarchyAggregateScopes` 的“节点自身必须 available”门槛；team/project/agent 仍按 API `aggregatable` 可聚合，human/project_node 不聚合。聚合集合 = 该节点子树中 `scopesMap` 存在、按当前数据面过滤的可读 scopes（含未索引但可读的子孙；不可读、human、project_node 不计入），集合为空则按钮禁用。ReMe 面下团队聚合 = 子树 ReMe agent scopes（含自身无 scope 的团队）；PC 面下 = PC scopes；全部 = 两者；human 自身无聚合按钮，但其下 team/project/agent 可聚合。聚合按钮仍只作用于当前最深层选中节点；要聚合 team 需停在 team（此时其子树可读 agent 计入）。
+- **默认/空态**：默认团队根优先选“自身 available 或有可读子孙”的顶层对象；自身无 scope 但有可读子孙的对象照常选中并显示下一级。无 remembered scope 时自动默认；remembered scope 仅在整条路径可导航且末端自身 scope 可打开时保留。空入口/当前数据面无可用 scope 仍给出提示。
+- **测试**：`knowledge-hierarchy.test.mts` 15 项（新增/更新数据面聚合、容器导航、team atp2 无自身 scope → agent atp2-133850-lead → aggregate team 集合含该 agent、human 无自身 scope 仍可下钻且子团队可聚合、数据面链截断/当前 scope 规则）；`knowledge-hierarchy-selector.test.mts` jsdom 交互（数据面选择器、team atp2 容器→可读 agent→team 聚合按钮目标、PC 面 agent 禁用/聚合禁用、级联重置/分组/human 无聚合）。node `.mts` 全套 226；i18n gate DICT=4132 使用=3360；vitest-gate 8/8；vite build；BFF 未改（Python 选定回归沿用 .317 的 94 passed）。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.319；dist rebuilt。
+
 ## 0.5.2-beta9.318（2026-12-16）：KB 选择器改为逐级级联下拉（按 controller hierarchy 关系）
 
 - **移除关系树展示**：`.317` 的整树展开/每节点聚合按钮不再使用；`KnowledgeHierarchySelector` 改为一级一个 `Select`：第 1 级归属（团队默认 / 个人（human）/ 项目）→ 第 2 级当前归属的具体对象（team / human / project，可搜索）→ 第 3 级起只有上一选中节点有 `children` 才出现“下一级”下拉；children 按 kind 分组（项目 / 项目节点 / 智能体等）并逐项显示 label、PC/ReMe、未索引/不可读/仅展示；不可读、未索引和 project_node 选项禁用；可继续下钻到叶子（human→team→project→agent 等路径）。

@@ -4,7 +4,10 @@
 // must intersect the two before opening or aggregating any node.
 
 import type { KnowledgeScope } from "./kbProbe.ts";
-import type { KnowledgeDataPlane } from "./knowledgeService.ts";
+import type {
+  KnowledgeDataPlane,
+  KnowledgePlaneFilter,
+} from "./knowledgeService.ts";
 import { scopeKindLabel } from "./knowledgeService.ts";
 
 export type KnowledgeHierarchyKind =
@@ -250,6 +253,32 @@ export function hierarchyNodeStatus(
   return "available";
 }
 
+/** human/team/project are navigation containers, not just KB scope leaves. */
+export function isHierarchyContainerNode(
+  node: KnowledgeHierarchyNode,
+): boolean {
+  return (
+    node.kind === "human" ||
+    node.kind === "team" ||
+    node.kind === "project"
+  );
+}
+
+/**
+ * The node's own scope is openable under the current data plane:
+ * present in /knowledge/scopes, indexed, and matching PC/ReMe.
+ */
+export function hierarchyNodeOwnScopeSelectable(
+  node: KnowledgeHierarchyNode,
+  scopes: Map<string, KnowledgeScope>,
+  plane: KnowledgePlaneFilter = "all",
+): boolean {
+  if (!node.scopeId) return false;
+  if (hierarchyNodeStatus(node, scopes) !== "available") return false;
+  if (plane !== "all" && node.dataPlane !== plane) return false;
+  return true;
+}
+
 /** Only team / project / agent nodes may aggregate (human stays per-scope). */
 export function isHierarchyNodeAggregatable(
   node: KnowledgeHierarchyNode,
@@ -263,19 +292,18 @@ export function isHierarchyNodeAggregatable(
 /**
  * KB scopes for aggregating a node and its descendants.
  *
- * The selected node itself must be available (readable + indexed) so an
- * unreadable or unindexed node can never start an aggregate.  Descendant
- * scopes are kept when they are present in /knowledge/scopes (readable),
- * including empty/unindexed scopes, matching the controller docs' "filtered
- * by the scopes catalog and data plane" rule.  project_node and human nodes
- * contribute no scope.
+ * The node itself need not have an openable own scope (a container such as a
+ * team without a readable team scope may still aggregate readable agents).
+ * The set is the node subtree intersected with /knowledge/scopes, filtered
+ * by the current data plane (PC / ReMe / all).  Readable-but-unindexed scopes
+ * are included; human and project_node nodes contribute no scope.
  */
 export function hierarchyAggregateScopes(
   node: KnowledgeHierarchyNode,
   scopes: Map<string, KnowledgeScope>,
+  plane: KnowledgePlaneFilter = "all",
 ): KnowledgeScope[] {
   if (!isHierarchyNodeAggregatable(node)) return [];
-  if (hierarchyNodeStatus(node, scopes) !== "available") return [];
   const out: KnowledgeScope[] = [];
   const seen = new Set<string>();
   const walk = (current: KnowledgeHierarchyNode): void => {
@@ -286,7 +314,7 @@ export function hierarchyAggregateScopes(
       !seen.has(current.scopeId)
     ) {
       const scope = scopes.get(current.scopeId);
-      if (scope) {
+      if (scope && (plane === "all" || current.dataPlane === plane)) {
         seen.add(scope.id);
         out.push(scope);
       }
@@ -313,31 +341,85 @@ export function hierarchyRootLabel(root: KnowledgeHierarchyRoot): string {
   }
 }
 
-/** True when a hierarchy node may be opened as a single-session scope. */
+/**
+ * Navigable container with children is always selectable (even without its
+ * own scope, and across data planes); a leaf scope needs its own openable
+ * scope under the current data plane.  project_node is display-only.
+ */
 export function isHierarchyNodeSelectable(
   node: KnowledgeHierarchyNode,
   scopes: Map<string, KnowledgeScope>,
+  plane: KnowledgePlaneFilter = "all",
 ): boolean {
-  return hierarchyNodeStatus(node, scopes) === "available";
+  if (node.kind === "project_node") return false;
+  if (isHierarchyContainerNode(node) && node.children.length > 0) return true;
+  return hierarchyNodeOwnScopeSelectable(node, scopes, plane);
 }
 
-/** First selectable node in a pre-order flat walk (for initial scope choice). */
-export function firstSelectableHierarchyNode(
+/**
+ * "Usable" for default selection: own scope openable, or a readable scope in
+ * the subtree under the current data plane (readable-but-unindexed counts).
+ */
+export function hierarchyNodeHasUsableContent(
+  node: KnowledgeHierarchyNode,
+  scopes: Map<string, KnowledgeScope>,
+  plane: KnowledgePlaneFilter = "all",
+): boolean {
+  if (hierarchyNodeOwnScopeSelectable(node, scopes, plane)) return true;
+  const walk = (current: KnowledgeHierarchyNode): boolean => {
+    for (const child of current.children) {
+      if (
+        child.kind !== "project_node" &&
+        child.scopeId &&
+        scopes.has(child.scopeId) &&
+        (plane === "all" || child.dataPlane === plane)
+      ) {
+        return true;
+      }
+      if (walk(child)) return true;
+    }
+    return false;
+  };
+  return walk(node);
+}
+
+/** First root object with own usable scope or readable descendants. */
+export function firstUsableHierarchyRootNode(
   nodes: KnowledgeHierarchyNode[],
   scopes: Map<string, KnowledgeScope>,
+  plane: KnowledgePlaneFilter = "all",
 ): KnowledgeHierarchyNode | null {
-  for (const { node } of flattenKnowledgeHierarchy(nodes)) {
-    if (isHierarchyNodeSelectable(node, scopes)) return node;
+  return (
+    nodes.find((node) => hierarchyNodeHasUsableContent(node, scopes, plane)) ||
+    null
+  );
+}
+
+/** Current single-scope id for a cascade chain (empty unless leaf scope usable). */
+export function hierarchyScopeForChain(
+  chain: KnowledgeHierarchyNode[],
+  scopes: Map<string, KnowledgeScope>,
+  plane: KnowledgePlaneFilter = "all",
+): string {
+  const last = chain[chain.length - 1];
+  if (!last) return "";
+  return hierarchyNodeOwnScopeSelectable(last, scopes, plane)
+    ? last.scopeId || ""
+    : "";
+}
+
+/** Keep the navigable prefix of a cascade chain after a data-plane switch. */
+export function truncateHierarchyChainForPlane(
+  chain: KnowledgeHierarchyNode[],
+  scopes: Map<string, KnowledgeScope>,
+  plane: KnowledgePlaneFilter = "all",
+): KnowledgeHierarchyNode[] {
+  const out: KnowledgeHierarchyNode[] = [];
+  for (const node of chain) {
+    if (!isHierarchyNodeSelectable(node, scopes, plane)) break;
+    out.push(node);
   }
-  return null;
-}
-
-/** First selectable object at the root level (cascade level 2 default). */
-export function firstSelectableHierarchyRootNode(
-  nodes: KnowledgeHierarchyNode[],
-  scopes: Map<string, KnowledgeScope>,
-): KnowledgeHierarchyNode | null {
-  return nodes.find((node) => isHierarchyNodeSelectable(node, scopes)) || null;
+  return out;
 }
 
 /** Root entry that contains a scope id, or null when it is not in the tree. */
