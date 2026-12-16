@@ -8,6 +8,7 @@ from fastapi import APIRouter, Body
 
 from .. import router as router_mod
 from .. import controller_auth
+from .. import gateway_schema_cache
 from ..dial_gate import GatedAsyncClient
 from ..router import TokenValidationError, _address_list, _mark_working
 
@@ -25,6 +26,15 @@ def _controller_gateway_path(path: str) -> str:
     if path.startswith("/v1/ai/"):
         return "/api/v1/gateway" + path[len("/v1"):]
     return "/api/v1/gateway" + path
+
+
+def _gateway_schema_cache_key(cfg: Dict[str, Any], path: str) -> str:
+    """Include the configured gateway/controller identity in the schema cache key."""
+    def first(kind: str) -> str:
+        urls = _address_list(cfg, kind)
+        return urls[0] if urls else ""
+
+    return f"{path}|{first('controller')}|{first('gateway')}"
 
 
 def _error_detail(resp: Any) -> str:
@@ -309,6 +319,40 @@ def build_gateway_router() -> APIRouter:
             if out is not None:
                 return out
         return await _console_gateway_passthrough(cfg, path, method, json_body)
+
+    schema_cache = gateway_schema_cache.SchemaTTLCache()
+
+    async def _gateway_schema_passthrough(
+        path: str, force: bool = False
+    ) -> Dict[str, Any]:
+        """Cache schema successfully returned by the upstream for 15 minutes.
+
+        A missing API (or any unavailable answer) is cached for 60s so a later
+        Higress/Controller upgrade is picked up without hammering the gateway.
+        Only the schema envelope is cached; provider lists/credentials never go
+        through this cache.
+        """
+        from .. import config as cfgmod  # noqa: PLC0415
+
+        cfg = await asyncio.to_thread(cfgmod.load_config)
+        key = _gateway_schema_cache_key(cfg, path)
+        if not force:
+            cached = schema_cache.get(key)
+            if cached is not None:
+                return dict(cached)
+        async with schema_cache.lock(key):
+            if not force:
+                cached = schema_cache.get(key)
+                if cached is not None:
+                    return dict(cached)
+            out = await _gateway_passthrough(path)
+            schema_cache.set(key, out, available=bool(out.get("available")))
+            return out
+
+    @router.get("/gateway/ai-provider-types")
+    async def gateway_ai_provider_types(force: bool = False) -> Dict[str, Any]:
+        """Feature-detect skeleton for the (not yet shipped) GET /v1/ai/provider-types."""
+        return await _gateway_schema_passthrough("/v1/ai/provider-types", force)
 
     @router.get("/gateway/ai-routes")
     async def gateway_ai_routes() -> Dict[str, Any]:

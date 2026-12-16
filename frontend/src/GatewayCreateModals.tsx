@@ -14,6 +14,7 @@ import {
   createGatewayAiProvider,
   createGatewayAiRoute,
   fetchGatewayConsumers,
+  fetchGatewayProviderTypes,
   updateGatewayAiProvider,
   updateGatewayAiRoute,
 } from "./api";
@@ -29,9 +30,9 @@ import {
   parseJsonRecord,
   parseMappings,
   parseModelPredicates,
-  providerRequiresToken,
   routeCredentialTypes,
   upstreamWeightsValid,
+  type ProviderTypeDescriptor,
 } from "./lib/gatewayModel";
 
 const host = window.QwenPaw.host;
@@ -80,8 +81,10 @@ export function ProviderCreateModal({
   const [protocol, setProtocol] = React.useState<string>("openai/v1");
   const [tokensText, setTokensText] = React.useState("");
   const [baseUrl, setBaseUrl] = React.useState("");
-  const [pathPrefix, setPathPrefix] = React.useState("");
   const [mappingsText, setMappingsText] = React.useState("");
+  const [remoteProviderTypes, setRemoteProviderTypes] = React.useState<
+    ProviderTypeDescriptor[] | null
+  >(null);
   const [extrasText, setExtrasText] = React.useState("{}");
   const [failover, setFailover] = React.useState(false);
   const [failoverModel, setFailoverModel] = React.useState("");
@@ -108,7 +111,6 @@ export function ProviderCreateModal({
     setProtocol("openai/v1");
     setTokensText("");
     setBaseUrl("");
-    setPathPrefix("");
     setMappingsText("");
     setExtrasText("{}");
     setFailover(false);
@@ -137,7 +139,6 @@ export function ProviderCreateModal({
       // tokens 不预填（留空=保持现有凭据，避免把回显值回写成真实凭据）。
       setTokensText("");
       setBaseUrl(typeof rc.openaiCustomUrl === "string" ? rc.openaiCustomUrl : "");
-      setPathPrefix(typeof rc.pathPrefix === "string" ? rc.pathPrefix : "");
       setMappingsText(mm ? Object.entries(mm).map(([k, v]) => `${k}=${v}`).join("\n") : "");
       setExtrasText(JSON.stringify(extractProviderRawExtras(rc), null, 2));
       setFailover(!!tf.enabled);
@@ -155,6 +156,23 @@ export function ProviderCreateModal({
     // reset 为稳定逻辑（只调 state setter），不列入依赖。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initial]);
+
+  // Feature-detect the future provider-types/schema API. When it is missing
+  // (current Higress), the local Console-enabled list below is the fallback.
+  React.useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    void fetchGatewayProviderTypes()
+      .then((res) => {
+        if (alive) setRemoteProviderTypes(res.available ? res.types : null);
+      })
+      .catch(() => {
+        if (alive) setRemoteProviderTypes(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open]);
 
   const submit = async () => {
     const nm = name.trim();
@@ -182,13 +200,10 @@ export function ProviderCreateModal({
     const rawConfigs = buildProviderRawConfigs({
       extras,
       baseUrl,
-      pathPrefix,
       modelMapping: parseMappings(mappingsText),
     });
-    if (!isEdit && tokens.length === 0 && providerRequiresToken(ptype, rawConfigs)) {
-      antd.message.error(tr("至少需要一个凭据"));
-      return;
-    }
+    // Token presence is decided by the gateway; provider type rules are not
+    // exposed by an API yet, so do not block creation on a copied local rule.
     if (
       failover &&
       [failureThreshold, successThreshold, healthCheckInterval, healthCheckTimeout].some(
@@ -246,6 +261,15 @@ export function ProviderCreateModal({
   };
 
   const openaiEndpointFields = ptype === "openai";
+  const enabledRemoteTypes = (remoteProviderTypes ?? []).filter((t) => t.enabled !== false);
+  const baseTypeOptions =
+    enabledRemoteTypes.length > 0
+      ? enabledRemoteTypes.map((t) => ({ value: t.value, label: t.label || t.value }))
+      : PROVIDER_TYPE_OPTIONS;
+  const typeOptions =
+    ptype && !baseTypeOptions.some((o) => o.value === ptype)
+      ? [{ value: ptype, label: tr("{t}（当前网关不可用）", { t: ptype }), disabled: true }, ...baseTypeOptions]
+      : baseTypeOptions;
 
   return (
     <antd.Modal
@@ -291,7 +315,7 @@ export function ProviderCreateModal({
               style={{ width: "100%" }}
               showSearch
               value={ptype}
-              options={PROVIDER_TYPE_OPTIONS}
+              options={typeOptions}
               onChange={(v: string) => setPtype(v)}
             />
           </div>
@@ -325,27 +349,17 @@ export function ProviderCreateModal({
           ) : null}
         </div>
         {openaiEndpointFields ? (
-          <div style={{ display: "flex", gap: 10 }}>
-            <div style={{ flex: 1 }}>
-              <div style={LBL}>{tr("Base URL（可选）")}</div>
-              <antd.Input
-                value={baseUrl}
-                onChange={(e: { target: { value: string } }) => setBaseUrl(e.target.value)}
-                placeholder="https://api.deepseek.com"
-              />
-            </div>
-            <div style={{ flex: 1 }}>
-              <div style={LBL}>{tr("路径前缀（可选）")}</div>
-              <antd.Input
-                value={pathPrefix}
-                onChange={(e: { target: { value: string } }) => setPathPrefix(e.target.value)}
-                placeholder="/v1"
-              />
-            </div>
+          <div>
+            <div style={LBL}>{tr("Base URL（可选）")}</div>
+            <antd.Input
+              value={baseUrl}
+              onChange={(e: { target: { value: string } }) => setBaseUrl(e.target.value)}
+              placeholder="https://api.deepseek.com"
+            />
           </div>
         ) : (
           <div style={{ fontSize: 11, color: "#999" }}>
-            {tr("仅 OpenAI 类型使用 Base URL/路径前缀；其他类型的专属字段请写在下方的 rawConfigs JSON。")}
+            {tr("仅 OpenAI 类型使用 Base URL；其他类型的专属字段（含 providerBasePath）请写在下方的 rawConfigs JSON。")}
           </div>
         )}
         <div>
@@ -367,7 +381,7 @@ export function ProviderCreateModal({
             style={{ fontFamily: "monospace", fontSize: 12 }}
           />
           <div style={{ fontSize: 11, color: "#999", marginTop: 2 }}>
-            {tr("保留并编辑未列出的 Higress rawConfigs 字段（如 customSettings、类型专属字段）；openaiCustomUrl/pathPrefix/modelMapping 由上方控件管理。")}
+            {tr("保留并编辑未列出的 Higress rawConfigs 字段（如 customSettings、类型专属字段、providerBasePath）；openaiCustomUrl/modelMapping 由上方控件管理。")}
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>

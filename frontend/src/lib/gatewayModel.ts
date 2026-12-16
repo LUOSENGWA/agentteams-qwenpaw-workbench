@@ -6,13 +6,28 @@
 // domains, fallbackConfig, cors, ...) survive the round trip.  This module
 // keeps that logic testable without React or the host bridge.
 
-/** Provider types mirrored from Higress SDK `LlmProviderType` (console snapshot). */
+/**
+ * TEMPORARY local fallback (until Higress exposes a provider-types/schema API):
+ * Console-enabled provider types (26) — the set whose Console handlers accept
+ * creation. Do not add the 7 core-only types here; Console cannot manage them.
+ * Once the BFF/frontend schema fetch is live, ProviderCreateModal reads the
+ * remote catalog and this list is only the offline fallback.
+ */
 export const PROVIDER_TYPE_VALUES = [
   "openai", "azure", "claude", "qwen", "deepseek", "gemini", "groq", "grok",
   "openrouter", "ollama", "vllm", "moonshot", "baichuan", "yi", "zhipuai",
-  "baidu", "hunyuan", "stepfun", "minimax", "spark", "mistral", "cohere",
-  "doubao", "together-ai", "github", "bedrock", "vertex", "cloudflare", "coze",
-  "ai360", "deepl",
+  "baidu", "stepfun", "minimax", "mistral", "cohere",
+  "doubao", "github", "bedrock", "vertex", "coze", "ai360",
+] as const;
+
+/** Present in the SDK `LlmProviderType` enum but disabled in Console / missing
+ * a server handler. Kept only to recognize and render legacy records. */
+export const CONSOLE_DISABLED_PROVIDER_TYPE_VALUES = [
+  "hunyuan",
+  "spark",
+  "cloudflare",
+  "deepl",
+  "together-ai",
 ] as const;
 
 /** Controller's model-connection id pattern (same as Higress console names). */
@@ -77,7 +92,8 @@ export function parseJsonRecord(text: string): Record<string, unknown> {
 
 const MANAGED_PROVIDER_RAW_KEYS = new Set([
   "openaiCustomUrl",
-  "pathPrefix",
+  // OpenAI-compatible Base URL is the only raw config key our form owns.
+  // `providerBasePath` (core field) and all type-specific keys stay in extras.
   "modelMapping",
 ]);
 
@@ -96,7 +112,6 @@ export function extractProviderRawExtras(
 export interface ProviderRawConfigDraft {
   extras: Record<string, unknown>;
   baseUrl?: string;
-  pathPrefix?: string;
   modelMapping?: Record<string, string>;
 }
 
@@ -108,9 +123,6 @@ export function buildProviderRawConfigs(
   const baseUrl = (draft.baseUrl ?? "").trim();
   if (baseUrl) rc.openaiCustomUrl = baseUrl;
   else delete rc.openaiCustomUrl;
-  const pathPrefix = (draft.pathPrefix ?? "").trim();
-  if (pathPrefix) rc.pathPrefix = pathPrefix;
-  else delete rc.pathPrefix;
   const mapping = draft.modelMapping ?? {};
   if (Object.keys(mapping).length > 0) rc.modelMapping = mapping;
   else delete rc.modelMapping;
@@ -153,24 +165,23 @@ export function mergeTokenFailoverConfig(
   return out;
 }
 
-/** Types whose credentials are not an ordinary token list, plus providers whose
- * custom URL means auth is optional (mirrors Higress console provider rules). */
+/** TEMPORARY legacy hint (Console-derived, not authoritative). Submission no
+ * longer blocks on it — the gateway decides whether credentials are required.
+ * Only covers the two explicit tokenless providers and OpenAI custom URL; do
+ * not extend. Delete when the provider-types/schema API lands. */
 export function providerRequiresToken(
   type: string,
   rawConfigs: Record<string, unknown> | undefined,
 ): boolean {
   const t = (type || "").trim().toLowerCase();
-  if (["ollama", "vllm", "bedrock", "vertex"].includes(t)) return false;
-  const rc = rawConfigs ?? {};
-  if (t === "openai") return !asString(rc.openaiCustomUrl);
-  if (t === "claude") {
-    return !asString(rc.claudeCustomUrl) && !asString(rc.providerDomain);
-  }
+  if (t === "ollama" || t === "vllm") return false;
+  if (t === "openai") return !asString(rawConfigs?.openaiCustomUrl);
   return true;
 }
 
-/** Read-only endpoint hint for the provider table (form edits only common
- * fields; this never affects what is saved). */
+/** TEMPORARY read-only endpoint hint (not authoritative). Only shows explicit
+ * custom endpoints present in rawConfigs; no Console default URLs. Do not
+ * extend; delete when the provider-types/schema API lands. */
 export function providerEndpointSummary(
   type: string,
   rawConfigs: Record<string, unknown> | undefined,
@@ -183,20 +194,18 @@ export function providerEndpointSummary(
   };
   switch (t) {
     case "openai":
-      return asString(rc.openaiCustomUrl) || "https://api.openai.com/v1";
+      return asString(rc.openaiCustomUrl);
     case "claude": {
       const custom = asString(rc.claudeCustomUrl);
       if (custom) return custom;
       const domain = asString(rc.providerDomain);
-      if (domain) {
-        const base = asString(rc.providerBasePath);
-        const path = base ? (base.startsWith("/") ? base : `/${base}`) : "";
-        return `https://${domain}${path}`;
-      }
-      return "https://api.anthropic.com";
+      if (!domain) return "";
+      const base = asString(rc.providerBasePath);
+      const path = base ? (base.startsWith("/") ? base : `/${base}`) : "";
+      return `https://${domain}${path}`;
     }
     case "qwen":
-      return asString(rc.qwenDomain) || "https://dashscope.aliyuncs.com";
+      return asString(rc.qwenDomain);
     case "ollama": {
       const host = asString(rc.ollamaServerHost);
       const port = rc.ollamaServerPort;
@@ -210,28 +219,117 @@ export function providerEndpointSummary(
     case "vllm":
       return asString(rc.vllmCustomUrl) || arr("vllmCustomUrls");
     case "zhipuai":
-      return asString(rc.zhipuDomain) || "https://open.bigmodel.cn";
-    case "bedrock": {
-      const region = asString(rc.awsRegion);
-      return region ? `https://bedrock-runtime.${region}.amazonaws.com` : "";
-    }
-    case "vertex": {
-      const region = asString(rc.vertexRegion);
-      return region ? `https://${region}-aiplatform.googleapis.com` : "";
-    }
-    case "deepseek":
-      return "https://api.deepseek.com";
-    case "moonshot":
-      return "https://api.moonshot.cn";
-    case "gemini":
-      return "https://generativelanguage.googleapis.com";
-    case "groq":
-      return "https://api.groq.com";
-    case "github":
-      return "https://models.inference.ai.azure.com";
+      return asString(rc.zhipuDomain);
     default:
       return "";
   }
+}
+
+/** Parse a Controller consumer-list response into unique names. */
+export function parseGatewayConsumerNames(body: unknown): string[] {
+  const list = Array.isArray(body)
+    ? body
+    : isRecord(body)
+      ? (Array.isArray(body.items)
+          ? body.items
+          : Array.isArray(body.consumers)
+            ? body.consumers
+            : Array.isArray(body.data)
+              ? body.data
+              : null)
+      : null;
+  const out: string[] = [];
+  for (const item of list ?? []) {
+    const name =
+      typeof item === "string"
+        ? item
+        : isRecord(item) && typeof item.name === "string"
+          ? item.name
+          : "";
+    if (name && !out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
+const PROVIDER_CREDENTIAL_FIELDS = new Set([
+  "tokens",
+  "apiTokens",
+  "awsAccessKey",
+  "awsSecretKey",
+  "vertexAuthKey",
+]);
+
+/** Deep-copy and drop provider credential fields before a payload enters any
+ * frontend cache (the Console fallback path is not guaranteed redacted). */
+export function stripProviderCredentialFields<T>(value: T): T {
+  const walk = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(walk);
+    if (!isRecord(v)) return v;
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(v)) {
+      if (PROVIDER_CREDENTIAL_FIELDS.has(key)) continue;
+      out[key] = walk(item);
+    }
+    return out;
+  };
+  return walk(value) as T;
+}
+
+/** Descriptor shape for the future provider-types/schema API. */
+export interface ProviderTypeDescriptor {
+  value: string;
+  label?: string;
+  enabled?: boolean;
+}
+
+export interface ProviderTypesEnvelope {
+  available: boolean;
+  types: ProviderTypeDescriptor[];
+  source?: string;
+  reason?: string;
+}
+
+function providerTypeItems(data: unknown): unknown[] {
+  if (Array.isArray(data)) return data;
+  if (!isRecord(data)) return [];
+  for (const key of ["types", "providerTypes", "providers"] as const) {
+    const list = data[key];
+    if (Array.isArray(list)) return list;
+  }
+  if (data.data !== undefined) return providerTypeItems(data.data);
+  return [];
+}
+
+/** Normalize the hypothetical provider-types API response (BFF envelope,
+ * Console envelope or a plain descriptor array) without assuming its shape. */
+export function parseProviderTypesEnvelope(payload: unknown): ProviderTypesEnvelope {
+  if (!isRecord(payload)) return { available: false, types: [] };
+  const out: ProviderTypeDescriptor[] = [];
+  const seen = new Set<string>();
+  for (const item of providerTypeItems(payload.data)) {
+    let desc: ProviderTypeDescriptor | null = null;
+    if (typeof item === "string") {
+      const value = item.trim();
+      if (value) desc = { value, label: value };
+    } else if (isRecord(item)) {
+      const raw = item.value ?? item.type ?? item.name;
+      if (typeof raw === "string" && raw.trim()) {
+        desc = { value: raw.trim() };
+        if (typeof item.label === "string" && item.label.trim()) desc.label = item.label.trim();
+        if (typeof item.enabled === "boolean") desc.enabled = item.enabled;
+      }
+    }
+    if (desc && !seen.has(desc.value)) {
+      seen.add(desc.value);
+      out.push(desc);
+    }
+  }
+  return {
+    available: payload.available === true && out.length > 0,
+    types: out,
+    ...(typeof payload.source === "string" ? { source: payload.source } : {}),
+    ...(typeof payload.reason === "string" ? { reason: payload.reason } : {}),
+  };
 }
 
 /** Strip credentials from a provider record before rendering it read-only. */

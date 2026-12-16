@@ -467,11 +467,12 @@ export const chatDict: Record<string, { en: string }> = {
   "高级 rawConfigs（JSON，可选；仅未结构化字段）": {
     en: "Advanced rawConfigs (JSON, optional; unstructured fields only)",
   },
-  "保留并编辑未列出的 Higress rawConfigs 字段（如 customSettings、类型专属字段）；openaiCustomUrl/pathPrefix/modelMapping 由上方控件管理。": {
-    en: "Preserve and edit Higress rawConfigs fields not listed above (e.g. customSettings, type-specific fields); openaiCustomUrl/pathPrefix/modelMapping are managed by the controls above.",
+  "保留并编辑未列出的 Higress rawConfigs 字段（如 customSettings、类型专属字段、providerBasePath）；openaiCustomUrl/modelMapping 由上方控件管理。": {
+    en: "Preserve and edit Higress rawConfigs fields not listed above (e.g. customSettings, type-specific fields, providerBasePath); openaiCustomUrl/modelMapping are managed by the controls above.",
   },
-  "仅 OpenAI 类型使用 Base URL/路径前缀；其他类型的专属字段请写在下方的 rawConfigs JSON。": {
-    en: "Base URL/path prefix apply to OpenAI providers only; put type-specific fields in the rawConfigs JSON below.",
+  "{t}（当前网关不可用）": { en: "{t} (unavailable in this gateway)" },
+  "仅 OpenAI 类型使用 Base URL；其他类型的专属字段（含 providerBasePath）请写在下方的 rawConfigs JSON。": {
+    en: "Base URL applies to OpenAI providers only; put type-specific fields (including providerBasePath) in the rawConfigs JSON below.",
   },
   "最少连续失败次数（令牌不可用阈值）": { en: "Min consecutive failures to mark a token down" },
   "最少连续成功次数（令牌恢复阈值）": { en: "Min consecutive successes to mark a token up" },

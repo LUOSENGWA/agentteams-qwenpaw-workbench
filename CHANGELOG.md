@@ -1,3 +1,14 @@
+## 0.5.2-beta9.314（2026-12-16）：Provider 类型对齐 Console，移除无效 pathPrefix，缓存 consumer/schema 骨架
+
+- **Provider 类型对齐**：本地临时清单从 31 改为 Console 实际可用的 **26** 类（移除 hunyuan / spark / cloudflare / deepl / together-ai）；这 5 类不再出现在新建类型下拉；不加入 Console 无 handler 的 core-only 7 类。编辑遗留禁用类型记录时以禁用项回显。
+- **schema 取数骨架（feature-detect）**：BFF 新增 `GET /gateway/ai-provider-types`（尝试 upstream `GET /v1/ai/provider-types`，controller 优先 / Console 回退）；BFF 与前端对可用结果缓存 15 分钟、不可用结果短负缓存 60 秒；Provider 类型下拉优先使用远端 schema，缺 API 时回落本地 Console-enabled 清单（不把假设 API 当成已可用）。
+- **删除无效写入**：不再把 `rawConfigs.pathPrefix` 当受控字段写入/回显（core 无该字段）；它和 `providerBasePath` 等未知键保留在高级 rawConfigs JSON 中。Base URL 仅 OpenAI 类型展示。`providerRequiresToken` 收窄为 legacy hint 且不再阻塞创建（凭据由网关裁决）；`providerEndpointSummary` 只展示显式自定义端点，不再抄 Console 默认地址。
+- **缓存安全**：`fetchGatewayConsumers` 加 60s 缓存（失败不写）；Provider 响应在进入前端缓存/返回表单前递归移除 `tokens`、`apiTokens`、`awsAccessKey`、`awsSecretKey`、`vertexAuthKey`（Console 回退路径不脱敏）。
+- **BFF**：新增 `gateway_schema_cache.py`（TTL + 每 key 单飞）；`gateway_api.py` 增加 schema 路由、schema cache key 含 controller/gateway 身份；source 语义保持。
+- **测试**：`gateway-model.test.mts` 增至 18 项（类型集合、schema 解析、凭据脱敏、consumer 解析、缓存接线等）；BFF 增加 provider-types 透传/负缓存测试；Python gateway 测试 36 passed（test_controller_auth_dual）。
+- **Verification**：tsc / i18n 门 / node `.mts` 全套 206 / vitest-gate 8/8 / vite build；Python gateway 相关 70 passed。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.314；dist rebuilt。
+
 ## 0.5.2-beta9.313（2026-12-16）：模型网关编辑补齐与非破坏性合并
 
 - **Provider 编辑**：类型列表补全为 Higress SDK 的 31 种（新增 ai360 / deepl）；Provider 名称按 Controller 连接 ID 规则做前端校验；令牌对 Ollama / VLLM / 自定义 OpenAI URL 等按该策略不再强制；令牌故障转移补齐阈值、间隔与超时字段，编辑时未修改的阈值与 healthCheckTimeout 原样保留；Base URL/路径前缀只对 OpenAI 类型展示；新增高级 rawConfigs JSON，用于编辑 customSettings/类型专属等未结构化字段，保存时与未知键合并，不再静默丢失。

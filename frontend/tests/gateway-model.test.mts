@@ -1,10 +1,14 @@
 // Gateway provider/route form contract tests (node --test; pure modules).
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
+  CONSOLE_DISABLED_PROVIDER_TYPE_VALUES,
   PROVIDER_TYPE_VALUES,
   buildProviderRawConfigs,
+  parseGatewayConsumerNames,
+  parseProviderTypesEnvelope,
   extractProviderRawExtras,
   fallbackConfigWritableOf,
   isValidProviderConnectionId,
@@ -17,15 +21,28 @@ import {
   providerRequiresToken,
   routeCredentialTypes,
   sanitizeProviderForDisplay,
+  stripProviderCredentialFields,
   upstreamWeightsValid,
 } from "../src/lib/gatewayModel.ts";
 import { resolveModelGateway } from "../src/lib/modelGatewayResolution.ts";
 
-test("provider type list mirrors Higress SDK (31 types incl. ai360/deepl)", () => {
-  assert.equal(PROVIDER_TYPE_VALUES.length, 31);
-  assert.equal(new Set(PROVIDER_TYPE_VALUES).size, 31);
+test("provider type fallback mirrors Console-enabled 26, hiding the 5 disabled SDK types", () => {
+  assert.equal(PROVIDER_TYPE_VALUES.length, 26);
+  assert.equal(new Set(PROVIDER_TYPE_VALUES).size, 26);
   assert.ok(PROVIDER_TYPE_VALUES.includes("ai360"));
-  assert.ok(PROVIDER_TYPE_VALUES.includes("deepl"));
+  for (const t of CONSOLE_DISABLED_PROVIDER_TYPE_VALUES) {
+    assert.equal(PROVIDER_TYPE_VALUES.includes(t as never), false);
+  }
+  assert.deepEqual([...CONSOLE_DISABLED_PROVIDER_TYPE_VALUES], [
+    "hunyuan",
+    "spark",
+    "cloudflare",
+    "deepl",
+    "together-ai",
+  ]);
+  for (const t of ["dify", "fireworks", "galadriel", "generic", "kling", "longcat", "triton"]) {
+    assert.equal(PROVIDER_TYPE_VALUES.includes(t as never), false);
+  }
 });
 
 test("provider names follow the Controller model-connection contract", () => {
@@ -52,32 +69,41 @@ test("mapping / model predicate text parsers keep their input contract", () => {
   assert.deepEqual(parseJsonRecord(""), {});
 });
 
-test("rawConfigs merge keeps customSettings / type-specific fields while managing form keys", () => {
+test("rawConfigs merge keeps unknown fields (incl. invalid pathPrefix) while managing form keys", () => {
   const original = {
     openaiCustomUrl: "https://old.example/v1",
+    // pathPrefix is not a core ai-proxy field; it must survive as an unknown
+    // rawConfigs key instead of being written back by a form control.
     pathPrefix: "/v1",
+    providerBasePath: "/api",
     modelMapping: { old: "target-old" },
     customSettings: [{ name: "temperature", value: "0.2" }],
     qwenDomain: "https://qwen.example",
     firstByteTimeout: 30000,
   };
   const extras = extractProviderRawExtras(original);
-  assert.deepEqual(Object.keys(extras).sort(), ["customSettings", "firstByteTimeout", "qwenDomain"]);
+  assert.deepEqual(Object.keys(extras).sort(), [
+    "customSettings",
+    "firstByteTimeout",
+    "pathPrefix",
+    "providerBasePath",
+    "qwenDomain",
+  ]);
   const merged = buildProviderRawConfigs({
     extras,
     baseUrl: "https://new.example/v1",
-    pathPrefix: "/api",
     modelMapping: { alias: "target" },
   });
   assert.deepEqual(merged, {
     openaiCustomUrl: "https://new.example/v1",
-    pathPrefix: "/api",
     modelMapping: { alias: "target" },
     customSettings: original.customSettings,
     qwenDomain: original.qwenDomain,
     firstByteTimeout: 30000,
+    pathPrefix: "/v1",
+    providerBasePath: "/api",
   });
-  const cleared = buildProviderRawConfigs({ extras, baseUrl: "", pathPrefix: "", modelMapping: {} });
+  const cleared = buildProviderRawConfigs({ extras, baseUrl: "", modelMapping: {} });
   assert.deepEqual(cleared, extras);
 });
 
@@ -126,15 +152,14 @@ test("token failover merge preserves untouched thresholds and healthCheckTimeout
   });
 });
 
-test("token requirement follows provider type/custom URL rules", () => {
+test("legacy token hint is narrowed and no longer authoritative", () => {
   assert.equal(providerRequiresToken("ollama", undefined), false);
   assert.equal(providerRequiresToken("vllm", undefined), false);
-  assert.equal(providerRequiresToken("bedrock", undefined), false);
-  assert.equal(providerRequiresToken("vertex", undefined), false);
   assert.equal(providerRequiresToken("openai", {}), true);
   assert.equal(providerRequiresToken("openai", { openaiCustomUrl: "https://x/v1" }), false);
-  assert.equal(providerRequiresToken("claude", {}), true);
-  assert.equal(providerRequiresToken("claude", { claudeCustomUrl: "https://x" }), false);
+  // Other rules are intentionally not copied; submission defers to gateway.
+  assert.equal(providerRequiresToken("claude", { claudeCustomUrl: "https://x" }), true);
+  assert.equal(providerRequiresToken("bedrock", undefined), true);
   assert.equal(providerRequiresToken("qwen", {}), true);
 });
 
@@ -243,14 +268,100 @@ test("upstream weights must total 100 even with a single upstream", () => {
   assert.equal(upstreamWeightsValid([{ weight: 0 }]), false);
 });
 
-test("provider endpoint summary covers common provider types", () => {
+test("provider endpoint summary only shows explicit custom endpoints", () => {
   assert.equal(providerEndpointSummary("openai", { openaiCustomUrl: "https://x/v1" }), "https://x/v1");
-  assert.equal(providerEndpointSummary("openai", {}), "https://api.openai.com/v1");
+  assert.equal(providerEndpointSummary("openai", {}), "");
   assert.equal(providerEndpointSummary("ollama", { ollamaServerHost: "h", ollamaServerPort: 11434 }), "h:11434");
   assert.equal(providerEndpointSummary("vllm", { vllmCustomUrls: ["http://v"] }), "http://v");
+  assert.equal(providerEndpointSummary("deepseek", {}), "");
   assert.equal(providerEndpointSummary("unknown", {}), "");
 });
 
+
+test("consumer list parser extracts unique names from Controller/Console shapes", () => {
+  assert.deepEqual(parseGatewayConsumerNames([{ name: "a" }, { name: "a" }, "b", null]), ["a", "b"]);
+  assert.deepEqual(parseGatewayConsumerNames({ data: [{ name: "c" }] }), ["c"]);
+  assert.deepEqual(parseGatewayConsumerNames({ consumers: ["d"] }), ["d"]);
+  assert.deepEqual(parseGatewayConsumerNames({ nope: 1 }), []);
+});
+
+test("provider credentials are stripped before caching (tokens/apiTokens and cloud keys)", () => {
+  const raw = {
+    available: true,
+    data: {
+      success: true,
+      data: [
+        {
+          name: "p1",
+          tokens: ["sk-secret"],
+          tokenCount: 1,
+          rawConfigs: {
+            apiTokens: ["sk-raw"],
+            awsAccessKey: "ak",
+            awsSecretKey: "sk",
+            vertexAuthKey: "vk",
+            qwenDomain: "https://qwen.example",
+          },
+        },
+      ],
+    },
+  };
+  const safe = stripProviderCredentialFields(raw);
+  const p = safe.data.data[0];
+  assert.equal("tokens" in p, false);
+  assert.equal(p.tokenCount, 1);
+  assert.equal("apiTokens" in p.rawConfigs, false);
+  assert.equal("awsAccessKey" in p.rawConfigs, false);
+  assert.equal("awsSecretKey" in p.rawConfigs, false);
+  assert.equal("vertexAuthKey" in p.rawConfigs, false);
+  assert.equal(p.rawConfigs.qwenDomain, "https://qwen.example");
+});
+
+test("provider-types schema envelope parser handles feature-detect shapes", () => {
+  assert.deepEqual(
+    parseProviderTypesEnvelope({
+      available: true,
+      source: "console",
+      data: { data: [{ value: "openai", label: "OpenAI" }, { type: "qwen", enabled: false }] },
+    }),
+    {
+      available: true,
+      types: [
+        { value: "openai", label: "OpenAI" },
+        { value: "qwen", enabled: false },
+      ],
+      source: "console",
+    },
+  );
+  assert.equal(parseProviderTypesEnvelope({ available: false, data: null }).available, false);
+  assert.equal(parseProviderTypesEnvelope({ available: true, data: [] }).available, false);
+  assert.equal(parseProviderTypesEnvelope({ available: true, data: { data: ["ollama"] } }).types[0].value, "ollama");
+});
+
+
+test("gateway API wires 60s consumer cache, token stripping and schema feature-detect", () => {
+  const src = readFileSync(
+    new URL("../src/api/domains/gateway.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(src, /"gateway\/consumers",\s*\n?\s*60_000/);
+  assert.match(src, /stripProviderCredentialFields\(/);
+  assert.match(src, /"gateway\/provider-types"/);
+  assert.match(src, /15 \* 60 \* 1000/);
+  assert.match(src, /ai-provider-types/);
+});
+
+test("provider modal feature-detects remote types, falls back locally, and has no pathPrefix control", () => {
+  const src = readFileSync(
+    new URL("../src/GatewayCreateModals.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(src, /fetchGatewayProviderTypes\(\)/);
+  assert.match(src, /remoteProviderTypes/);
+  assert.match(src, /PROVIDER_TYPE_OPTIONS/);
+  assert.match(src, /providerBasePath/);
+  assert.doesNotMatch(src, /pathPrefix/);
+});
 test("model gateway resolution reports binding, builtin, unresolved and in-use", () => {
   const options = [
     {

@@ -823,3 +823,50 @@ def test_gateway_404_falls_back_to_console(monkeypatch) -> None:
     assert body["available"] is True
     assert body["data"] == {"items": ["legacy"]}
     assert body["source"] == "console"
+
+
+def test_gateway_provider_types_feature_detect_passthrough(monkeypatch) -> None:
+    """Skeleton: controller-first provider-types path, source labelled."""
+    spec = [
+        (
+            f"{CTL}/api/v1/gateway/ai/provider-types",
+            _Resp(200, {"data": [{"value": "openai"}]}),
+        )
+    ]
+    _install_gateway(
+        monkeypatch,
+        _gw_cfg(),
+        spec,
+        {"state": "matrix_l1", "controllerTokenConfigured": False},
+    )
+    with _app() as tc:
+        r = tc.get("/gateway/ai-provider-types")
+    body = r.json()
+    assert body["available"] is True
+    assert body["source"] == "controller"
+    assert body["data"] == {"data": [{"value": "openai"}]}
+
+
+def test_gateway_provider_types_missing_api_negative_cache(monkeypatch) -> None:
+    """Missing provider-types API is a short negative cache (no upstream hammering)."""
+    spec = [
+        (f"{CTL}/api/v1/gateway/ai/provider-types", _Resp(404, {})),
+        (f"{GW}/v1/ai/provider-types", _Resp(404, {})),
+    ]
+    clients = _install_gateway(
+        monkeypatch,
+        _gw_cfg(),
+        spec,
+        {"state": "matrix_l1", "controllerTokenConfigured": False},
+    )
+    with _app() as tc:
+        r1 = tc.get("/gateway/ai-provider-types")
+        r2 = tc.get("/gateway/ai-provider-types")
+    assert r1.json()["available"] is False
+    assert r2.json()["available"] is False
+    # First request tried controller then Console; the second was served from
+    # the negative TTL cache (no new GatedAsyncClient instances).
+    assert len(clients) == 2
+    with _app() as tc:
+        r3 = tc.get("/gateway/ai-provider-types?force=1")
+    assert r3.json()["available"] is False

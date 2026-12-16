@@ -8,6 +8,12 @@ import {
   conditionalValue,
 } from "../../requestCache";
 import { lruReadThrough, lruInvalidate } from "../../cache/memoryLru";
+import {
+  parseGatewayConsumerNames,
+  parseProviderTypesEnvelope,
+  stripProviderCredentialFields,
+  type ProviderTypesEnvelope,
+} from "../../lib/gatewayModel";
 
 /** 网关面（Higress Console）列表响应——
  * available=false = 无 Console 会话/不可达（前端优雅降级，非错误）。 */
@@ -74,8 +80,10 @@ export async function fetchGatewayAiProviders(
           etag,
         );
         if (payload === NOT_MODIFIED) return NOT_MODIFIED;
+        // Console fallback does not guarantee redaction; never put provider
+        // tokens/apiTokens into the frontend cache (or expose them to forms).
         return conditionalValue(
-          payload as GatewayListResponse,
+          stripProviderCredentialFields(payload as GatewayListResponse),
           response?.headers.get("etag") ?? null,
         );
       },
@@ -195,31 +203,64 @@ export async function deleteGatewayAiRoute(
 // Controller 管理，不在工作台）。探测只验证上游连通性，不代表模型能力或
 // Worker 网关授权，Controller 侧的 `model-probe-policy` 仍决定允许的地址。
 
-/** 已注册 consumer 名称（GET /api/v1/gateway/consumers）。失败时返回 []，
- * 调用方保留自由输入通道，不阻塞路由编辑。 */
-export async function fetchGatewayConsumers(): Promise<string[]> {
+/** 已注册 consumer 名称（GET /api/v1/gateway/consumers）。
+ * 60s 缓存（tag 同 gateway）；失败不写缓存。调用方仍可用 tags 输入名称。 */
+export async function fetchGatewayConsumers(force = false): Promise<string[]> {
   try {
-    const body = await requestJson("/agentteams-proxy/controller/api/v1/gateway/consumers");
-    const list = Array.isArray(body)
-      ? body
-      : body && typeof body === "object"
-        ? (body as { items?: unknown; consumers?: unknown; data?: unknown }).items ??
-          (body as { consumers?: unknown }).consumers ??
-          (body as { data?: unknown }).data
-        : null;
-    const out: string[] = [];
-    for (const item of Array.isArray(list) ? list : []) {
-      const name =
-        typeof item === "string"
-          ? item
-          : item && typeof item === "object" && typeof (item as { name?: unknown }).name === "string"
-            ? ((item as { name: string }).name)
-            : "";
-      if (name && !out.includes(name)) out.push(name);
-    }
-    return out;
+    return await cachedRequest<string[]>(
+      "gateway/consumers",
+      60_000,
+      async () =>
+        parseGatewayConsumerNames(
+          await requestJson("/agentteams-proxy/controller/api/v1/gateway/consumers"),
+        ),
+      { force, tags: ["gateway"] },
+    );
   } catch {
     return [];
+  }
+}
+
+/** Feature-detect skeleton for the hypothetical GET /v1/ai/provider-types API.
+ * Positive schema cache: 15 min (frontend + BFF); negative/unavailable: 60s
+ * (frontend + BFF). On any failure the caller falls back to the local
+ * Console-enabled provider-type list. Do not treat this as a shipped API yet. */
+const PROVIDER_TYPES_CACHE_MS = 15 * 60 * 1000;
+const PROVIDER_TYPES_NEGATIVE_MS = 60 * 1000;
+let providerTypesNegativeUntil = 0;
+
+export async function fetchGatewayProviderTypes(
+  force = false,
+): Promise<ProviderTypesEnvelope> {
+  if (!force && Date.now() < providerTypesNegativeUntil) {
+    return { available: false, types: [] };
+  }
+  try {
+    const result = await cachedRequest<ProviderTypesEnvelope>(
+      "gateway/provider-types",
+      PROVIDER_TYPES_CACHE_MS,
+      async () => {
+        const payload = await requestJson(
+          `/agentteams-proxy/gateway/ai-provider-types${force ? "?force=1" : ""}`,
+        );
+        const parsed = parseProviderTypesEnvelope(payload);
+        if (!parsed.available) {
+          const err = new Error("provider types unavailable") as Error & {
+            result?: ProviderTypesEnvelope;
+          };
+          err.result = parsed;
+          throw err;
+        }
+        return parsed;
+      },
+      { force, tags: ["gateway-schema"] },
+    );
+    providerTypesNegativeUntil = 0;
+    return result;
+  } catch (e) {
+    const result = (e as { result?: ProviderTypesEnvelope } | null)?.result;
+    if (!force) providerTypesNegativeUntil = Date.now() + PROVIDER_TYPES_NEGATIVE_MS;
+    return result ?? { available: false, types: [] };
   }
 }
 
