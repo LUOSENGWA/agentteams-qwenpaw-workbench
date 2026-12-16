@@ -1,3 +1,7 @@
+## 0.5.2-beta9.310 (2026-12-16): version bump
+
+- Version bump only (0.5.2-beta9.309 → 0.5.2-beta9.310); no functional change.
+
 ## 0.5.2-beta9.309 (2026-12-16): version bump
 
 - Version bump only (0.5.2-beta9.308 → 0.5.2-beta9.309), no functional change; next functional change will carry the release.
