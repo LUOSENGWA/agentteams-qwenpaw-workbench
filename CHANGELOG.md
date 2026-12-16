@@ -1,3 +1,12 @@
+## 0.5.2-beta9.321（2026-12-16）：KB 全层级子树聚合（PC/ReMe 逐层可聚合）与数据面正确标签
+
+- **聚合语义改为整棵子树（含自身）**：数据面 P 下，任一节点（human/team/project/project_node/agent…）的聚合集合 = 该节点子树中所有 kind 映射到 P 的 `/knowledge/scopes` scope，包含节点自身匹配 scope，按 scope id 去重；不再只看直接 children，也不再排除 human/project_node。PC = human/team/project；ReMe = 其后代 agent scope。human 不再被排除，单个 human 可聚合自己的整棵子树；team/project/project_node 在 ReMe 下均可聚合其 agent 后代（把 QwenPaw001 旧 Team Merged Graph 的团队级 ReMe 聚合扩展为每一级）。聚合按钮显示 `聚合 (N)` / `聚合中 (N)` 与 `data-aggregate-count`，链上每个非空聚合集合的已选层级都有入口（含叶子自身 scope）。
+- **所有层级可选、无自身 scope 容器可导航**：层级选择状态由 scopeId 改为节点路径 key（`kind:id/…`），project_node 等无自身 scope 的容器可通过 `hierarchyPathForKey` 解析/保留链路；不再因 `!node.scopeId` 丢弃选择。容器是否可用由当前数据面子树 `/knowledge/scopes` 覆盖决定；选中无自身可打开 scope 的容器时显示明确提示与可聚合 scope 数（不空白）。数据面/根切换、remembered scope 与默认自动下钻继续使用同一链路逻辑；PC 路径、ReMe agent 路径、ACL 交集、tree/graph 合并与 stale/TTL 不变。
+- **标签按活动数据面**：活动数据面 pc/reme 下，节点子树有匹配 scope 时按该面标注；ReMe 下 human/team/project/project_node 即使自身 scope 是 PC，也显示 `ReMe` 且带 `仅分组 · 可聚合 N 个 scope`，不会再错误标注 PC。plane=all 用节点自身 dataPlane。子树无匹配 scope 的节点禁用并显示 `当前数据面无数据`（保留未索引/不可读/仅展示状态后缀）。`aggregatable` 字段保留作诊断，但 UI 聚合入口改由 `/knowledge/scopes` 子树覆盖推导，覆盖 controller 将 human/project_node 标 false 的旧契约（后端 API 未改）。
+- **提示与测试**：聚合 alert 文案改为“子树/匹配当前数据面（含自身）”。新增/更新 `knowledge-hierarchy.test.mts`（18 项：子树含自身/去重/PC-ReMe-all、ReMe human/team/project/project_node 聚合、聚合入口不再受 controller flag 限制、标签 planeInfo、节点 key 解析）和 `knowledge-hierarchy-selector.test.mts`（jsdom：ReMe 逐层标签/聚合数量、human/project_node 可选择可聚合、无 scope 容器、PC 路径与回退、每层聚合开关、空态）。
+- **验证**：`npx tsc --noEmit` 0；node `.mts` 全套 **229/229**；i18n gate `DICT=4135 使用=3363 缺=0 重=0`；vitest-gate 8/8；`npm run build` 804 modules / `dist/index.js` 4,283,844 bytes（含新版本与 hierarchyAggregateScopes）；BFF/Python 未改（本环境无 pytest/fastapi，未跑 Python 套件）。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.321；dist rebuilt。
+
 ## 0.5.2-beta9.320（2026-12-16）：KB 行内“聚合下一级”与自适应级联
 
 - **聚合交互重构（按用户原话：只聚合该行选中节点的下一级）**：级联为 数据面 → 归属 → 具体对象（team/human/project）→ 下一级 → …。从具体对象行（L3）起，每个有选中节点的行内并排放一个「聚合/聚合中」开关；打开后聚合**该行选中节点的即时 children** 中在 `/knowledge/scopes` 可读、且匹配当前数据面的 scopes。**不是整棵子树**：例如 team 行只聚合直接 project/agent 子级（project 下的 agent 不在内），project 行聚合其直接 agent；这条在测试中明确锁定。下一级无 children 时开关不显示；有 children 但当前数据面无可用下一级 scope 时开关禁用；human 行不显示聚合开关，human 下 team/project/agent 行正常。

@@ -8,7 +8,7 @@ import type {
   KnowledgeDataPlane,
   KnowledgePlaneFilter,
 } from "./knowledgeService.ts";
-import { scopeKindLabel } from "./knowledgeService.ts";
+import { knowledgePlaneOf, scopeKindLabel } from "./knowledgeService.ts";
 
 export type KnowledgeHierarchyKind =
   | "human"
@@ -89,8 +89,11 @@ function parseNode(raw: unknown): KnowledgeHierarchyNode | null {
   const plane = o.dataPlane === "reme" || o.dataPlane === "pc"
     ? (o.dataPlane as KnowledgeDataPlane)
     : (kind === "agent" ? "reme" : "pc");
-  const aggregatable =
-    o.aggregatable === true && kind !== "human" && kind !== "project_node";
+  // Kept for diagnostics only.  The controller contract currently marks
+  // human/project_node (and sometimes container) nodes false, but the KB
+  // aggregation affordance is derived from per-plane /knowledge/scopes
+  // subtree coverage so every hierarchy level can aggregate.
+  const aggregatable = o.aggregatable === true;
   const children = asArray(o.children)
     .map(parseNode)
     .filter((n): n is KnowledgeHierarchyNode => n !== null);
@@ -154,6 +157,16 @@ export function isKnowledgeHierarchyAvailable(
   return !!hierarchy && hierarchy.available === true;
 }
 
+/** Stable node segment used in cascade keys: "<kind>:<id>". */
+export function hierarchyNodeKey(node: KnowledgeHierarchyNode): string {
+  return `${node.kind}:${node.id}`;
+}
+
+/** Full root-to-node cascade key: "<kind>:<id>/<kind>:<id>/…". */
+export function hierarchyChainKey(chain: KnowledgeHierarchyNode[]): string {
+  return chain.map(hierarchyNodeKey).join("/");
+}
+
 /** Flatten a root forest for indented tree rendering and keyed state. */
 export function flattenKnowledgeHierarchy(
   nodes: KnowledgeHierarchyNode[],
@@ -162,10 +175,34 @@ export function flattenKnowledgeHierarchy(
 ): KnowledgeHierarchyFlatNode[] {
   const out: KnowledgeHierarchyFlatNode[] = [];
   for (const node of nodes) {
-    const segment = `${node.kind}:${node.id}`;
+    const segment = hierarchyNodeKey(node);
     const key = parentKey ? `${parentKey}/${segment}` : segment;
     out.push({ key, node, depth, parentKey });
     out.push(...flattenKnowledgeHierarchy(node.children, key, depth + 1));
+  }
+  return out;
+}
+
+/**
+ * Resolve a cascade key back to its root-to-node chain.  Node keys (not
+ * scope ids) identify the selection because hierarchy containers may have no
+ * own scope at all.
+ */
+export function hierarchyPathForKey(
+  hierarchy: KnowledgeHierarchy,
+  root: KnowledgeHierarchyRoot,
+  key: string,
+): KnowledgeHierarchyNode[] {
+  if (!key) return [];
+  const flat = flattenKnowledgeHierarchy(hierarchy[root]);
+  const byKey = new Map(flat.map((item) => [item.key, item]));
+  let current = byKey.get(key);
+  if (!current) return [];
+  const out: KnowledgeHierarchyNode[] = [];
+  while (current) {
+    out.unshift(current.node);
+    if (!current.parentKey) break;
+    current = byKey.get(current.parentKey);
   }
   return out;
 }
@@ -236,8 +273,9 @@ export function scopeById(scopes: KnowledgeScope[]): Map<string, KnowledgeScope>
 }
 
 /**
- * Resolve a hierarchy node against the KB scope catalog.
- * - project_node / missing scopeId → display only;
+ * Resolve a hierarchy node's own scope against the KB scope catalog.
+ * - missing scopeId → display only (the node may still be a navigable and
+ *   aggregatable grouping level);
  * - scope not in /knowledge/scopes → unreadable (ACL boundary);
  * - scope in catalog but no indexed_at → unindexed;
  * - otherwise available for selection.
@@ -246,7 +284,7 @@ export function hierarchyNodeStatus(
   node: KnowledgeHierarchyNode,
   scopes: Map<string, KnowledgeScope>,
 ): KnowledgeHierarchyNodeStatus {
-  if (node.kind === "project_node" || !node.scopeId) return "display_only";
+  if (!node.scopeId) return "display_only";
   const scope = scopes.get(node.scopeId);
   if (!scope) return "unreadable";
   if (!scope.indexedAt) return "unindexed";
@@ -266,7 +304,8 @@ export function isHierarchyContainerNode(
 
 /**
  * The node's own scope is openable under the current data plane:
- * present in /knowledge/scopes, indexed, and matching PC/ReMe.
+ * present in /knowledge/scopes, indexed, and its scope kind maps to PC/ReMe.
+ * The scope kind (not the hierarchy node's own dataPlane hint) is authoritative.
  */
 export function hierarchyNodeOwnScopeSelectable(
   node: KnowledgeHierarchyNode,
@@ -275,53 +314,115 @@ export function hierarchyNodeOwnScopeSelectable(
 ): boolean {
   if (!node.scopeId) return false;
   if (hierarchyNodeStatus(node, scopes) !== "available") return false;
-  if (plane !== "all" && node.dataPlane !== plane) return false;
+  const scope = scopes.get(node.scopeId);
+  if (!scope) return false;
+  if (plane !== "all" && knowledgePlaneOf(scope.kind) !== plane) return false;
   return true;
 }
 
-/** Only team / project / agent nodes may aggregate (human stays per-scope). */
-export function isHierarchyNodeAggregatable(
-  node: KnowledgeHierarchyNode,
-): boolean {
-  return (
-    node.aggregatable &&
-    (node.kind === "team" || node.kind === "project" || node.kind === "agent")
-  );
-}
-
 /**
- * KB scopes of a row's **immediate next level** (its children) for the
- * per-row aggregate action.
+ * All KB scopes in a node's subtree that belong to the active data plane:
+ * the node's own scope (when it matches) plus every descendant scope (human,
+ * team, project, project_node, agent …), intersected with /knowledge/scopes
+ * and deduplicated by scope id.
  *
- * The node itself need not have an openable scope; only its direct children's
- * scopes are collected (grandchildren belong to their own row's aggregate).
- * The set is intersected with /knowledge/scopes and filtered by the current
- * data plane (PC / ReMe / all); readable-but-unindexed child scopes count,
- * while human and project_node children contribute no scope.
+ * PC = human/team/project scopes; ReMe = agent scopes (scope kind is the
+ * authority, per the service projection).  Readable-but-unindexed scopes
+ * count; unreadable scopes are absent from /knowledge/scopes and never count.
+ * This is a full-subtree set, so every hierarchy level can aggregate the
+ * agent/PC scopes below it, including its own scope when it matches.
  */
-export function hierarchyAggregateNextScopes(
+export function hierarchyAggregateScopes(
   node: KnowledgeHierarchyNode,
   scopes: Map<string, KnowledgeScope>,
   plane: KnowledgePlaneFilter = "all",
 ): KnowledgeScope[] {
-  if (!isHierarchyNodeAggregatable(node)) return [];
   const out: KnowledgeScope[] = [];
   const seen = new Set<string>();
-  for (const current of node.children) {
-    if (
-      current.kind !== "project_node" &&
-      current.kind !== "human" &&
-      current.scopeId &&
-      !seen.has(current.scopeId)
-    ) {
+  const visit = (current: KnowledgeHierarchyNode): void => {
+    if (current.scopeId && !seen.has(current.scopeId)) {
       const scope = scopes.get(current.scopeId);
-      if (scope && (plane === "all" || current.dataPlane === plane)) {
+      if (
+        scope &&
+        (plane === "all" || knowledgePlaneOf(scope.kind) === plane)
+      ) {
         seen.add(scope.id);
         out.push(scope);
       }
     }
-  }
+    for (const child of current.children) visit(child);
+  };
+  visit(node);
   return out;
+}
+
+/**
+ * Aggregatability follows per-plane subtree coverage, deliberately ignoring
+ * the controller `aggregatable` hint (the hierarchy API currently marks
+ * human/project_node false, which conflicts with the requirement that every
+ * level can aggregate).  No backend contract change is required: the frontend
+ * derives coverage from /knowledge/scopes.
+ */
+export function isHierarchyNodeAggregatable(
+  node: KnowledgeHierarchyNode,
+  scopes: Map<string, KnowledgeScope>,
+  plane: KnowledgePlaneFilter = "all",
+): boolean {
+  return hierarchyAggregateScopes(node, scopes, plane).length > 0;
+}
+
+export interface KnowledgeHierarchyNodePlaneInfo {
+  /** Plane shown in option labels: active plane when covered, else node plane. */
+  plane: KnowledgeDataPlane;
+  /** Size of the active-plane aggregate set (all subtree scopes for "all"). */
+  aggregateCount: number;
+  ownOpenable: boolean;
+  /** True when the node contributes no openable scope of its own at this plane. */
+  grouping: boolean;
+  /** True when the active plane has no scopes anywhere in this subtree. */
+  noData: boolean;
+}
+
+/**
+ * Label/selection presentation for a node under the active plane.  Under
+ * ReMe, a human/team/project/project_node container with ReMe descendants is
+ * presented as ReMe (not its own PC scope plane); under PC it is PC; with
+ * plane=all the node's own plane is used.  A node with no matching subtree
+ * scope is marked noData and disabled by isHierarchyNodeSelectable.
+ */
+export function hierarchyNodePlaneInfo(
+  node: KnowledgeHierarchyNode,
+  scopes: Map<string, KnowledgeScope>,
+  plane: KnowledgePlaneFilter = "all",
+): KnowledgeHierarchyNodePlaneInfo {
+  const aggregateCount = hierarchyAggregateScopes(node, scopes, plane).length;
+  const ownOpenable = hierarchyNodeOwnScopeSelectable(node, scopes, plane);
+  const grouping = node.children.length > 0 && !ownOpenable;
+  if (plane === "all") {
+    return {
+      plane: node.dataPlane,
+      aggregateCount,
+      ownOpenable,
+      grouping,
+      noData: aggregateCount === 0,
+    };
+  }
+  if (aggregateCount === 0) {
+    return {
+      plane: node.dataPlane,
+      aggregateCount,
+      ownOpenable,
+      grouping: false,
+      noData: true,
+    };
+  }
+  return {
+    plane,
+    aggregateCount,
+    ownOpenable,
+    grouping,
+    noData: false,
+  };
 }
 
 export function hierarchyKindLabel(kind: string): string {
@@ -341,45 +442,33 @@ export function hierarchyRootLabel(root: KnowledgeHierarchyRoot): string {
 }
 
 /**
- * Navigable container with children is always selectable (even without its
- * own scope, and across data planes); a leaf scope needs its own openable
- * scope under the current data plane.  project_node is display-only.
+ * A node is selectable when the active plane has at least one readable scope
+ * in its subtree (its own scope or descendants).  Every hierarchy level —
+ * human, team, project, project_node and agent — is navigable and
+ * aggregatable this way, including containers with no scope of their own.
+ * A leaf still needs its own indexed scope to be opened as a single scope;
+ * nodes with no matching subtree scopes are disabled.
  */
 export function isHierarchyNodeSelectable(
   node: KnowledgeHierarchyNode,
   scopes: Map<string, KnowledgeScope>,
   plane: KnowledgePlaneFilter = "all",
 ): boolean {
-  if (node.kind === "project_node") return false;
-  if (isHierarchyContainerNode(node) && node.children.length > 0) return true;
+  if (hierarchyAggregateScopes(node, scopes, plane).length === 0) return false;
+  if (node.children.length > 0) return true;
   return hierarchyNodeOwnScopeSelectable(node, scopes, plane);
 }
 
 /**
- * "Usable" for default selection: own scope openable, or a readable scope in
- * the subtree under the current data plane (readable-but-unindexed counts).
+ * "Usable" for default selection: any readable scope in the subtree matches
+ * the current data plane (readable-but-unindexed counts).
  */
 export function hierarchyNodeHasUsableContent(
   node: KnowledgeHierarchyNode,
   scopes: Map<string, KnowledgeScope>,
   plane: KnowledgePlaneFilter = "all",
 ): boolean {
-  if (hierarchyNodeOwnScopeSelectable(node, scopes, plane)) return true;
-  const walk = (current: KnowledgeHierarchyNode): boolean => {
-    for (const child of current.children) {
-      if (
-        child.kind !== "project_node" &&
-        child.scopeId &&
-        scopes.has(child.scopeId) &&
-        (plane === "all" || child.dataPlane === plane)
-      ) {
-        return true;
-      }
-      if (walk(child)) return true;
-    }
-    return false;
-  };
-  return walk(node);
+  return hierarchyAggregateScopes(node, scopes, plane).length > 0;
 }
 
 /** First root object with own usable scope or readable descendants. */

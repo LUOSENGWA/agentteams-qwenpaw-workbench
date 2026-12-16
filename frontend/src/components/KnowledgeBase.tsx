@@ -50,8 +50,10 @@ import KnowledgeHierarchySelector from "./KnowledgeHierarchySelector";
 import {
   defaultHierarchyChainForNodes,
   firstOpenableHierarchyPath,
-  hierarchyAggregateNextScopes,
+  hierarchyAggregateScopes,
+  hierarchyChainKey,
   hierarchyNodeOwnScopeSelectable,
+  hierarchyPathForKey,
   hierarchyRootForScope,
   hierarchyPathForScope,
   hierarchyScopeForChain,
@@ -187,7 +189,8 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
     React.useState<KnowledgeHierarchyRoot>("teams");
   const [hierarchyPlane, setHierarchyPlane] =
     React.useState<KnowledgePlaneFilter>("all");
-  const [hierarchySelection, setHierarchySelection] = React.useState("");
+  const [hierarchySelectionKey, setHierarchySelectionKey] =
+    React.useState("");
   const [hierarchyAggregateNode, setHierarchyAggregateNode] =
     React.useState<KnowledgeHierarchyNode | null>(null);
 
@@ -397,7 +400,7 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
         hierarchyNodeOwnScopeSelectable(last, map, hierarchyPlane)
       ) {
         setHierarchyRoot(rememberedRoot);
-        setHierarchySelection(remembered);
+        setHierarchySelectionKey(hierarchyChainKey(path));
         setScope(remembered);
         return;
       }
@@ -409,13 +412,11 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
     );
     if (selection) {
       setHierarchyRoot(selection.root);
-      setHierarchySelection(
-        selection.chain[selection.chain.length - 1]?.scopeId || "",
-      );
+      setHierarchySelectionKey(hierarchyChainKey(selection.chain));
       setScope(selection.scope);
       return;
     }
-    setHierarchySelection("");
+    setHierarchySelectionKey("");
     setScope("");
   }, [activeHierarchy, scopes, hierarchyPlane]);
 
@@ -527,8 +528,10 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
     resetContentAndSearch();
   };
 
-  const handleHierarchyNodeSelect = (node: KnowledgeHierarchyNode) => {
-    if (!node.scopeId) return;
+  const handleHierarchyNodeSelect = (
+    node: KnowledgeHierarchyNode,
+    key: string,
+  ) => {
     const map = scopeById(scopes);
     if (!isHierarchyNodeSelectable(node, map, hierarchyPlane)) return;
     // Any scope-selector change closes an active row aggregate first.
@@ -537,10 +540,10 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
       setAggregate(false);
       setHierarchyAggregateNode(null);
     }
-    setHierarchySelection(node.scopeId);
+    setHierarchySelectionKey(key);
     setScope(
       hierarchyNodeOwnScopeSelectable(node, map, hierarchyPlane)
-        ? node.scopeId
+        ? node.scopeId || ""
         : "",
     );
     setScopeNotice("");
@@ -553,45 +556,35 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
     setHierarchyAggregateNode(null);
     setHierarchyPlane(next);
     const map = scopeById(scopes);
-    const path = activeHierarchy
-      ? hierarchyPathForScope(
-          activeHierarchy,
-          hierarchyRoot,
-          hierarchySelection,
-        )
-      : [];
-    let kept = truncateHierarchyChainForPlane(path, map, next);
-    if (kept.length > 0) {
-      let nextScope = hierarchyScopeForChain(kept, map, next);
-      if (!nextScope) {
-        const last = kept[kept.length - 1];
-        const desc = firstOpenableHierarchyPath(
-          last.children,
+    let nextChain: KnowledgeHierarchyNode[] = [];
+    if (activeHierarchy) {
+      const path = hierarchyPathForKey(
+        activeHierarchy,
+        hierarchyRoot,
+        hierarchySelectionKey,
+      );
+      let kept = truncateHierarchyChainForPlane(path, map, next);
+      if (kept.length > 0) {
+        if (!hierarchyScopeForChain(kept, map, next)) {
+          const last = kept[kept.length - 1];
+          const desc = firstOpenableHierarchyPath(last.children, map, next);
+          if (desc.length > 0) kept = [...kept, ...desc];
+        }
+        nextChain = kept;
+      } else {
+        nextChain = defaultHierarchyChainForNodes(
+          activeHierarchy[hierarchyRoot],
           map,
           next,
         );
-        if (desc.length > 0) {
-          kept = [...kept, ...desc];
-          nextScope = hierarchyScopeForChain(kept, map, next);
-        }
       }
-      setHierarchySelection(kept[kept.length - 1].scopeId || "");
-      setScope(nextScope);
-    } else {
-      const chain = activeHierarchy
-        ? defaultHierarchyChainForNodes(
-            activeHierarchy[hierarchyRoot],
-            map,
-            next,
-          )
-        : [];
-      setHierarchySelection(
-        chain.length > 0 ? chain[chain.length - 1].scopeId || "" : "",
-      );
-      setScope(
-        chain.length > 0 ? hierarchyScopeForChain(chain, map, next) : "",
-      );
     }
+    setHierarchySelectionKey(hierarchyChainKey(nextChain));
+    setScope(
+      nextChain.length > 0
+        ? hierarchyScopeForChain(nextChain, map, next)
+        : "",
+    );
     setScopeNotice("");
     resetContentAndSearch();
   };
@@ -610,9 +603,7 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
           hierarchyPlane,
         )
       : [];
-    setHierarchySelection(
-      chain.length > 0 ? chain[chain.length - 1].scopeId || "" : "",
-    );
+    setHierarchySelectionKey(hierarchyChainKey(chain));
     setScope(
       chain.length > 0
         ? hierarchyScopeForChain(chain, map, hierarchyPlane)
@@ -776,10 +767,41 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
       }),
     [scopes, planeFilter, kindFilter, showEmptyScopes],
   );
+  const selectedHierarchyChain = React.useMemo(
+    () =>
+      activeHierarchy
+        ? hierarchyPathForKey(
+            activeHierarchy,
+            hierarchyRoot,
+            hierarchySelectionKey,
+          )
+        : [],
+    [activeHierarchy, hierarchyRoot, hierarchySelectionKey],
+  );
+  const selectedHierarchyNode =
+    selectedHierarchyChain[selectedHierarchyChain.length - 1] || null;
+  const selectedHierarchyAggregateCount = React.useMemo(
+    () =>
+      selectedHierarchyNode
+        ? hierarchyAggregateScopes(
+            selectedHierarchyNode,
+            scopesMap,
+            hierarchyPlane,
+          ).length
+        : 0,
+    [selectedHierarchyNode, scopesMap, hierarchyPlane],
+  );
+  const selectedHierarchyOwnOpenable =
+    selectedHierarchyNode !== null &&
+    hierarchyNodeOwnScopeSelectable(
+      selectedHierarchyNode,
+      scopesMap,
+      hierarchyPlane,
+    );
   const hierarchyAggregateScopeList = React.useMemo(
     () =>
       hierarchyMode && hierarchyAggregateNode
-        ? hierarchyAggregateNextScopes(
+        ? hierarchyAggregateScopes(
             hierarchyAggregateNode,
             scopesMap,
             hierarchyPlane,
@@ -1053,12 +1075,30 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
                   onRootChange={handleHierarchyRootChange}
                   plane={hierarchyPlane}
                   onPlaneChange={handleHierarchyPlaneChange}
-                  selectedNodeScope={hierarchySelection}
+                  selectedNodeKey={hierarchySelectionKey}
                   onSelectNode={handleHierarchyNodeSelect}
                   aggregateNode={aggregate ? hierarchyAggregateNode : null}
                   onAggregate={handleHierarchyAggregate}
                   onClearAggregate={handleHierarchyClearAggregate}
                 />
+                {!aggregate &&
+                selectedHierarchyNode &&
+                !selectedHierarchyOwnOpenable &&
+                selectedHierarchyAggregateCount > 0 ? (
+                  <antd.Typography.Text
+                    type="secondary"
+                    style={{
+                      fontSize: 12,
+                      display: "block",
+                      marginTop: 6,
+                    }}
+                  >
+                    {tr(
+                      "当前节点无自身可打开的 scope；可聚合其子树 {n} 个 scope 查看知识。",
+                      { n: selectedHierarchyAggregateCount },
+                    )}
+                  </antd.Typography.Text>
+                ) : null}
                 <div
                   style={{
                     display: "flex",
@@ -1176,24 +1216,29 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
             {aggregate ? (
               <>
                 <antd.Alert
-                  type={aggregateScopeCount <= 1 ? "warning" : "info"}
+                  type={
+                    aggregateScopeCount === 0 ||
+                    (!hierarchyMode && aggregateScopeCount === 1)
+                      ? "warning"
+                      : "info"
+                  }
                   showIcon
                   style={{ marginTop: 8 }}
                   message={
                     aggregateScopeCount === 0
                       ? hierarchyMode
-                        ? tr("该节点下一级没有可聚合的 scope")
+                        ? tr("该节点子树没有可聚合的 scope")
                         : tr("当前筛选下没有可聚合的 scope")
-                      : aggregateScopeCount === 1
-                        ? tr("仅 1 个 scope，聚合无意义")
-                        : tr("已聚合 {n} 个 scope", {
+                      : hierarchyMode || aggregateScopeCount > 1
+                        ? tr("已聚合 {n} 个 scope", {
                             n: aggregateScopeCount,
                           })
+                        : tr("仅 1 个 scope，聚合无意义")
                   }
                   description={
                     hierarchyMode
                       ? tr(
-                          "聚合模式：当前行聚合其下一级可读 scope；下一级及更深选择器、scope 内搜索暂不可用；关闭该行聚合开关后恢复级联。",
+                          "聚合模式：当前行聚合其子树中匹配当前数据面的可读 scope（含自身）；下一级及更深选择器、scope 内搜索暂不可用；关闭该行聚合开关后恢复级联。",
                         )
                       : tr(
                           "聚合模式：scope 选择与 scope 内搜索暂不可用；点击节点可按其所属 scope 打开内容。关闭聚合后恢复单 scope 浏览/搜索。",

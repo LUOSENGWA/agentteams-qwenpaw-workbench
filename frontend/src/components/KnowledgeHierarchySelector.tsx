@@ -3,14 +3,13 @@ import type * as ReactNS from "react";
 import type { KnowledgeScope } from "../lib/kbProbe";
 import {
   groupHierarchyChildrenByKind,
-  hierarchyAggregateNextScopes,
+  hierarchyAggregateScopes,
   hierarchyNodeHasUsableContent,
-  hierarchyNodeOwnScopeSelectable,
+  hierarchyNodeKey,
+  hierarchyNodePlaneInfo,
   hierarchyNodeStatus,
-  hierarchyPathForScope,
+  hierarchyPathForKey,
   hierarchyRootLabel,
-  isHierarchyContainerNode,
-  isHierarchyNodeAggregatable,
   isHierarchyNodeSelectable,
   scopeById,
   type KnowledgeHierarchy,
@@ -34,8 +33,9 @@ export interface KnowledgeHierarchySelectorProps {
   onRootChange: (root: KnowledgeHierarchyRoot) => void;
   plane: KnowledgePlaneFilter;
   onPlaneChange: (plane: KnowledgePlaneFilter) => void;
-  selectedNodeScope: string;
-  onSelectNode: (node: KnowledgeHierarchyNode) => void;
+  /** Full root-to-node cascade key (node keys, not scope ids). */
+  selectedNodeKey: string;
+  onSelectNode: (node: KnowledgeHierarchyNode, key: string) => void;
   aggregateNode: KnowledgeHierarchyNode | null;
   onAggregate: (node: KnowledgeHierarchyNode) => void;
   onClearAggregate: () => void;
@@ -44,14 +44,13 @@ export interface KnowledgeHierarchySelectorProps {
 /**
  * Cascading KB navigation: one Select per relationship level.
  *
- * From the concrete-object level onward each selected row can aggregate its
- * immediate next level: the direct children whose own scopes exist in
- * /knowledge/scopes and match the current data plane.  While a row is
- * aggregating, that row's next-level and deeper selectors are disabled; the
- * active row remains the sole place to turn aggregation off.  human rows never
- * aggregate.  human/team/project containers stay navigable even without their
- * own readable scope; only leaf scopes without an openable own scope (and
- * project_node) are disabled.
+ * Every selected level (including human, team, project, project_node and
+ * agent) can aggregate all scopes in its subtree that match the active data
+ * plane, including its own scope when it matches.  The toggle count is the
+ * size of that deduplicated set.  While a row is aggregating, that row's
+ * next-level and deeper selectors are disabled; the active row remains the
+ * sole place to turn aggregation off.  Nodes with no matching subtree scopes
+ * are disabled and labelled as having no data under the current plane.
  */
 export default function KnowledgeHierarchySelector({
   hierarchy,
@@ -60,7 +59,7 @@ export default function KnowledgeHierarchySelector({
   onRootChange,
   plane,
   onPlaneChange,
-  selectedNodeScope,
+  selectedNodeKey,
   onSelectNode,
   aggregateNode,
   onAggregate,
@@ -69,9 +68,18 @@ export default function KnowledgeHierarchySelector({
   const tr = useT();
   const scopesMap = React.useMemo(() => scopeById(scopes), [scopes]);
   const chain = React.useMemo(
-    () => hierarchyPathForScope(hierarchy, root, selectedNodeScope),
-    [hierarchy, root, selectedNodeScope],
+    () => hierarchyPathForKey(hierarchy, root, selectedNodeKey),
+    [hierarchy, root, selectedNodeKey],
   );
+  const chainKeys = React.useMemo(() => {
+    const out: string[] = [];
+    let key = "";
+    for (const node of chain) {
+      key = key ? `${key}/${hierarchyNodeKey(node)}` : hierarchyNodeKey(node);
+      out.push(key);
+    }
+    return out;
+  }, [chain]);
   const rootNodes = hierarchy[root];
   const aggregateActive = aggregateNode !== null;
   const aggregateIndex = aggregateNode ? chain.indexOf(aggregateNode) : -1;
@@ -86,24 +94,26 @@ export default function KnowledgeHierarchySelector({
     return "";
   };
   const nodeLabel = (node: KnowledgeHierarchyNode): string => {
-    const nodePlane = node.dataPlane === "reme" ? "ReMe" : "PC";
-    if (isHierarchyContainerNode(node)) {
-      const ownOpenable = hierarchyNodeOwnScopeSelectable(
-        node,
-        scopesMap,
-        plane,
-      );
-      return `${node.label || node.id} · ${nodePlane}${ownOpenable ? "" : ` · ${tr("仅分组")}`}`;
+    const info = hierarchyNodePlaneInfo(node, scopesMap, plane);
+    const nodePlane = info.plane === "reme" ? "ReMe" : "PC";
+    const name = node.label || node.id;
+    if (info.noData) {
+      return `${name} · ${nodePlane} · ${tr("当前数据面无数据")}${statusSuffix(
+        hierarchyNodeStatus(node, scopesMap),
+      )}`;
     }
-    const status = hierarchyNodeStatus(node, scopesMap);
-    const planeFiltered =
-      status === "available" &&
-      plane !== "all" &&
-      node.dataPlane !== plane &&
-      !isHierarchyNodeSelectable(node, scopesMap, plane)
-        ? ` · ${tr("当前数据面不可选")}`
-        : "";
-    return `${node.label || node.id} · ${nodePlane}${statusSuffix(status)}${planeFiltered}`;
+    if (info.grouping) {
+      return `${name} · ${nodePlane} · ${tr(
+        "仅分组 · 可聚合 {n} 个 scope",
+        { n: info.aggregateCount },
+      )}`;
+    }
+    if (!info.ownOpenable) {
+      return `${name} · ${nodePlane}${statusSuffix(
+        hierarchyNodeStatus(node, scopesMap),
+      )}`;
+    }
+    return `${name} · ${nodePlane}`;
   };
   const disabled = (node: KnowledgeHierarchyNode): boolean =>
     !isHierarchyNodeSelectable(node, scopesMap, plane);
@@ -123,7 +133,11 @@ export default function KnowledgeHierarchySelector({
   const rootUsable = rootNodes.some((node) =>
     hierarchyNodeHasUsableContent(node, scopesMap, plane),
   );
-  const rootValue = chain[0] ? rootNodes.indexOf(chain[0]) : -1;
+  const rootValue = chain[0]
+    ? rootNodes.findIndex(
+        (node) => hierarchyNodeKey(node) === hierarchyNodeKey(chain[0]),
+      )
+    : -1;
 
   const rowStyle = {
     display: "flex",
@@ -162,13 +176,15 @@ export default function KnowledgeHierarchySelector({
     node: KnowledgeHierarchyNode,
     rowIndex: number,
   ) => {
-    if (!isHierarchyNodeAggregatable(node)) return null;
-    if (node.children.length === 0) return null;
-    const nextScopes = hierarchyAggregateNextScopes(node, scopesMap, plane);
+    const aggregateCount = hierarchyAggregateScopes(
+      node,
+      scopesMap,
+      plane,
+    ).length;
+    if (aggregateCount === 0) return null;
     const active = aggregateNode === node;
     const blocked = rowBlocked(rowIndex);
-    const toggleDisabled =
-      !active && (!nextScopes.length || blocked);
+    const toggleDisabled = !active && blocked;
     return (
       <antd.Button
         size="small"
@@ -176,13 +192,16 @@ export default function KnowledgeHierarchySelector({
         disabled={toggleDisabled}
         aria-pressed={active}
         data-aggregate-node={node.id}
+        data-aggregate-count={aggregateCount}
         style={{ flexShrink: 0 }}
         onClick={() => {
           if (active) onClearAggregate();
           else onAggregate(node);
         }}
       >
-        {active ? tr("聚合中") : tr("聚合")}
+        {active
+          ? tr("聚合中 ({n})", { n: aggregateCount })
+          : tr("聚合 ({n})", { n: aggregateCount })}
       </antd.Button>
     );
   };
@@ -239,7 +258,7 @@ export default function KnowledgeHierarchySelector({
               onChange={(value: number | undefined) => {
                 if (typeof value !== "number") return;
                 const node = rootNodes[value];
-                if (node) onSelectNode(node);
+                if (node) onSelectNode(node, hierarchyNodeKey(node));
               }}
               options={rootNodeOptions}
             />
@@ -254,6 +273,7 @@ export default function KnowledgeHierarchySelector({
       {chain.map((parent, index) => {
         if (parent.children.length === 0) return null;
         const selectedChild = chain[index + 1] || null;
+        const parentKey = chainKeys[index] || "";
         const options = getNextOptions(parent);
         const childUsable = parent.children.some((node) =>
           hierarchyNodeHasUsableContent(node, scopesMap, plane),
@@ -278,7 +298,14 @@ export default function KnowledgeHierarchySelector({
                 onChange={(value: number | undefined) => {
                   if (typeof value !== "number") return;
                   const node = parent.children[value];
-                  if (node) onSelectNode(node);
+                  if (node) {
+                    onSelectNode(
+                      node,
+                      parentKey
+                        ? `${parentKey}/${hierarchyNodeKey(node)}`
+                        : hierarchyNodeKey(node),
+                    );
+                  }
                 }}
                 options={options}
               />
