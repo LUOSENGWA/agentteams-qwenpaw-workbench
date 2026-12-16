@@ -11,6 +11,8 @@ export interface GraphNodeLike {
   resolved?: boolean;
   /** 聚合图谱节点归属 Agent（agent::path 前缀）。 */
   agent?: string;
+  /** 节点所属 scope（聚合视图保留；内容打开按它定位来源 scope）。 */
+  scope?: string;
   path?: string;
   description?: string;
 }

@@ -7,15 +7,28 @@ import { test } from "node:test";
 
 import {
   TREE_GROUP_LABELS,
+  aggregateKnowledgeScopes,
+  cascadeKnowledgeKind,
+  cascadeKnowledgePlane,
   groupKnowledgeScopes,
   groupKnowledgeTree,
+  kindFiltersForPlane,
+  knowledgeKindFilterLabel,
+  knowledgePlaneFilterLabel,
   knowledgePlaneLabel,
   knowledgePlaneOf,
+  knowledgeScopesForFilter,
+  mergeKnowledgeGraphs,
+  mergeKnowledgeTrees,
   nodeKindLabel,
+  parseKnowledgeGraph,
+  parseKnowledgeTree,
   pickDefaultScope,
   scopeGroupLabel,
   scopeKindLabel,
   scopePlaneTooltip,
+  settleWithConcurrency,
+  toKnowledgeGraphView,
   treeGroupLabel,
   visibleKnowledgeScopes,
 } from "../src/lib/knowledgeService.ts";
@@ -196,4 +209,311 @@ test("树分组中文名：key 保留、label 本地化、未知回退原文", (
   assert.equal(nodeKindLabel("daily"), "每日记录");
   assert.equal(nodeKindLabel("atomic-memory"), "原子记忆");
   assert.equal(nodeKindLabel("unknown-kind"), "unknown-kind");
+});
+
+test("多级过滤：Level2 kind 随 Level1 plane 动态，标签正确", () => {
+  assert.deepEqual(kindFiltersForPlane("all"), [
+    "human",
+    "team",
+    "project",
+    "agent",
+  ]);
+  assert.deepEqual(kindFiltersForPlane("pc"), ["human", "team", "project"]);
+  assert.deepEqual(kindFiltersForPlane("reme"), ["agent"]);
+  assert.equal(knowledgePlaneFilterLabel("all"), "全部");
+  assert.equal(knowledgePlaneFilterLabel("pc"), "PC");
+  assert.equal(knowledgePlaneFilterLabel("reme"), "ReMe");
+  assert.equal(knowledgeKindFilterLabel("all"), "全部类型");
+  assert.equal(knowledgeKindFilterLabel("agent"), "智能体");
+});
+
+test("Level1+2 过滤：PC 三 kind / ReMe 仅 agent / kind 二次过滤", () => {
+  const scopes = [
+    scope("agent:a", "agent"),
+    scope("human:h1", "human"),
+    scope("team:t1", "team"),
+    scope("project:p1", "project"),
+  ];
+  assert.deepEqual(
+    knowledgeScopesForFilter(scopes, { plane: "pc", kind: "all" }).map(
+      (s) => s.id,
+    ),
+    ["human:h1", "team:t1", "project:p1"],
+  );
+  assert.deepEqual(
+    knowledgeScopesForFilter(scopes, { plane: "reme", kind: "all" }).map(
+      (s) => s.id,
+    ),
+    ["agent:a"],
+  );
+  assert.deepEqual(
+    knowledgeScopesForFilter(scopes, { plane: "all", kind: "team" }).map(
+      (s) => s.id,
+    ),
+    ["team:t1"],
+  );
+  assert.deepEqual(
+    knowledgeScopesForFilter(scopes, { plane: "pc", kind: "agent" }),
+    [],
+  );
+});
+
+test("级联联动：Level1 重置 Level2 为 all，scope 保留或换默认", () => {
+  const scopes = [
+    scope("agent:a", "agent"),
+    scope("human:h1", "human"),
+    scope("team:t1", "team"),
+    scope("project:p1", "project"),
+  ];
+  // plane 改动但当前 scope 仍在新筛选内：scope 保留，kind 重置为 all。
+  const kept = cascadeKnowledgePlane(scopes, {
+    plane: "pc",
+    currentScope: "team:t1",
+  });
+  assert.deepEqual(kept, {
+    plane: "pc",
+    kind: "all",
+    scope: "team:t1",
+    changed: false,
+    empty: false,
+  });
+  // plane 改动且当前 scope 不在新筛选内：选默认（PC 内首个已索引 human）。
+  const switched = cascadeKnowledgePlane(scopes, {
+    plane: "pc",
+    currentScope: "agent:a",
+  });
+  assert.equal(switched.scope, "human:h1");
+  assert.equal(switched.changed, true);
+  // Level2 改动：当前 scope 不在筛选内换默认；L2 优先 human。
+  const kindRes = cascadeKnowledgeKind(scopes, {
+    plane: "all",
+    kind: "team",
+    currentScope: "human:h1",
+    l2: true,
+  });
+  assert.equal(kindRes.scope, "team:t1");
+  // 筛选内无 scope：清空并标记 empty。
+  const emptyRes = cascadeKnowledgeKind(scopes, {
+    plane: "reme",
+    kind: "human",
+    currentScope: "agent:a",
+  });
+  assert.deepEqual(emptyRes, {
+    plane: "reme",
+    kind: "human",
+    scope: "",
+    changed: true,
+    empty: true,
+  });
+});
+
+test("聚合 scope 集合：Level1+2 过滤后沿用空 scope 开关", () => {
+  const scopes = [
+    scope("human:h1", "human"),
+    scope("human:h2", "human", { indexedAt: undefined }),
+    scope("team:t1", "team"),
+    scope("agent:a", "agent"),
+  ];
+  assert.deepEqual(
+    aggregateKnowledgeScopes(scopes, { plane: "pc", kind: "all" }).map(
+      (s) => s.id,
+    ),
+    ["human:h1", "team:t1"],
+  );
+  assert.deepEqual(
+    aggregateKnowledgeScopes(scopes, {
+      plane: "pc",
+      kind: "all",
+      showEmpty: true,
+    }).map((s) => s.id),
+    ["human:h1", "human:h2", "team:t1"],
+  );
+  assert.deepEqual(
+    aggregateKnowledgeScopes(scopes, { plane: "reme", kind: "agent" }).map(
+      (s) => s.id,
+    ),
+    ["agent:a"],
+  );
+  assert.equal(
+    aggregateKnowledgeScopes(scopes, { plane: "reme", kind: "human" }).length,
+    0,
+  );
+  assert.equal(
+    aggregateKnowledgeScopes([scope("agent:a", "agent")], {
+      plane: "reme",
+      kind: "agent",
+    }).length,
+    1,
+  );
+});
+
+test("聚合 tree 合并：scope 前缀 id、scope 归属、去重、stale/degraded OR", () => {
+  const treeA = parseKnowledgeTree({
+    scope: "human:h1",
+    nodes: [
+      {
+        id: "memory/a.md",
+        kind: "memory",
+        path: "memory/a.md",
+        label: "A1",
+        scope: "human:h1",
+        group: "memory",
+      },
+      {
+        id: "atomic-memory/art_1",
+        kind: "memory",
+        path: "atomic-memory/art_1",
+        label: "Art1",
+        scope: "human:h1",
+        group: "atomic-memory",
+      },
+    ],
+    stale: false,
+    degraded: true,
+  });
+  const treeB = parseKnowledgeTree({
+    scope: "human:h2",
+    nodes: [
+      {
+        id: "memory/a.md",
+        kind: "memory",
+        path: "memory/a.md",
+        label: "A2",
+        scope: "human:h2",
+        group: "memory",
+      },
+    ],
+    stale: true,
+    degraded: false,
+  });
+  const merged = mergeKnowledgeTrees([
+    { scope: "human:h1", data: treeA },
+    { scope: "human:h2", data: treeB },
+  ]);
+  assert.equal(merged.scope, "aggregate");
+  assert.equal(merged.stale, true);
+  assert.equal(merged.degraded, true);
+  assert.equal(merged.nextCursor, "");
+  assert.deepEqual(
+    merged.nodes.map((n) => n.id),
+    [
+      "human:h1::atomic-memory/art_1",
+      "human:h1::memory/a.md",
+      "human:h2::memory/a.md",
+    ],
+  );
+  assert.equal(
+    merged.nodes.find((n) => n.id === "human:h2::memory/a.md")?.scope,
+    "human:h2",
+  );
+  const dup = mergeKnowledgeTrees([
+    { scope: "human:h1", data: treeA },
+    { scope: "human:h1", data: treeA },
+  ]);
+  assert.equal(dup.nodes.length, 2);
+});
+
+test("聚合 graph 合并：节点/边 scope 前缀、去重、depth/stale/degraded", () => {
+  const graphA = parseKnowledgeGraph({
+    scope: "human:h1",
+    depth: 2,
+    nodes: [
+      {
+        id: "memory/a.md",
+        kind: "memory",
+        path: "memory/a.md",
+        label: "A1",
+        scope: "human:h1",
+      },
+      {
+        id: "atomic-memory/art_1",
+        kind: "memory",
+        path: "atomic-memory/art_1",
+        label: "Art1",
+        scope: "human:h1",
+      },
+    ],
+    edges: [
+      {
+        source: "memory/a.md",
+        target: "atomic-memory/art_1",
+        kind: "reference",
+      },
+    ],
+    stale: false,
+    degraded: false,
+  });
+  const graphB = parseKnowledgeGraph({
+    scope: "human:h2",
+    depth: 1,
+    nodes: [
+      {
+        id: "memory/a.md",
+        kind: "memory",
+        path: "memory/a.md",
+        label: "A2",
+        scope: "human:h2",
+      },
+    ],
+    edges: [],
+    stale: true,
+    degraded: true,
+  });
+  const merged = mergeKnowledgeGraphs([
+    { scope: "human:h1", data: graphA },
+    { scope: "human:h2", data: graphB },
+  ]);
+  assert.equal(merged.scope, "aggregate");
+  assert.equal(merged.depth, 2);
+  assert.equal(merged.stale, true);
+  assert.equal(merged.degraded, true);
+  assert.deepEqual(
+    merged.nodes.map((n) => n.id),
+    [
+      "human:h1::atomic-memory/art_1",
+      "human:h1::memory/a.md",
+      "human:h2::memory/a.md",
+    ],
+  );
+  assert.deepEqual(merged.edges, [
+    {
+      source: "human:h1::memory/a.md",
+      target: "human:h1::atomic-memory/art_1",
+      kind: "reference",
+    },
+  ]);
+  const dup = mergeKnowledgeGraphs([
+    { scope: "human:h1", data: graphA },
+    { scope: "human:h1", data: graphA },
+  ]);
+  assert.equal(dup.nodes.length, 2);
+  assert.equal(dup.edges.length, 1);
+  // 聚合图视图保留 scope 归属（打开内容时定位来源 scope）。
+  const view = toKnowledgeGraphView(merged);
+  assert.equal(
+    view.nodes.find((n) => n.id === "human:h2::memory/a.md")?.scope,
+    "human:h2",
+  );
+});
+
+test("settleWithConcurrency：并发上限 + 顺序 + 单项失败不中断", async () => {
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const items = [1, 2, 3, 4, 5, 6];
+  const results = await settleWithConcurrency(items, 3, async (item) => {
+    inFlight++;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    inFlight--;
+    if (item === 4) throw new Error("boom");
+    return item * 2;
+  });
+  assert.equal(results.length, 6);
+  assert.ok(maxInFlight <= 3, `maxInFlight=${maxInFlight}`);
+  assert.ok(maxInFlight >= 1);
+  assert.equal(results[0].status, "fulfilled");
+  assert.equal(results[5].status, "fulfilled");
+  if (results[0].status === "fulfilled") assert.equal(results[0].value, 2);
+  if (results[5].status === "fulfilled") assert.equal(results[5].value, 12);
+  assert.equal(results[3].status, "rejected");
 });

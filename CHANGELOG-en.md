@@ -1,3 +1,12 @@
+## 0.5.2-beta9.312 (2026-12-16): multi-level KB scope selectors and aggregate view
+
+- The Knowledge page scope selector is now a three-level cascade: data plane (All / PC / ReMe) → ownership type (dynamic by plane: PC → human/team/project, ReMe → agent) → scope (keeps label/id/kind/plane search plus unindexed / show-empty handling). Changing Level 1 resets Level 2 to "All types"; Level 3 switches to an available scope within the filter with a notice; an empty filtered set clears the scope with a notice.
+- New "Aggregate" toggle: fetches tree + graph for every scope under the current Level 1+Level 2 filter concurrently (limit 4, flat task pool) and merges them into one view. Node ids and edge endpoints get a `<scope>::` prefix to avoid collisions, `scope` ownership is preserved, nodes/edges are deduped, stale/degraded are OR-ed. Notices appear for 0/1 scopes and partial fetch failures.
+- In aggregate mode, scope selection and in-scope search are disabled (with a hint that single-scope browse/search returns after disabling aggregate); clicking a node still opens content from its source scope and the content panel shows that scope. Single-scope search/content flows are preserved.
+- Added pure-function tests (multi-level filtering/cascade, aggregate scope set, tree/graph merge dedupe, concurrency cap); i18n keys synced.
+- **Verification**: tsc / i18n gate / full node `.mts` / vitest-gate / vite build; live UI pending installation.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.312; dist rebuilt.
+
 ## 0.5.2-beta9.311 (2026-12-16): ReMe / PC data planes in the KB scope selector
 
 - The Knowledge page scope selector now shows the data plane in group titles and the selected-scope tag (Personal · PC / Team · PC / Project · PC / Agent · ReMe (private), with a tooltip explaining the source). Default scope selection is now a pure function (remembered if visible → L2 prefers its own human scope → first indexed scope → fallback to the first list item).

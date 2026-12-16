@@ -16,18 +16,34 @@ import {
 } from "../api";
 import type { KnowledgeScope } from "../lib/kbProbe";
 import {
+  aggregateKnowledgeScopes,
+  cascadeKnowledgeKind,
+  cascadeKnowledgePlane,
   classifyKnowledgeFailure,
   groupKnowledgeScopes,
   groupKnowledgeTree,
+  kindFiltersForPlane,
+  knowledgeKindFilterLabel,
+  knowledgePlaneFilterLabel,
+  knowledgeScopesForFilter,
+  mergeKnowledgeGraphs,
+  mergeKnowledgeTrees,
   nodeKindLabel,
   pickDefaultScope,
   scopeGroupLabel,
   scopeKindLabel,
   scopePlaneTooltip,
+  settleWithConcurrency,
   toKnowledgeGraphView,
   visibleKnowledgeScopes,
 } from "../lib/knowledgeService";
-import type { KnowledgeFailureKind } from "../lib/knowledgeService";
+import type {
+  KnowledgeFailureKind,
+  KnowledgeKindFilter,
+  KnowledgePlaneFilter,
+  ScopedKnowledgeGraph,
+  ScopedKnowledgeTree,
+} from "../lib/knowledgeService";
 import { useT } from "../i18n";
 import { GraphCard } from "../kb/GraphCard";
 import type { GraphNodeLike } from "../kb/types";
@@ -125,6 +141,19 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
   // 未索引（无 indexed_at）的 scope 默认不出现在 selector；当前选中的
   // 仍未索引 scope 始终保留。全空时显示全部并给提示。
   const [showEmptyScopes, setShowEmptyScopes] = React.useState(false);
+  // Level 1/2 过滤与 Level 3 级联；聚合模式在 Level1+2 过滤后的全部 scope 上合并。
+  const [planeFilter, setPlaneFilter] =
+    React.useState<KnowledgePlaneFilter>("all");
+  const [kindFilter, setKindFilter] =
+    React.useState<KnowledgeKindFilter>("all");
+  const [aggregate, setAggregate] = React.useState(false);
+  const [scopeNotice, setScopeNotice] = React.useState<string>("");
+  const planeFilterRef = React.useRef(planeFilter);
+  planeFilterRef.current = planeFilter;
+  const kindFilterRef = React.useRef(kindFilter);
+  kindFilterRef.current = kindFilter;
+  const aggregateRef = React.useRef(aggregate);
+  aggregateRef.current = aggregate;
 
   const [scopes, setScopes] = React.useState<KnowledgeScope[]>([]);
   const [scopesLoading, setScopesLoading] = React.useState(true);
@@ -142,8 +171,18 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
   const [graphFailure, setGraphFailure] =
     React.useState<FailureState | null>(null);
   const [treeMoreLoading, setTreeMoreLoading] = React.useState(false);
+  // 聚合视图（Level1+2 过滤后全部 scope 的 tree/graph 合并结果）。
+  const [aggTree, setAggTree] = React.useState<KnowledgeTreeData | null>(null);
+  const [aggGraph, setAggGraph] = React.useState<KnowledgeGraphData | null>(
+    null,
+  );
+  const [aggTreeLoading, setAggTreeLoading] = React.useState(false);
+  const [aggGraphLoading, setAggGraphLoading] = React.useState(false);
+  const [aggFailure, setAggFailure] = React.useState<FailureState | null>(null);
+  const [aggPartialFailures, setAggPartialFailures] = React.useState(0);
 
   const [contentPath, setContentPath] = React.useState("");
+  const [contentScope, setContentScope] = React.useState("");
   const [content, setContent] = React.useState<KnowledgeContentData | null>(
     null,
   );
@@ -160,6 +199,7 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
 
   const scopeSeqRef = React.useRef(0);
   const dataSeqRef = React.useRef(0);
+  const aggSeqRef = React.useRef(0);
   const contentSeqRef = React.useRef(0);
   const searchSeqRef = React.useRef(0);
   const scopeRef = React.useRef(scope);
@@ -176,8 +216,12 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
         const remembered = readRememberedScope();
         setScopes(list);
         setScope((prev) => {
-          if (prev && list.some((s) => s.id === prev)) return prev;
-          return pickDefaultScope(list, remembered, { l2 });
+          const candidates = knowledgeScopesForFilter(list, {
+            plane: planeFilterRef.current,
+            kind: kindFilterRef.current,
+          });
+          if (prev && candidates.some((s) => s.id === prev)) return prev;
+          return pickDefaultScope(candidates, remembered, { l2 });
         });
       })
       .catch((error) => {
@@ -191,20 +235,25 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
       });
   }, [l2]);
 
+  const resetContentAndSearch = React.useCallback(() => {
+    contentSeqRef.current += 1;
+    searchSeqRef.current += 1;
+    setContentPath("");
+    setContentScope("");
+    setContent(null);
+    setContentFailure(null);
+    setContentLoading(false);
+    setSearchQ("");
+    setSearchResult(null);
+    setSearchFailure(null);
+    setSearchBusy(false);
+  }, []);
+
   const loadTreeAndGraph = React.useCallback(
     (scopeId: string, keepSelection: boolean) => {
       const seq = ++dataSeqRef.current;
       if (!keepSelection) {
-        contentSeqRef.current += 1;
-        searchSeqRef.current += 1;
-        setContentPath("");
-        setContent(null);
-        setContentFailure(null);
-        setContentLoading(false);
-        setSearchQ("");
-        setSearchResult(null);
-        setSearchFailure(null);
-        setSearchBusy(false);
+        resetContentAndSearch();
       }
       setTreeFailure(null);
       setGraphFailure(null);
@@ -239,7 +288,7 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
         setGraphLoading(false);
       });
     },
-    [],
+    [resetContentAndSearch],
   );
 
   // scope 列表：mount / 切回知识库 refreshTick / 手动刷新。
@@ -247,17 +296,20 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
     loadScopes();
   }, [loadScopes, refreshTick, reloadTick]);
 
-  // scope 变化：清空选择并重新拉 tree+graph。
+  // scope 变化：清空选择并重新拉 tree+graph（聚合模式由聚合 effect 负责）。
   React.useEffect(() => {
+    if (aggregate) return;
     loadTreeAndGraph(scope, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope]);
+  }, [scope, aggregate]);
 
   // 手动刷新 / 切回页：保留当前预览，只重新拉 scope 列表与 tree+graph。
   const refreshKey = refreshTick + reloadTick;
   React.useEffect(() => {
     if (refreshKey === 0) return;
-    if (scopeRef.current) loadTreeAndGraph(scopeRef.current, true);
+    if (!aggregateRef.current && scopeRef.current) {
+      loadTreeAndGraph(scopeRef.current, true);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshKey]);
 
@@ -265,15 +317,60 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
     if (scope) rememberScope(scope);
   }, [scope]);
 
+  const handlePlaneChange = (next: KnowledgePlaneFilter) => {
+    const previousScope = scopeRef.current;
+    const res = cascadeKnowledgePlane(scopes, {
+      plane: next,
+      currentScope: previousScope,
+      l2,
+    });
+    // Level1 变 → Level2 重置为「全部类型」，Level3 取可用值。
+    setPlaneFilter(res.plane);
+    setKindFilter(res.kind);
+    if (res.scope !== previousScope) setScope(res.scope);
+    setScopeNotice(
+      previousScope && !res.empty && res.changed ? res.scope : "",
+    );
+  };
+
+  const handleKindChange = (next: KnowledgeKindFilter) => {
+    const previousScope = scopeRef.current;
+    const res = cascadeKnowledgeKind(scopes, {
+      plane: planeFilter,
+      kind: next,
+      currentScope: previousScope,
+      l2,
+    });
+    setKindFilter(res.kind);
+    if (res.scope !== previousScope) setScope(res.scope);
+    setScopeNotice(
+      previousScope && !res.empty && res.changed ? res.scope : "",
+    );
+  };
+
+  const handleScopeChange = (next: string) => {
+    setScope(next);
+    setScopeNotice("");
+  };
+
+  const handleAggregateChange = (checked: boolean) => {
+    if (!checked) aggSeqRef.current += 1;
+    setAggregate(checked);
+    setScopeNotice("");
+    resetContentAndSearch();
+  };
+
   const openContent = React.useCallback(
-    (path: string) => {
-      if (!scope || !path) return;
+    (path: string, scopeOverride?: string) => {
+      const targetScope = scopeOverride || scope;
+      if (!targetScope || !path) return;
       const seq = ++contentSeqRef.current;
       setContentPath(path);
+      setContentScope(targetScope);
       setContent(null);
       setContentFailure(null);
       setContentLoading(true);
-      void fetchKnowledgeContent(scope, path)
+      void fetchKnowledgeContent(targetScope, path)
         .then((value) => {
           if (seq !== contentSeqRef.current) return;
           setContent(value);
@@ -300,9 +397,9 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
         antd.message.info(tr("未解析引用（对应文件不存在）"));
         return;
       }
-      openContent(node.path || node.id);
+      openContent(node.path || node.id, node.scope || scope);
     },
-    [openContent, tr],
+    [openContent, scope, tr],
   );
 
   const loadMoreTree = React.useCallback(() => {
@@ -342,7 +439,7 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
   const runSearch = React.useCallback(
     (raw: string) => {
       const term = raw.trim();
-      if (!scope || !term) {
+      if (aggregate || !scope || !term) {
         searchSeqRef.current += 1;
         setSearchResult(null);
         setSearchFailure(null);
@@ -366,22 +463,40 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
           if (seq === searchSeqRef.current) setSearchBusy(false);
         });
     },
-    [scope],
+    [aggregate, scope],
   );
 
-  const indexedScopeCount = React.useMemo(
-    () => scopes.filter((s) => Boolean(s.indexedAt)).length,
-    [scopes],
+  const filteredScopes = React.useMemo(
+    () =>
+      knowledgeScopesForFilter(scopes, {
+        plane: planeFilter,
+        kind: kindFilter,
+      }),
+    [scopes, planeFilter, kindFilter],
   );
-  const emptyScopeCount = scopes.length - indexedScopeCount;
-  const allScopesUnindexed = scopes.length > 0 && indexedScopeCount === 0;
+  const indexedScopeCount = React.useMemo(
+    () => filteredScopes.filter((s) => Boolean(s.indexedAt)).length,
+    [filteredScopes],
+  );
+  const emptyScopeCount = filteredScopes.length - indexedScopeCount;
+  const allScopesUnindexed =
+    filteredScopes.length > 0 && indexedScopeCount === 0;
   const visibleScopes = React.useMemo(
     () =>
-      visibleKnowledgeScopes(scopes, {
+      visibleKnowledgeScopes(filteredScopes, {
         showEmpty: showEmptyScopes,
         selected: scope,
       }),
-    [scopes, showEmptyScopes, scope],
+    [filteredScopes, showEmptyScopes, scope],
+  );
+  const aggregateScopes = React.useMemo(
+    () =>
+      aggregateKnowledgeScopes(scopes, {
+        plane: planeFilter,
+        kind: kindFilter,
+        showEmpty: showEmptyScopes,
+      }),
+    [scopes, planeFilter, kindFilter, showEmptyScopes],
   );
   const scopeGroups = React.useMemo(
     () => groupKnowledgeScopes(visibleScopes),
@@ -391,14 +506,95 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
     () => scopes.find((s) => s.id === scope) || null,
     [scopes, scope],
   );
+  const activeTree = aggregate ? aggTree : tree;
+  const activeGraph = aggregate ? aggGraph : graph;
+  const activeTreeLoading = aggregate ? aggTreeLoading : treeLoading;
+  const activeGraphLoading = aggregate ? aggGraphLoading : graphLoading;
+  const activeTreeFailure = aggregate ? null : treeFailure;
+  const activeGraphFailure = aggregate ? null : graphFailure;
+  const aggregateScopeCount = aggregateScopes.length;
   const treeGroups = React.useMemo(
-    () => groupKnowledgeTree(tree?.nodes || []),
-    [tree],
+    () => groupKnowledgeTree(activeTree?.nodes || []),
+    [activeTree],
   );
   const graphView = React.useMemo(
-    () => (graph ? toKnowledgeGraphView(graph) : null),
-    [graph],
+    () => (activeGraph ? toKnowledgeGraphView(activeGraph) : null),
+    [activeGraph],
   );
+
+  // 聚合视图：对 Level1+2 过滤后的全部 scope 拉 tree/graph（扁平 task 池，
+  // 并发上限 4；单 scope 失败不中断其余，全部失败才报错）。
+  React.useEffect(() => {
+    if (!aggregate) return;
+    const seq = ++aggSeqRef.current;
+    if (aggregateScopeCount === 0) {
+      setAggTree(null);
+      setAggGraph(null);
+      setAggTreeLoading(false);
+      setAggGraphLoading(false);
+      setAggFailure(null);
+      setAggPartialFailures(0);
+      return;
+    }
+    const tasks: { scope: string; kind: "tree" | "graph" }[] = [];
+    for (const scope of aggregateScopes) {
+      tasks.push({ scope: scope.id, kind: "tree" });
+      tasks.push({ scope: scope.id, kind: "graph" });
+    }
+    setAggTree(null);
+    setAggGraph(null);
+    setAggTreeLoading(true);
+    setAggGraphLoading(true);
+    setAggFailure(null);
+    setAggPartialFailures(0);
+    void settleWithConcurrency(tasks, 4, async (task) => {
+      return task.kind === "tree"
+        ? await fetchKnowledgeTree(task.scope)
+        : await fetchKnowledgeGraph(task.scope);
+    })
+      .then((settled) => {
+        if (seq !== aggSeqRef.current) return;
+        const treeEntries: ScopedKnowledgeTree[] = [];
+        const graphEntries: ScopedKnowledgeGraph[] = [];
+        const failedScopes = new Set<string>();
+        let firstError: unknown = null;
+        settled.forEach((result, index) => {
+          const task = tasks[index];
+          if (result.status === "fulfilled") {
+            if (task.kind === "tree") {
+              treeEntries.push({
+                scope: task.scope,
+                data: result.value as KnowledgeTreeData,
+              });
+            } else {
+              graphEntries.push({
+                scope: task.scope,
+                data: result.value as KnowledgeGraphData,
+              });
+            }
+          } else {
+            failedScopes.add(task.scope);
+            if (firstError === null) firstError = result.reason;
+          }
+        });
+        if (treeEntries.length === 0 && graphEntries.length === 0) {
+          setAggTree(null);
+          setAggGraph(null);
+          setAggFailure(failureFromError(firstError));
+          setAggPartialFailures(0);
+          return;
+        }
+        setAggTree(mergeKnowledgeTrees(treeEntries));
+        setAggGraph(mergeKnowledgeGraphs(graphEntries));
+        setAggFailure(null);
+        setAggPartialFailures(failedScopes.size);
+      })
+      .finally(() => {
+        if (seq !== aggSeqRef.current) return;
+        setAggTreeLoading(false);
+        setAggGraphLoading(false);
+      });
+  }, [aggregate, aggregateScopes, aggregateScopeCount]);
 
   // selector 搜索：label / id / kind 标签 / 数据面都能命中（保留 owner id
   // 文本，既有 Playwright 探针靠键入 pc-test 选中）；空 scope 也可搜到。
@@ -453,6 +649,21 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
       }`,
     })),
   }));
+  const planeOptions: { value: KnowledgePlaneFilter; label: string }[] = (
+    ["all", "pc", "reme"] as KnowledgePlaneFilter[]
+  ).map((plane) => ({
+    value: plane,
+    label: tr(knowledgePlaneFilterLabel(plane)),
+  }));
+  const kindValues: KnowledgeKindFilter[] = [
+    "all",
+    ...kindFiltersForPlane(planeFilter),
+  ];
+  const kindOptions: { value: KnowledgeKindFilter; label: string }[] =
+    kindValues.map((kind) => ({
+      value: kind,
+      label: tr(knowledgeKindFilterLabel(kind)),
+    }));
 
   const selectedNode = (node: KnowledgeTreeNode) => {
     if (node.virtual) {
@@ -465,6 +676,9 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
     }
     return true;
   };
+  const showContentView = aggregate
+    ? aggregateScopeCount > 0 && !aggFailure
+    : Boolean(scope);
 
   return (
     <antd.Space direction="vertical" size={12} style={{ width: "100%" }}>
@@ -511,17 +725,46 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
             <div
               style={{
                 display: "flex",
-                gap: 12,
+                gap: 8,
                 alignItems: "center",
                 flexWrap: "wrap",
               }}
             >
+              <antd.Typography.Text
+                type="secondary"
+                style={{ fontSize: 12 }}
+              >
+                {tr("数据面")}
+              </antd.Typography.Text>
+              <antd.Select
+                style={{ width: 130 }}
+                value={planeFilter}
+                onChange={(value: KnowledgePlaneFilter) =>
+                  handlePlaneChange(value)
+                }
+                options={planeOptions}
+              />
+              <antd.Typography.Text
+                type="secondary"
+                style={{ fontSize: 12 }}
+              >
+                {tr("归属类型")}
+              </antd.Typography.Text>
+              <antd.Select
+                style={{ width: 140 }}
+                value={kindFilter}
+                onChange={(value: KnowledgeKindFilter) =>
+                  handleKindChange(value)
+                }
+                options={kindOptions}
+              />
               <antd.Select
                 style={{ minWidth: 320 }}
                 showSearch
+                disabled={aggregate}
                 value={scope || undefined}
                 placeholder={tr("选择 scope")}
-                onChange={(value: string) => setScope(value)}
+                onChange={(value: string) => handleScopeChange(value)}
                 options={scopeOptions}
                 filterOption={(
                   input: string,
@@ -548,13 +791,25 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
                   {tr("显示空 scope")} ({emptyScopeCount})
                 </antd.Checkbox>
               ) : null}
+              <antd.Checkbox
+                checked={aggregate}
+                onChange={(e: { target: { checked: boolean } }) =>
+                  handleAggregateChange(e.target.checked)
+                }
+              >
+                {tr("聚合")}
+              </antd.Checkbox>
               <div style={{ flex: 1 }} />
               <antd.Input
                 size="small"
                 allowClear
                 style={{ width: 280 }}
-                disabled={!scope}
-                placeholder={tr("在当前 scope 内搜索知识…")}
+                disabled={!scope || aggregate}
+                placeholder={
+                  aggregate
+                    ? tr("聚合模式下不可搜索")
+                    : tr("在当前 scope 内搜索知识…")
+                }
                 value={searchQ}
                 onChange={(e: { target: { value: string } }) =>
                   setSearchQ(e.target.value)
@@ -565,21 +820,73 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
               />
               <antd.Button
                 size="small"
-                disabled={!scope}
+                disabled={!scope || aggregate}
                 onClick={() => runSearch(searchQ)}
               >
                 {tr("搜索")}
               </antd.Button>
             </div>
+            {!aggregate && scopeNotice && filteredScopes.length > 0 ? (
+              <antd.Typography.Text
+                type="warning"
+                style={{ fontSize: 12, display: "block", marginTop: 4 }}
+              >
+                {tr("当前 scope 不在筛选内，已切换到 {id}", {
+                  id: scopeNotice,
+                })}
+              </antd.Typography.Text>
+            ) : null}
+            {!aggregate && filteredScopes.length === 0 ? (
+              <antd.Typography.Text
+                type="warning"
+                style={{ fontSize: 12, display: "block", marginTop: 4 }}
+              >
+                {tr("当前筛选下没有可用 scope")}
+              </antd.Typography.Text>
+            ) : null}
+            {aggregate ? (
+              <>
+                <antd.Alert
+                  type={aggregateScopeCount <= 1 ? "warning" : "info"}
+                  showIcon
+                  style={{ marginTop: 8 }}
+                  message={
+                    aggregateScopeCount === 0
+                      ? tr("当前筛选下没有可聚合的 scope")
+                      : aggregateScopeCount === 1
+                        ? tr("仅 1 个 scope，聚合无意义")
+                        : tr("已聚合 {n} 个 scope", {
+                            n: aggregateScopeCount,
+                          })
+                  }
+                  description={tr(
+                    "聚合模式：scope 选择与 scope 内搜索暂不可用；点击节点可按其所属 scope 打开内容。关闭聚合后恢复单 scope 浏览/搜索。",
+                  )}
+                />
+                {aggPartialFailures > 0 ? (
+                  <antd.Alert
+                    type="warning"
+                    showIcon
+                    style={{ marginTop: 8 }}
+                    message={tr("有 {n} 个 scope 拉取失败，已展示其余结果", {
+                      n: aggPartialFailures,
+                    })}
+                  />
+                ) : null}
+                {aggFailure ? failureAlert(aggFailure) : null}
+              </>
+            ) : null}
             {allScopesUnindexed ? (
               <antd.Alert
                 type="warning"
                 showIcon
-                message={tr("当前所有 scope 均未索引（暂无知识节点）")}
+                message={tr(
+                  "当前筛选下所有 scope 均未索引（暂无知识节点）",
+                )}
                 style={{ marginTop: 8 }}
               />
             ) : null}
-            {scopeInfo ? (
+            {!aggregate && scopeInfo ? (
               <antd.Space
                 size={10}
                 wrap
@@ -699,7 +1006,7 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
               {searchResult.hits.map((hit, index) => (
                 <div
                   key={`${hit.node.id}-${index}`}
-                  onClick={() => openContent(hit.node.path)}
+                  onClick={() => openContent(hit.node.path, hit.node.scope)}
                   style={{
                     display: "flex",
                     gap: 8,
@@ -747,12 +1054,16 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
         </antd.Card>
       ) : null}
 
-      {scope ? (
+      {showContentView ? (
         <>
           <GraphCard
             graph={graphView}
-            loading={graphLoading}
-            error={graphFailure ? failureTitle(tr, graphFailure.kind) : ""}
+            loading={activeGraphLoading}
+            error={
+              activeGraphFailure
+                ? failureTitle(tr, activeGraphFailure.kind)
+                : ""
+            }
             onOpenNode={openGraphNode}
           />
 
@@ -770,13 +1081,15 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
                   style={KB_CARD_STYLE}
                   styles={{ body: KB_CARD_BODY_STYLE }}
                   title={
-                    <span style={{ fontSize: 13 }}>{tr("知识树")}</span>
+                    <span style={{ fontSize: 13 }}>
+                      {aggregate ? tr("知识树（聚合）") : tr("知识树")}
+                    </span>
                   }
                 >
-                  {treeFailure ? (
-                    failureAlert(treeFailure)
+                  {activeTreeFailure ? (
+                    failureAlert(activeTreeFailure)
                   ) : (
-                    <antd.Spin spinning={treeLoading}>
+                    <antd.Spin spinning={activeTreeLoading}>
                       {treeGroups.length > 0 ? (
                         <>
                           {treeGroups.map((group) => (
@@ -793,16 +1106,18 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
                               </div>
                               {group.nodes.map((node) => {
                                 const selected =
-                                  contentPath !== "" && contentPath === node.path;
+                                  contentPath !== "" &&
+                                  contentPath === node.path &&
+                                  contentScope === node.scope;
                                 return (
                                   <div
                                     key={node.id}
                                     onClick={() => {
                                       if (selectedNode(node)) {
-                                        openContent(node.path);
+                                        openContent(node.path, node.scope);
                                       }
                                     }}
-                                    title={node.path}
+                                    title={`${node.scope} · ${node.path}`}
                                     style={{
                                       cursor: "pointer",
                                       fontSize: 12,
@@ -840,14 +1155,16 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
                                         whiteSpace: "nowrap",
                                       }}
                                     >
-                                      {node.path}
+                                      {aggregate
+                                        ? `${node.scope} · ${node.path}`
+                                        : node.path}
                                     </span>
                                   </div>
                                 );
                               })}
                             </div>
                           ))}
-                          {tree?.nextCursor ? (
+                          {!aggregate && activeTree?.nextCursor ? (
                             <antd.Button
                               size="small"
                               loading={treeMoreLoading}
@@ -857,19 +1174,27 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
                             </antd.Button>
                           ) : null}
                         </>
-                      ) : tree && tree.nodes.length === 0 ? (
+                      ) : activeTree && activeTree.nodes.length === 0 ? (
                         <antd.Empty
                           image={antd.Empty.PRESENTED_IMAGE_SIMPLE}
                           description={
                             <div>
-                              <div>{tr("该 scope 暂无知识节点")}</div>
+                              <div>
+                                {aggregate
+                                  ? tr("该筛选下暂无知识节点")
+                                  : tr("该 scope 暂无知识节点")}
+                              </div>
                               <antd.Typography.Text
                                 type="secondary"
                                 style={{ fontSize: 11 }}
                               >
-                                {tr(
-                                  "该 scope 尚未索引内容，或数据源未启用。",
-                                )}
+                                {aggregate
+                                  ? tr(
+                                      "所选数据面/归属类型的 scope 尚未索引内容。",
+                                    )
+                                  : tr(
+                                      "该 scope 尚未索引内容，或数据源未启用。",
+                                    )}
                               </antd.Typography.Text>
                             </div>
                           }
@@ -940,6 +1265,11 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
                           {content.node.kind ? (
                             <antd.Tag style={{ margin: 0 }}>
                               {tr(nodeKindLabel(content.node.kind))}
+                            </antd.Tag>
+                          ) : null}
+                          {aggregate && content.scope ? (
+                            <antd.Tag style={{ margin: 0 }}>
+                              {content.scope}
                             </antd.Tag>
                           ) : null}
                           {content.revision ? (

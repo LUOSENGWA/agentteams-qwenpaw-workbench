@@ -1,3 +1,12 @@
+## 0.5.2-beta9.312（2026-12-16）：KB 多级 scope 选择器与聚合视图
+
+- Knowledge 页 scope 选择器改为三级级联：数据面（全部 / PC / ReMe）→ 归属类型（随数据面动态：PC→个人/团队/项目，ReMe→智能体）→ scope（保留 label/id/kind/数据面搜索与未索引/显示空 scope）。Level1 改变时 Level2 重置为「全部类型」，Level3 自动切换到筛选内可用 scope 并提示；筛选无可用 scope 时清空并提示。
+- 新增「聚合」开关：对当前 Level1+Level2 过滤后的全部 scope 并发拉取（上限 4，tree+graph 扁平任务池）并合并为单一视图；节点 id/边端点加 `<scope>::` 前缀避免冲突、保留 `scope` 归属，节点/边去重，stale/degraded 取 OR。0/1 个 scope、部分 scope 拉取失败均有提示。
+- 聚合模式下关闭 scope 选择与 scope 内搜索（提示关闭聚合后恢复）；点击聚合视图节点仍可按节点所属 scope 打开内容，内容面板显示来源 scope。单 scope 的搜索/内容查看逻辑保留。
+- 新增纯函数测试（多级过滤/级联、聚合 scope 集合、tree/graph 合并去重、并发上限）；i18n 新键同步。
+- **Verification**：tsc / i18n 门 / node `.mts` 全套 / vitest-gate / vite build；UI 待安装 live 复验。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.312；dist rebuilt。
+
 ## 0.5.2-beta9.311（2026-12-16）：KB scope 选择器区分 ReMe / PC 数据面
 
 - Knowledge 页 scope 选择器分组标题与选中 scope 标签显示数据面（个人 · PC / 团队 · PC / 项目 · PC / 智能体 · ReMe（私有），tooltip 说明来源）；默认 scope 改为纯函数选择（记住上次 → L2 优先本人 human → 首个已索引 scope → 最后回退列表首项）。

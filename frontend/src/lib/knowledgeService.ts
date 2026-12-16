@@ -95,6 +95,8 @@ export interface KnowledgeGraphViewNode {
   path: string;
   category: string;
   agent?: string;
+  /** 节点所属 scope（聚合视图保留，供打开内容时定位来源 scope）。 */
+  scope?: string;
 }
 
 export interface KnowledgeGraphView {
@@ -135,6 +137,44 @@ const SCOPE_KIND_ORDER: string[] = ["human", "team", "project", "agent"];
  * 不改变任何 ACL（可见 scope 由 service authz 决定）。
  */
 export type KnowledgeDataPlane = "pc" | "reme";
+
+/** Level 1 数据面过滤：全部 / PC / ReMe。 */
+export type KnowledgePlaneFilter = "all" | KnowledgeDataPlane;
+
+/** Level 2 归属类型过滤：全部类型 / 四锚点 kind。 */
+export type KnowledgeKindFilter = "all" | KnowledgeScopeKind;
+
+/** 聚合视图的虚拟 scope（不用于 content/search 请求）。 */
+export const AGGREGATE_VIEW_SCOPE = "aggregate";
+
+/** Level 2 可选 kind（不含 all）：随 Level 1 数据面动态变化。 */
+export function kindFiltersForPlane(
+  plane: KnowledgePlaneFilter,
+): KnowledgeScopeKind[] {
+  switch (plane) {
+    case "pc":
+      return ["human", "team", "project"];
+    case "reme":
+      return ["agent"];
+    default:
+      return ["human", "team", "project", "agent"];
+  }
+}
+
+/** Level 1 数据面选项显示名（zh 源键）。 */
+export function knowledgePlaneFilterLabel(
+  plane: KnowledgePlaneFilter,
+): string {
+  if (plane === "all") return "全部";
+  return plane === "reme" ? "ReMe" : "PC";
+}
+
+/** Level 2 归属类型选项显示名（zh 源键）。 */
+export function knowledgeKindFilterLabel(
+  kind: KnowledgeKindFilter,
+): string {
+  return kind === "all" ? "全部类型" : scopeKindLabel(kind);
+}
 
 /** 四锚点 kind → 分组中文名（zh 源键）。 */
 const SCOPE_KIND_LABELS: Record<string, string> = {
@@ -460,6 +500,248 @@ export function visibleKnowledgeScopes(
   );
 }
 
+/** Level 1+2 过滤（plane=all/PC/ReMe；kind=all/human/team/project/agent）。 */
+export function knowledgeScopesForFilter(
+  scopes: KnowledgeScope[],
+  opts: { plane: KnowledgePlaneFilter; kind: KnowledgeKindFilter },
+): KnowledgeScope[] {
+  return scopes.filter((scope) => {
+    if (
+      opts.plane !== "all" &&
+      knowledgePlaneOf(scope.kind) !== opts.plane
+    ) {
+      return false;
+    }
+    if (opts.kind !== "all" && scope.kind !== opts.kind) return false;
+    return true;
+  });
+}
+
+export interface ScopeFilterResolution {
+  scope: string;
+  changed: boolean;
+  empty: boolean;
+}
+
+/**
+ * 级联：Level1/Level2 改变后解析 Level3 的可用 scope。
+ * - 当前 scope 仍在新筛选内 → 保留；
+ * - 否则在筛选内按 pickDefaultScope 选默认值；
+ * - 筛选内无 scope → 清空并标记 empty（UI 给明确提示）。
+ */
+export function resolveScopeAfterFilter(
+  scopes: KnowledgeScope[],
+  opts: {
+    plane: KnowledgePlaneFilter;
+    kind: KnowledgeKindFilter;
+    currentScope: string;
+    l2?: boolean;
+  },
+): ScopeFilterResolution {
+  const candidates = knowledgeScopesForFilter(scopes, opts);
+  if (candidates.length === 0) {
+    return { scope: "", changed: opts.currentScope !== "", empty: true };
+  }
+  if (opts.currentScope && candidates.some((s) => s.id === opts.currentScope)) {
+    return { scope: opts.currentScope, changed: false, empty: false };
+  }
+  return {
+    scope: pickDefaultScope(candidates, "", { l2: opts.l2 }),
+    changed: true,
+    empty: false,
+  };
+}
+
+export interface KnowledgeFilterCascadeResult {
+  plane: KnowledgePlaneFilter;
+  kind: KnowledgeKindFilter;
+  scope: string;
+  changed: boolean;
+  empty: boolean;
+}
+
+/**
+ * Level1 改变的级联：Level2 重置为「全部类型」，Level3 按新 plane+all
+ * 解析（保留当前 scope 仅当它仍在新筛选内）。
+ */
+export function cascadeKnowledgePlane(
+  scopes: KnowledgeScope[],
+  opts: {
+    plane: KnowledgePlaneFilter;
+    currentScope: string;
+    l2?: boolean;
+  },
+): KnowledgeFilterCascadeResult {
+  const kind: KnowledgeKindFilter = "all";
+  const res = resolveScopeAfterFilter(scopes, {
+    plane: opts.plane,
+    kind,
+    currentScope: opts.currentScope,
+    l2: opts.l2,
+  });
+  return { plane: opts.plane, kind, ...res };
+}
+
+/** Level2 改变的级联：筛选内的 scope 保留，否则按当前 plane+kind 选默认。 */
+export function cascadeKnowledgeKind(
+  scopes: KnowledgeScope[],
+  opts: {
+    plane: KnowledgePlaneFilter;
+    kind: KnowledgeKindFilter;
+    currentScope: string;
+    l2?: boolean;
+  },
+): KnowledgeFilterCascadeResult {
+  const res = resolveScopeAfterFilter(scopes, {
+    plane: opts.plane,
+    kind: opts.kind,
+    currentScope: opts.currentScope,
+    l2: opts.l2,
+  });
+  return { plane: opts.plane, kind: opts.kind, ...res };
+}
+
+/**
+ * 聚合视图的 scope 集合：Level1+2 过滤后，沿用「未索引默认隐藏」开关。
+ * 注意：不保留当前单 scope 例外（聚合是筛选后的全体）。
+ */
+export function aggregateKnowledgeScopes(
+  scopes: KnowledgeScope[],
+  opts: {
+    plane: KnowledgePlaneFilter;
+    kind: KnowledgeKindFilter;
+    showEmpty?: boolean;
+  },
+): KnowledgeScope[] {
+  return visibleKnowledgeScopes(
+    knowledgeScopesForFilter(scopes, opts),
+    { showEmpty: opts.showEmpty },
+  );
+}
+
+export interface ScopedKnowledgeTree {
+  scope: string;
+  data: KnowledgeTreeData;
+}
+
+export interface ScopedKnowledgeGraph {
+  scope: string;
+  data: KnowledgeGraphData;
+}
+
+function aggregateNodeId(scope: string, id: string): string {
+  return `${scope}::${id}`;
+}
+
+/**
+ * 合并多个 scope 的 tree：节点 id 以 `<scope>::` 前缀避免冲突，保留
+ * `scope` 归属字段；同 id 去重；stale/degraded 取 OR；不合并 cursor。
+ */
+export function mergeKnowledgeTrees(
+  entries: ScopedKnowledgeTree[],
+): KnowledgeTreeData {
+  const nodes = new Map<string, KnowledgeTreeNode>();
+  let stale = false;
+  let degraded = false;
+  for (const entry of entries) {
+    stale = stale || entry.data.stale;
+    degraded = degraded || entry.data.degraded;
+    for (const node of entry.data.nodes) {
+      const owner = node.scope || entry.scope;
+      const id = aggregateNodeId(owner, node.id);
+      if (!nodes.has(id)) nodes.set(id, { ...node, id, scope: owner });
+    }
+  }
+  return {
+    scope: AGGREGATE_VIEW_SCOPE,
+    nodes: [...nodes.values()].sort((a, b) => a.id.localeCompare(b.id)),
+    nextCursor: "",
+    stale,
+    degraded,
+  };
+}
+
+/**
+ * 合并多个 scope 的 graph：节点 id 与边端点统一加 `<scope>::` 前缀，
+ * 保留节点 scope 归属；节点按 id 去重、边按 (source,target,kind) 去重；
+ * stale/degraded 取 OR；depth 取各 scope 最大值。
+ */
+export function mergeKnowledgeGraphs(
+  entries: ScopedKnowledgeGraph[],
+): KnowledgeGraphData {
+  const nodes = new Map<string, KnowledgeGraphNode>();
+  const edges = new Map<string, KnowledgeGraphEdge>();
+  let stale = false;
+  let degraded = false;
+  let depth = 0;
+  for (const entry of entries) {
+    stale = stale || entry.data.stale;
+    degraded = degraded || entry.data.degraded;
+    depth = Math.max(depth, entry.data.depth);
+    const idByLocal = new Map<string, string>();
+    for (const node of entry.data.nodes) {
+      const owner = node.scope || entry.scope;
+      const id = aggregateNodeId(owner, node.id);
+      idByLocal.set(node.id, id);
+      if (!nodes.has(id)) nodes.set(id, { ...node, id, scope: owner });
+    }
+    for (const edge of entry.data.edges) {
+      const source =
+        idByLocal.get(edge.source) ?? aggregateNodeId(entry.scope, edge.source);
+      const target =
+        idByLocal.get(edge.target) ?? aggregateNodeId(entry.scope, edge.target);
+      const key = `${source}\u0000${target}\u0000${edge.kind}`;
+      if (!edges.has(key)) {
+        edges.set(key, { source, target, kind: edge.kind });
+      }
+    }
+  }
+  return {
+    scope: AGGREGATE_VIEW_SCOPE,
+    depth,
+    nodes: [...nodes.values()].sort((a, b) => a.id.localeCompare(b.id)),
+    edges: [...edges.values()].sort(
+      (a, b) =>
+        a.source.localeCompare(b.source) ||
+        a.target.localeCompare(b.target) ||
+        a.kind.localeCompare(b.kind),
+    ),
+    stale,
+    degraded,
+  };
+}
+
+/**
+ * 有界并发（默认聚合用 4）：保持输入顺序；单个 worker 失败以
+ * PromiseSettledResult.rejected 返回，不中断其余任务。
+ */
+export async function settleWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<PromiseSettledResult<R>[]> {
+  if (items.length === 0) return [];
+  const results: PromiseSettledResult<R>[] = new Array(items.length);
+  let next = 0;
+  const width = Math.max(1, Math.min(Math.floor(limit) || 1, items.length));
+  const run = async (): Promise<void> => {
+    while (true) {
+      const index = next++;
+      if (index >= items.length) return;
+      try {
+        results[index] = {
+          status: "fulfilled",
+          value: await worker(items[index], index),
+        };
+      } catch (reason) {
+        results[index] = { status: "rejected", reason };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: width }, () => run()));
+  return results;
+}
+
 /** 知识树按 group（缺省 kind）分组，顺序稳定。 */
 export function groupKnowledgeTree(
   nodes: KnowledgeTreeNode[],
@@ -495,6 +777,7 @@ export function toKnowledgeGraphView(data: KnowledgeGraphData): KnowledgeGraphVi
       path: node.path,
       category: node.kind,
       ...(node.originAgent ? { agent: node.originAgent } : {}),
+      ...(node.scope ? { scope: node.scope } : {}),
     })),
     // GraphCard 只用 source/target；边 kind 仍是 service 数据但图卡不需要。
     edges: data.edges.map((e) => ({ source: e.source, target: e.target })),

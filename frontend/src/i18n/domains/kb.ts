@@ -55,8 +55,8 @@ export const kbDict: Record<string, { en: string }> = {
   },
   "未索引": { en: "Not indexed" },
   "显示空 scope": { en: "Show empty scopes" },
-  "当前所有 scope 均未索引（暂无知识节点）": {
-    en: "All scopes are currently unindexed (no knowledge nodes yet)",
+  "当前筛选下所有 scope 均未索引（暂无知识节点）": {
+    en: "All scopes under the current filter are unindexed (no knowledge nodes yet)",
   },
   "画像": { en: "Profile" },
   "交接": { en: "Handoff" },
@@ -64,6 +64,37 @@ export const kbDict: Record<string, { en: string }> = {
   "原子记忆": { en: "Atomic memory" },
   "主题记忆": { en: "Topic memory" },
   "每日记录": { en: "Daily notes" },
+  // ── beta9.312：多级 scope 选择器 + 聚合视图 ──
+  "数据面": { en: "Data plane" },
+  "归属类型": { en: "Ownership type" },
+  "聚合": { en: "Aggregate" },
+  "聚合模式下不可搜索": { en: "Search is unavailable in aggregate mode" },
+  "当前 scope 不在筛选内，已切换到 {id}": {
+    en: "Current scope is outside the filter; switched to {id}",
+  },
+  "当前筛选下没有可用 scope": {
+    en: "No scope is available under the current filter",
+  },
+  "当前筛选下没有可聚合的 scope": {
+    en: "No scopes to aggregate under the current filter",
+  },
+  "仅 1 个 scope，聚合无意义": {
+    en: "Only 1 scope — aggregation adds nothing",
+  },
+  "已聚合 {n} 个 scope": { en: "Aggregating {n} scopes" },
+  "聚合模式：scope 选择与 scope 内搜索暂不可用；点击节点可按其所属 scope 打开内容。关闭聚合后恢复单 scope 浏览/搜索。": {
+    en: "Aggregate mode: scope selection and in-scope search are unavailable; click a node to open content from its source scope. Disable aggregate to return to single-scope browse/search.",
+  },
+  "有 {n} 个 scope 拉取失败，已展示其余结果": {
+    en: "{n} scope(s) failed to load; showing the remaining results",
+  },
+  "知识树（聚合）": { en: "Knowledge tree (aggregate)" },
+  "该筛选下暂无知识节点": {
+    en: "No knowledge nodes under the current filter",
+  },
+  "所选数据面/归属类型的 scope 尚未索引内容。": {
+    en: "Scopes matching the selected data plane / ownership type have not been indexed yet.",
+  },
   // ── 15.18 增补（能力中心 / 首页）──
   "① 技能上传（POST /api/v1/skills）": {
     en: "① Skill Upload (POST /api/v1/skills)",
