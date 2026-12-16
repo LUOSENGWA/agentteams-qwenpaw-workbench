@@ -1,3 +1,8 @@
+## 0.5.2-beta9.309 (2026-12-16): version bump
+
+- Version bump only (0.5.2-beta9.308 → 0.5.2-beta9.309), no functional change; next functional change will carry the release.
+- **Verification**: — (version string only); dist version string synced.
+
 ## 0.5.2-beta9.308 (2026-12-16): English labels for Pi v10 settings
 
 - Added English labels/help for the 9 new Pi v10 settings and their help texts; Chinese source labels no longer fall back to Chinese in the English UI.
