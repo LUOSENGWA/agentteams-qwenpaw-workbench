@@ -1,3 +1,9 @@
+## 0.5.2-beta9.307 (2026-12-15): model advanced fields use proper controls/labels
+
+- The unified model modal renders Select controls from normalized enum properties (wire/steering/follow-up no longer degrade to text Inputs) and uses the runtime field Chinese labels.
+- **Verification**: tsc / i18n / vite build; model modal enum live pending.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.307; dist rebuilt.
+
 ## 0.5.2-beta9.306 (2026-12-15): DSH native features move into Runtime Config; model settings unified
 
 - DSH Runtime Config now includes the curated native feature cards (agent loop/team/subagent/shell/web/compaction/system prompt) and the full entry catalog; the Worker Plugins card keeps profile plugin inventory/install/remove only. DSH runtime config is no longer just the fixed 10-key surface.

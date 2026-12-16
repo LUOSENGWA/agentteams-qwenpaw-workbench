@@ -1,3 +1,9 @@
+## 0.5.2-beta9.307（2026-12-15）：模型高级字段控件与中文标签
+
+- 统一模型弹窗的模型路由字段按 normalize 后的 enum 属性渲染 Select（wire/steering/followUp 等不再退化为文本 Input），并使用运行时字段中文标题。
+- **Verification**：tsc / i18n / vite build；model modal enum live pending。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.307；dist rebuilt。
+
 ## 0.5.2-beta9.306（2026-12-15）：DSH 原生功能进入运行配置；模型设置收敛到统一弹窗
 
 - DSH「运行时配置」卡现在包含 `WorkerDshFeaturesSection`（Agent 循环/团队/子代理/Shell/Web/压缩/系统提示等原生卡片）与 full entry catalog；Worker 插件卡只保留 profile 插件库存/安装/卸载。DSH 运行时配置不再只有 10 个固定键。

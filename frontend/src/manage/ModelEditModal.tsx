@@ -50,6 +50,7 @@ import {
 import { modelGrantErrorText } from "../lib/modelGrantErrors";
 import ModelPicker, { type ModelPickerProvider } from "../components/ModelPicker";
 import { useThemeColors } from "../theme";
+import { fieldLabel } from "../lib/runtimeLabels";
 import { useT } from "../i18n";
 import {
   providerForModel,
@@ -484,13 +485,13 @@ export default function ModelEditModal({
               <div style={{ display: "grid", gap: 8 }}>
                 {advFields.map((f: SurfaceField) => {
                   const value = advDraft[f.key];
-                  const label = tr(f.label || f.key);
+                  const label = tr(fieldLabel(runtime || "", f.key, f.label));
                   const set = (v: unknown) =>
                     setAdvDraft((prev) => ({ ...prev, [f.key]: v }));
                   return (
                     <div key={f.key} style={{ display: "grid", gap: 4 }}>
                       <div style={labelStyle}>{label}</div>
-                      {f.type === "enum" ? (
+                      {Array.isArray(f.enum) && f.enum.length > 0 ? (
                         <antd.Select
                           style={{ width: "100%" }}
                           value={typeof value === "string" ? value : undefined}
