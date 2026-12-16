@@ -19,7 +19,13 @@ import {
   classifyKnowledgeFailure,
   groupKnowledgeScopes,
   groupKnowledgeTree,
+  nodeKindLabel,
+  pickDefaultScope,
+  scopeGroupLabel,
+  scopeKindLabel,
+  scopePlaneTooltip,
   toKnowledgeGraphView,
+  visibleKnowledgeScopes,
 } from "../lib/knowledgeService";
 import type { KnowledgeFailureKind } from "../lib/knowledgeService";
 import { useT } from "../i18n";
@@ -111,11 +117,14 @@ function baseName(path: string): string {
  * **不再按 runtime 或 L1/L2 在客户端拦截**：L1/L2 可见范围由 service
  * authz 决定，无可见 scope 时给空态。旧 QwenPaw 文件通道已下线。
  */
-function KnowledgeBase(props: { refreshTick?: number }) {
-  const { refreshTick = 0 } = props;
+function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
+  const { refreshTick = 0, l2 = false } = props;
   const tr = useT();
   const t = useThemeColors();
   const [reloadTick, setReloadTick] = React.useState(0);
+  // 未索引（无 indexed_at）的 scope 默认不出现在 selector；当前选中的
+  // 仍未索引 scope 始终保留。全空时显示全部并给提示。
+  const [showEmptyScopes, setShowEmptyScopes] = React.useState(false);
 
   const [scopes, setScopes] = React.useState<KnowledgeScope[]>([]);
   const [scopesLoading, setScopesLoading] = React.useState(true);
@@ -168,10 +177,7 @@ function KnowledgeBase(props: { refreshTick?: number }) {
         setScopes(list);
         setScope((prev) => {
           if (prev && list.some((s) => s.id === prev)) return prev;
-          if (remembered && list.some((s) => s.id === remembered)) {
-            return remembered;
-          }
-          return list[0]?.id || "";
+          return pickDefaultScope(list, remembered, { l2 });
         });
       })
       .catch((error) => {
@@ -183,7 +189,7 @@ function KnowledgeBase(props: { refreshTick?: number }) {
       .finally(() => {
         if (seq === scopeSeqRef.current) setScopesLoading(false);
       });
-  }, []);
+  }, [l2]);
 
   const loadTreeAndGraph = React.useCallback(
     (scopeId: string, keepSelection: boolean) => {
@@ -363,9 +369,23 @@ function KnowledgeBase(props: { refreshTick?: number }) {
     [scope],
   );
 
-  const scopeGroups = React.useMemo(
-    () => groupKnowledgeScopes(scopes),
+  const indexedScopeCount = React.useMemo(
+    () => scopes.filter((s) => Boolean(s.indexedAt)).length,
     [scopes],
+  );
+  const emptyScopeCount = scopes.length - indexedScopeCount;
+  const allScopesUnindexed = scopes.length > 0 && indexedScopeCount === 0;
+  const visibleScopes = React.useMemo(
+    () =>
+      visibleKnowledgeScopes(scopes, {
+        showEmpty: showEmptyScopes,
+        selected: scope,
+      }),
+    [scopes, showEmptyScopes, scope],
+  );
+  const scopeGroups = React.useMemo(
+    () => groupKnowledgeScopes(visibleScopes),
+    [visibleScopes],
   );
   const scopeInfo = React.useMemo(
     () => scopes.find((s) => s.id === scope) || null,
@@ -380,19 +400,26 @@ function KnowledgeBase(props: { refreshTick?: number }) {
     [graph],
   );
 
-  const kindLabel = (kind: string): string => {
-    switch (kind) {
-      case "human":
-        return tr("个人");
-      case "team":
-        return tr("团队");
-      case "project":
-        return tr("项目");
-      case "agent":
-        return tr("智能体");
-      default:
-        return kind;
-    }
+  // selector 搜索：label / id / kind 标签 / 数据面都能命中（保留 owner id
+  // 文本，既有 Playwright 探针靠键入 pc-test 选中）；空 scope 也可搜到。
+  const matchesScopeSearch = (s: KnowledgeScope, query: string): boolean => {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return [
+      s.id,
+      s.label,
+      s.kind,
+      scopeKindLabel(s.kind),
+      tr(scopeKindLabel(s.kind)),
+      scopeGroupLabel(s.kind),
+      tr(scopeGroupLabel(s.kind)),
+      scopePlaneTooltip(s.kind),
+      tr(scopePlaneTooltip(s.kind)),
+      s.indexedAt ? "" : tr("未索引"),
+    ]
+      .join(" ")
+      .toLowerCase()
+      .includes(q);
   };
 
   const failureAlert = (failure: FailureState) => (
@@ -418,10 +445,12 @@ function KnowledgeBase(props: { refreshTick?: number }) {
   );
 
   const scopeOptions = scopeGroups.map((group) => ({
-    label: kindLabel(group.kind),
+    label: tr(group.label),
     options: group.scopes.map((s) => ({
       value: s.id,
-      label: `${s.label || s.id} · ${s.id}`,
+      label: `${s.label || s.id} · ${s.id}${
+        s.indexedAt ? "" : ` · ${tr("未索引")}`
+      }`,
     })),
   }));
 
@@ -490,17 +519,41 @@ function KnowledgeBase(props: { refreshTick?: number }) {
               <antd.Select
                 style={{ minWidth: 320 }}
                 showSearch
-                optionFilterProp="label"
                 value={scope || undefined}
                 placeholder={tr("选择 scope")}
                 onChange={(value: string) => setScope(value)}
                 options={scopeOptions}
+                filterOption={(
+                  input: string,
+                  option?: { value?: unknown; label?: unknown },
+                ) => {
+                  const q = input.trim().toLowerCase();
+                  if (!q) return true;
+                  const value =
+                    typeof option?.value === "string" ? option.value : "";
+                  const s = scopes.find((item) => item.id === value);
+                  if (s) return matchesScopeSearch(s, input);
+                  return String(option?.label ?? "")
+                    .toLowerCase()
+                    .includes(q);
+                }}
               />
+              {emptyScopeCount > 0 && !allScopesUnindexed ? (
+                <antd.Checkbox
+                  checked={showEmptyScopes}
+                  onChange={(e: { target: { checked: boolean } }) =>
+                    setShowEmptyScopes(e.target.checked)
+                  }
+                >
+                  {tr("显示空 scope")} ({emptyScopeCount})
+                </antd.Checkbox>
+              ) : null}
               <div style={{ flex: 1 }} />
               <antd.Input
                 size="small"
                 allowClear
                 style={{ width: 280 }}
+                disabled={!scope}
                 placeholder={tr("在当前 scope 内搜索知识…")}
                 value={searchQ}
                 onChange={(e: { target: { value: string } }) =>
@@ -510,16 +563,40 @@ function KnowledgeBase(props: { refreshTick?: number }) {
                 prefix={<SearchIcon size={12} />}
                 suffix={searchBusy ? <antd.Spin size="small" /> : null}
               />
+              <antd.Button
+                size="small"
+                disabled={!scope}
+                onClick={() => runSearch(searchQ)}
+              >
+                {tr("搜索")}
+              </antd.Button>
             </div>
+            {allScopesUnindexed ? (
+              <antd.Alert
+                type="warning"
+                showIcon
+                message={tr("当前所有 scope 均未索引（暂无知识节点）")}
+                style={{ marginTop: 8 }}
+              />
+            ) : null}
             {scopeInfo ? (
               <antd.Space
                 size={10}
                 wrap
                 style={{ marginTop: 8 }}
               >
-                <antd.Tag style={{ margin: 0 }}>
-                  {kindLabel(scopeInfo.kind)}
-                </antd.Tag>
+                <antd.Tooltip
+                  title={tr(scopePlaneTooltip(scopeInfo.kind))}
+                >
+                  <antd.Tag style={{ margin: 0 }}>
+                    {tr(scopeGroupLabel(scopeInfo.kind))}
+                  </antd.Tag>
+                </antd.Tooltip>
+                {!scopeInfo.indexedAt ? (
+                  <antd.Tag color="orange" style={{ margin: 0 }}>
+                    {tr("未索引")}
+                  </antd.Tag>
+                ) : null}
                 <antd.Typography.Text code style={{ fontSize: 12 }}>
                   {scopeInfo.id}
                 </antd.Typography.Text>
@@ -577,7 +654,7 @@ function KnowledgeBase(props: { refreshTick?: number }) {
                   style={{ fontSize: 12 }}
                 >
                   {tr(
-                    "服务端尚未建立知识投影。请管理员配置 PowerContext / ReMe 数据源并执行 reindex；索引完成后此处会出现 human / team / project / agent scope。",
+                    "服务端尚未建立知识投影。请管理员配置 PowerContext / ReMe 数据源并执行 reindex；索引完成后此处会出现个人 / 团队 / 项目 / 智能体 scope。",
                   )}
                 </antd.Typography.Text>
               </div>
@@ -635,7 +712,7 @@ function KnowledgeBase(props: { refreshTick?: number }) {
                 >
                   {hit.node.kind ? (
                     <antd.Tag color="orange" style={{ margin: 0, flexShrink: 0 }}>
-                      {hit.node.kind}
+                      {tr(nodeKindLabel(hit.node.kind))}
                     </antd.Tag>
                   ) : null}
                   <span
@@ -712,7 +789,7 @@ function KnowledgeBase(props: { refreshTick?: number }) {
                                   marginBottom: 4,
                                 }}
                               >
-                                {group.key} ({group.nodes.length})
+                                {tr(group.label)} ({group.nodes.length})
                               </div>
                               {group.nodes.map((node) => {
                                 const selected =
@@ -862,7 +939,7 @@ function KnowledgeBase(props: { refreshTick?: number }) {
                         >
                           {content.node.kind ? (
                             <antd.Tag style={{ margin: 0 }}>
-                              {content.node.kind}
+                              {tr(nodeKindLabel(content.node.kind))}
                             </antd.Tag>
                           ) : null}
                           {content.revision ? (

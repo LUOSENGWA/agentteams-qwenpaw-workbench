@@ -27,8 +27,8 @@ export const kbDict: Record<string, { en: string }> = {
   "当前账号可见的知识库 scope 为空": {
     en: "No knowledge scopes are visible to this account",
   },
-  "服务端尚未建立知识投影。请管理员配置 PowerContext / ReMe 数据源并执行 reindex；索引完成后此处会出现 human / team / project / agent scope。": {
-    en: "The server has no knowledge projection yet. Ask an administrator to configure the PowerContext / ReMe data source and run reindex; human / team / project / agent scopes appear here once indexed.",
+  "服务端尚未建立知识投影。请管理员配置 PowerContext / ReMe 数据源并执行 reindex；索引完成后此处会出现个人 / 团队 / 项目 / 智能体 scope。": {
+    en: "The server has no knowledge projection yet. Ask an administrator to configure the PowerContext / ReMe data source and run reindex; personal / team / project / agent scopes appear here once indexed.",
   },
   "该 scope 暂无知识节点": { en: "No knowledge nodes in this scope" },
   "该 scope 尚未索引内容，或数据源未启用。": {
@@ -42,6 +42,28 @@ export const kbDict: Record<string, { en: string }> = {
   },
   "版本：{v}": { en: "Revision: {v}" },
   "更新时间：{t}": { en: "Updated at: {t}" },
+  // ── beta9.311：KB scope 数据面 / 默认选中 / 空 scope / 分组中文名 ──
+  "个人 · PC": { en: "Personal · PC" },
+  "团队 · PC": { en: "Team · PC" },
+  "项目 · PC": { en: "Project · PC" },
+  "智能体 · ReMe（私有）": { en: "Agent · ReMe (private)" },
+  "数据面：ReMe（智能体私有工作区 memory/digest 文件投影）": {
+    en: "Data plane: ReMe (agent-private workspace memory/digest file projection)",
+  },
+  "数据面：PowerContext（个人/团队/项目记忆与 artifact 投影）": {
+    en: "Data plane: PowerContext (personal/team/project memory and artifact projection)",
+  },
+  "未索引": { en: "Not indexed" },
+  "显示空 scope": { en: "Show empty scopes" },
+  "当前所有 scope 均未索引（暂无知识节点）": {
+    en: "All scopes are currently unindexed (no knowledge nodes yet)",
+  },
+  "画像": { en: "Profile" },
+  "交接": { en: "Handoff" },
+  "经验": { en: "Experience" },
+  "原子记忆": { en: "Atomic memory" },
+  "主题记忆": { en: "Topic memory" },
+  "每日记录": { en: "Daily notes" },
   // ── 15.18 增补（能力中心 / 首页）──
   "① 技能上传（POST /api/v1/skills）": {
     en: "① Skill Upload (POST /api/v1/skills)",

@@ -1,3 +1,11 @@
+## 0.5.2-beta9.311 (2026-12-16): ReMe / PC data planes in the KB scope selector
+
+- The Knowledge page scope selector now shows the data plane in group titles and the selected-scope tag (Personal · PC / Team · PC / Project · PC / Agent · ReMe (private), with a tooltip explaining the source). Default scope selection is now a pure function (remembered if visible → L2 prefers its own human scope → first indexed scope → fallback to the first list item).
+- Unindexed scopes (no `indexed_at`) are hidden by default behind a "Show empty scopes" checkbox; the current selection is preserved and all scopes are still shown with a notice when none are indexed. Selector search now matches label / id / kind label / data plane; in-scope search is disabled without a scope and has a search button.
+- Knowledge tree groups and search-hit kinds get localized Chinese labels (atomic memory / memory / summary, etc.) while keeping raw keys; empty-state copy is localized; i18n keys added.
+- **Verification**: tsc / i18n gate / node `.mts` / vitest-gate (i18n-coverage) / vite build; live UI pending installation.
+- **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.311; dist rebuilt.
+
 ## 0.5.2-beta9.310 (2026-12-16): version bump
 
 - Version bump only (0.5.2-beta9.309 → 0.5.2-beta9.310); no functional change.

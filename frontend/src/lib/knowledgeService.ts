@@ -104,7 +104,19 @@ export interface KnowledgeGraphView {
 
 export interface KnowledgeTreeGroup {
   key: string;
+  /** 分组显示名（zh 源键，UI 用 tr() 翻译；key 仍保留原始 group 值）。 */
+  label: string;
   nodes: KnowledgeTreeNode[];
+}
+
+/** scope 分组（含数据面，供 selector 分组标题与默认选择使用）。 */
+export interface KnowledgeScopeGroup {
+  kind: string;
+  /** pc = PowerContext；reme = ReMe（agent 私有工作区）。 */
+  plane: KnowledgeDataPlane;
+  /** 分组标题 zh 源键（如「个人 · PC」「智能体 · ReMe（私有）」）。 */
+  label: string;
+  scopes: KnowledgeScope[];
 }
 
 export type KnowledgeFailureKind =
@@ -115,6 +127,87 @@ export type KnowledgeFailureKind =
   | "error";
 
 const SCOPE_KIND_ORDER: string[] = ["human", "team", "project", "agent"];
+
+/**
+ * 数据面：KB 投影按 scope kind 硬编码分流（service knowledge/indexer.go）——
+ * agent scope 来自 ReMe 的 S3 工作区 memory/digest 文件；human/team/project
+ * scope 来自 PowerContext 的 artifact（含 atomic-memory）。前端只做展示，
+ * 不改变任何 ACL（可见 scope 由 service authz 决定）。
+ */
+export type KnowledgeDataPlane = "pc" | "reme";
+
+/** 四锚点 kind → 分组中文名（zh 源键）。 */
+const SCOPE_KIND_LABELS: Record<string, string> = {
+  human: "个人",
+  team: "团队",
+  project: "项目",
+  agent: "智能体",
+};
+
+/** 四锚点 kind → 分组标题（kind + 数据面，zh 源键）。 */
+const SCOPE_KIND_GROUP_LABELS: Record<string, string> = {
+  human: "个人 · PC",
+  team: "团队 · PC",
+  project: "项目 · PC",
+  agent: "智能体 · ReMe（私有）",
+};
+
+/**
+ * 知识树 group / 节点 kind → 中文显示名（zh 源键）。key 原值保留在分组
+ * 的 `key` 上，仅用于展示；未收录的 group/kind 回退原文。
+ */
+export const TREE_GROUP_LABELS: Record<string, string> = {
+  profile: "画像",
+  handoff: "交接",
+  experience: "经验",
+  skill: "技能",
+  prompt: "提示词",
+  "atomic-memory": "原子记忆",
+  "topic-memory": "主题记忆",
+  memory: "记忆",
+  daily: "每日记录",
+  digest: "摘要",
+  topic: "主题",
+  source: "来源",
+  document: "文档",
+};
+
+/** scope kind → 数据面（agent→ReMe；human/team/project→PowerContext）。 */
+export function knowledgePlaneOf(kind: string): KnowledgeDataPlane {
+  return kind === "agent" ? "reme" : "pc";
+}
+
+/** 数据面短名（产品名，不翻译）。 */
+export function knowledgePlaneLabel(kind: string): string {
+  return knowledgePlaneOf(kind) === "reme" ? "ReMe" : "PC";
+}
+
+/** scope kind → 中文 kind 名（zh 源键，UI 用 tr() 翻译）。 */
+export function scopeKindLabel(kind: string): string {
+  return SCOPE_KIND_LABELS[kind] || kind;
+}
+
+/** scope kind → 分组标题（kind + 数据面，zh 源键，UI 用 tr() 翻译）。 */
+export function scopeGroupLabel(kind: string): string {
+  return SCOPE_KIND_GROUP_LABELS[kind] || kind;
+}
+
+/** 选中 scope 的数据面 tooltip（zh 源键，UI 用 tr() 翻译）。 */
+export function scopePlaneTooltip(kind: string): string {
+  return knowledgePlaneOf(kind) === "reme"
+    ? "数据面：ReMe（智能体私有工作区 memory/digest 文件投影）"
+    : "数据面：PowerContext（个人/团队/项目记忆与 artifact 投影）";
+}
+
+/** 知识树 group 中文显示名（zh 源键，保留未知 group 原文）。 */
+export function treeGroupLabel(group: string): string {
+  return TREE_GROUP_LABELS[group] || group;
+}
+
+/** 节点 kind 中文显示名（与 group 共用映射，未知 kind 回退原文）。 */
+export function nodeKindLabel(kind: string): string {
+  return TREE_GROUP_LABELS[kind] || kind;
+}
 
 const TREE_GROUP_ORDER: string[] = [
   "profile",
@@ -302,7 +395,7 @@ export function parseKnowledgeSearch(payload: unknown): KnowledgeSearchData {
 export function groupKnowledgeScopes(
   scopes: KnowledgeScope[],
   kindOrder: string[] = SCOPE_KIND_ORDER,
-): { kind: string; scopes: KnowledgeScope[] }[] {
+): KnowledgeScopeGroup[] {
   const byKind = new Map<string, KnowledgeScope[]>();
   for (const scope of scopes) {
     const kind = scope.kind || "unknown";
@@ -315,10 +408,56 @@ export function groupKnowledgeScopes(
     .sort((a, b) => a.localeCompare(b));
   return [...known, ...extra].map((kind) => ({
     kind,
+    plane: knowledgePlaneOf(kind),
+    label: scopeGroupLabel(kind),
     scopes: [...(byKind.get(kind) || [])].sort(
       (a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id),
     ),
   }));
+}
+
+/**
+ * 默认 scope 选择（纯函数）：
+ * 1. remembered 仍在本可见列表 → 用；
+ * 2. L2（非 admin）：优先本人 human scope（可见 human scope 由服务端 ACL
+ *    限定为本人；若多个则优先已索引）；
+ * 3. 否则按 个人→团队→项目→智能体 取首个有 indexed_at 的非空 scope；
+ * 4. 最后回退服务端列表第一个（保持后端顺序）。
+ */
+export function pickDefaultScope(
+  scopes: KnowledgeScope[],
+  remembered = "",
+  opts: { l2?: boolean } = {},
+): string {
+  if (remembered && scopes.some((s) => s.id === remembered)) return remembered;
+  if (opts.l2) {
+    const humans = scopes
+      .filter((s) => s.kind === "human")
+      .sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+    if (humans.length > 0) {
+      return (humans.find((s) => Boolean(s.indexedAt)) || humans[0]).id;
+    }
+  }
+  for (const group of groupKnowledgeScopes(scopes)) {
+    const indexed = group.scopes.find((s) => Boolean(s.indexedAt));
+    if (indexed) return indexed.id;
+  }
+  return scopes[0]?.id || "";
+}
+
+/**
+ * 选择器可见 scope：未索引（无 indexed_at）的 scope 默认隐藏，但当前选中
+ * 者始终保留；全部未索引时仍返回全部（由 UI 给提示，不伪装成无数据）。
+ */
+export function visibleKnowledgeScopes(
+  scopes: KnowledgeScope[],
+  opts: { showEmpty?: boolean; selected?: string } = {},
+): KnowledgeScope[] {
+  if (opts.showEmpty) return scopes;
+  if (!scopes.some((s) => Boolean(s.indexedAt))) return scopes;
+  return scopes.filter(
+    (s) => Boolean(s.indexedAt) || (opts.selected && s.id === opts.selected),
+  );
 }
 
 /** 知识树按 group（缺省 kind）分组，顺序稳定。 */
@@ -338,6 +477,7 @@ export function groupKnowledgeTree(
     .sort((a, b) => a.localeCompare(b));
   return [...known, ...extra].map((key) => ({
     key,
+    label: treeGroupLabel(key),
     nodes: [...(byGroup.get(key) || [])].sort(
       (a, b) => a.path.localeCompare(b.path) || a.id.localeCompare(b.id),
     ),

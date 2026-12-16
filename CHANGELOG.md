@@ -1,3 +1,11 @@
+## 0.5.2-beta9.311（2026-12-16）：KB scope 选择器区分 ReMe / PC 数据面
+
+- Knowledge 页 scope 选择器分组标题与选中 scope 标签显示数据面（个人 · PC / 团队 · PC / 项目 · PC / 智能体 · ReMe（私有），tooltip 说明来源）；默认 scope 改为纯函数选择（记住上次 → L2 优先本人 human → 首个已索引 scope → 最后回退列表首项）。
+- 未索引（无 `indexed_at`）scope 默认隐藏并加「显示空 scope」开关；当前选中保留、全空时仍显示并提示；selector 搜索可匹配 label / id / kind 标签 / 数据面；无 scope 时禁用 scope 内搜索并新增搜索按钮。
+- 知识树 group 与搜索命中 kind 增加中文映射（原子记忆 / 记忆 / 摘要等，保留 key）；空态文案本地化；i18n 新增键。
+- **Verification**：tsc / i18n 门 / node `.mts` / vitest-gate（i18n-coverage）/ vite build；UI 待安装 live 复验。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.311；dist rebuilt。
+
 ## 0.5.2-beta9.310（2026-12-16）：版本号 bump
 
 - 仅版本号 bump（0.5.2-beta9.309 → 0.5.2-beta9.310）；无功能变更。
