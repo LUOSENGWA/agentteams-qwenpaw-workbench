@@ -290,15 +290,16 @@ export function isHierarchyNodeAggregatable(
 }
 
 /**
- * KB scopes for aggregating a node and its descendants.
+ * KB scopes of a row's **immediate next level** (its children) for the
+ * per-row aggregate action.
  *
- * The node itself need not have an openable own scope (a container such as a
- * team without a readable team scope may still aggregate readable agents).
- * The set is the node subtree intersected with /knowledge/scopes, filtered
- * by the current data plane (PC / ReMe / all).  Readable-but-unindexed scopes
- * are included; human and project_node nodes contribute no scope.
+ * The node itself need not have an openable scope; only its direct children's
+ * scopes are collected (grandchildren belong to their own row's aggregate).
+ * The set is intersected with /knowledge/scopes and filtered by the current
+ * data plane (PC / ReMe / all); readable-but-unindexed child scopes count,
+ * while human and project_node children contribute no scope.
  */
-export function hierarchyAggregateScopes(
+export function hierarchyAggregateNextScopes(
   node: KnowledgeHierarchyNode,
   scopes: Map<string, KnowledgeScope>,
   plane: KnowledgePlaneFilter = "all",
@@ -306,7 +307,7 @@ export function hierarchyAggregateScopes(
   if (!isHierarchyNodeAggregatable(node)) return [];
   const out: KnowledgeScope[] = [];
   const seen = new Set<string>();
-  const walk = (current: KnowledgeHierarchyNode): void => {
+  for (const current of node.children) {
     if (
       current.kind !== "project_node" &&
       current.kind !== "human" &&
@@ -319,9 +320,7 @@ export function hierarchyAggregateScopes(
         out.push(scope);
       }
     }
-    for (const child of current.children) walk(child);
-  };
-  walk(node);
+  }
   return out;
 }
 
@@ -393,6 +392,97 @@ export function firstUsableHierarchyRootNode(
     nodes.find((node) => hierarchyNodeHasUsableContent(node, scopes, plane)) ||
     null
   );
+}
+
+/** DFS path to the first node whose own scope is openable under the plane. */
+export function firstOpenableHierarchyPath(
+  nodes: KnowledgeHierarchyNode[],
+  scopes: Map<string, KnowledgeScope>,
+  plane: KnowledgePlaneFilter = "all",
+): KnowledgeHierarchyNode[] {
+  const search = (
+    list: KnowledgeHierarchyNode[],
+    trail: KnowledgeHierarchyNode[],
+  ): KnowledgeHierarchyNode[] => {
+    for (const node of list) {
+      const next = [...trail, node];
+      if (hierarchyNodeOwnScopeSelectable(node, scopes, plane)) return next;
+      const child = search(node.children, next);
+      if (child.length > 0) return child;
+    }
+    return [];
+  };
+  return search(nodes, []);
+}
+
+/** Default cascade chain for one root forest (own openable first). */
+export function defaultHierarchyChainForNodes(
+  nodes: KnowledgeHierarchyNode[],
+  scopes: Map<string, KnowledgeScope>,
+  plane: KnowledgePlaneFilter = "all",
+): KnowledgeHierarchyNode[] {
+  const own = nodes.find((node) =>
+    hierarchyNodeOwnScopeSelectable(node, scopes, plane),
+  );
+  if (own) return [own];
+  for (const node of nodes) {
+    if (!hierarchyNodeHasUsableContent(node, scopes, plane)) continue;
+    const desc = firstOpenableHierarchyPath(node.children, scopes, plane);
+    if (desc.length > 0) return [node, ...desc];
+  }
+  for (const node of nodes) {
+    if (hierarchyNodeHasUsableContent(node, scopes, plane)) return [node];
+  }
+  return [];
+}
+
+export interface KnowledgeHierarchyDefaultSelection {
+  root: KnowledgeHierarchyRoot;
+  chain: KnowledgeHierarchyNode[];
+  scope: string;
+}
+
+/**
+ * Default across the three roots: any top-level own-openable object wins
+ * first; if none exists, auto-drill to the first openable descendant of a
+ * readable container (avoiding an empty main view); otherwise stop at the
+ * first readable container for an explicit next-level hint.
+ */
+export function pickDefaultHierarchySelection(
+  hierarchy: KnowledgeHierarchy,
+  scopes: Map<string, KnowledgeScope>,
+  plane: KnowledgePlaneFilter = "all",
+): KnowledgeHierarchyDefaultSelection | null {
+  for (const root of ["teams", "humans", "projects"] as const) {
+    const own = hierarchy[root].find((node) =>
+      hierarchyNodeOwnScopeSelectable(node, scopes, plane),
+    );
+    if (own) {
+      return { root, chain: [own], scope: own.scopeId || "" };
+    }
+  }
+  for (const root of ["teams", "humans", "projects"] as const) {
+    for (const node of hierarchy[root]) {
+      if (!hierarchyNodeHasUsableContent(node, scopes, plane)) continue;
+      const desc = firstOpenableHierarchyPath(node.children, scopes, plane);
+      if (desc.length > 0) {
+        const chain = [node, ...desc];
+        return {
+          root,
+          chain,
+          scope: chain[chain.length - 1].scopeId || "",
+        };
+      }
+    }
+  }
+  for (const root of ["teams", "humans", "projects"] as const) {
+    for (const node of hierarchy[root]) {
+      if (hierarchyNodeHasUsableContent(node, scopes, plane)) {
+        return { root, chain: [node], scope: "" };
+      }
+    }
+  }
+  return null;
 }
 
 /** Current single-scope id for a cascade chain (empty unless leaf scope usable). */

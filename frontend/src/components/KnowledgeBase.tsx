@@ -48,14 +48,16 @@ import type {
 import { useT } from "../i18n";
 import KnowledgeHierarchySelector from "./KnowledgeHierarchySelector";
 import {
-  hierarchyAggregateScopes,
-  firstUsableHierarchyRootNode,
+  defaultHierarchyChainForNodes,
+  firstOpenableHierarchyPath,
+  hierarchyAggregateNextScopes,
   hierarchyNodeOwnScopeSelectable,
   hierarchyRootForScope,
   hierarchyPathForScope,
   hierarchyScopeForChain,
   isKnowledgeHierarchyAvailable,
   isHierarchyNodeSelectable,
+  pickDefaultHierarchySelection,
   pickDefaultHierarchyRoot,
   scopeById,
   truncateHierarchyChainForPlane,
@@ -368,11 +370,11 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
     hierarchyInitializedRef.current = false;
   }, [activeHierarchy]);
 
-  // 层级模式默认入口 = 团队优先。首次可用且无 remembered scope 时，选中
-  // 团队根下第一个“自身可打开或有可读子孙”的顶层对象（容器自身无 scope
-  // 也可选中以展开子级）；若 remembered 对应路径在树中且整条链路可导航、
-  // 末端 scope 可打开，保留它并把入口切到其关系根。legacy 平铺模式沿用
-  // .312 默认。
+  // 层级模式默认入口 = 团队优先。首次可用且无 remembered scope 时，优先选
+  // 自身 scope 在当前数据面可打开的顶层对象；否则选有可读子孙的容器并
+  // 自动落到第一个可打开的子孙 scope（避免主区空白）。若 remembered 对应
+  // 路径在树中且整条链路可导航、末端 scope 可打开，保留它并把入口切到其
+  // 关系根。legacy 平铺模式沿用 .312 默认。
   React.useEffect(() => {
     if (!activeHierarchy || scopes.length === 0) return;
     if (hierarchyInitializedRef.current) return;
@@ -400,18 +402,18 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
         return;
       }
     }
-    for (const root of ["teams", "humans", "projects"] as const) {
-      const node = firstUsableHierarchyRootNode(
-        activeHierarchy[root],
-        map,
-        hierarchyPlane,
+    const selection = pickDefaultHierarchySelection(
+      activeHierarchy,
+      map,
+      hierarchyPlane,
+    );
+    if (selection) {
+      setHierarchyRoot(selection.root);
+      setHierarchySelection(
+        selection.chain[selection.chain.length - 1]?.scopeId || "",
       );
-      if (node) {
-        setHierarchyRoot(root);
-        setHierarchySelection(node.scopeId || "");
-        setScope(hierarchyScopeForChain([node], map, hierarchyPlane));
-        return;
-      }
+      setScope(selection.scope);
+      return;
     }
     setHierarchySelection("");
     setScope("");
@@ -426,7 +428,7 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
     setScopeNotice("");
   }, [hierarchyMode]);
 
-  // legacy 聚合勾选切到层级模式时无子树可聚合 → 退出聚合，避免空状态。
+  // legacy 聚合勾选切到层级模式时无行内聚合目标 → 关闭聚合，避免空状态。
   React.useEffect(() => {
     if (!hierarchyMode || !aggregate || hierarchyAggregateNode) return;
     aggSeqRef.current += 1;
@@ -448,7 +450,7 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
     resetContentAndSearch();
   }, [hierarchyMode, hierarchyAggregateNode, resetContentAndSearch]);
 
-  // 关系树刷新（手动刷新/父页刷新）后子树可能已变，退出节点级聚合，
+  // 关系树刷新（手动刷新/父页刷新）后 children 可能已变，退出节点级聚合，
   // 避免用旧节点对象继续聚合。
   React.useEffect(() => {
     if (!hierarchyAggregateNodeRef.current) return;
@@ -529,6 +531,12 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
     if (!node.scopeId) return;
     const map = scopeById(scopes);
     if (!isHierarchyNodeSelectable(node, map, hierarchyPlane)) return;
+    // Any scope-selector change closes an active row aggregate first.
+    if (aggregate || hierarchyAggregateNode) {
+      aggSeqRef.current += 1;
+      setAggregate(false);
+      setHierarchyAggregateNode(null);
+    }
     setHierarchySelection(node.scopeId);
     setScope(
       hierarchyNodeOwnScopeSelectable(node, map, hierarchyPlane)
@@ -552,21 +560,37 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
           hierarchySelection,
         )
       : [];
-    const kept = truncateHierarchyChainForPlane(path, map, next);
+    let kept = truncateHierarchyChainForPlane(path, map, next);
     if (kept.length > 0) {
-      const last = kept[kept.length - 1];
-      setHierarchySelection(last.scopeId || "");
-      setScope(hierarchyScopeForChain(kept, map, next));
+      let nextScope = hierarchyScopeForChain(kept, map, next);
+      if (!nextScope) {
+        const last = kept[kept.length - 1];
+        const desc = firstOpenableHierarchyPath(
+          last.children,
+          map,
+          next,
+        );
+        if (desc.length > 0) {
+          kept = [...kept, ...desc];
+          nextScope = hierarchyScopeForChain(kept, map, next);
+        }
+      }
+      setHierarchySelection(kept[kept.length - 1].scopeId || "");
+      setScope(nextScope);
     } else {
-      const node = activeHierarchy
-        ? firstUsableHierarchyRootNode(
+      const chain = activeHierarchy
+        ? defaultHierarchyChainForNodes(
             activeHierarchy[hierarchyRoot],
             map,
             next,
           )
-        : null;
-      setHierarchySelection(node?.scopeId || "");
-      setScope(node ? hierarchyScopeForChain([node], map, next) : "");
+        : [];
+      setHierarchySelection(
+        chain.length > 0 ? chain[chain.length - 1].scopeId || "" : "",
+      );
+      setScope(
+        chain.length > 0 ? hierarchyScopeForChain(chain, map, next) : "",
+      );
     }
     setScopeNotice("");
     resetContentAndSearch();
@@ -579,15 +603,21 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
     setHierarchyAggregateNode(null);
     setHierarchyRoot(next);
     const map = scopeById(scopes);
-    const node = activeHierarchy
-      ? firstUsableHierarchyRootNode(
+    const chain = activeHierarchy
+      ? defaultHierarchyChainForNodes(
           activeHierarchy[next],
           map,
           hierarchyPlane,
         )
-      : null;
-    setHierarchySelection(node?.scopeId || "");
-    setScope(node ? hierarchyScopeForChain([node], map, hierarchyPlane) : "");
+      : [];
+    setHierarchySelection(
+      chain.length > 0 ? chain[chain.length - 1].scopeId || "" : "",
+    );
+    setScope(
+      chain.length > 0
+        ? hierarchyScopeForChain(chain, map, hierarchyPlane)
+        : "",
+    );
     setScopeNotice("");
     resetContentAndSearch();
   };
@@ -749,7 +779,7 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
   const hierarchyAggregateScopeList = React.useMemo(
     () =>
       hierarchyMode && hierarchyAggregateNode
-        ? hierarchyAggregateScopes(
+        ? hierarchyAggregateNextScopes(
             hierarchyAggregateNode,
             scopesMap,
             hierarchyPlane,
@@ -1025,7 +1055,7 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
                   onPlaneChange={handleHierarchyPlaneChange}
                   selectedNodeScope={hierarchySelection}
                   onSelectNode={handleHierarchyNodeSelect}
-                  aggregateActive={aggregate}
+                  aggregateNode={aggregate ? hierarchyAggregateNode : null}
                   onAggregate={handleHierarchyAggregate}
                   onClearAggregate={handleHierarchyClearAggregate}
                 />
@@ -1152,7 +1182,7 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
                   message={
                     aggregateScopeCount === 0
                       ? hierarchyMode
-                        ? tr("该节点子树下没有可聚合的 scope")
+                        ? tr("该节点下一级没有可聚合的 scope")
                         : tr("当前筛选下没有可聚合的 scope")
                       : aggregateScopeCount === 1
                         ? tr("仅 1 个 scope，聚合无意义")
@@ -1160,19 +1190,14 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
                             n: aggregateScopeCount,
                           })
                   }
-                  description={tr(
-                    "聚合模式：scope 选择与 scope 内搜索暂不可用；点击节点可按其所属 scope 打开内容。关闭聚合后恢复单 scope 浏览/搜索。",
-                  )}
-                  action={
-                    <antd.Button
-                      size="small"
-                      onClick={() => {
-                        if (hierarchyMode) handleHierarchyClearAggregate();
-                        else handleAggregateChange(false);
-                      }}
-                    >
-                      {tr("退出聚合")}
-                    </antd.Button>
+                  description={
+                    hierarchyMode
+                      ? tr(
+                          "聚合模式：当前行聚合其下一级可读 scope；下一级及更深选择器、scope 内搜索暂不可用；关闭该行聚合开关后恢复级联。",
+                        )
+                      : tr(
+                          "聚合模式：scope 选择与 scope 内搜索暂不可用；点击节点可按其所属 scope 打开内容。关闭聚合后恢复单 scope 浏览/搜索。",
+                        )
                   }
                 />
                 {aggPartialFailures > 0 ? (

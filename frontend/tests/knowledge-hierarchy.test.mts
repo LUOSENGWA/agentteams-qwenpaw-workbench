@@ -10,7 +10,7 @@ import {
   firstUsableHierarchyRootNode,
   flattenKnowledgeHierarchy,
   groupHierarchyChildrenByKind,
-  hierarchyAggregateScopes,
+  hierarchyAggregateNextScopes,
   hierarchyKindLabel,
   hierarchyNodeHasUsableContent,
   hierarchyNodeOwnScopeSelectable,
@@ -25,6 +25,7 @@ import {
   isKnowledgeHierarchyAvailable,
   parseKnowledgeHierarchy,
   pickDefaultHierarchyRoot,
+  pickDefaultHierarchySelection,
   scopeById,
   truncateHierarchyChainForPlane,
 } from "../src/lib/knowledgeHierarchy.ts";
@@ -311,30 +312,37 @@ test("aggregatable: only team/project/agent; human and project_node never", () =
   assert.equal(forcedHuman.aggregatable, false);
 });
 
-test("aggregate scopes: subtree ∩ readable catalog; own scope not required; humans excluded", () => {
+test("aggregate next level: only immediate children ∩ readable catalog; humans excluded", () => {
   const hierarchy = parseKnowledgeHierarchy(sampleRaw());
   const map = scopeById(scopes);
   const human = hierarchy.humans[0];
   const team = human.children[0];
   const project = team.children[0];
-  assert.deepEqual(hierarchyAggregateScopes(human, map), []);
+  const w1 = project.children[1];
+  assert.deepEqual(hierarchyAggregateNextScopes(human, map), []);
+  // Only the direct next level: project p1, not p1's agent grandchildren.
   assert.deepEqual(
-    hierarchyAggregateScopes(team, map).map((s) => s.id),
-    ["team:alpha", "project:p1", "agent:w1", "agent:w2"],
+    hierarchyAggregateNextScopes(team, map).map((s) => s.id),
+    ["project:p1"],
   );
   assert.deepEqual(
-    hierarchyAggregateScopes(project, map).map((s) => s.id),
-    ["project:p1", "agent:w1", "agent:w2"],
+    hierarchyAggregateNextScopes(project, map).map((s) => s.id),
+    ["agent:w1", "agent:w2"],
   );
-  // A human's child team itself remains aggregatable.
+  // The node's own scope is not part of the next-level aggregate.
   assert.deepEqual(
-    hierarchyAggregateScopes(
+    hierarchyAggregateNextScopes(w1, map).map((s) => s.id),
+    [],
+  );
+  // A human's child team still aggregates its next level.
+  assert.deepEqual(
+    hierarchyAggregateNextScopes(
       human.children[0] as KnowledgeHierarchyNode,
       map,
     ).map((s) => s.id),
-    ["team:alpha", "project:p1", "agent:w1", "agent:w2"],
+    ["project:p1"],
   );
-  // A team with no readable own scope can still aggregate readable descendants.
+  // A team with a missing own scope can still aggregate its direct children.
   const unreadableTeam = parseKnowledgeHierarchy({
     ...sampleRaw(),
     teams: [
@@ -345,49 +353,53 @@ test("aggregate scopes: subtree ∩ readable catalog; own scope not required; hu
     ],
   }).teams[0];
   assert.deepEqual(
-    hierarchyAggregateScopes(unreadableTeam, map).map((s) => s.id),
-    ["project:p1", "agent:w1", "agent:w2"],
+    hierarchyAggregateNextScopes(unreadableTeam, map).map((s) => s.id),
+    ["project:p1"],
+  );
+  // Mixed direct children (project + agent): only direct children, no
+  // grandchildren under the project.
+  const mixedTeam = { ...team, children: [project, w1] };
+  assert.deepEqual(
+    hierarchyAggregateNextScopes(mixedTeam, map).map((s) => s.id),
+    ["project:p1", "agent:w1"],
   );
 });
 
-test("data plane filters aggregate scopes: PC / ReMe / all", () => {
+test("data plane filters next-level aggregate scopes: PC / ReMe / all", () => {
   const hierarchy = parseKnowledgeHierarchy(sampleRaw());
   const map = scopeById(scopes);
   const human = hierarchy.humans[0];
   const team = human.children[0];
   const project = team.children[0];
+  const w1 = project.children[1];
+  const mixedTeam = { ...team, children: [project, w1] };
   assert.deepEqual(
-    hierarchyAggregateScopes(team, map, "pc").map((s) => s.id),
-    ["team:alpha", "project:p1"],
-  );
-  assert.deepEqual(
-    hierarchyAggregateScopes(team, map, "reme").map((s) => s.id),
-    ["agent:w1", "agent:w2"],
-  );
-  assert.deepEqual(
-    hierarchyAggregateScopes(team, map, "all").map((s) => s.id),
-    ["team:alpha", "project:p1", "agent:w1", "agent:w2"],
-  );
-  assert.deepEqual(
-    hierarchyAggregateScopes(project, map, "pc").map((s) => s.id),
+    hierarchyAggregateNextScopes(mixedTeam, map, "pc").map((s) => s.id),
     ["project:p1"],
   );
   assert.deepEqual(
-    hierarchyAggregateScopes(project, map, "reme").map((s) => s.id),
+    hierarchyAggregateNextScopes(mixedTeam, map, "reme").map((s) => s.id),
+    ["agent:w1"],
+  );
+  assert.deepEqual(
+    hierarchyAggregateNextScopes(mixedTeam, map, "all").map((s) => s.id),
+    ["project:p1", "agent:w1"],
+  );
+  // Project's direct agents are ReMe; under PC there is no next-level scope.
+  assert.deepEqual(hierarchyAggregateNextScopes(project, map, "pc"), []);
+  assert.deepEqual(
+    hierarchyAggregateNextScopes(project, map, "reme").map((s) => s.id),
     ["agent:w1", "agent:w2"],
   );
   // Human itself is never an aggregate target; its child team can be.
+  assert.deepEqual(hierarchyAggregateNextScopes(human, map, "all"), []);
   assert.deepEqual(
-    hierarchyAggregateScopes(human, map, "all"),
-    [],
-  );
-  assert.deepEqual(
-    hierarchyAggregateScopes(
+    hierarchyAggregateNextScopes(
       human.children[0] as KnowledgeHierarchyNode,
       map,
       "reme",
     ).map((s) => s.id),
-    ["agent:w1", "agent:w2"],
+    [],
   );
 });
 
@@ -434,10 +446,19 @@ test("container/aggregate: team atp2 (own scope absent) → agent atp2-133850-le
   );
   assert.equal(firstUsableHierarchyRootNode(hierarchy.teams, map, "pc"), null);
   assert.deepEqual(
-    hierarchyAggregateScopes(team, map, "reme").map((s) => s.id),
+    hierarchyAggregateNextScopes(team, map, "reme").map((s) => s.id),
     ["agent:atp2-133850-lead"],
   );
-  assert.deepEqual(hierarchyAggregateScopes(team, map, "pc"), []);
+  assert.deepEqual(hierarchyAggregateNextScopes(team, map, "pc"), []);
+  // ReMe default auto-drills to the readable agent instead of stopping at
+  // the empty team; PC has no openable content.
+  const defaultValue = pickDefaultHierarchySelection(hierarchy, map, "reme");
+  assert.deepEqual(
+    defaultValue?.chain.map((n) => n.id),
+    ["atp2-133850-team", "atp2-133850-lead"],
+  );
+  assert.equal(defaultValue?.scope, "agent:atp2-133850-lead");
+  assert.equal(pickDefaultHierarchySelection(hierarchy, map, "pc"), null);
   // A human without its own scope remains navigable to its child team.
   const humanHierarchy = parseKnowledgeHierarchy({
     humans: [
@@ -463,15 +484,58 @@ test("container/aggregate: team atp2 (own scope absent) → agent atp2-133850-le
   });
   const human = humanHierarchy.humans[0];
   assert.equal(isHierarchyNodeSelectable(human, map, "reme"), true);
-  assert.deepEqual(hierarchyAggregateScopes(human, map, "reme"), []);
+  assert.deepEqual(hierarchyAggregateNextScopes(human, map, "reme"), []);
   assert.deepEqual(
-    hierarchyAggregateScopes(
+    hierarchyAggregateNextScopes(
       human.children[0] as KnowledgeHierarchyNode,
       map,
       "reme",
     ).map((s) => s.id),
     ["agent:atp2-133850-lead"],
   );
+});
+
+test("default selection: own-openable top-level first, else auto-drill to first openable descendant", () => {
+  const hierarchy = parseKnowledgeHierarchy(sampleRaw());
+  const map = scopeById(scopes);
+  const all = pickDefaultHierarchySelection(hierarchy, map, "all");
+  assert.equal(all?.root, "teams");
+  assert.deepEqual(all?.chain.map((n) => n.id), ["alpha"]);
+  assert.equal(all?.scope, "team:alpha");
+  // ReMe: no top-level own ReMe scope → auto-drill to the first openable agent.
+  const reme = pickDefaultHierarchySelection(hierarchy, map, "reme");
+  assert.equal(reme?.root, "teams");
+  assert.deepEqual(reme?.chain.map((n) => n.id), ["alpha", "p1", "w1"]);
+  assert.equal(reme?.scope, "agent:w1");
+  // A later top-level object with an own openable scope beats an earlier
+  // container whose own scope is missing.
+  const alphaNoOwn = { ...hierarchy.teams[0], scopeId: "team:not-in-catalog" };
+  const beta = {
+    ...hierarchy.teams[0],
+    id: "beta",
+    label: "beta",
+    scopeId: "team:beta",
+    children: [],
+  };
+  const twoTeams = parseKnowledgeHierarchy({
+    ...sampleRaw(),
+    teams: [alphaNoOwn, beta],
+  });
+  const twoMap = scopeById([
+    ...scopes.filter((s) => s.id !== "team:alpha"),
+    scope("team:beta", "team"),
+  ]);
+  const picked = pickDefaultHierarchySelection(twoTeams, twoMap, "all");
+  assert.equal(picked?.root, "teams");
+  assert.deepEqual(picked?.chain.map((n) => n.id), ["beta"]);
+  assert.equal(picked?.scope, "team:beta");
+  // Own-openable priority crosses roots: a human own scope is chosen before
+  // falling back to a team's readable descendant.
+  const noTeamOwn = scopeById(scopes.filter((s) => s.id !== "team:alpha"));
+  const humanOwn = pickDefaultHierarchySelection(hierarchy, noTeamOwn, "all");
+  assert.equal(humanOwn?.root, "humans");
+  assert.deepEqual(humanOwn?.chain.map((n) => n.id), ["alice"]);
+  assert.equal(humanOwn?.scope, "human:alice");
 });
 
 test("labels + roots expose controller kind/dataPlane fields", () => {
@@ -606,6 +670,9 @@ test("feature-detect wiring: KnowledgeBase imports hierarchy and keeps legacy fl
   assert.match(page, /loadHierarchy\(true\)/);
   assert.match(page, /hierarchyPlane/);
   assert.match(page, /hierarchyNodeOwnScopeSelectable/);
+  assert.match(page, /pickDefaultHierarchySelection/);
+  assert.match(page, /defaultHierarchyChainForNodes/);
+  assert.match(page, /firstOpenableHierarchyPath/);
   // The legacy .312 selector remains in the non-hierarchy branch.
   assert.match(page, /tr\("数据面"\)/);
   assert.match(page, /tr\("归属类型"\)/);
@@ -614,7 +681,16 @@ test("feature-detect wiring: KnowledgeBase imports hierarchy and keeps legacy fl
   assert.match(api, /agentteams-proxy\/knowledge\/hierarchy/);
   assert.match(api, /force=1/);
   // Data-plane selector restored at the top of the cascade; aggregation is
-  // filtered by the current plane (PC / ReMe / all).
+  // per row for the immediate next level, filtered by the current plane.
   assert.match(selector, /tr\("数据面"\)/);
-  assert.match(selector, /hierarchyAggregateScopes\(current, scopesMap, plane\)/);
+  assert.match(selector, /hierarchyAggregateNextScopes\(node, scopesMap, plane\)/);
+  assert.match(selector, /renderAggregateToggle/);
+  // Responsive rows: labels no longer use a fixed 64px width, selects flex,
+  // and rows wrap instead of overflowing.
+  assert.match(selector, /flexWrap: "wrap"/);
+  assert.match(selector, /flex: "1 1 260px"/);
+  assert.doesNotMatch(selector, /minWidth: 300/);
+  assert.doesNotMatch(selector, /width: 64/);
+  assert.doesNotMatch(selector, /退出聚合/);
+  assert.match(selector, /仅分组/);
 });

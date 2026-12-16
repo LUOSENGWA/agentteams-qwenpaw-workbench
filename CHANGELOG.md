@@ -1,3 +1,13 @@
+## 0.5.2-beta9.320（2026-12-16）：KB 行内“聚合下一级”与自适应级联
+
+- **聚合交互重构（按用户原话：只聚合该行选中节点的下一级）**：级联为 数据面 → 归属 → 具体对象（team/human/project）→ 下一级 → …。从具体对象行（L3）起，每个有选中节点的行内并排放一个「聚合/聚合中」开关；打开后聚合**该行选中节点的即时 children** 中在 `/knowledge/scopes` 可读、且匹配当前数据面的 scopes。**不是整棵子树**：例如 team 行只聚合直接 project/agent 子级（project 下的 agent 不在内），project 行聚合其直接 agent；这条在测试中明确锁定。下一级无 children 时开关不显示；有 children 但当前数据面无可用下一级 scope 时开关禁用；human 行不显示聚合开关，human 下 team/project/agent 行正常。
+- **行内聚合状态机**：任意时刻全局最多一个行内聚合；打开某行后该行下一级及更深选择器禁用（保留当前值，关闭即恢复）；当前行开关是唯一“退出”入口，已移除底部单独「聚合/退出聚合」按钮及聚合提示条上的「退出聚合」按钮（legacy 平铺筛选仍保留其聚合勾选）。聚合开启时数据面、归属、上层/当前行选择器仍可用；任何这些选择变化或归属/数据面变化都会先自动关闭聚合（避免无效节点）。上层行的开关可切换聚合目标（仍保证一个 active）；更下层开关禁用。聚合视图继续沿用 .312 的 tree+graph 合并/去重/部分失败逻辑，搜索与 scope 内搜索按现有规则禁用。
+- **容器标签**：human/team/project 自身 scope 未索引、不可读、缺失或当前数据面不可打开时，不再显示「不可读 / 未索引」，而显示「仅分组」（英文 Grouping only）；只有叶子 agent 才显示「不可读 / 未索引 / 当前数据面不可选」，project_node 仍为「仅展示」。可导航容器仍保持可选、可下钻。
+- **默认/空态**：默认选择改为优先找顶层对象自身 scope 在当前数据面可打开者；若全局都没有，则选有可读子孙的容器并自动下钻到第一个**可打开**的子孙 scope（避免主区空白；只有可读但未索引时停在容器并显示下一级选项/提示）。ReMe 面默认会落到可打开 agent；atp2 自身无 scope 时不再默认停在空 team。remembered scope 仍要求整条路径可导航且末端 own scope 可打开。归属切换与数据面切换也使用同一优先策略（数据面切换会保留可导航容器前缀，并在无 own scope 时自动下钻到新数据面的第一个可打开子孙）。
+- **自适应布局**：去掉标签固定 64px、对象 select 固定 minWidth 300、数据面/归属固定 130/170 宽度；行改为 flexWrap + gap + minWidth:0，标签按内容自适应，长选择器 flex 伸缩（maxWidth 100%），聚合开关 flexShrink:0 与选择器同排；窄屏整体换行/堆叠。DOM/行结构与 select 样式已在 jsdom 测试中断言（flex wrap、flex 样式、不再有固定宽度）；未做真实视觉截图回归。
+- **测试**：`knowledge-hierarchy.test.mts` 16 项（行内“下一级”聚合与即时 children 边界、PC/ReMe/All 过滤、team atp2 → agent → team 聚合、默认 own-openable 优先/自动下钻、数据面链）；`knowledge-hierarchy-selector.test.mts` jsdom 交互（行内开关、下一级/更深 select 禁用、最多一个与切换、上层选择/归属/数据面自动关闭、human 无开关、容器「仅分组」标签、自适应结构、空态）；node `.mts` 全套 **227/227**；i18n gate `DICT=4133 使用=3361 缺=0 重=0`；vitest-gate 8/8；`vite build` 821 modules / 4,300.25 kB；BFF 未改（Python 选定回归沿用 94 passed）。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.320；dist rebuilt。
+
 ## 0.5.2-beta9.319（2026-12-16）：修复 KB 容器导航/团队聚合/数据面回归
 
 - **恢复数据面选择器**：层级级联顶部重新提供「数据面」下拉（全部 / PC / ReMe）。PC = human/team/project 的 PC scopes；ReMe = agent scopes；全部 = 两者。数据面用于过滤“自身可打开 scope”和聚合集合（以及叶子节点的可选性），不再作为平铺筛选。

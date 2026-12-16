@@ -1,10 +1,12 @@
 // Cascade selector interaction contract (jsdom + native <select> antd stub):
-// - one Select per relationship level: entry kind → object → next level(s);
+// - one Select per relationship level: plane → affiliation → object → children;
 // - changing an upper level resets lower selections;
 // - mixed-kind children are grouped with kind labels;
-// - unreadable/unindexed/project_node options are disabled;
-// - aggregate is a single action for the deepest selected node (team/project/
-//   agent only; human and project_node never).
+// - unreadable/unindexed/project_node leaf options are disabled; containers
+//   without their own scope remain navigable and are labelled "仅分组";
+// - from the object level onward each selected row toggles aggregation of its
+//   immediate next level; the next and deeper selects are disabled while on;
+// - at most one row aggregates; human rows never aggregate.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,8 +17,10 @@ import { build } from "esbuild";
 import { JSDOM } from "jsdom";
 
 import {
-  firstUsableHierarchyRootNode,
+  defaultHierarchyChainForNodes,
+  firstOpenableHierarchyPath,
   hierarchyPathForScope,
+  hierarchyScopeForChain,
   parseKnowledgeHierarchy,
   scopeById,
   truncateHierarchyChainForPlane,
@@ -173,7 +177,7 @@ const scopes: KnowledgeScope[] = [
   scope("agent:atp2-133850-lead", "agent"),
 ];
 
-test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, disabled, aggregate current node", async () => {
+test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, labels, row-level next-level aggregation", async () => {
   // ── jsdom + host shims ───────────────────────────────────────────
   const dom = new JSDOM("<!doctype html><html><body></body></html>", {
     url: "http://localhost/",
@@ -265,6 +269,7 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, disa
         "data-show-search": p.showSearch === true ? "1" : "0",
         "data-option-filter": String(p.optionFilterProp || ""),
         "data-placeholder": String(p.placeholder || ""),
+        style: p.style,
         disabled: p.disabled === true || undefined,
         value,
         onChange: (event: { target: { value: string } }) => {
@@ -287,6 +292,9 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, disa
       "button",
       {
         "data-stub": "button",
+        "data-aggregate-node": p["data-aggregate-node"] as string | undefined,
+        "aria-pressed": p["aria-pressed"] as boolean | undefined,
+        style: p.style,
         type: "button",
         disabled: p.disabled === true || undefined,
         onClick: p.onClick as (() => void) | undefined,
@@ -346,16 +354,27 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, disa
       const [rootKind, setRootKind] = React.useState("teams");
       const [plane, setPlane] = React.useState("all");
       const [selected, setSelected] = React.useState("agent:w1");
+      const [aggregateNode, setAggregateNode] = React.useState<unknown>(null);
       const onRootChange = (next: "teams" | "humans" | "projects") => {
         setRootKind(next);
-        const node = firstUsableHierarchyRootNode(
+        setAggregateNode(null);
+        const chain = defaultHierarchyChainForNodes(
           hierarchy[next],
           scopesMap,
           plane,
         );
-        setSelected(node?.scopeId || "");
+        setSelected(
+          chain.length > 0 ? chain[chain.length - 1].scopeId || "" : "",
+        );
       };
-      const onPlaneChange = (next: "all" | "pc" | "reme") => setPlane(next);
+      const onPlaneChange = (next: "all" | "pc" | "reme") => {
+        setPlane(next);
+        setAggregateNode(null);
+      };
+      const onSelectNode = (node: { scopeId?: string | null }) => {
+        setSelected(node.scopeId || "");
+        setAggregateNode(null);
+      };
       return React.createElement(Selector, {
         hierarchy,
         scopes,
@@ -364,11 +383,10 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, disa
         plane,
         onPlaneChange,
         selectedNodeScope: selected,
-        onSelectNode: (node: { scopeId?: string | null }) =>
-          setSelected(node.scopeId || ""),
-        aggregateActive: false,
-        onAggregate: noop,
-        onClearAggregate: noop,
+        onSelectNode,
+        aggregateNode,
+        onAggregate: (node: unknown) => setAggregateNode(node),
+        onClearAggregate: () => setAggregateNode(null),
       });
     }
 
@@ -383,16 +401,27 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, disa
       Array.from(select.querySelectorAll("option"));
     const opt = (select: HTMLSelectElement, includes: string) =>
       options(select).find((o) => (o.textContent || "").includes(includes));
-    const button = (text: string) =>
+    const aggregateButton = (nodeId: string) =>
       (Array.from(container.querySelectorAll("button")) as HTMLButtonElement[]).find(
-        (b) => (b.textContent || "").trim() === text,
+        (b) => b.getAttribute("data-aggregate-node") === nodeId,
       );
+    const activeAggregates = () =>
+      Array.from(
+        container.querySelectorAll('button[aria-pressed="true"]'),
+      ) as HTMLButtonElement[];
     const change = async (index: number, value: string) => {
       await act(async () => {
         const select = selects()[index];
         assert.ok(select, `select #${index} exists`);
         select.value = value;
         select.dispatchEvent(new win.Event("change", { bubbles: true }));
+      });
+    };
+    const clickAggregate = async (nodeId: string) => {
+      const btn = aggregateButton(nodeId);
+      assert.ok(btn, `aggregate toggle for ${nodeId}`);
+      await act(async () => {
+        btn!.click();
       });
     };
 
@@ -411,6 +440,12 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, disa
     assert.equal(selects()[3].value, "0", "Project One selected at next level");
     assert.equal(selects()[4].value, "1", "w1 selected at agent level");
 
+    // Responsive structure: flexible selects inside wrapping rows, no fixed
+    // width/minWidth on the long select.
+    assert.match(selects()[2].style.flex, /1 1 260px/);
+    assert.equal(selects()[2].style.width, "");
+    assert.equal(selects()[2].parentElement?.style.flexWrap, "wrap");
+
     const groups = Array.from(
       selects()[4].querySelectorAll("optgroup"),
     ).map((g) => g.getAttribute("label"));
@@ -424,78 +459,119 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, disa
     const secret = opt(selects()[4], "secret");
     assert.ok(secret && secret.textContent?.includes("不可读"));
     assert.equal(secret?.disabled, true);
-    assert.ok(button("聚合"), "aggregate button for current agent w1");
-    assert.equal(button("聚合")?.disabled, false);
+    // Container labels without an own openable scope say "仅分组", not
+    // "不可读"; teammate groups and leaf agents keep their leaf status.
+    const atp2Label = opt(selects()[2], "atp2-133850-team");
+    assert.ok(atp2Label && atp2Label.textContent?.includes("仅分组"));
+    assert.doesNotMatch(atp2Label?.textContent || "", /不可读/);
 
-    // Change level-2 object to Beta (no children): lower levels vanish.
+    // Row toggles: Alpha (next level = project), p1 (next level = agents),
+    // no toggle for Beta (no children) or leaf agent w1.
+    assert.ok(aggregateButton("alpha"));
+    assert.equal(aggregateButton("alpha")?.disabled, false);
+    assert.equal(aggregateButton("beta"), undefined);
+    assert.ok(aggregateButton("p1"));
+    assert.equal(aggregateButton("p1")?.disabled, false);
+    assert.equal(aggregateButton("w1"), undefined);
+    assert.equal(activeAggregates().length, 0);
+
+    // p1 aggregates its immediate next level (agents); the next-level
+    // selector is disabled, while the row above stays usable.
+    await clickAggregate("p1");
+    assert.equal(activeAggregates().length, 1);
+    assert.equal(aggregateButton("p1")?.textContent?.trim(), "聚合中");
+    assert.equal(aggregateButton("p1")?.getAttribute("aria-pressed"), "true");
+    assert.equal(selects()[2].disabled, false);
+    assert.equal(selects()[3].disabled, false);
+    assert.equal(selects()[4].disabled, true);
+    // Turn it off: the cascade recovers.
+    await clickAggregate("p1");
+    assert.equal(activeAggregates().length, 0);
+    assert.equal(selects()[4].disabled, false);
+
+    // Switching to an upper row's toggle cannot leave two active.
+    await clickAggregate("p1");
+    await clickAggregate("alpha");
+    assert.equal(activeAggregates().length, 1);
+    assert.equal(aggregateButton("alpha")?.textContent?.trim(), "聚合中");
+    assert.equal(aggregateButton("p1")?.textContent?.trim(), "聚合");
+    assert.equal(aggregateButton("p1")?.disabled, true);
+    assert.equal(selects()[3].disabled, true);
+    assert.equal(selects()[4].disabled, true);
+
+    // Changing an upper scope selection closes aggregation automatically.
     await change(2, "1");
+    assert.equal(aggregateButton("alpha"), undefined);
+    assert.equal(aggregateButton("beta"), undefined);
+    assert.equal(activeAggregates().length, 0);
     assert.equal(selects().length, 3);
     assert.equal(selects()[2].value, "1");
-    assert.ok(button("聚合"), "team Beta can still aggregate");
-    assert.equal(button("聚合")?.disabled, false);
 
-    // Go back to Alpha: the lower selects reappear empty (reset).
+    // Re-select Alpha; activating then switching affiliation closes it.
     await change(2, "0");
     assert.equal(selects().length, 4);
-    assert.equal(selects()[2].value, "0");
-    assert.equal(selects()[3].value, "", "project level reset after changing team");
-
-    await change(3, "0");
-    assert.equal(selects().length, 5);
-    assert.equal(selects()[3].value, "0");
-    assert.equal(selects()[4].value, "", "agent level reset after changing project");
-
-    await change(4, "1");
-    assert.equal(selects().length, 5);
-    assert.equal(selects()[4].value, "1");
-    assert.ok(button("聚合"));
-
-    // Root change to humans: Alice selected, no aggregate button (human).
+    await clickAggregate("alpha");
     await change(1, "humans");
-    assert.equal(selects().length, 4);
-    assert.equal(selects()[2].value, "0");
-    assert.equal(selects()[3].value, "", "team level reset after changing root");
-    assert.match(container.textContent || "", /Alice/);
-    assert.equal(button("聚合"), undefined, "human node itself is not aggregatable");
-
-    // Human's child team is aggregatable.
-    await change(3, "0");
+    assert.equal(activeAggregates().length, 0);
     assert.equal(selects().length, 5);
-    assert.ok(button("聚合"));
-    assert.equal(button("聚合")?.disabled, false);
+    const aliceLabel = opt(selects()[2], "Alice");
+    assert.ok(aliceLabel && aliceLabel.textContent?.includes("仅分组"));
+    assert.doesNotMatch(aliceLabel?.textContent || "", /不可读/);
+    // Human row has no aggregation; the child team row does.
+    assert.equal(aggregateButton("alice"), undefined);
+    assert.ok(aggregateButton("alpha"));
+    assert.equal(aggregateButton("alpha")?.disabled, false);
+    assert.match(container.textContent || "", /Alice \/ Alpha/);
 
-    // Root change to projects: auto-select first project; aggregate available.
+    // Root projects: auto-select the own-openable project; its next-level
+    // agent row toggle is available.
     await change(1, "projects");
     assert.equal(selects().length, 4);
     assert.equal(selects()[2].value, "0");
-    assert.ok(button("聚合"));
+    assert.ok(aggregateButton("p1"));
+    assert.equal(aggregateButton("p1")?.disabled, false);
 
-    // ReMe data plane + a team whose own scope is absent: container navigates
-    // to its readable agent and can aggregate that ReMe descendant.
-    const aggregated: string[] = [];
+    // ReMe data plane + a team whose own scope is absent: select the team,
+    // drill to its readable agent, then turn on the team row's aggregate.
+    const atp2Aggregated: string[] = [];
     function DataPlaneHarness() {
       const [rootKind, setRootKind] = React.useState("teams");
       const [plane, setPlane] = React.useState("reme");
       const [selected, setSelected] = React.useState("team:atp2-133850-team");
+      const [aggregateNode, setAggregateNode] = React.useState<unknown>(null);
       const onRootChange = (next: "teams" | "humans" | "projects") => {
         setRootKind(next);
-        const node = firstUsableHierarchyRootNode(hierarchy[next], scopesMap, plane);
-        setSelected(node?.scopeId || "");
+        setAggregateNode(null);
+        const chain = defaultHierarchyChainForNodes(hierarchy[next], scopesMap, plane);
+        setSelected(chain.length ? chain[chain.length - 1].scopeId || "" : "");
       };
       const onPlaneChange = (next: "all" | "pc" | "reme") => {
         setPlane(next);
-        const path = hierarchyPathForScope(
-          hierarchy,
-          rootKind,
-          selected,
-        );
-        const kept = truncateHierarchyChainForPlane(path, scopesMap, next);
+        setAggregateNode(null);
+        const path = hierarchyPathForScope(hierarchy, rootKind, selected);
+        let kept = truncateHierarchyChainForPlane(path, scopesMap, next);
+        if (
+          kept.length > 0 &&
+          !hierarchyScopeForChain(kept, scopesMap, next)
+        ) {
+          const last = kept[kept.length - 1];
+          const desc = firstOpenableHierarchyPath(last.children, scopesMap, next);
+          if (desc.length > 0) kept = [...kept, ...desc];
+        }
         if (kept.length > 0) {
           setSelected(kept[kept.length - 1].scopeId || "");
         } else {
-          const node = firstUsableHierarchyRootNode(hierarchy[rootKind], scopesMap, next);
-          setSelected(node?.scopeId || "");
+          const chain = defaultHierarchyChainForNodes(
+            hierarchy[rootKind],
+            scopesMap,
+            next,
+          );
+          setSelected(chain.length ? chain[chain.length - 1].scopeId || "" : "");
         }
+      };
+      const onSelectNode = (node: { scopeId?: string | null }) => {
+        setSelected(node.scopeId || "");
+        setAggregateNode(null);
       };
       return React.createElement(Selector, {
         hierarchy,
@@ -505,11 +581,13 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, disa
         plane,
         onPlaneChange,
         selectedNodeScope: selected,
-        onSelectNode: (node: { scopeId?: string | null }) =>
-          setSelected(node.scopeId || ""),
-        aggregateActive: false,
-        onAggregate: (node: { id: string }) => aggregated.push(node.id),
-        onClearAggregate: noop,
+        onSelectNode,
+        aggregateNode,
+        onAggregate: (node: { id: string }) => {
+          atp2Aggregated.push(node.id);
+          setAggregateNode(node);
+        },
+        onClearAggregate: () => setAggregateNode(null),
       });
     }
     await act(async () => {
@@ -517,29 +595,35 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, disa
     });
     assert.equal(selects()[0].value, "reme");
     assert.equal(selects()[2].value, "2", "atp2 team selected at object level");
+    const atp2LabelReme = opt(selects()[2], "atp2-133850-team");
+    assert.ok(atp2LabelReme && atp2LabelReme.textContent?.includes("仅分组"));
     const leadOption = opt(selects()[3], "atp2-133850-lead");
     assert.ok(leadOption && leadOption.textContent?.includes("ReMe"));
     assert.equal(leadOption?.disabled, false);
-    assert.ok(button("聚合"));
-    assert.equal(button("聚合")?.disabled, false);
-    await act(async () => {
-      button("聚合")?.click();
-    });
-    assert.deepEqual(aggregated, ["atp2-133850-team"]);
 
-    // Select the readable agent, then switch to PC: the leaf is filtered out
-    // and the team container remains; its PC aggregate set is empty.
+    // team atp2 (own scope absent) → agent atp2-133850-lead → the team row's
+    // aggregate toggle aggregates its next-level agent scopes.
     await change(3, "0");
     assert.match(container.textContent || "", /atp2-133850-team \/ atp2-133850-lead/);
+    assert.ok(aggregateButton("atp2-133850-team"));
+    await clickAggregate("atp2-133850-team");
+    assert.deepEqual(atp2Aggregated, ["atp2-133850-team"]);
+    assert.equal(activeAggregates().length, 1);
+    assert.equal(selects()[3].disabled, true);
+    assert.equal(selects()[0].disabled, false);
+
+    // Switch to PC while aggregating: aggregate closes, the agent is filtered
+    // out, and the team's next-level PC aggregate set is empty.
     await change(0, "pc");
+    assert.equal(activeAggregates().length, 0);
     assert.equal(selects()[0].value, "pc");
     assert.equal(selects().length, 4);
     const leadPc = opt(selects()[3], "atp2-133850-lead");
     assert.ok(leadPc);
     assert.equal(leadPc?.disabled, true);
     assert.match(leadPc?.textContent || "", /当前数据面不可选/);
-    assert.ok(button("聚合"));
-    assert.equal(button("聚合")?.disabled, true);
+    assert.ok(aggregateButton("atp2-133850-team"));
+    assert.equal(aggregateButton("atp2-133850-team")?.disabled, true);
 
     // Empty entry: projects empty → empty hint, no object select.
     const emptyHierarchy = parseKnowledgeHierarchy({
@@ -565,7 +649,7 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, disa
         selectedNodeScope: selected,
         onSelectNode: (node: { scopeId?: string | null }) =>
           setSelected(node.scopeId || ""),
-        aggregateActive: false,
+        aggregateNode: null,
         onAggregate: noop,
         onClearAggregate: noop,
       });
@@ -575,7 +659,7 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, disa
     });
     assert.equal(selects().length, 2);
     assert.match(container.textContent || "", /该入口下没有可见资源/);
-    assert.equal(button("聚合"), undefined);
+    assert.equal(container.querySelectorAll("button").length, 0);
   } finally {
     if (root) {
       await act(async () => root!.unmount());

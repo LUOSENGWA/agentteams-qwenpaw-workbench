@@ -73,10 +73,10 @@ export const kbDict: Record<string, { en: string }> = {
   "项目节点": { en: "Project node" },
   "不可读": { en: "Not accessible" },
   "仅展示": { en: "Display only" },
+  "仅分组": { en: "Grouping only" },
   "聚合中": { en: "Aggregating" },
-  "退出聚合": { en: "Exit aggregate" },
-  "该节点子树下没有可聚合的 scope": {
-    en: "No scopes to aggregate in this node's subtree",
+  "该节点下一级没有可聚合的 scope": {
+    en: "No scopes to aggregate at this node's next level",
   },
   "该入口下没有可见资源": {
     en: "No visible resources under this entry",
@@ -94,6 +94,9 @@ export const kbDict: Record<string, { en: string }> = {
   },
   "当前数据面下没有可打开的知识库 scope": {
     en: "No KB scope can be opened under the current data plane",
+  },
+  "聚合模式：当前行聚合其下一级可读 scope；下一级及更深选择器、scope 内搜索暂不可用；关闭该行聚合开关后恢复级联。": {
+    en: "Aggregate mode: this row aggregates readable scopes at its next level. Deeper selectors and scope search are unavailable; turn off this row's aggregate switch to restore the cascade.",
   },
   "聚合模式下不可搜索": { en: "Search is unavailable in aggregate mode" },
   "当前 scope 不在筛选内，已切换到 {id}": {
