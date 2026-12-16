@@ -456,4 +456,61 @@ export const chatDict: Record<string, { en: string }> = {
   "重发": { en: "Resend" },
   "重发失败消息": { en: "Resend failed message" },
   "移除失败消息": { en: "Remove failed message" },
+  // ── 网关 Provider/Route 表单字段与只读详情、模型目录提示 ──
+  "1-40 位小写字母/数字/连字符，首尾为字母或数字": {
+    en: "1-40 lowercase letters, digits or hyphens; must start and end with a letter or digit",
+  },
+  "Provider 名称只能使用 1-40 位小写字母/数字/连字符，且首尾必须是字母或数字": {
+    en: "Provider name must be 1-40 lowercase letters, digits or hyphens, starting and ending with a letter or digit",
+  },
+  "高级 rawConfigs 必须是 JSON 对象": { en: "Advanced rawConfigs must be a JSON object" },
+  "高级 rawConfigs（JSON，可选；仅未结构化字段）": {
+    en: "Advanced rawConfigs (JSON, optional; unstructured fields only)",
+  },
+  "保留并编辑未列出的 Higress rawConfigs 字段（如 customSettings、类型专属字段）；openaiCustomUrl/pathPrefix/modelMapping 由上方控件管理。": {
+    en: "Preserve and edit Higress rawConfigs fields not listed above (e.g. customSettings, type-specific fields); openaiCustomUrl/pathPrefix/modelMapping are managed by the controls above.",
+  },
+  "仅 OpenAI 类型使用 Base URL/路径前缀；其他类型的专属字段请写在下方的 rawConfigs JSON。": {
+    en: "Base URL/path prefix apply to OpenAI providers only; put type-specific fields in the rawConfigs JSON below.",
+  },
+  "最少连续失败次数（令牌不可用阈值）": { en: "Min consecutive failures to mark a token down" },
+  "最少连续成功次数（令牌恢复阈值）": { en: "Min consecutive successes to mark a token up" },
+  "健康检测间隔（毫秒）": { en: "Health-check interval (ms)" },
+  "健康检测超时（毫秒）": { en: "Health-check timeout (ms)" },
+  "启用令牌故障转移时需填写完整阈值与超时": {
+    en: "Fill in all thresholds and timeouts when token failover is enabled",
+  },
+  "已配置 {n} 个凭据": { en: "{n} credentials configured" },
+  "上游权重总和必须为 100": { en: "Upstream weights must sum to 100" },
+  "授权 Consumer（可选，可多选/输入）": { en: "Allowed consumers (optional; select or type)" },
+  "选择或输入 Consumer 名称": { en: "Select or type a consumer name" },
+  "Controller 未开放降级配置写入（AGENTTEAMS_HIGRESS_FALLBACK_CONFIG_WRITE_ENABLED）；编辑并保存路由会移除现有 fallbackConfig。": {
+    en: "Controller has not enabled fallback config writes (AGENTTEAMS_HIGRESS_FALLBACK_CONFIG_WRITE_ENABLED); saving a route removes its existing fallbackConfig.",
+  },
+  "Controller 未开放降级配置写入；保存路由将移除现有 fallbackConfig，且本表单不编辑降级策略。": {
+    en: "Controller has not enabled fallback config writes; saving the route removes its existing fallbackConfig, and this form does not edit fallback strategy.",
+  },
+  "现有降级配置将保留（本表单不编辑降级策略）。": {
+    en: "The existing fallback config will be preserved (this form does not edit it).",
+  },
+  "端点": { en: "Endpoint" },
+  "凭据": { en: "Credentials" },
+  "模型匹配": { en: "Model predicates" },
+  "降级策略": { en: "Fallback strategy" },
+  "Controller 网关管理 API（读写）": { en: "Controller gateway API (read/write)" },
+  "网关管理（读写）": { en: "Gateway management (read/write)" },
+  "添加/编辑/删除经网关管理面透传到 Higress（Controller 网关管理 API 优先，旧版回退 Higress Console 会话）": {
+    en: "Add/edit/delete are passed through the gateway management surface to Higress (Controller gateway API first, falling back to a legacy Higress Console session)",
+  },
+  "当前数据来自 Controller 只读路由目录；编辑/删除需要可用的 Controller 网关管理权限或 Higress Console 会话": {
+    en: "This data comes from the Controller read-only route catalog; editing/deleting needs Controller gateway management access or a Higress Console session",
+  },
+  "模型网关数据不可用——网关管理凭据未配置且 Controller 版本过旧（需含 #1242 路由目录端点）": {
+    en: "Model gateway data unavailable — no gateway management credentials, and the Controller is too old (needs the #1242 route-catalog endpoint)",
+  },
+  "模型目录暂不可用：无法校验或新增 Provider/模型，仅可保留或移除现有授权": {
+    en: "Model catalog unavailable: cannot validate or add providers/models; existing grants can only be kept or removed",
+  },
+  "降级配置可写": { en: "Fallback config writable" },
+  "降级配置只读": { en: "Fallback config read-only" },
 };

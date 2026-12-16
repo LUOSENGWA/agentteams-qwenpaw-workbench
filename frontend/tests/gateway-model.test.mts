@@ -1,0 +1,298 @@
+// Gateway provider/route form contract tests (node --test; pure modules).
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+  PROVIDER_TYPE_VALUES,
+  buildProviderRawConfigs,
+  extractProviderRawExtras,
+  fallbackConfigWritableOf,
+  isValidProviderConnectionId,
+  mergeRouteUpdate,
+  mergeTokenFailoverConfig,
+  parseJsonRecord,
+  parseMappings,
+  parseModelPredicates,
+  providerEndpointSummary,
+  providerRequiresToken,
+  routeCredentialTypes,
+  sanitizeProviderForDisplay,
+  upstreamWeightsValid,
+} from "../src/lib/gatewayModel.ts";
+import { resolveModelGateway } from "../src/lib/modelGatewayResolution.ts";
+
+test("provider type list mirrors Higress SDK (31 types incl. ai360/deepl)", () => {
+  assert.equal(PROVIDER_TYPE_VALUES.length, 31);
+  assert.equal(new Set(PROVIDER_TYPE_VALUES).size, 31);
+  assert.ok(PROVIDER_TYPE_VALUES.includes("ai360"));
+  assert.ok(PROVIDER_TYPE_VALUES.includes("deepl"));
+});
+
+test("provider names follow the Controller model-connection contract", () => {
+  assert.equal(isValidProviderConnectionId("deepseek-cloud"), true);
+  assert.equal(isValidProviderConnectionId("a"), true);
+  assert.equal(isValidProviderConnectionId("Has_Upper"), false);
+  assert.equal(isValidProviderConnectionId("-leading"), false);
+  assert.equal(isValidProviderConnectionId("a".repeat(41)), false);
+});
+
+test("mapping / model predicate text parsers keep their input contract", () => {
+  assert.deepEqual(parseMappings("a=b\n ~x.*=y \n* = fallback\nbadline"), {
+    a: "b",
+    "~x.*": "y",
+    "*": "fallback",
+  });
+  assert.deepEqual(parseModelPredicates("EQUAL:qwen\nPRE:claude-\nbare\nEXACT:gpt"), [
+    { matchType: "EQUAL", matchValue: "qwen" },
+    { matchType: "PRE", matchValue: "claude-" },
+    { matchType: "EQUAL", matchValue: "bare" },
+    { matchType: "EQUAL", matchValue: "gpt" },
+  ]);
+  assert.throws(() => parseJsonRecord("[1,2]"));
+  assert.deepEqual(parseJsonRecord(""), {});
+});
+
+test("rawConfigs merge keeps customSettings / type-specific fields while managing form keys", () => {
+  const original = {
+    openaiCustomUrl: "https://old.example/v1",
+    pathPrefix: "/v1",
+    modelMapping: { old: "target-old" },
+    customSettings: [{ name: "temperature", value: "0.2" }],
+    qwenDomain: "https://qwen.example",
+    firstByteTimeout: 30000,
+  };
+  const extras = extractProviderRawExtras(original);
+  assert.deepEqual(Object.keys(extras).sort(), ["customSettings", "firstByteTimeout", "qwenDomain"]);
+  const merged = buildProviderRawConfigs({
+    extras,
+    baseUrl: "https://new.example/v1",
+    pathPrefix: "/api",
+    modelMapping: { alias: "target" },
+  });
+  assert.deepEqual(merged, {
+    openaiCustomUrl: "https://new.example/v1",
+    pathPrefix: "/api",
+    modelMapping: { alias: "target" },
+    customSettings: original.customSettings,
+    qwenDomain: original.qwenDomain,
+    firstByteTimeout: 30000,
+  });
+  const cleared = buildProviderRawConfigs({ extras, baseUrl: "", pathPrefix: "", modelMapping: {} });
+  assert.deepEqual(cleared, extras);
+});
+
+test("token failover merge preserves untouched thresholds and healthCheckTimeout", () => {
+  const original = {
+    enabled: true,
+    failureThreshold: 7,
+    successThreshold: 4,
+    healthCheckInterval: 9000,
+    healthCheckTimeout: 15000,
+    healthCheckModel: "probe-model",
+  };
+  const untouched = mergeTokenFailoverConfig(original, {
+    enabled: true,
+    failureThreshold: 7,
+    successThreshold: 4,
+    healthCheckInterval: 9000,
+    healthCheckTimeout: 15000,
+    healthCheckModel: "probe-model",
+  });
+  assert.deepEqual(untouched, original);
+  const disabled = mergeTokenFailoverConfig(original, {
+    enabled: false,
+    failureThreshold: 7,
+    successThreshold: 4,
+    healthCheckInterval: 9000,
+    healthCheckTimeout: 15000,
+    healthCheckModel: "probe-model",
+  });
+  assert.equal(disabled?.enabled, false);
+  assert.equal(disabled?.healthCheckTimeout, 15000);
+  assert.equal(mergeTokenFailoverConfig(undefined, { enabled: false }), undefined);
+  const emptyNew = mergeTokenFailoverConfig(undefined, {
+    enabled: true,
+    failureThreshold: 1,
+    successThreshold: 1,
+    healthCheckInterval: 5000,
+    healthCheckTimeout: 10000,
+  });
+  assert.deepEqual(emptyNew, {
+    enabled: true,
+    failureThreshold: 1,
+    successThreshold: 1,
+    healthCheckInterval: 5000,
+    healthCheckTimeout: 10000,
+  });
+});
+
+test("token requirement follows provider type/custom URL rules", () => {
+  assert.equal(providerRequiresToken("ollama", undefined), false);
+  assert.equal(providerRequiresToken("vllm", undefined), false);
+  assert.equal(providerRequiresToken("bedrock", undefined), false);
+  assert.equal(providerRequiresToken("vertex", undefined), false);
+  assert.equal(providerRequiresToken("openai", {}), true);
+  assert.equal(providerRequiresToken("openai", { openaiCustomUrl: "https://x/v1" }), false);
+  assert.equal(providerRequiresToken("claude", {}), true);
+  assert.equal(providerRequiresToken("claude", { claudeCustomUrl: "https://x" }), false);
+  assert.equal(providerRequiresToken("qwen", {}), true);
+});
+
+test("read-only provider details never include credentials", () => {
+  const safe = sanitizeProviderForDisplay({
+    name: "p",
+    tokens: ["sk-secret"],
+    tokenCount: 1,
+    rawConfigs: {
+      apiTokens: ["sk-raw"],
+      awsAccessKey: "ak",
+      awsSecretKey: "sk",
+      vertexAuthKey: "vk",
+      qwenDomain: "https://qwen.example",
+    },
+  });
+  assert.equal("tokens" in safe, false);
+  const rc = safe.rawConfigs as Record<string, unknown>;
+  assert.equal("apiTokens" in rc, false);
+  assert.equal("awsAccessKey" in rc, false);
+  assert.equal("awsSecretKey" in rc, false);
+  assert.equal("vertexAuthKey" in rc, false);
+  assert.equal(rc.qwenDomain, "https://qwen.example");
+});
+
+test("route credential types preserve non-key-auth types while toggling key-auth", () => {
+  const auth = { allowedCredentialTypes: ["jwt-auth", "key-auth"] };
+  assert.deepEqual(routeCredentialTypes(auth, true), ["jwt-auth", "key-auth"]);
+  assert.deepEqual(routeCredentialTypes(auth, false), ["jwt-auth"]);
+  assert.deepEqual(routeCredentialTypes({ allowedCredentialTypes: [] }, true), ["key-auth"]);
+});
+
+test("route merge preserves unedited fields and only drops fallbackConfig when Controller forbids writes", () => {
+  const original = {
+    name: "r",
+    version: "42",
+    domains: ["api.example.com"],
+    pathPredicate: { matchType: "PRE", matchValue: "/v1", caseSensitive: false },
+    headerPredicates: [{ key: "x", matchType: "EQUAL", matchValue: "1" }],
+    urlParamPredicates: [{ key: "q", matchType: "PRE", matchValue: "m" }],
+    upstreams: [{ provider: "p1", weight: 100, modelMapping: { a: "b" } }],
+    modelPredicates: [{ matchType: "EQUAL", matchValue: "old" }],
+    authConfig: {
+      enabled: true,
+      allowedCredentialTypes: ["jwt-auth", "key-auth"],
+      allowedConsumers: ["old-consumer"],
+    },
+    fallbackConfig: { enabled: true, upstreams: [{ provider: "backup" }] },
+    cors: { allowOrigins: ["*"] },
+    headerControl: { request: { add: { a: "b" } } },
+    proxyNextUpstream: { attempts: 2 },
+    customConfigs: { annotation: "x" },
+    customLabels: { team: "t" },
+  };
+  const draft = {
+    name: "r",
+    pathValue: "/v2",
+    modelPredicates: [{ matchType: "PRE", matchValue: "new-" }],
+    upstreams: [{ provider: "p2", weight: 100, modelMapping: {} }],
+    authEnabled: true,
+    keyAuth: false,
+    consumers: ["new-consumer"],
+  };
+  const merged = mergeRouteUpdate(original, draft);
+  assert.equal(merged.name, "r");
+  assert.deepEqual(merged.domains, ["api.example.com"]);
+  assert.deepEqual(merged.pathPredicate, {
+    matchType: "PRE",
+    matchValue: "/v2",
+    caseSensitive: false,
+  });
+  assert.deepEqual(merged.headerPredicates, original.headerPredicates);
+  assert.deepEqual(merged.urlParamPredicates, original.urlParamPredicates);
+  assert.deepEqual(merged.fallbackConfig, original.fallbackConfig);
+  assert.deepEqual(merged.cors, original.cors);
+  assert.deepEqual(merged.headerControl, original.headerControl);
+  assert.deepEqual(merged.proxyNextUpstream, original.proxyNextUpstream);
+  assert.deepEqual(merged.customConfigs, original.customConfigs);
+  assert.deepEqual(merged.customLabels, original.customLabels);
+  assert.equal(merged.version, "42");
+  assert.deepEqual(merged.upstreams, draft.upstreams);
+  assert.deepEqual(merged.modelPredicates, draft.modelPredicates);
+  assert.deepEqual(merged.authConfig, {
+    enabled: true,
+    allowedCredentialTypes: ["jwt-auth"],
+    allowedConsumers: ["new-consumer"],
+  });
+  const stripped = mergeRouteUpdate(original, draft, { fallbackConfigWritable: false });
+  assert.equal("fallbackConfig" in stripped, false);
+  const kept = mergeRouteUpdate(original, draft, { fallbackConfigWritable: true });
+  assert.deepEqual(kept.fallbackConfig, original.fallbackConfig);
+});
+
+test("fallbackConfigWritable is read from the envelope without guessing", () => {
+  assert.equal(fallbackConfigWritableOf({ fallbackConfigWritable: false }), false);
+  assert.equal(fallbackConfigWritableOf({ data: { fallbackConfigWritable: true } }), true);
+  assert.equal(fallbackConfigWritableOf({ success: true, data: [] }), undefined);
+  assert.equal(fallbackConfigWritableOf(null), undefined);
+});
+
+test("upstream weights must total 100 even with a single upstream", () => {
+  assert.equal(upstreamWeightsValid([{ weight: 100 }]), true);
+  assert.equal(upstreamWeightsValid([{ weight: 50 }]), false);
+  assert.equal(upstreamWeightsValid([{ weight: 40 }, { weight: 60 }]), true);
+  assert.equal(upstreamWeightsValid([{ weight: "100" }]), true);
+  assert.equal(upstreamWeightsValid([{ weight: 0 }]), false);
+});
+
+test("provider endpoint summary covers common provider types", () => {
+  assert.equal(providerEndpointSummary("openai", { openaiCustomUrl: "https://x/v1" }), "https://x/v1");
+  assert.equal(providerEndpointSummary("openai", {}), "https://api.openai.com/v1");
+  assert.equal(providerEndpointSummary("ollama", { ollamaServerHost: "h", ollamaServerPort: 11434 }), "h:11434");
+  assert.equal(providerEndpointSummary("vllm", { vllmCustomUrls: ["http://v"] }), "http://v");
+  assert.equal(providerEndpointSummary("unknown", {}), "");
+});
+
+test("model gateway resolution reports binding, builtin, unresolved and in-use", () => {
+  const options = [
+    {
+      alias: "qwen-alias",
+      kind: "configured" as const,
+      binding: {
+        requestModelAlias: "qwen-alias",
+        routeName: "route-1",
+        providerName: "higress",
+        targetModel: "qwen",
+        available: true,
+        conflict: false,
+      },
+    },
+    { alias: "gpt-5.4", kind: "builtin" as const },
+  ];
+  const providers = [{ name: "higress", type: "openai", protocol: "openai/v1" }];
+  const binding = resolveModelGateway({
+    model: "qwen-alias",
+    provider: "higress",
+    gatewayOptions: options,
+    providers,
+    inUseModels: ["qwen-alias"],
+  });
+  assert.equal(binding.status, "binding");
+  assert.equal(binding.routeName, "route-1");
+  assert.equal(binding.providerType, "openai");
+  assert.equal(binding.inUse, true);
+  assert.equal(
+    resolveModelGateway({ model: "gpt-5.4", gatewayOptions: options, providers }).status,
+    "builtin",
+  );
+  const unresolved = resolveModelGateway({
+    model: "local-model",
+    gatewayOptions: options,
+    providers,
+    inUseModels: ["local-model"],
+  });
+  assert.equal(unresolved.status, "unresolved");
+  assert.equal(unresolved.inUse, true);
+  assert.equal(
+    resolveModelGateway({ model: "", gatewayOptions: options, providers }).status,
+    "none",
+  );
+});

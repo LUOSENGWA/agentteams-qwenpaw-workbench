@@ -9,23 +9,81 @@
 // admin 密码模式持有的 Console 会话）；无会话/不可达 → available=false →
 // 调用方隐藏 alias 层（SGLang 在服列表 + Worker 现值 + 自由输入不受影响）。
 
-/** Higress AI Route（插件只读消费的最小子集，形状同 dashboard AiRoute）。 */
+/** Higress AI Route（读取全字段；表单只编辑子集，其余经 merge 保留）。 */
 export interface AiRouteLite {
   name: string;
+  version?: string;
+  domains?: string[];
+  pathPredicate?: {
+    matchType?: string;
+    matchValue?: string;
+    caseSensitive?: boolean;
+    [key: string]: unknown;
+  };
+  headerPredicates?: {
+    key?: string;
+    matchType?: string;
+    matchValue?: string;
+    caseSensitive?: boolean;
+    [key: string]: unknown;
+  }[];
+  urlParamPredicates?: {
+    key?: string;
+    matchType?: string;
+    matchValue?: string;
+    caseSensitive?: boolean;
+    [key: string]: unknown;
+  }[];
   upstreams: {
     provider: string;
     weight?: number;
     modelMapping?: Record<string, string>;
   }[];
   modelPredicates?: { matchType: string; matchValue: string }[];
- /** P7b：路由授权 consumer 列表（Higress Console 透传；
- * 目录源 GatewayRouteInfo 同源字段）。 */
+  authConfig?: {
+    enabled?: boolean;
+    allowedCredentialTypes?: string[];
+    allowedConsumers?: string[];
+  };
+  fallbackConfig?: {
+    enabled?: boolean;
+    upstreams?: {
+      provider?: string;
+      modelMapping?: Record<string, string>;
+    }[];
+    fallbackStrategy?: string;
+    responseCodes?: string[];
+  };
+  cors?: Record<string, unknown>;
+  headerControl?: Record<string, unknown>;
+  proxyNextUpstream?: Record<string, unknown>;
+  customConfigs?: Record<string, unknown>;
+  customLabels?: Record<string, unknown>;
+  /** 路由授权 consumer 列表（Higress Console 透传；
+   * 目录源 GatewayRouteInfo 同源字段）。 */
   allowedConsumers?: string[];
 }
 
-/** Higress LLM Provider（最小子集：name + rawConfigs.modelMapping）。 */
+/** Higress LLM Provider（读取全字段；rawConfigs 保存所有类型专属配置）。 */
 export interface LlmProviderLite {
   name: string;
+  type?: string;
+  protocol?: string;
+  tokens?: string[];
+  tokenCount?: number;
+  awsAccessKeyConfigured?: boolean;
+  awsSecretKeyConfigured?: boolean;
+  vertexAuthKeyConfigured?: boolean;
+  tokenFailoverConfig?: {
+    enabled?: boolean;
+    failureThreshold?: number;
+    successThreshold?: number;
+    healthCheckInterval?: number;
+    healthCheckTimeout?: number;
+    healthCheckModel?: string;
+  };
+  proxyName?: string;
+  description?: string;
   rawConfigs?: Record<string, unknown>;
 }
 

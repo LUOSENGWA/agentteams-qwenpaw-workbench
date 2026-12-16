@@ -20,6 +20,7 @@ import type {
   SettingsObject,
 } from "../api/domains/codingcli";
 import { fetchModelAccess } from "../api/domains/modelAccess";
+import { probeGatewayModel } from "../api/domains/gateway";
 import {
   fetchMemberConfig,
   fetchRuntimeSurface,
@@ -57,6 +58,7 @@ import {
   providerModelMismatch,
   useModelUnionOptions,
 } from "../modelUnion";
+import { resolveModelGateway } from "../lib/modelGatewayResolution";
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
@@ -153,6 +155,13 @@ export default function ModelEditModal({
   // 404（旧版 controller）/ 其它错误 → access 保持 null =「无授权信息」
   //（行为与现状完全一致，不显示授权 UI；不炸弹窗）。
   const [access, setAccess] = React.useState<ModelAccessPayload | null>(null);
+  const [probeBusy, setProbeBusy] = React.useState(false);
+  const [probeResult, setProbeResult] = React.useState<{
+    ok: boolean;
+    message: string;
+    latencyMs?: number;
+  } | null>(null);
+  const [probeError, setProbeError] = React.useState("");
 
   React.useEffect(() => {
     if (!open || !workerName) {
@@ -299,6 +308,61 @@ export default function ModelEditModal({
     }
     return [...map].map(([name, models]) => ({ name, models }));
   }, [mainPairs, union, knownModelIds]);
+
+  const inUseModels = React.useMemo(() => {
+    const seen = new Set<string>();
+    for (const m of access?.catalog ?? []) if (m) seen.add(m);
+    if (access?.current?.model) seen.add(access.current.model);
+    if (access?.current?.subagentModel) seen.add(access.current.subagentModel);
+    if (currentModel) seen.add(currentModel);
+    if (currentSubagentModel) seen.add(currentSubagentModel);
+    return [...seen];
+  }, [access, currentModel, currentSubagentModel]);
+
+  const normalizedModel = (model || "").trim();
+  const gatewayResolution = React.useMemo(
+    () =>
+      resolveModelGateway({
+        model: normalizedModel,
+        provider,
+        gatewayOptions: union.gatewayOptions,
+        providers: union.providers,
+        inUseModels,
+      }),
+    [normalizedModel, provider, union.gatewayOptions, union.providers, inUseModels],
+  );
+  const gatewayProbeProvider = (
+    provider ||
+    gatewayResolution.providerName ||
+    (normalizedModel ? providerForModel(union.gatewayOptions, normalizedModel) : "")
+  ).trim();
+  const probeTargetReady = !!normalizedModel && !!gatewayProbeProvider;
+  const modelInCandidates = !!normalizedModel && union.candidates.includes(normalizedModel);
+
+  React.useEffect(() => {
+    if (!open) return;
+    setProbeResult(null);
+    setProbeError("");
+  }, [open, normalizedModel, provider]);
+
+  const runProbe = React.useCallback(async () => {
+    if (!probeTargetReady) return;
+    setProbeBusy(true);
+    setProbeResult(null);
+    setProbeError("");
+    try {
+      const r = await probeGatewayModel(gatewayProbeProvider, normalizedModel);
+      setProbeResult({
+        ok: r.success === true,
+        message: r.message || (r.success ? tr("探测成功") : tr("探测失败")),
+        latencyMs: typeof r.latencyMs === "number" ? r.latencyMs : undefined,
+      });
+    } catch (e) {
+      setProbeError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setProbeBusy(false);
+    }
+  }, [probeTargetReady, gatewayProbeProvider, normalizedModel, tr]);
 
   const isNarrow = typeof window !== "undefined" && window.innerWidth < 640;
   const fieldsLayout = { display: "grid", gap: 14 } as const;
@@ -450,6 +514,107 @@ export default function ModelEditModal({
               </div>
             ) : null}
           </div>
+        </div>
+
+        <div
+          style={{
+            display: "grid",
+            gap: 6,
+            padding: "10px 12px",
+            borderRadius: 8,
+            border: `1px solid ${t.border}`,
+            background: t.cardBg,
+            fontSize: 11,
+            color: t.textSecondary,
+            lineHeight: 1.6,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: t.text }}>
+              {tr("网关解析")}
+            </span>
+            {gatewayResolution.status !== "none" && gatewayResolution.inUse ? (
+              <antd.Tag color="blue" style={{ margin: 0 }}>
+                {tr("在用")}
+              </antd.Tag>
+            ) : null}
+          </div>
+          {gatewayResolution.status === "none" ? (
+            <span>{tr("未选择模型")}</span>
+          ) : gatewayResolution.status === "binding" ? (
+            <>
+              <span>
+                {tr("Higress 路由：{route} → {provider} / {target}", {
+                  route: gatewayResolution.routeName || "—",
+                  provider: gatewayResolution.providerName || "—",
+                  target: gatewayResolution.targetModel || "—",
+                })}
+              </span>
+              {gatewayResolution.providerType ? (
+                <span>
+                  {tr("Provider 类型：{type} · 协议：{protocol}", {
+                    type: gatewayResolution.providerType,
+                    protocol: gatewayResolution.providerProtocol || "—",
+                  })}
+                </span>
+              ) : null}
+              {gatewayResolution.available === false ? (
+                <span style={{ color: "#faad14" }}>
+                  {tr("该 alias 的路由绑定不可解析（provider 缺失或模型映射无效）")}
+                </span>
+              ) : null}
+              {gatewayResolution.conflict ? (
+                <span style={{ color: "#faad14" }}>
+                  {tr("同一 alias 命中多条路由，实际转发可能不确定")}
+                </span>
+              ) : null}
+            </>
+          ) : gatewayResolution.status === "builtin" ? (
+            <span>{tr("Higress 内置 alias（尚未配置匹配路由）")}</span>
+          ) : (
+            <span>
+              {!union.gatewayLoaded
+                ? tr("正在加载网关路由…")
+                : modelInCandidates
+                  ? tr("未在网关路由中解析（可能是本地/在服或在用模型）")
+                  : tr("当前模型不在候选/网关路由中（需人工确认）")}
+            </span>
+          )}
+          {l1 && normalizedModel ? (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                flexWrap: "wrap",
+                marginTop: 2,
+              }}
+            >
+              <antd.Button
+                size="small"
+                loading={probeBusy}
+                disabled={!probeTargetReady}
+                onClick={() => void runProbe()}
+              >
+                {tr("探测上游连通性")}
+              </antd.Button>
+              {!probeTargetReady ? <span>{tr("需选择 Provider 才能探测")}</span> : null}
+            </div>
+          ) : null}
+          {probeError ? (
+            <span style={{ color: "#cf1322" }}>{tr("探测失败：{m}", { m: probeError })}</span>
+          ) : null}
+          {probeResult ? (
+            <span style={{ color: probeResult.ok ? "#3f8600" : "#cf1322" }}>
+              {probeResult.ok
+                ? tr("探测成功：{m}", { m: probeResult.message })
+                : tr("探测失败：{m}", { m: probeResult.message })}
+              {probeResult.latencyMs != null ? ` · ${probeResult.latencyMs} ms` : ""}
+            </span>
+          ) : null}
+          {l1 ? (
+            <span>{tr("探测仅验证上游连通性，不代表 Worker 网关授权或模型能力")}</span>
+          ) : null}
         </div>
 
         {showRuntimeModel && workerName ? (

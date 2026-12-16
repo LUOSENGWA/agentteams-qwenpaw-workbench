@@ -1050,4 +1050,37 @@ export const workerDict: Record<string, { en: string }> = {
   "——不可保存（收起行再展开或点「刷新」重试）": { en: " — cannot save (collapse the row and re-expand, or click “Refresh” to retry)" },
   "——不可保存": { en: " — cannot save" },
   "@scope/plugin@version 或插件包 spec": { en: "@scope/plugin@version or plugin package spec" },
+  // ── 模型弹窗：网关解析与连通性探测 ──
+  "网关解析": { en: "Gateway resolution" },
+  "在用": { en: "In use" },
+  "未选择模型": { en: "No model selected" },
+  "Higress 路由：{route} → {provider} / {target}": {
+    en: "Higress route: {route} → {provider} / {target}",
+  },
+  "Provider 类型：{type} · 协议：{protocol}": {
+    en: "Provider type: {type} · protocol: {protocol}",
+  },
+  "该 alias 的路由绑定不可解析（provider 缺失或模型映射无效）": {
+    en: "This alias's route binding cannot be resolved (missing provider or invalid model mapping)",
+  },
+  "同一 alias 命中多条路由，实际转发可能不确定": {
+    en: "Multiple routes match this alias; actual forwarding may be ambiguous",
+  },
+  "Higress 内置 alias（尚未配置匹配路由）": {
+    en: "Higress built-in alias (no matching route configured yet)",
+  },
+  "正在加载网关路由…": { en: "Loading gateway routes…" },
+  "未在网关路由中解析（可能是本地/在服或在用模型）": {
+    en: "Not resolved by a gateway route (may be a local/in-service/in-use model)",
+  },
+  "当前模型不在候选/网关路由中（需人工确认）": {
+    en: "Current model is not in the candidate list or gateway routes (confirm manually)",
+  },
+  "探测上游连通性": { en: "Probe upstream connectivity" },
+  "需选择 Provider 才能探测": { en: "Select a provider before probing" },
+  "探测仅验证上游连通性，不代表 Worker 网关授权或模型能力": {
+    en: "The probe only checks upstream connectivity; it does not prove Worker gateway authorization or model capabilities",
+  },
+  "探测成功：{m}": { en: "Probe succeeded: {m}" },
+  "探测失败：{m}": { en: "Probe failed: {m}" },
 };

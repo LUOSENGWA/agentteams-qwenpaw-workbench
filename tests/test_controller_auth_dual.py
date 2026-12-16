@@ -738,6 +738,7 @@ def test_gateway_modern_uses_controller_endpoint(monkeypatch) -> None:
     assert body["available"] is True
     assert body["data"] == {"routes": [{"name": "r1"}]}
     assert body["reason"] is None
+    assert body["source"] == "controller"
     calls = [rec for c in clients for rec in c.records]
     assert any("/api/v1/gateway/ai/routes" in u for _m, u, _h in calls)
     auth_headers = [
@@ -765,6 +766,7 @@ def test_gateway_legacy_uses_console_session(monkeypatch) -> None:
     body = r.json()
     assert body["available"] is True
     assert body["data"] == {"items": []}
+    assert body["source"] == "console"
     calls = [rec for c in clients for rec in c.records]
     assert any(f"{GW}/v1/ai/routes" in u for _m, u, _h in calls)
     console_headers = [
@@ -820,3 +822,4 @@ def test_gateway_404_falls_back_to_console(monkeypatch) -> None:
     body = r.json()
     assert body["available"] is True
     assert body["data"] == {"items": ["legacy"]}
+    assert body["source"] == "console"

@@ -1,3 +1,14 @@
+## 0.5.2-beta9.313（2026-12-16）：模型网关编辑补齐与非破坏性合并
+
+- **Provider 编辑**：类型列表补全为 Higress SDK 的 31 种（新增 ai360 / deepl）；Provider 名称按 Controller 连接 ID 规则做前端校验；令牌对 Ollama / VLLM / 自定义 OpenAI URL 等按该策略不再强制；令牌故障转移补齐阈值、间隔与超时字段，编辑时未修改的阈值与 healthCheckTimeout 原样保留；Base URL/路径前缀只对 OpenAI 类型展示；新增高级 rawConfigs JSON，用于编辑 customSettings/类型专属等未结构化字段，保存时与未知键合并，不再静默丢失。
+- **Route 编辑**：编辑不再重建整条路由；未展示的 domains、headerPredicates、urlParamPredicates、fallbackConfig、cors、headerControl、proxyNextUpstream、customConfigs、customLabels 经 merge 保留；认证保留非 key-auth 的凭据类型；授权 Consumer 改为 Controller 名单下拉（名单不可用时仍可标签输入）；上游权重（含单上游）始终校验总和为 100；fallbackConfig 受 Controller `fallbackConfigWritable` 门控：未开放时提示、保存移除该字段，UI 不伪称可写。
+- **模型管理页**：BFF 透传 source（controller / console），页面按真实来源显示，不再把 Controller 写面误标为「Higress Console（透传）」；Provider/Route 增加 type/protocol/endpoint/credentials 与 path/modelPredicates/fallback 等只读列，并可展开查看原始记录（Provider 详情脱敏）。
+- **模型弹窗**：展示所选 provider/model 的网关解析（route → provider/target、provider 类型/协议、在用标记、内置 alias / 未解析 / 不在候选等状态）；L1 可对所选模型做上游连通性探测（Controller `POST /api/v1/gateway/assets/models`，只验证连通性，不代表 Worker 网关授权或模型能力）。
+- **模型授权**：People 授权弹窗在网关模型目录不可用时给出提示，说明无法校验或新增 Provider/模型。
+- 新增 `frontend/tests/gateway-model.test.mts`（13 项纯函数测试），覆盖 rawConfigs/tokenFailover 保留、route 合并、权重校验、类型列表、凭据脱敏、探测解析等。
+- **Verification**：tsc / i18n 门 / node `.mts` 全套 / vitest-gate 8/8 / vite build；Python 网关相关单测 68 passed。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.313；dist rebuilt。
+
 ## 0.5.2-beta9.312（2026-12-16）：KB 多级 scope 选择器与聚合视图
 
 - Knowledge 页 scope 选择器改为三级级联：数据面（全部 / PC / ReMe）→ 归属类型（随数据面动态：PC→个人/团队/项目，ReMe→智能体）→ scope（保留 label/id/kind/数据面搜索与未索引/显示空 scope）。Level1 改变时 Level2 重置为「全部类型」，Level3 自动切换到筛选内可用 scope 并提示；筛选无可用 scope 时清空并提示。

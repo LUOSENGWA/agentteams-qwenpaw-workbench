@@ -11,10 +11,24 @@ import { lruReadThrough, lruInvalidate } from "../../cache/memoryLru";
 
 /** 网关面（Higress Console）列表响应——
  * available=false = 无 Console 会话/不可达（前端优雅降级，非错误）。 */
-interface GatewayListResponse {
+export interface GatewayListResponse {
   available: boolean;
   data: Record<string, unknown> | unknown[] | null;
   reason?: string;
+  /** BFF 实际使用的网关管理源。旧 BFF 不返回 = unknown（调用方不得据此声称 Console 或 Controller）。 */
+  source?: string;
+}
+
+export interface GatewayConsumerSummary {
+  name: string;
+}
+
+export interface GatewayModelProbeResult {
+  success: boolean;
+  message?: string;
+  model?: string;
+  latencyMs?: number;
+  scope?: string;
 }
 
 /** 网关 AI 路由列表（模型选择 alias 层：alias→route→provider 映射）。
@@ -174,6 +188,58 @@ export async function deleteGatewayAiRoute(
   invalidateTags(["gateway"]);
   lruInvalidate("gateway/");
   return r;
+}
+
+// ── 网关 Consumer 列表与模型连通性探测（Controller 管理面）─────────────
+// 路由表单的 allowedConsumers 下拉用（只读名单；Consumer 的创建/删除仍由
+// Controller 管理，不在工作台）。探测只验证上游连通性，不代表模型能力或
+// Worker 网关授权，Controller 侧的 `model-probe-policy` 仍决定允许的地址。
+
+/** 已注册 consumer 名称（GET /api/v1/gateway/consumers）。失败时返回 []，
+ * 调用方保留自由输入通道，不阻塞路由编辑。 */
+export async function fetchGatewayConsumers(): Promise<string[]> {
+  try {
+    const body = await requestJson("/agentteams-proxy/controller/api/v1/gateway/consumers");
+    const list = Array.isArray(body)
+      ? body
+      : body && typeof body === "object"
+        ? (body as { items?: unknown; consumers?: unknown; data?: unknown }).items ??
+          (body as { consumers?: unknown }).consumers ??
+          (body as { data?: unknown }).data
+        : null;
+    const out: string[] = [];
+    for (const item of Array.isArray(list) ? list : []) {
+      const name =
+        typeof item === "string"
+          ? item
+          : item && typeof item === "object" && typeof (item as { name?: unknown }).name === "string"
+            ? ((item as { name: string }).name)
+            : "";
+      if (name && !out.includes(name)) out.push(name);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/** 以 Controller 已保存的 provider 凭据做一次上游连通性探测。 */
+export async function probeGatewayModel(
+  providerName: string,
+  model: string,
+): Promise<GatewayModelProbeResult> {
+  return (await requestJson(
+    "/agentteams-proxy/controller/api/v1/gateway/assets/models",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "probe",
+        input: { providerName, model },
+      }),
+    },
+    35_000,
+  )) as GatewayModelProbeResult;
 }
 
 // ── 模型网关只读路由目录（上游 #1242，Controller 端点，token 鉴权）────

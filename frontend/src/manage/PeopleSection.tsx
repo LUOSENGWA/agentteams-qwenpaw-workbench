@@ -1162,6 +1162,13 @@ function HumanModelAccessModal({
         ) : null}
         {view ? (
           <div style={{ display: "grid", gap: 10 }}>
+            {catalog.catalogUnavailable ? (
+              <antd.Alert
+                type="warning"
+                showIcon
+                message={tr("模型目录暂不可用：无法校验或新增 Provider/模型，仅可保留或移除现有授权")}
+              />
+            ) : null}
             {!isAdmin ? (
               <antd.Alert
                 type="info"

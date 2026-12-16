@@ -138,7 +138,7 @@ def build_gateway_router() -> APIRouter:
             data = resp.json()
         except Exception:  # noqa: BLE001 - 204/非 JSON 成功体
             data = None
-        return {"available": True, "data": data, "reason": None}
+        return {"available": True, "data": data, "reason": None, "source": "controller"}
 
     async def _console_gateway_passthrough(
         cfg: Dict[str, Any],
@@ -273,7 +273,7 @@ def build_gateway_router() -> APIRouter:
                 if detail:
                     out["detail"] = detail
                 return out
-            return {"available": True, "data": r.json()}
+            return {"available": True, "data": r.json(), "source": "console"}
         except Exception as exc:
             return {"available": False, "data": None, "reason": exc.__class__.__name__}
 
@@ -287,7 +287,8 @@ def build_gateway_router() -> APIRouter:
  现代 Controller（#1573+，``GET /api/v1/gateway/ai/*``）优先：能力探测
  状态 matrix_l1/matrix_scoped/matrix_invalid 或已配置管理员 token 时
  走 Controller + Bearer，并把结果包进既有前端契约
- ``{available, data, reason}``。仅 404/405/501 回落 Console；401/403
+ ``{available, data, reason, source}``（source=controller/console；旧前端
+ 忽略多余字段）。仅 404/405/501 回落 Console；401/403
  原样暴露（不伪装成 Console 可用）。旧 Controller 保持 Higress Console
  会话透传（无会话 → available=false / no_console_session）。
  """

@@ -893,6 +893,7 @@ export default function ManagerDetailPane({
         currentSubagentModel={manager.subagentModel ?? ""}
         union={union}
         saving={modelSaving}
+        l1={l1}
         onCancel={() => setModelModal(false)}
         onSave={handleModelSave}
       />
