@@ -3,6 +3,7 @@ import type * as ReactNS from "react";
 import {
   fetchKnowledgeContent,
   fetchKnowledgeGraph,
+  fetchKnowledgeHierarchy,
   fetchKnowledgeScopes,
   fetchKnowledgeSearch,
   fetchKnowledgeTree,
@@ -45,6 +46,18 @@ import type {
   ScopedKnowledgeTree,
 } from "../lib/knowledgeService";
 import { useT } from "../i18n";
+import KnowledgeHierarchySelector from "./KnowledgeHierarchySelector";
+import {
+  hierarchyAggregateScopes,
+  firstSelectableHierarchyNode,
+  hierarchyRootForScope,
+  isKnowledgeHierarchyAvailable,
+  pickDefaultHierarchyRoot,
+  scopeById,
+  type KnowledgeHierarchy,
+  type KnowledgeHierarchyNode,
+  type KnowledgeHierarchyRoot,
+} from "../lib/knowledgeHierarchy";
 import { GraphCard } from "../kb/GraphCard";
 import type { GraphNodeLike } from "../kb/types";
 import { useKbColHeight } from "../kb/useKbColHeight";
@@ -160,6 +173,15 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
   const [scopesFailure, setScopesFailure] =
     React.useState<FailureState | null>(null);
   const [scope, setScope] = React.useState("");
+  const [hierarchy, setHierarchy] = React.useState<KnowledgeHierarchy | null>(
+    null,
+  );
+  const [hierarchyRoot, setHierarchyRoot] =
+    React.useState<KnowledgeHierarchyRoot>("teams");
+  const [hierarchyAggregateNode, setHierarchyAggregateNode] =
+    React.useState<KnowledgeHierarchyNode | null>(null);
+  const [hierarchyAggregateKey, setHierarchyAggregateKey] =
+    React.useState("");
 
   const [tree, setTree] = React.useState<KnowledgeTreeData | null>(null);
   const [graph, setGraph] = React.useState<KnowledgeGraphData | null>(null);
@@ -198,12 +220,21 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
     React.useState<FailureState | null>(null);
 
   const scopeSeqRef = React.useRef(0);
+  const hierarchySeqRef = React.useRef(0);
+  const initialRememberedScopeRef = React.useRef(readRememberedScope());
+  const hierarchyInitializedRef = React.useRef(false);
   const dataSeqRef = React.useRef(0);
   const aggSeqRef = React.useRef(0);
   const contentSeqRef = React.useRef(0);
   const searchSeqRef = React.useRef(0);
   const scopeRef = React.useRef(scope);
   scopeRef.current = scope;
+  const hierarchyAggregateNodeRef =
+    React.useRef<KnowledgeHierarchyNode | null>(null);
+  hierarchyAggregateNodeRef.current = hierarchyAggregateNode;
+  const activeHierarchy =
+    isKnowledgeHierarchyAvailable(hierarchy) ? hierarchy : null;
+  const hierarchyMode = activeHierarchy !== null;
   const { setRowRef, colH } = useKbColHeight();
 
   const loadScopes = React.useCallback((silent = false) => {
@@ -234,6 +265,29 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
         if (seq === scopeSeqRef.current) setScopesLoading(false);
       });
   }, [l2]);
+
+  const loadHierarchy = React.useCallback((force = false) => {
+    const seq = ++hierarchySeqRef.current;
+    void fetchKnowledgeHierarchy({ force })
+      .then((value) => {
+        if (seq !== hierarchySeqRef.current) return;
+        setHierarchy(value);
+        setHierarchyRoot((prev) =>
+          value[prev].length > 0 ? prev : pickDefaultHierarchyRoot(value),
+        );
+      })
+      .catch(() => {
+        if (seq !== hierarchySeqRef.current) return;
+        setHierarchy({
+          available: false,
+          humans: [],
+          teams: [],
+          projects: [],
+          projectNodesAvailable: false,
+          warnings: [],
+        });
+      });
+  }, []);
 
   const resetContentAndSearch = React.useCallback(() => {
     contentSeqRef.current += 1;
@@ -296,6 +350,82 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
     loadScopes();
   }, [loadScopes, refreshTick, reloadTick]);
 
+  // 关系树入口：feature-detect。失败/404 时以 available:false 回落 legacy
+  // 平铺选择器；不阻断 scopes/tree 的现有加载。
+  React.useEffect(() => {
+    loadHierarchy(false);
+  }, [loadHierarchy]);
+
+  // 层级模式默认入口 = 团队优先。首次可用且无 remembered scope 时，选中
+  // 团队子树中第一个可用（可读+已索引）节点；若 remembered 仍在树中，
+  // 保留它并把入口切到它所在的关系根。legacy 平铺模式继续沿用 .312 默认。
+  React.useEffect(() => {
+    if (!activeHierarchy || scopes.length === 0) return;
+    if (hierarchyInitializedRef.current) return;
+    hierarchyInitializedRef.current = true;
+    const map = scopeById(scopes);
+    const remembered = initialRememberedScopeRef.current;
+    if (remembered && map.has(remembered)) {
+      const rememberedRoot = hierarchyRootForScope(activeHierarchy, remembered);
+      if (rememberedRoot) {
+        setHierarchyRoot(rememberedRoot);
+        return;
+      }
+    }
+    for (const root of ["teams", "humans", "projects"] as const) {
+      const node = firstSelectableHierarchyNode(activeHierarchy[root], map);
+      if (node && node.scopeId) {
+        setHierarchyRoot(root);
+        if (scopeRef.current !== node.scopeId) setScope(node.scopeId);
+        return;
+      }
+    }
+  }, [activeHierarchy, scopes]);
+
+  // 层级入口代替平铺筛选：进入层级模式时把 legacy 筛选复位为全部，
+  // 保证之后若 API 降级回平铺选择器，当前 scope 不会落在筛选之外。
+  React.useEffect(() => {
+    if (!hierarchyMode) return;
+    setPlaneFilter("all");
+    setKindFilter("all");
+    setScopeNotice("");
+  }, [hierarchyMode]);
+
+  // legacy 聚合勾选切到层级模式时无子树可聚合 → 退出聚合，避免空状态。
+  React.useEffect(() => {
+    if (!hierarchyMode || !aggregate || hierarchyAggregateNode) return;
+    aggSeqRef.current += 1;
+    setAggregate(false);
+    resetContentAndSearch();
+  }, [
+    hierarchyMode,
+    aggregate,
+    hierarchyAggregateNode,
+    resetContentAndSearch,
+  ]);
+
+  // 层级接口降级时，清理节点级聚合状态（legacy 平铺聚合不受影响）。
+  React.useEffect(() => {
+    if (hierarchyMode || !hierarchyAggregateNode) return;
+    aggSeqRef.current += 1;
+    setHierarchyAggregateNode(null);
+    setHierarchyAggregateKey("");
+    setAggregate(false);
+    resetContentAndSearch();
+  }, [hierarchyMode, hierarchyAggregateNode, resetContentAndSearch]);
+
+  // 关系树刷新（手动刷新/父页刷新）后子树可能已变，退出节点级聚合，
+  // 避免用旧节点对象继续聚合。
+  React.useEffect(() => {
+    if (!hierarchyAggregateNodeRef.current) return;
+    aggSeqRef.current += 1;
+    setAggregate(false);
+    setHierarchyAggregateNode(null);
+    setHierarchyAggregateKey("");
+    resetContentAndSearch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hierarchy]);
+
   // scope 变化：清空选择并重新拉 tree+graph（聚合模式由聚合 effect 负责）。
   React.useEffect(() => {
     if (aggregate) return;
@@ -307,11 +437,12 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
   const refreshKey = refreshTick + reloadTick;
   React.useEffect(() => {
     if (refreshKey === 0) return;
+    loadHierarchy(true);
     if (!aggregateRef.current && scopeRef.current) {
       loadTreeAndGraph(scopeRef.current, true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refreshKey]);
+  }, [refreshKey, loadHierarchy]);
 
   React.useEffect(() => {
     if (scope) rememberScope(scope);
@@ -356,6 +487,40 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
   const handleAggregateChange = (checked: boolean) => {
     if (!checked) aggSeqRef.current += 1;
     setAggregate(checked);
+    setHierarchyAggregateNode(null);
+    setHierarchyAggregateKey("");
+    setScopeNotice("");
+    resetContentAndSearch();
+  };
+
+  const handleHierarchyRootChange = (next: KnowledgeHierarchyRoot) => {
+    if (next === hierarchyRoot) return;
+    if (hierarchyAggregateNode) {
+      aggSeqRef.current += 1;
+      setAggregate(false);
+      setHierarchyAggregateNode(null);
+      setHierarchyAggregateKey("");
+      resetContentAndSearch();
+    }
+    setHierarchyRoot(next);
+  };
+
+  const handleHierarchyAggregate = (
+    node: KnowledgeHierarchyNode,
+    key: string,
+  ) => {
+    setHierarchyAggregateNode(node);
+    setHierarchyAggregateKey(key);
+    setAggregate(true);
+    setScopeNotice("");
+    resetContentAndSearch();
+  };
+
+  const handleHierarchyClearAggregate = () => {
+    aggSeqRef.current += 1;
+    setHierarchyAggregateNode(null);
+    setHierarchyAggregateKey("");
+    setAggregate(false);
     setScopeNotice("");
     resetContentAndSearch();
   };
@@ -489,7 +654,8 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
       }),
     [filteredScopes, showEmptyScopes, scope],
   );
-  const aggregateScopes = React.useMemo(
+  const scopesMap = React.useMemo(() => scopeById(scopes), [scopes]);
+  const legacyAggregateScopes = React.useMemo(
     () =>
       aggregateKnowledgeScopes(scopes, {
         plane: planeFilter,
@@ -498,6 +664,16 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
       }),
     [scopes, planeFilter, kindFilter, showEmptyScopes],
   );
+  const hierarchyAggregateScopeList = React.useMemo(
+    () =>
+      hierarchyMode && hierarchyAggregateNode
+        ? hierarchyAggregateScopes(hierarchyAggregateNode, scopesMap)
+        : [],
+    [hierarchyMode, hierarchyAggregateNode, scopesMap],
+  );
+  const aggregateScopes = hierarchyMode
+    ? hierarchyAggregateScopeList
+    : legacyAggregateScopes;
   const scopeGroups = React.useMemo(
     () => groupKnowledgeScopes(visibleScopes),
     [visibleScopes],
@@ -679,6 +855,36 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
   const showContentView = aggregate
     ? aggregateScopeCount > 0 && !aggFailure
     : Boolean(scope);
+  const searchControls = (
+    <>
+      <div style={{ flex: 1 }} />
+      <antd.Input
+        size="small"
+        allowClear
+        style={{ width: 280 }}
+        disabled={!scope || aggregate}
+        placeholder={
+          aggregate
+            ? tr("聚合模式下不可搜索")
+            : tr("在当前 scope 内搜索知识…")
+        }
+        value={searchQ}
+        onChange={(e: { target: { value: string } }) =>
+          setSearchQ(e.target.value)
+        }
+        onPressEnter={() => runSearch(searchQ)}
+        prefix={<SearchIcon size={12} />}
+        suffix={searchBusy ? <antd.Spin size="small" /> : null}
+      />
+      <antd.Button
+        size="small"
+        disabled={!scope || aggregate}
+        onClick={() => runSearch(searchQ)}
+      >
+        {tr("搜索")}
+      </antd.Button>
+    </>
+  );
 
   return (
     <antd.Space direction="vertical" size={12} style={{ width: "100%" }}>
@@ -722,111 +928,117 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
       >
         {scopes.length > 0 ? (
           <>
-            <div
-              style={{
-                display: "flex",
-                gap: 8,
-                alignItems: "center",
-                flexWrap: "wrap",
-              }}
-            >
-              <antd.Typography.Text
-                type="secondary"
-                style={{ fontSize: 12 }}
-              >
-                {tr("数据面")}
-              </antd.Typography.Text>
-              <antd.Select
-                style={{ width: 130 }}
-                value={planeFilter}
-                onChange={(value: KnowledgePlaneFilter) =>
-                  handlePlaneChange(value)
-                }
-                options={planeOptions}
-              />
-              <antd.Typography.Text
-                type="secondary"
-                style={{ fontSize: 12 }}
-              >
-                {tr("归属类型")}
-              </antd.Typography.Text>
-              <antd.Select
-                style={{ width: 140 }}
-                value={kindFilter}
-                onChange={(value: KnowledgeKindFilter) =>
-                  handleKindChange(value)
-                }
-                options={kindOptions}
-              />
-              <antd.Select
-                style={{ minWidth: 320 }}
-                showSearch
-                disabled={aggregate}
-                value={scope || undefined}
-                placeholder={tr("选择 scope")}
-                onChange={(value: string) => handleScopeChange(value)}
-                options={scopeOptions}
-                filterOption={(
-                  input: string,
-                  option?: { value?: unknown; label?: unknown },
-                ) => {
-                  const q = input.trim().toLowerCase();
-                  if (!q) return true;
-                  const value =
-                    typeof option?.value === "string" ? option.value : "";
-                  const s = scopes.find((item) => item.id === value);
-                  if (s) return matchesScopeSearch(s, input);
-                  return String(option?.label ?? "")
-                    .toLowerCase()
-                    .includes(q);
+            {activeHierarchy ? (
+              <>
+                <KnowledgeHierarchySelector
+                  hierarchy={activeHierarchy}
+                  scopes={scopes}
+                  root={hierarchyRoot}
+                  onRootChange={handleHierarchyRootChange}
+                  selectedScope={scope}
+                  onSelectScope={handleScopeChange}
+                  aggregateActive={aggregate}
+                  aggregateKey={hierarchyAggregateKey}
+                  onAggregate={handleHierarchyAggregate}
+                  onClearAggregate={handleHierarchyClearAggregate}
+                />
+                <div
+                  style={{
+                    display: "flex",
+                    gap: 8,
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    marginTop: 8,
+                  }}
+                >
+                  {searchControls}
+                </div>
+              </>
+            ) : (
+              <div
+                style={{
+                  display: "flex",
+                  gap: 8,
+                  alignItems: "center",
+                  flexWrap: "wrap",
                 }}
-              />
-              {emptyScopeCount > 0 && !allScopesUnindexed ? (
+              >
+                <antd.Typography.Text
+                  type="secondary"
+                  style={{ fontSize: 12 }}
+                >
+                  {tr("数据面")}
+                </antd.Typography.Text>
+                <antd.Select
+                  style={{ width: 130 }}
+                  value={planeFilter}
+                  onChange={(value: KnowledgePlaneFilter) =>
+                    handlePlaneChange(value)
+                  }
+                  options={planeOptions}
+                />
+                <antd.Typography.Text
+                  type="secondary"
+                  style={{ fontSize: 12 }}
+                >
+                  {tr("归属类型")}
+                </antd.Typography.Text>
+                <antd.Select
+                  style={{ width: 140 }}
+                  value={kindFilter}
+                  onChange={(value: KnowledgeKindFilter) =>
+                    handleKindChange(value)
+                  }
+                  options={kindOptions}
+                />
+                <antd.Select
+                  style={{ minWidth: 320 }}
+                  showSearch
+                  disabled={aggregate}
+                  value={scope || undefined}
+                  placeholder={tr("选择 scope")}
+                  onChange={(value: string) => handleScopeChange(value)}
+                  options={scopeOptions}
+                  filterOption={(
+                    input: string,
+                    option?: { value?: unknown; label?: unknown },
+                  ) => {
+                    const q = input.trim().toLowerCase();
+                    if (!q) return true;
+                    const value =
+                      typeof option?.value === "string" ? option.value : "";
+                    const s = scopes.find((item) => item.id === value);
+                    if (s) return matchesScopeSearch(s, input);
+                    return String(option?.label ?? "")
+                      .toLowerCase()
+                      .includes(q);
+                  }}
+                />
+                {emptyScopeCount > 0 && !allScopesUnindexed ? (
+                  <antd.Checkbox
+                    checked={showEmptyScopes}
+                    onChange={(e: { target: { checked: boolean } }) =>
+                      setShowEmptyScopes(e.target.checked)
+                    }
+                  >
+                    {tr("显示空 scope")} ({emptyScopeCount})
+                  </antd.Checkbox>
+                ) : null}
                 <antd.Checkbox
-                  checked={showEmptyScopes}
+                  checked={aggregate}
                   onChange={(e: { target: { checked: boolean } }) =>
-                    setShowEmptyScopes(e.target.checked)
+                    handleAggregateChange(e.target.checked)
                   }
                 >
-                  {tr("显示空 scope")} ({emptyScopeCount})
+                  {tr("聚合")}
                 </antd.Checkbox>
-              ) : null}
-              <antd.Checkbox
-                checked={aggregate}
-                onChange={(e: { target: { checked: boolean } }) =>
-                  handleAggregateChange(e.target.checked)
-                }
-              >
-                {tr("聚合")}
-              </antd.Checkbox>
-              <div style={{ flex: 1 }} />
-              <antd.Input
-                size="small"
-                allowClear
-                style={{ width: 280 }}
-                disabled={!scope || aggregate}
-                placeholder={
-                  aggregate
-                    ? tr("聚合模式下不可搜索")
-                    : tr("在当前 scope 内搜索知识…")
-                }
-                value={searchQ}
-                onChange={(e: { target: { value: string } }) =>
-                  setSearchQ(e.target.value)
-                }
-                onPressEnter={() => runSearch(searchQ)}
-                prefix={<SearchIcon size={12} />}
-                suffix={searchBusy ? <antd.Spin size="small" /> : null}
-              />
-              <antd.Button
-                size="small"
-                disabled={!scope || aggregate}
-                onClick={() => runSearch(searchQ)}
-              >
-                {tr("搜索")}
-              </antd.Button>
-            </div>
-            {!aggregate && scopeNotice && filteredScopes.length > 0 ? (
+                {searchControls}
+              </div>
+            )}
+            {!hierarchyMode &&
+            !aggregate &&
+            scopeNotice &&
+            filteredScopes.length > 0 ? (
               <antd.Typography.Text
                 type="warning"
                 style={{ fontSize: 12, display: "block", marginTop: 4 }}
@@ -836,7 +1048,7 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
                 })}
               </antd.Typography.Text>
             ) : null}
-            {!aggregate && filteredScopes.length === 0 ? (
+            {!hierarchyMode && !aggregate && filteredScopes.length === 0 ? (
               <antd.Typography.Text
                 type="warning"
                 style={{ fontSize: 12, display: "block", marginTop: 4 }}
@@ -852,7 +1064,9 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
                   style={{ marginTop: 8 }}
                   message={
                     aggregateScopeCount === 0
-                      ? tr("当前筛选下没有可聚合的 scope")
+                      ? hierarchyMode
+                        ? tr("该节点子树下没有可聚合的 scope")
+                        : tr("当前筛选下没有可聚合的 scope")
                       : aggregateScopeCount === 1
                         ? tr("仅 1 个 scope，聚合无意义")
                         : tr("已聚合 {n} 个 scope", {
@@ -862,6 +1076,17 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
                   description={tr(
                     "聚合模式：scope 选择与 scope 内搜索暂不可用；点击节点可按其所属 scope 打开内容。关闭聚合后恢复单 scope 浏览/搜索。",
                   )}
+                  action={
+                    <antd.Button
+                      size="small"
+                      onClick={() => {
+                        if (hierarchyMode) handleHierarchyClearAggregate();
+                        else handleAggregateChange(false);
+                      }}
+                    >
+                      {tr("退出聚合")}
+                    </antd.Button>
+                  }
                 />
                 {aggPartialFailures > 0 ? (
                   <antd.Alert
@@ -876,7 +1101,7 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
                 {aggFailure ? failureAlert(aggFailure) : null}
               </>
             ) : null}
-            {allScopesUnindexed ? (
+            {!hierarchyMode && allScopesUnindexed ? (
               <antd.Alert
                 type="warning"
                 showIcon

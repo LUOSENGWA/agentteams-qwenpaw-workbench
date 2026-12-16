@@ -1,3 +1,13 @@
+## 0.5.2-beta9.317（2026-12-16）：知识库关系树导航（controller hierarchy API）＋ .312 平铺回落
+
+- **BFF hierarchy 透传**：新增 `GET /knowledge/hierarchy`（插件前端 `/agentteams-proxy/knowledge/hierarchy`），透传 controller `GET /api/v1/knowledge/hierarchy`。正缓存 90s、负缓存 15s（`HierarchyTTLCache` 支持注入 clock 便于测试）；404/405/501 或 controller 不可达返回 `200 {available:false, reason:...}`；无 token 返回 `available:false`。`?force=1` 绕过缓存，供页面手动刷新；当前无 KB 写事件，采用 TTL + 手动刷新（未加写后失效 hook）。
+- **关系树 UI**：新增 `KnowledgeHierarchySelector`；入口可选团队（默认优先，team 空时自动按 humans→projects 回退）/ 个人（human）/ 项目，展示 controller 的 humans/teams/projects 子树；无 remembered scope 时默认选中团队子树首个可用节点（remembered 仍在树中则保留并把入口切到其关系根）。节点显示 kind、label、数据面 PC/ReMe、role/nodeType 等；project_node 仅展示（scopeId=null，不可选/不可聚合）；human 节点本身不可聚合，但其下 team/project/agent 可聚合。
+- **与 /knowledge/scopes 求交集**：`hierarchyNodeStatus` 区分 available / unindexed / unreadable / display_only；仅 available（在 scopes catalog 且 indexed）可打开；未索引与不可读节点标色并禁用。聚合按钮只在 aggregatable=true 的 team/project/agent 节点出现（不可读/未索引节点按钮禁用）；聚合集合 = 该节点（须自身 available）子树里在 `/knowledge/scopes` 内的可读 scopes（含未索引子孙，不含 human/project_node），继续走 .312 的 tree+graph 合并、去重、部分失败提示与聚合 alert；聚合时 scope 选择与搜索禁用，可退出聚合。
+- **feature-detect fallback**：`isKnowledgeHierarchyAvailable` 为 false/请求失败时保留现有 .312「数据面 → 归属类型 → scope」平铺选择器，二者条件渲染、不同时出现；挂载先显示现有选择器，层级可用后原子替换。搜索仍在单 scope 且非聚合时可用。
+- **测试**：新增 `knowledge-hierarchy.test.mts`（10 项：解析/展平/根默认/交集/aggregatable/聚合并集/标签/fallback 接线）、`knowledge-hierarchy-selector.test.mts`（SSR 组件：聚合按钮与禁用、PC/ReMe、未索引/不可读/仅展示）、`tests/test_knowledge_hierarchy.py`（4 项：正负 TTL、force、404 负缓存、无 token）；node `.mts` 全套 221、i18n gate DICT=4126 使用=3355、vitest-gate 8/8、Python 相关 94。
+- **Gap**：controller PR #1910（feat/service 的 `GET /api/v1/knowledge/hierarchy`）尚未合入/部署 live，无法做真实 controller live 验证；本版通过 BFF/前端单测覆盖 `available:false` 回落。human 入口沿用 .315 的「个人（human）」标签。
+- **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.317；dist rebuilt。
+
 ## 0.5.2-beta9.316（2026-12-16）：工作区文件编辑按 KB allowlist 门控（#1870 item 4 移植）
 
 - **Policy 对等移植**：新增 `frontend/src/lib/workspaceFilesPolicy.ts`，与 controller `validateKbPath(path, true)` 对齐：仅 `MEMORY.md`（仅顶层单文件）、`memory/**`、`digest/**` 可写；≤4 段、每段 ≤255 UTF-8 字节、拒绝 `.`/`..`/空段/隐藏路径/反斜杠/NUL/绝对路径；错误文案与 controller 一致；单测覆盖全部正反例。

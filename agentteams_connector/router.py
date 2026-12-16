@@ -584,6 +584,7 @@ from .routers import (  # noqa: E402
     gateway_api,
     join_api,
     kb_api,
+    knowledge_hierarchy_api,
     live_api,
     matrix_api,
     node_version_api,
@@ -635,6 +636,12 @@ def build_router() -> APIRouter:
         _kb_ws_cache, _kb_docker_ok_cache, _kb_inflight
     )
     router.include_router(_kb_router)
+    # Controller #1910 knowledge navigation hierarchy (read-only; BFF cache
+    # + available:false so the frontend can fall back to the flat selector).
+    # Must be registered before the controller catch-all.
+    router.include_router(
+        knowledge_hierarchy_api.build_knowledge_hierarchy_router()
+    )
     # #87 团队共享文件（列取/单文件读）——可变状态由装配方创建
     # 显式传入（build_router 每建一次全新，测试隔离随之成立）。
     _tf_state: Dict[str, Any] = {"probe": {}, "shared": {},

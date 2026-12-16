@@ -69,6 +69,21 @@ export const kbDict: Record<string, { en: string }> = {
   "数据面": { en: "Data plane" },
   "归属类型": { en: "Ownership type" },
   "聚合": { en: "Aggregate" },
+  // ── beta9.317：关系树层级入口 ──
+  "项目节点": { en: "Project node" },
+  "不可读": { en: "Not accessible" },
+  "仅展示": { en: "Display only" },
+  "聚合中": { en: "Aggregating" },
+  "退出聚合": { en: "Exit aggregate" },
+  "该节点子树下没有可聚合的 scope": {
+    en: "No scopes to aggregate in this node's subtree",
+  },
+  "该入口下没有可见资源": {
+    en: "No visible resources under this entry",
+  },
+  "项目节点数据源未配置，项目仅展示项目与智能体。": {
+    en: "Project node data source is not configured; projects show only the project and agents.",
+  },
   "聚合模式下不可搜索": { en: "Search is unavailable in aggregate mode" },
   "当前 scope 不在筛选内，已切换到 {id}": {
     en: "Current scope is outside the filter; switched to {id}",

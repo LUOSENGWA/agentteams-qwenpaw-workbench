@@ -1,0 +1,309 @@
+// Controller knowledge navigation hierarchy (GET /api/v1/knowledge/hierarchy)
+// response parsing + pure tree helpers.  The controller owns the relationship
+// tree; /api/v1/knowledge/scopes remains the KB read ACL/index catalog.  The UI
+// must intersect the two before opening or aggregating any node.
+
+import type { KnowledgeScope } from "./kbProbe.ts";
+import type { KnowledgeDataPlane } from "./knowledgeService.ts";
+import { scopeKindLabel } from "./knowledgeService.ts";
+
+export type KnowledgeHierarchyKind =
+  | "human"
+  | "team"
+  | "project"
+  | "project_node"
+  | "agent"
+  | string;
+
+export type KnowledgeHierarchyRoot = "teams" | "humans" | "projects";
+
+export interface KnowledgeHierarchyNode {
+  id: string;
+  kind: KnowledgeHierarchyKind;
+  label: string;
+  scopeId: string | null;
+  dataPlane: KnowledgeDataPlane;
+  aggregatable: boolean;
+  children: KnowledgeHierarchyNode[];
+  accessibleTeams?: string[];
+  teamId?: string;
+  nodeType?: string;
+  role?: string;
+}
+
+export interface KnowledgeHierarchy {
+  available: boolean;
+  humans: KnowledgeHierarchyNode[];
+  teams: KnowledgeHierarchyNode[];
+  projects: KnowledgeHierarchyNode[];
+  projectNodesAvailable: boolean;
+  warnings: string[];
+}
+
+export interface KnowledgeHierarchyFlatNode {
+  /** Stable path across a root forest: "<kind>:<id>/<kind>:<id>/…". */
+  key: string;
+  node: KnowledgeHierarchyNode;
+  depth: number;
+  parentKey: string;
+}
+
+export type KnowledgeHierarchyNodeStatus =
+  | "available"
+  | "unindexed"
+  | "unreadable"
+  | "display_only";
+
+function asObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function asArray(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function str(value: unknown, fallback = ""): string {
+  return typeof value === "string" && value !== "" ? value : fallback;
+}
+
+function parseNode(raw: unknown): KnowledgeHierarchyNode | null {
+  const o = asObject(raw);
+  const id = str(o.id);
+  if (!id) return null;
+  const kind = str(o.kind, "agent");
+  const label = str(o.label, id);
+  const scopeIdRaw = o.scopeId;
+  const scopeId =
+    typeof scopeIdRaw === "string" && scopeIdRaw ? scopeIdRaw : null;
+  const plane = o.dataPlane === "reme" || o.dataPlane === "pc"
+    ? (o.dataPlane as KnowledgeDataPlane)
+    : (kind === "agent" ? "reme" : "pc");
+  const aggregatable =
+    o.aggregatable === true && kind !== "human" && kind !== "project_node";
+  const children = asArray(o.children)
+    .map(parseNode)
+    .filter((n): n is KnowledgeHierarchyNode => n !== null);
+  const node: KnowledgeHierarchyNode = {
+    id,
+    kind,
+    label,
+    scopeId,
+    dataPlane: plane,
+    aggregatable,
+    children,
+  };
+  const accessibleTeams = asArray(o.accessibleTeams).filter(
+    (t): t is string => typeof t === "string" && t !== "",
+  );
+  if (accessibleTeams.length > 0) node.accessibleTeams = accessibleTeams;
+  const teamId = str(o.teamId);
+  if (teamId) node.teamId = teamId;
+  const nodeType = str(o.nodeType);
+  if (nodeType) node.nodeType = nodeType;
+  const role = str(o.role);
+  if (role) node.role = role;
+  return node;
+}
+
+export function parseKnowledgeHierarchy(payload: unknown): KnowledgeHierarchy {
+  const o = asObject(payload);
+  const available = o.available !== false && Object.keys(o).length > 0;
+  const rootsRaw = o.humans ?? o.teams ?? o.projects;
+  if (available && rootsRaw === undefined) {
+    // A payload without any root collection is not a usable hierarchy.
+    return {
+      available: false,
+      humans: [],
+      teams: [],
+      projects: [],
+      projectNodesAvailable: false,
+      warnings: [],
+    };
+  }
+  const parseRoot = (value: unknown): KnowledgeHierarchyNode[] =>
+    asArray(value)
+      .map(parseNode)
+      .filter((n): n is KnowledgeHierarchyNode => n !== null);
+  return {
+    available,
+    humans: parseRoot(o.humans),
+    teams: parseRoot(o.teams),
+    projects: parseRoot(o.projects),
+    projectNodesAvailable: o.projectNodesAvailable === true,
+    warnings: asArray(o.warnings).filter(
+      (w): w is string => typeof w === "string" && w !== "",
+    ),
+  };
+}
+
+/** Feature-detect gate: only an explicit available hierarchy replaces the legacy selector. */
+export function isKnowledgeHierarchyAvailable(
+  hierarchy: KnowledgeHierarchy | null,
+): hierarchy is KnowledgeHierarchy {
+  return !!hierarchy && hierarchy.available === true;
+}
+
+/** Flatten a root forest for indented tree rendering and keyed state. */
+export function flattenKnowledgeHierarchy(
+  nodes: KnowledgeHierarchyNode[],
+  parentKey = "",
+  depth = 0,
+): KnowledgeHierarchyFlatNode[] {
+  const out: KnowledgeHierarchyFlatNode[] = [];
+  for (const node of nodes) {
+    const segment = `${node.kind}:${node.id}`;
+    const key = parentKey ? `${parentKey}/${segment}` : segment;
+    out.push({ key, node, depth, parentKey });
+    out.push(...flattenKnowledgeHierarchy(node.children, key, depth + 1));
+  }
+  return out;
+}
+
+/** Root nodes for one entry point (teams is the default entry). */
+export function hierarchyRootNodes(
+  hierarchy: KnowledgeHierarchy,
+  root: KnowledgeHierarchyRoot,
+): KnowledgeHierarchyNode[] {
+  return hierarchy[root];
+}
+
+/** First non-empty root, preserving team-first entry priority. */
+export function pickDefaultHierarchyRoot(
+  hierarchy: KnowledgeHierarchy,
+): KnowledgeHierarchyRoot {
+  for (const root of ["teams", "humans", "projects"] as const) {
+    if (hierarchy[root].length > 0) return root;
+  }
+  return "teams";
+}
+
+export function scopeById(scopes: KnowledgeScope[]): Map<string, KnowledgeScope> {
+  return new Map(scopes.map((scope) => [scope.id, scope]));
+}
+
+/**
+ * Resolve a hierarchy node against the KB scope catalog.
+ * - project_node / missing scopeId → display only;
+ * - scope not in /knowledge/scopes → unreadable (ACL boundary);
+ * - scope in catalog but no indexed_at → unindexed;
+ * - otherwise available for selection.
+ */
+export function hierarchyNodeStatus(
+  node: KnowledgeHierarchyNode,
+  scopes: Map<string, KnowledgeScope>,
+): KnowledgeHierarchyNodeStatus {
+  if (node.kind === "project_node" || !node.scopeId) return "display_only";
+  const scope = scopes.get(node.scopeId);
+  if (!scope) return "unreadable";
+  if (!scope.indexedAt) return "unindexed";
+  return "available";
+}
+
+/** Only team / project / agent nodes may aggregate (human stays per-scope). */
+export function isHierarchyNodeAggregatable(
+  node: KnowledgeHierarchyNode,
+): boolean {
+  return (
+    node.aggregatable &&
+    (node.kind === "team" || node.kind === "project" || node.kind === "agent")
+  );
+}
+
+/**
+ * KB scopes for aggregating a node and its descendants.
+ *
+ * The selected node itself must be available (readable + indexed) so an
+ * unreadable or unindexed node can never start an aggregate.  Descendant
+ * scopes are kept when they are present in /knowledge/scopes (readable),
+ * including empty/unindexed scopes, matching the controller docs' "filtered
+ * by the scopes catalog and data plane" rule.  project_node and human nodes
+ * contribute no scope.
+ */
+export function hierarchyAggregateScopes(
+  node: KnowledgeHierarchyNode,
+  scopes: Map<string, KnowledgeScope>,
+): KnowledgeScope[] {
+  if (!isHierarchyNodeAggregatable(node)) return [];
+  if (hierarchyNodeStatus(node, scopes) !== "available") return [];
+  const out: KnowledgeScope[] = [];
+  const seen = new Set<string>();
+  const walk = (current: KnowledgeHierarchyNode): void => {
+    if (
+      current.kind !== "project_node" &&
+      current.kind !== "human" &&
+      current.scopeId &&
+      !seen.has(current.scopeId)
+    ) {
+      const scope = scopes.get(current.scopeId);
+      if (scope) {
+        seen.add(scope.id);
+        out.push(scope);
+      }
+    }
+    for (const child of current.children) walk(child);
+  };
+  walk(node);
+  return out;
+}
+
+export function hierarchyKindLabel(kind: string): string {
+  if (kind === "project_node") return "项目节点";
+  return scopeKindLabel(kind);
+}
+
+export function hierarchyRootLabel(root: KnowledgeHierarchyRoot): string {
+  switch (root) {
+    case "teams":
+      return "团队";
+    case "humans":
+      return "个人（human）";
+    case "projects":
+      return "项目";
+  }
+}
+
+/** True when a hierarchy node may be opened as a single-session scope. */
+export function isHierarchyNodeSelectable(
+  node: KnowledgeHierarchyNode,
+  scopes: Map<string, KnowledgeScope>,
+): boolean {
+  return hierarchyNodeStatus(node, scopes) === "available";
+}
+
+/** First selectable node in a pre-order flat walk (for initial scope choice). */
+export function firstSelectableHierarchyNode(
+  nodes: KnowledgeHierarchyNode[],
+  scopes: Map<string, KnowledgeScope>,
+): KnowledgeHierarchyNode | null {
+  for (const { node } of flattenKnowledgeHierarchy(nodes)) {
+    if (isHierarchyNodeSelectable(node, scopes)) return node;
+  }
+  return null;
+}
+
+/** Root entry that contains a scope id, or null when it is not in the tree. */
+export function hierarchyRootForScope(
+  hierarchy: KnowledgeHierarchy,
+  scopeId: string,
+): KnowledgeHierarchyRoot | null {
+  if (!scopeId) return null;
+  const preferred: KnowledgeHierarchyRoot = scopeId.startsWith("human:")
+    ? "humans"
+    : scopeId.startsWith("project:")
+      ? "projects"
+      : "teams";
+  const order = [
+    preferred,
+    ...(["teams", "humans", "projects"] as const).filter(
+      (root) => root !== preferred,
+    ),
+  ];
+  for (const root of order) {
+    for (const { node } of flattenKnowledgeHierarchy(hierarchy[root])) {
+      if (node.scopeId === scopeId) return root;
+    }
+  }
+  return null;
+}

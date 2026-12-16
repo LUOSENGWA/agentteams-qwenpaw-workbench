@@ -13,12 +13,18 @@ import {
   parseKnowledgeSearch,
   parseKnowledgeTree,
 } from "../../lib/knowledgeService";
+import {
+  parseKnowledgeHierarchy,
+} from "../../lib/knowledgeHierarchy";
 import type {
   KnowledgeContentData,
   KnowledgeGraphData,
   KnowledgeSearchData,
   KnowledgeTreeData,
 } from "../../lib/knowledgeService";
+import type {
+  KnowledgeHierarchy,
+} from "../../lib/knowledgeHierarchy";
 import type { KnowledgeScope } from "../../lib/kbProbe";
 
 export { classifyKnowledgeProbe } from "../../lib/kbProbe";
@@ -37,8 +43,17 @@ export type {
   KnowledgeTreeData,
   KnowledgeTreeNode,
 } from "../../lib/knowledgeService";
+export type {
+  KnowledgeHierarchy,
+  KnowledgeHierarchyKind,
+  KnowledgeHierarchyNode,
+  KnowledgeHierarchyRoot,
+} from "../../lib/knowledgeHierarchy";
 
 const KNOWLEDGE_BASE = "/agentteams-proxy/controller/api/v1/knowledge";
+// BFF-owned route (not the controller passthrough): it caches the hierarchy
+// response and reports `available:false` for an older/undeployed controller.
+const KNOWLEDGE_HIERARCHY = "/agentteams-proxy/knowledge/hierarchy";
 
 /** scope id = "<kind>:<owner>" 是单个路径段；保留冒号分隔，只编码各段内容。 */
 function scopeSegment(scope: string): string {
@@ -56,6 +71,21 @@ function getKnowledge(path: string): Promise<unknown> {
 /** GET /api/v1/knowledge/scopes —— 调用者可见的四锚点 scope + capabilities。 */
 export async function fetchKnowledgeScopes(): Promise<KnowledgeScope[]> {
   return parseKnowledgeScopes(await getKnowledge(`${KNOWLEDGE_BASE}/scopes`));
+}
+
+/**
+ * GET /knowledge/hierarchy — controller-owned relationship tree (humans,
+ * teams, projects) for KB navigation.  Feature-detect against this result and
+ * fall back to the flat scope selector when it is unavailable.
+ */
+export async function fetchKnowledgeHierarchy(
+  opts?: { force?: boolean },
+): Promise<KnowledgeHierarchy> {
+  return parseKnowledgeHierarchy(
+    await getKnowledge(
+      `${KNOWLEDGE_HIERARCHY}${opts?.force ? "?force=1" : ""}`,
+    ),
+  );
 }
 
 /** GET /api/v1/knowledge/{scope}/tree?group=&cursor= */
