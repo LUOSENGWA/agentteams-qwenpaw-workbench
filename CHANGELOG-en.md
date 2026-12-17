@@ -1,3 +1,7 @@
+## 0.5.2-beta9.329 (2026-12-17): per-project task fallback for team-scoped identities
+
+- When the global `/api/v1/tasks` list is denied for team-scoped (L2) identities, the aggregator now fetches `/api/v1/tasks?project_uid=...` per project and builds tasks_detail instead of falling back to the legacy workflow endpoint; L2 task boards show registered tasks.
+
 ## 0.5.2-beta9.328 (2026-12-17): binary data plane, searchable selectors, project order parity
 
 - Data plane drops "All": only **PC / ReMe** (default PC) so lower-level options stay short.

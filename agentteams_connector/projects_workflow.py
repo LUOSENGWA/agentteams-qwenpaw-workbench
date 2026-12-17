@@ -370,13 +370,32 @@ async def _do_sweep() -> None:
                         tasks_by_project.setdefault(uid, []).append(t)
         else:
             logger.info(
-                "projects_workflow sweep: task/v1 枚举失败（%s），回落逐项目旧面",
+                "projects_workflow sweep: task/v1 枚举失败（%s），改为逐项目任务列表",
                 tst,
             )
+    # Team-scoped identities (L2) may be denied the global task list but are
+    # allowed per-project lists; fetch per project when the global call failed.
+    per_project_tasks = newgen and tasks_by_project is None
     sem = asyncio.Semaphore(_CONCURRENCY)
 
     async def _one(proj: Dict[str, Any]) -> tuple:
         pid = _project_pid(proj)
+        if per_project_tasks:
+            await _yield_to_foreground()
+            async with sem:
+                url = f"{base}/api/v1/tasks?project_uid={_quote(pid, safe='')}"
+                try:
+                    pst, pdata, _ptext = await worker_status._ctl_get(url, token)
+                except Exception:  # noqa: BLE001
+                    pst, pdata = 0, {}
+            if pst == 200:
+                raw_tasks = (
+                    pdata
+                    if isinstance(pdata, list)
+                    else (pdata.get("tasks", []) if isinstance(pdata, dict) else [])
+                )
+                _snap["workflows"][pid] = _build_task_v1_workflow(proj, raw_tasks)
+                return pid, (200, {}, "")
         if newgen and tasks_by_project is not None:
             # task/v1 代际：本地装配（零拨号）。无任务的项目 → 空
             # tasks_detail（项目本身照常进快照，前端按无任务渲染）。
