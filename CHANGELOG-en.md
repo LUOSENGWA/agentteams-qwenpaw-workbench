@@ -1,3 +1,8 @@
+## 0.5.2-beta9.322 (2026-12-17): version bump
+
+- Version-only bump (0.5.2-beta9.321 -> 0.5.2-beta9.322), no functional change; the next feature change will carry the release.
+- **Verification**: n/a (version string only); dist version string synced.
+
 ## 0.5.2-beta9.321 (2026-12-16): full-level KB subtree aggregation (per-level PC/ReMe) and plane-correct labels
 
 - **Aggregation is now the full subtree (including the node itself)**: for active plane P, any node's aggregate set (human/team/project/project_node/agent/…) is every `/knowledge/scopes` scope in its subtree whose kind maps to P; the node's own matching scope is included and the set is deduplicated by scope id. It is no longer limited to direct children and no longer excludes human/project_node. PC = human/team/project scopes; ReMe = descendant agent scopes. Human is no longer categorically excluded: a single human can aggregate its whole subtree. Team/project/project_node can aggregate their descendant agents under ReMe (extending the old QwenPaw001 Team Merged Graph team-level ReMe aggregation to every level). The toggle shows `Aggregate (N)` / `Aggregating (N)` plus `data-aggregate-count`; every selected level with a non-empty aggregate set has an affordance, including a leaf's own scope.

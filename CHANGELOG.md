@@ -1,3 +1,8 @@
+## 0.5.2-beta9.322（2026-12-17）：版本号 bump
+
+- 仅版本号 bump（0.5.2-beta9.321 → 0.5.2-beta9.322），无功能变更；等待下一轮功能性改动携带发布。
+- **Verification**：—（仅版本字符串）；dist 版本字符串同步。
+
 ## 0.5.2-beta9.321（2026-12-16）：KB 全层级子树聚合（PC/ReMe 逐层可聚合）与数据面正确标签
 
 - **聚合语义改为整棵子树（含自身）**：数据面 P 下，任一节点（human/team/project/project_node/agent…）的聚合集合 = 该节点子树中所有 kind 映射到 P 的 `/knowledge/scopes` scope，包含节点自身匹配 scope，按 scope id 去重；不再只看直接 children，也不再排除 human/project_node。PC = human/team/project；ReMe = 其后代 agent scope。human 不再被排除，单个 human 可聚合自己的整棵子树；team/project/project_node 在 ReMe 下均可聚合其 agent 后代（把 QwenPaw001 旧 Team Merged Graph 的团队级 ReMe 聚合扩展为每一级）。聚合按钮显示 `聚合 (N)` / `聚合中 (N)` 与 `data-aggregate-count`，链上每个非空聚合集合的已选层级都有入口（含叶子自身 scope）。
