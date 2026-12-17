@@ -33,6 +33,8 @@ export interface KnowledgeHierarchySelectorProps {
   onRootChange: (root: KnowledgeHierarchyRoot) => void;
   plane: KnowledgePlaneFilter;
   onPlaneChange: (plane: KnowledgePlaneFilter) => void;
+  /** Project ids in the Projects tab sort order (recent / name / custom). */
+  projectOrder?: string[];
   /** Full root-to-node cascade key (node keys, not scope ids). */
   selectedNodeKey: string;
   onSelectNode: (node: KnowledgeHierarchyNode, key: string) => void;
@@ -59,6 +61,7 @@ export default function KnowledgeHierarchySelector({
   onRootChange,
   plane,
   onPlaneChange,
+  projectOrder,
   selectedNodeKey,
   onSelectNode,
   aggregateNode,
@@ -80,7 +83,21 @@ export default function KnowledgeHierarchySelector({
     }
     return out;
   }, [chain]);
-  const rootNodes = hierarchy[root];
+  const orderNodes = (nodes: KnowledgeHierarchyNode[]): KnowledgeHierarchyNode[] => {
+    if (!projectOrder || projectOrder.length === 0) return nodes;
+    const rank = new Map(projectOrder.map((id, i) => [id, i]));
+    return nodes
+      .map((node, index) => ({ node, index }))
+      .sort((a, b) => {
+        const ra =
+          a.node.kind === "project" ? (rank.get(a.node.id) ?? 1e9) : 1e9;
+        const rb =
+          b.node.kind === "project" ? (rank.get(b.node.id) ?? 1e9) : 1e9;
+        return ra - rb || a.index - b.index;
+      })
+      .map((entry) => entry.node);
+  };
+  const rootNodes = orderNodes(hierarchy[root]);
   const aggregateActive = aggregateNode !== null;
   const aggregateIndex = aggregateNode ? chain.indexOf(aggregateNode) : -1;
   const rowBlocked = (rowIndex: number): boolean =>
@@ -117,12 +134,24 @@ export default function KnowledgeHierarchySelector({
   };
   const disabled = (node: KnowledgeHierarchyNode): boolean =>
     !isHierarchyNodeSelectable(node, scopesMap, plane);
+  const optionMatches = (
+    input: string,
+    option?: { label?: unknown; value?: unknown },
+  ): boolean => {
+    const q = input.trim().toLowerCase();
+    if (!q) return true;
+    const text =
+      typeof option?.label === "string"
+        ? option.label
+        : String(option?.label ?? option?.value ?? "");
+    return text.toLowerCase().includes(q);
+  };
 
   const rootSelectOptions = ROOTS.map((item) => ({
     value: item,
     label: tr(hierarchyRootLabel(item)),
   }));
-  const planeOptions = (["all", "pc", "reme"] as KnowledgePlaneFilter[]).map(
+  const planeOptions = (["pc", "reme"] as KnowledgePlaneFilter[]).map(
     (item) => ({ value: item, label: tr(knowledgePlaneFilterLabel(item)) }),
   );
   const rootNodeOptions = rootNodes.map((node, index) => ({
@@ -225,6 +254,7 @@ export default function KnowledgeHierarchySelector({
           style={shortSelectStyle}
           showSearch
           optionFilterProp="label"
+          filterOption={optionMatches}
           value={plane}
           onChange={(value: KnowledgePlaneFilter) => onPlaneChange(value)}
           options={planeOptions}
@@ -236,6 +266,7 @@ export default function KnowledgeHierarchySelector({
           style={shortSelectStyle}
           showSearch
           optionFilterProp="label"
+          filterOption={optionMatches}
           value={root}
           onChange={(value: KnowledgeHierarchyRoot) => onRootChange(value)}
           options={rootSelectOptions}
@@ -252,6 +283,7 @@ export default function KnowledgeHierarchySelector({
               style={mainSelectStyle}
               showSearch
               optionFilterProp="label"
+              filterOption={optionMatches}
               value={rootValue >= 0 ? rootValue : undefined}
               disabled={rowBlocked(0)}
               placeholder={tr("选择对象")}
@@ -292,6 +324,7 @@ export default function KnowledgeHierarchySelector({
                 style={mainSelectStyle}
                 showSearch
                 optionFilterProp="label"
+                filterOption={optionMatches}
                 value={childValue >= 0 ? childValue : undefined}
                 disabled={rowBlocked(index + 1)}
                 placeholder={tr("选择下一级")}

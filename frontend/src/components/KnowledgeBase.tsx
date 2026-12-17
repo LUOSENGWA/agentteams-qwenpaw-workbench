@@ -46,6 +46,8 @@ import type {
   ScopedKnowledgeTree,
 } from "../lib/knowledgeService";
 import { useT } from "../i18n";
+import { orderProjects, useProjectSortSettings } from "../lib/projectSort";
+import { fetchProjectSummaries } from "../api/domains/workflow";
 import KnowledgeHierarchySelector from "./KnowledgeHierarchySelector";
 import {
   defaultHierarchyChainForNodes,
@@ -165,7 +167,7 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
   const [showEmptyScopes, setShowEmptyScopes] = React.useState(false);
   // Level 1/2 过滤与 Level 3 级联；聚合模式在 Level1+2 过滤后的全部 scope 上合并。
   const [planeFilter, setPlaneFilter] =
-    React.useState<KnowledgePlaneFilter>("all");
+    React.useState<KnowledgePlaneFilter>("pc");
   const [kindFilter, setKindFilter] =
     React.useState<KnowledgeKindFilter>("all");
   const [aggregate, setAggregate] = React.useState(false);
@@ -188,7 +190,35 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
   const [hierarchyRoot, setHierarchyRoot] =
     React.useState<KnowledgeHierarchyRoot>("teams");
   const [hierarchyPlane, setHierarchyPlane] =
-    React.useState<KnowledgePlaneFilter>("all");
+    React.useState<KnowledgePlaneFilter>("pc");
+  // Project options follow the Projects tab sort order (recent / name / custom).
+  const projectSort = useProjectSortSettings();
+  const [projectOrder, setProjectOrder] = React.useState<string[]>([]);
+  React.useEffect(() => {
+    let alive = true;
+    fetchProjectSummaries()
+      .then((rows) => {
+        if (!alive) return;
+        const items = rows
+          .map((row) => ({
+            runId: String(row.project_id || row.project_uid || ""),
+            title: String(row.title || row.name || ""),
+            ts: Date.parse(String(row.updated_at || "")) || 0,
+          }))
+          .filter((item) => item.runId);
+        setProjectOrder(
+          orderProjects(items, projectSort.sort, projectSort.customOrder).map(
+            (item) => item.runId,
+          ),
+        );
+      })
+      .catch(() => {
+        /* keep previous order when the registry is unavailable */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [projectSort.sort, projectSort.customOrder]);
   const [hierarchySelectionKey, setHierarchySelectionKey] =
     React.useState("");
   const [hierarchyAggregateNode, setHierarchyAggregateNode] =
@@ -964,7 +994,7 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
     })),
   }));
   const planeOptions: { value: KnowledgePlaneFilter; label: string }[] = (
-    ["all", "pc", "reme"] as KnowledgePlaneFilter[]
+    ["pc", "reme"] as KnowledgePlaneFilter[]
   ).map((plane) => ({
     value: plane,
     label: tr(knowledgePlaneFilterLabel(plane)),
@@ -1074,6 +1104,7 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
                   root={hierarchyRoot}
                   onRootChange={handleHierarchyRootChange}
                   plane={hierarchyPlane}
+                  projectOrder={projectOrder}
                   onPlaneChange={handleHierarchyPlaneChange}
                   selectedNodeKey={hierarchySelectionKey}
                   onSelectNode={handleHierarchyNodeSelect}

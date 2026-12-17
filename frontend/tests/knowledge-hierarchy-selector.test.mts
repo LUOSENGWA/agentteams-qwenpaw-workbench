@@ -437,12 +437,12 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, labe
     assert.equal(selects().length, 5);
     assert.deepEqual(
       options(selects()[0]).map((o) => o.textContent),
-      ["全部", "PC", "ReMe"],
+      ["PC", "ReMe"],
     );
     assert.ok(selects().every((s) => s.getAttribute("data-show-search") === "1"));
     assert.ok(selects().every((s) => s.getAttribute("data-option-filter") === "label"));
     assert.match(container.textContent || "", /Alpha \/ Project One \/ w1/);
-    assert.equal(selects()[0].value, "all");
+    assert.equal(selects()[0].value, "pc");
     assert.equal(selects()[2].value, "0", "Alpha selected at object level");
     assert.equal(selects()[3].value, "0", "Project One selected at next level");
     assert.equal(selects()[4].value, "1", "w1 selected at agent level");

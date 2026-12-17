@@ -1,3 +1,9 @@
+## 0.5.2-beta9.328 (2026-12-17): binary data plane, searchable selectors, project order parity
+
+- Data plane drops "All": only **PC / ReMe** (default PC) so lower-level options stay short.
+- Every selector (plane/affiliation/node/next level) now filters by case-insensitive substring while typing (standard combobox search).
+- Project options follow the Projects tab sort (recent/name/custom, using project updated_at + the shared project-sort settings); teams/humans keep the default server order.
+
 ## 0.5.2-beta9.327 (2026-12-17): fix data-plane label for grouping-only KB nodes
 
 - Under "All" planes, a grouping-only container derives its label from the descendant scopes (all-ReMe subtree now shows ReMe instead of the container PC plane, e.g. a project whose only memory is agent memory).
