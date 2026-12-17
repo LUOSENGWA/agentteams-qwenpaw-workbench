@@ -1,3 +1,8 @@
+## 0.5.2-beta9.326 (2026-12-17): assistant group icon/name/i18n fixes
+
+- The assistant group now uses the `RobotIcon` glyph and the dashboard naming (`AT Assistant`, or `AT Assistant · <name>` when several managers exist); added i18n entries.
+- Added the four i18n keys introduced by the .323 required-role change.
+
 ## 0.5.2-beta9.325 (2026-12-17): assistant group on top of the project list, tighter sidebar layout
 
 - Added an **assistants group** at the top of the project list (lists every Manager; click opens a DM), matching the dashboard assistant group (admin).

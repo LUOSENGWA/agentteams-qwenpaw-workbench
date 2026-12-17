@@ -31,7 +31,7 @@ import {
 import { orderProjectDisplay } from "../lib/projectViewOrder";
 import { TASK_STATUS_LABEL } from "../kanban/types";
 import { useThemeColors } from "../theme";
-import { MessageIcon, SearchIcon } from "./icons";
+import { MessageIcon, RobotIcon, SearchIcon } from "./icons";
 import { ProjectRoomsColumn } from "./ProjectRoomsColumn";
 import { TopologyView } from "../workflowboard/TopologyView";
 import {
@@ -558,7 +558,7 @@ export function ProjectSidebar({
                   onClick={() => {
                     void onDm?.(mgr.matrixUserID || mgr.name, mgr.roomID, mgr.name);
                   }}
-                  title={tr("与助手私聊")}
+                  title={mgr.name + " · " + tr("与助手私聊")}
                   style={{
                     display: "flex",
                     alignItems: "center",
@@ -570,11 +570,9 @@ export function ProjectSidebar({
                     color: t.text,
                   }}
                 >
-                  <span aria-hidden style={{ opacity: 0.6 }}>
-                    🤖
-                  </span>
+                  <RobotIcon size={14} style={{ color: t.textSecondary, flexShrink: 0 }} />
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {mgr.name}
+                    {managers.length > 1 ? `${tr("AT 助手")} · ${mgr.name}` : tr("AT 助手")}
                   </span>
                 </div>
               ))}
