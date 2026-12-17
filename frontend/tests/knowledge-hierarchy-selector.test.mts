@@ -458,28 +458,16 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, labe
     ).map((g) => g.getAttribute("label"));
     assert.deepEqual(groups, ["项目节点", "智能体"]);
     const phase = opt(selects()[4], "Phase 1");
-    // project_node is now navigable/aggregatable when it has descendant scopes.
-    // Grouping-only container whose descendant scopes are all ReMe is
-    // labelled ReMe (not the container plane PC).
-    assert.ok(
-      phase &&
-        phase.textContent?.includes("ReMe") &&
-        phase.textContent?.includes("仅分组") &&
-        phase.textContent?.includes("可聚合 1 个 scope"),
-    );
-    assert.doesNotMatch(phase?.textContent || "", /PC/);
+    assert.ok(phase && phase.textContent === "Phase 1");
     assert.equal(phase?.disabled, false);
     const w2 = opt(selects()[4], "w2");
-    assert.ok(w2 && w2.textContent?.includes("未索引"));
+    assert.ok(w2 && w2.textContent === "w2");
     assert.equal(w2?.disabled, true);
     const secret = opt(selects()[4], "secret");
-    assert.ok(secret && secret.textContent?.includes("不可读"));
+    assert.ok(secret && secret.textContent === "secret");
     assert.equal(secret?.disabled, true);
-    // Container labels without an own openable scope say "仅分组", not
-    // "不可读"; teammate groups and leaf agents keep their leaf status.
     const atp2Label = opt(selects()[2], "atp2-133850-team");
-    assert.ok(atp2Label && atp2Label.textContent?.includes("仅分组"));
-    assert.doesNotMatch(atp2Label?.textContent || "", /不可读/);
+    assert.ok(atp2Label && atp2Label.textContent === "atp2-133850-team");
 
     // Every selected level can aggregate its full subtree, including the leaf
     // agent's own scope; Beta is not selected yet.
@@ -536,8 +524,7 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, labe
     assert.equal(activeAggregates().length, 0);
     assert.equal(selects().length, 5);
     const aliceLabel = opt(selects()[2], "Alice");
-    assert.ok(aliceLabel && aliceLabel.textContent?.includes("仅分组"));
-    assert.doesNotMatch(aliceLabel?.textContent || "", /不可读/);
+    assert.ok(aliceLabel && aliceLabel.textContent === "Alice");
     // A single human row aggregates its own full PC subtree; the child team
     // row does too.
     assert.ok(aggregateButton("alice"));
@@ -562,22 +549,13 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, labe
     assert.equal(selects()[0].value, "reme");
     assert.equal(selects().length, 6);
     const aliceReme = opt(selects()[2], "Alice");
-    assert.ok(
-      aliceReme &&
-        aliceReme.textContent?.includes("ReMe") &&
-        aliceReme.textContent?.includes("仅分组") &&
-        aliceReme.textContent?.includes("可聚合 3 个 scope"),
-    );
-    assert.doesNotMatch(aliceReme?.textContent || "", /PC/);
+    assert.ok(aliceReme && aliceReme.textContent === "Alice");
     const alphaReme = opt(selects()[3], "Alpha");
-    assert.ok(alphaReme && alphaReme.textContent?.includes("ReMe"));
-    assert.doesNotMatch(alphaReme?.textContent || "", /PC/);
+    assert.ok(alphaReme && alphaReme.textContent === "Alpha");
     const projectReme = opt(selects()[4], "Project One");
-    assert.ok(projectReme && projectReme.textContent?.includes("ReMe"));
-    assert.doesNotMatch(projectReme?.textContent || "", /PC/);
+    assert.ok(projectReme && projectReme.textContent === "Project One");
     const agentReme = opt(selects()[5], "w1");
-    assert.ok(agentReme && agentReme.textContent?.includes("ReMe"));
-    assert.doesNotMatch(agentReme?.textContent || "", /PC/);
+    assert.ok(agentReme && agentReme.textContent === "w1");
     assert.equal(aggregateButton("alice")?.getAttribute("data-aggregate-count"), "3");
     assert.equal(aggregateButton("alpha")?.getAttribute("data-aggregate-count"), "3");
     assert.equal(aggregateButton("p1")?.getAttribute("data-aggregate-count"), "3");
@@ -585,12 +563,7 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, labe
 
     // project_node under ReMe is a selectable, aggregatable grouping level.
     const phaseReme = opt(selects()[5], "Phase 1");
-    assert.ok(
-      phaseReme &&
-        phaseReme.textContent?.includes("ReMe") &&
-        phaseReme.textContent?.includes("仅分组") &&
-        phaseReme.textContent?.includes("可聚合 1 个 scope"),
-    );
+    assert.ok(phaseReme && phaseReme.textContent === "Phase 1");
     assert.equal(phaseReme?.disabled, false);
     await change(5, "0");
     assert.match(container.textContent || "", /Alice \/ Alpha \/ Project One \/ Phase 1/);
@@ -605,17 +578,12 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, labe
     assert.equal(selects()[0].value, "pc");
     assert.equal(selects().length, 4);
     const alphaPc = opt(selects()[2], "Alpha");
-    assert.ok(alphaPc && alphaPc.textContent?.includes("PC"));
+    assert.ok(alphaPc && alphaPc.textContent === "Alpha");
     const fallbackAtp2Pc = opt(selects()[2], "atp2-133850-team");
-    assert.ok(
-      fallbackAtp2Pc &&
-        fallbackAtp2Pc.textContent?.includes("当前数据面无数据"),
-    );
+    assert.ok(fallbackAtp2Pc && fallbackAtp2Pc.textContent === "atp2-133850-team");
     assert.equal(fallbackAtp2Pc?.disabled, true);
     const fallbackProjectPc = opt(selects()[3], "Project One");
-    assert.ok(
-      fallbackProjectPc && fallbackProjectPc.textContent?.includes("PC"),
-    );
+    assert.ok(fallbackProjectPc && fallbackProjectPc.textContent === "Project One");
     assert.equal(fallbackProjectPc?.disabled, false);
     await change(3, "0");
     assert.equal(selects().length, 5);
@@ -624,14 +592,10 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, labe
     assert.ok(aggregateButton("p1"));
     assert.equal(aggregateButton("p1")?.getAttribute("data-aggregate-count"), "1");
     const phasePc = opt(selects()[4], "Phase 1");
-    assert.ok(phasePc && phasePc.textContent?.includes("当前数据面无数据"));
+    assert.ok(phasePc && phasePc.textContent === "Phase 1");
     assert.equal(phasePc?.disabled, true);
     const w1Pc = opt(selects()[4], "w1");
-    assert.ok(
-      w1Pc &&
-        w1Pc.textContent?.includes("ReMe") &&
-        w1Pc.textContent?.includes("当前数据面无数据"),
-    );
+    assert.ok(w1Pc && w1Pc.textContent === "w1");
     assert.equal(w1Pc?.disabled, true);
 
     // ReMe data plane + a team whose own scope is absent: select the team,
@@ -703,15 +667,9 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, labe
     assert.equal(selects()[0].value, "reme");
     assert.equal(selects()[2].value, "2", "atp2 team selected at object level");
     const atp2LabelReme = opt(selects()[2], "atp2-133850-team");
-    assert.ok(
-      atp2LabelReme &&
-        atp2LabelReme.textContent?.includes("ReMe") &&
-        atp2LabelReme.textContent?.includes("仅分组") &&
-        atp2LabelReme.textContent?.includes("可聚合 1 个 scope"),
-    );
-    assert.doesNotMatch(atp2LabelReme?.textContent || "", /PC/);
+    assert.ok(atp2LabelReme && atp2LabelReme.textContent === "atp2-133850-team");
     const leadOption = opt(selects()[3], "atp2-133850-lead");
-    assert.ok(leadOption && leadOption.textContent?.includes("ReMe"));
+    assert.ok(leadOption && leadOption.textContent === "atp2-133850-lead");
     assert.equal(leadOption?.disabled, false);
 
     // team atp2 (own scope absent) → agent atp2-133850-lead → the team row's
@@ -734,13 +692,13 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, labe
     assert.equal(selects().length, 4);
     assert.equal(selects()[2].value, "0", "PC fallback selects the PC team");
     const atp2Pc = opt(selects()[2], "atp2-133850-team");
-    assert.ok(atp2Pc && atp2Pc.textContent?.includes("当前数据面无数据"));
+    assert.ok(atp2Pc && atp2Pc.textContent === "atp2-133850-team");
     assert.equal(atp2Pc?.disabled, true);
     assert.equal(aggregateButton("atp2-133850-team"), undefined);
     assert.ok(aggregateButton("alpha"));
     assert.equal(aggregateButton("alpha")?.getAttribute("data-aggregate-count"), "2");
     const projectPc = opt(selects()[3], "Project One");
-    assert.ok(projectPc && projectPc.textContent?.includes("PC"));
+    assert.ok(projectPc && projectPc.textContent === "Project One");
     assert.equal(projectPc?.disabled, false);
 
     // Empty entry: projects empty → empty hint, no object select.

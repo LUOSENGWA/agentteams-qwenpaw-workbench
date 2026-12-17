@@ -1,3 +1,7 @@
+## 0.5.2-beta9.330 (2026-12-18): KB hierarchy selector shows names only
+
+- The hierarchy selector (affiliation / object / next-level) options now show only the node name: no data-plane suffix (ReMe/PC), no "Grouping only · N aggregate scope(s)", and no unindexed/unreadable/display-only/no-data status suffix. Selection/disable and aggregation behaviour is unchanged.
+
 ## 0.5.2-beta9.329 (2026-12-17): per-project task fallback for team-scoped identities
 
 - When the global `/api/v1/tasks` list is denied for team-scoped (L2) identities, the aggregator now fetches `/api/v1/tasks?project_uid=...` per project and builds tasks_detail instead of falling back to the legacy workflow endpoint; L2 task boards show registered tasks.

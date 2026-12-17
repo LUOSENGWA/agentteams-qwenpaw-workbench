@@ -6,8 +6,6 @@ import {
   hierarchyAggregateScopes,
   hierarchyNodeHasUsableContent,
   hierarchyNodeKey,
-  hierarchyNodePlaneInfo,
-  hierarchyNodeStatus,
   hierarchyPathForKey,
   hierarchyRootLabel,
   isHierarchyNodeSelectable,
@@ -104,34 +102,8 @@ export default function KnowledgeHierarchySelector({
     aggregateActive &&
     (aggregateIndex < 0 || rowIndex > aggregateIndex);
 
-  const statusSuffix = (status: ReturnType<typeof hierarchyNodeStatus>): string => {
-    if (status === "unindexed") return ` · ${tr("未索引")}`;
-    if (status === "unreadable") return ` · ${tr("不可读")}`;
-    if (status === "display_only") return ` · ${tr("仅展示")}`;
-    return "";
-  };
-  const nodeLabel = (node: KnowledgeHierarchyNode): string => {
-    const info = hierarchyNodePlaneInfo(node, scopesMap, plane);
-    const nodePlane = info.plane === "reme" ? "ReMe" : "PC";
-    const name = node.label || node.id;
-    if (info.noData) {
-      return `${name} · ${nodePlane} · ${tr("当前数据面无数据")}${statusSuffix(
-        hierarchyNodeStatus(node, scopesMap),
-      )}`;
-    }
-    if (info.grouping) {
-      return `${name} · ${nodePlane} · ${tr(
-        "仅分组 · 可聚合 {n} 个 scope",
-        { n: info.aggregateCount },
-      )}`;
-    }
-    if (!info.ownOpenable) {
-      return `${name} · ${nodePlane}${statusSuffix(
-        hierarchyNodeStatus(node, scopesMap),
-      )}`;
-    }
-    return `${name} · ${nodePlane}`;
-  };
+  const nodeLabel = (node: KnowledgeHierarchyNode): string =>
+    node.label || node.id;
   const disabled = (node: KnowledgeHierarchyNode): boolean =>
     !isHierarchyNodeSelectable(node, scopesMap, plane);
   const optionMatches = (
