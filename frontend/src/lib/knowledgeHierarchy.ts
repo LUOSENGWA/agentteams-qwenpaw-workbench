@@ -399,8 +399,24 @@ export function hierarchyNodePlaneInfo(
   const ownOpenable = hierarchyNodeOwnScopeSelectable(node, scopes, plane);
   const grouping = node.children.length > 0 && !ownOpenable;
   if (plane === "all") {
+    // A container with no openable scope of its own (e.g. a project whose
+    // only KB content is an agent scope) must not be labelled with the
+    // container plane (PC) when every descendant scope is another plane
+    // (ReMe). Present the single descendant plane in that case.
+    let derived = node.dataPlane;
+    if (grouping && aggregateCount > 0) {
+      const planes = new Set(
+        hierarchyAggregateScopes(node, scopes, "all").map((scope) =>
+          knowledgePlaneOf(scope.kind),
+        ),
+      );
+      if (planes.size === 1) {
+        const only = [...planes][0];
+        if (only === "pc" || only === "reme") derived = only;
+      }
+    }
     return {
-      plane: node.dataPlane,
+      plane: derived,
       aggregateCount,
       ownOpenable,
       grouping,

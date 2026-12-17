@@ -459,12 +459,15 @@ test("knowledge hierarchy cascade: level-by-level selects, reset, grouping, labe
     assert.deepEqual(groups, ["项目节点", "智能体"]);
     const phase = opt(selects()[4], "Phase 1");
     // project_node is now navigable/aggregatable when it has descendant scopes.
+    // Grouping-only container whose descendant scopes are all ReMe is
+    // labelled ReMe (not the container plane PC).
     assert.ok(
       phase &&
-        phase.textContent?.includes("PC") &&
+        phase.textContent?.includes("ReMe") &&
         phase.textContent?.includes("仅分组") &&
         phase.textContent?.includes("可聚合 1 个 scope"),
     );
+    assert.doesNotMatch(phase?.textContent || "", /PC/);
     assert.equal(phase?.disabled, false);
     const w2 = opt(selects()[4], "w2");
     assert.ok(w2 && w2.textContent?.includes("未索引"));

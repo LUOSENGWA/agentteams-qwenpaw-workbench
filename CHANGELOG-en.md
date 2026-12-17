@@ -1,3 +1,8 @@
+## 0.5.2-beta9.327 (2026-12-17): fix data-plane label for grouping-only KB nodes
+
+- Under "All" planes, a grouping-only container derives its label from the descendant scopes (all-ReMe subtree now shows ReMe instead of the container PC plane, e.g. a project whose only memory is agent memory).
+- Selector test expectation updated.
+
 ## 0.5.2-beta9.326 (2026-12-17): assistant group icon/name/i18n fixes
 
 - The assistant group now uses the `RobotIcon` glyph and the dashboard naming (`AT Assistant`, or `AT Assistant · <name>` when several managers exist); added i18n entries.
