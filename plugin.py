@@ -139,6 +139,26 @@ class AgentTeamsWorkbenchPlugin:
         from agentteams_connector.router import build_router
         from agentteams_connector import sync_watcher
 
+        # PawApp standard capabilities: expose the host-scoped chat routes
+        # (paw.chat) and notifications to the workbench UI. The legacy
+        # /agentteams-proxy router remains the primary backend API surface and
+        # keeps compatibility with hosts that predate PawApp.
+        try:
+            from qwenpaw.pawapp import PawApp
+
+            paw_app = PawApp(
+                name="AgentTeams QwenPaw Workbench",
+                app_id="agentteams-qwenpaw-workbench",
+            )
+            paw_app.enable_standard_capabilities()
+            paw_app.register(api)
+            logger.info("PawApp standard capabilities registered")
+        except Exception:  # noqa: BLE001 - optional host SDK; keep legacy routes
+            logger.info(
+                "PawApp standard capabilities unavailable; legacy PluginApi routes remain active",
+                exc_info=True,
+            )
+
         api.register_http_router(
             build_router(),
             prefix="/agentteams-proxy",

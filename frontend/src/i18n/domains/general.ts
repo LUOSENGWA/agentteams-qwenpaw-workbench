@@ -43,6 +43,17 @@ export const generalDict: Record<string, { en: string }> = {
     en: "Request timed out ({s}s) — network or backend cold start; refresh and retry in a moment",
   },
   "生效：": { en: "Effective:" },
+  // ── QwenPaw host linkage (paw.chat) ──
+  "问本机助手": { en: "Ask local assistant" },
+  "QwenPaw 宿主联动：调用本机 Agent 查询团队/项目/任务状态": {
+    en: "QwenPaw host linkage: ask the local Agent for team/project/task status",
+  },
+  "输入问题，例如：帮我看看团队进展": {
+    en: "Type a question, e.g. show me the team progress",
+  },
+  "本机 QwenPaw 未提供 paw.chat（请升级 QwenPaw）": {
+    en: "This QwenPaw host does not expose paw.chat (please upgrade QwenPaw)",
+  },
   "（当前：{r}）": { en: "(current: {r})" },
   "：无": { en: ": none" },
 };

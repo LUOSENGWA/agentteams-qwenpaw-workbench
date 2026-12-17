@@ -48,6 +48,7 @@ import { QuickBtn } from "./HomePageQuick";
 import { ApprovalsCard } from "./HomePageApprovals";
 import { SglangCard } from "./HomePageSglang";
 import { NewTaskWizard } from "./HomePageNewTask";
+import { TeamAssistantModal } from "./TeamAssistantModal";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -124,6 +125,7 @@ function HomePage(props: HomePageProps) {
   // 新建任务向导（P0-B item3：三步 项目/房间选择→描述→确认；
   // 新群↔项目 room_id 强关联，见 lib/newTaskWizard.ts）。
   const [newTaskOpen, setNewTaskOpen] = React.useState(false);
+  const [assistantOpen, setAssistantOpen] = React.useState(false);
   const newTaskTargets = React.useMemo<NewTaskTarget[]>(() => {
     const out: NewTaskTarget[] = [];
     // room-fallback（Controller 未接入）时房间聚合不是真团队——
@@ -535,6 +537,13 @@ function HomePage(props: HomePageProps) {
             desc={tr("检查连接与自检")}
             onClick={() => onGotoTab("settings")}
           />
+          <QuickBtn
+            icon={<BotIcon size={20} />}
+            label={tr("问本机助手")}
+            desc={tr("QwenPaw 宿主联动：调用本机 Agent 查询团队/项目/任务状态")}
+            testId="home-quick-assistant"
+            onClick={() => setAssistantOpen(true)}
+          />
         </div>
       </div>
 
@@ -852,6 +861,11 @@ function HomePage(props: HomePageProps) {
       </antd.Row>
 
       
+
+      <TeamAssistantModal
+        open={assistantOpen}
+        onClose={() => setAssistantOpen(false)}
+      />
 
       <NewTaskWizard
         open={newTaskOpen}

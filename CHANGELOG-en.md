@@ -1,3 +1,10 @@
+## 0.5.2-beta9.331 (2026-12-18): workbench plugin × QwenPaw host linkage (paw.chat team assistant)
+
+- Registers PawApp with standard capabilities enabled (app id `agentteams-qwenpaw-workbench`), exposing host-scoped chat/notification routes; the existing `/agentteams-proxy/*` routes stay unchanged and older hosts fall back automatically.
+- Adds an “Ask local assistant” entry and modal on the home page: calls the local QwenPaw Agent via `window.QwenPaw.paw.forApp("agentteams-qwenpaw-workbench").chat()`. Users can query team/project/task status after enabling the `agentteams_qwenpaw_workbench_status` agent tool.
+- Fix `agentteams_qwenpaw_workbench_status` to accept the current list-shaped `worker_tree` (previously read as a dict, causing `'list' object has no attribute 'get'`).
+- This is the first forward AT-linkage (host-linkage) entry between the workbench plugin and QwenPaw; the reverse Matrix @mention and approval/inbox bridges keep their existing implementation.
+
 ## 0.5.2-beta9.330 (2026-12-18): KB hierarchy selector shows names only
 
 - The hierarchy selector (affiliation / object / next-level) options now show only the node name: no data-plane suffix (ReMe/PC), no "Grouping only · N aggregate scope(s)", and no unindexed/unreadable/display-only/no-data status suffix. Selection/disable and aggregation behaviour is unchanged.

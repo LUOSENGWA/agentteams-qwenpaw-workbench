@@ -11,10 +11,25 @@ import asyncio
 from typing import Any, Dict
 
 
+def _worker_teams(parsed: Dict[str, Any]) -> list[Dict[str, Any]]:
+    """Return the worker tree as a team list for both legacy and current shapes.
+
+    ``_parse_sync_rooms`` returns a list of team entries; older callers/tests
+    still use a ``{"teams": [...]}`` wrapper. Accept both without moving the
+    canonical shape.
+    """
+    tree = parsed.get("worker_tree") or []
+    if isinstance(tree, dict):
+        teams = tree.get("teams") or []
+        return [team for team in teams if isinstance(team, dict)]
+    if isinstance(tree, list):
+        return [team for team in tree if isinstance(team, dict)]
+    return []
+
+
 def _team_lines(parsed: Dict[str, Any], limit: int = 8) -> str:
     """worker_tree → 紧凑的每团队行。"""
-    tree = parsed.get("worker_tree") or {}
-    teams = tree.get("teams") or []
+    teams = _worker_teams(parsed)
     if not teams:
         return "（worker 树为空——Controller 未接入时为房间聚合）"
     lines = []
@@ -80,9 +95,9 @@ async def agentteams_qwenpaw_workbench_status(scope: str = "overview") -> str:
     dms = [r for r in rooms if (r.get("member_count") or 0) <= 2]
     team_rooms = [r for r in rooms if r not in dms]
     unread_rooms = [r for r in rooms if r.get("unread")]
-    tree = parsed.get("worker_tree") or {}
-    n_teams = len(tree.get("teams") or [])
-    n_workers = sum(len(t.get("workers") or []) for t in (tree.get("teams") or []))
+    teams = _worker_teams(parsed)
+    n_teams = len(teams)
+    n_workers = sum(len(t.get("workers") or []) for t in teams)
 
     out = [
         f"AgentTeams 工作台状态（{user_id}）",

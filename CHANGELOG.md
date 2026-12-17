@@ -1,3 +1,10 @@
+## 0.5.2-beta9.331（2026-12-18）：工作台插件 × QwenPaw 宿主联动（paw.chat 团队助理）
+
+- 注册 PawApp 并开启标准能力（app id `agentteams-qwenpaw-workbench`），暴露宿主作用域的 chat/通知路由；原 `/agentteams-proxy/*` 路由保持不变，旧宿主自动降级。
+- 首页新增「问本机助手」入口与弹窗：通过 `window.QwenPaw.paw.forApp("agentteams-qwenpaw-workbench").chat()` 调用本机 QwenPaw Agent，可在 Agent 工具启用 `agentteams_qwenpaw_workbench_status` 后查询团队/项目/任务状态。
+- 修复状态工具 `agentteams_qwenpaw_workbench_status` 对当前 `worker_tree` 列表形状的兼容（原先按 dict 读取，导致工具报 `'list' object has no attribute 'get'`）。
+- 这是工作台插件↔QwenPaw 正向 AT 联动（宿主联动）的首个入口；反向的 Matrix @提及与审批/收件箱桥沿用现有实现。
+
 ## 0.5.2-beta9.330（2026-12-18）：知识库层级选择器只显示名称
 
 - 层级选择器（归属职责/对象/下一级）的下拉项只显示节点名称：去掉数据面（ReMe/PC）、「仅分组 · 可聚合 N 个 scope」以及未索引/不可读/仅展示/当前数据面无数据等后缀；节点可选中/禁用与聚合逻辑不变。
