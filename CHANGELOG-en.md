@@ -1,3 +1,8 @@
+## 0.5.2-beta9.324 (2026-12-17): all assistants + project sort fallback
+
+- The new-task wizard now lists **every Manager assistant** (matches the dashboard assistant list); it previously used only the first manager.
+- Recent project ordering now uses max(workflow updated_at, project updated_at) instead of only the often-missing workflow updated_at (which left every ts at 0).
+
 ## 0.5.2-beta9.323 (2026-12-17): external agent role is now required
 
 - Creating an external agent in the admin page no longer defaults to `assistant`; the role must be chosen explicitly (`assistant` = secretary, `worker` = team member). Creation without a role is rejected.

@@ -1,3 +1,8 @@
+## 0.5.2-beta9.324（2026-12-17）：多助手入口 + 项目排序兜底
+
+- 新建任务向导列出**全部 Manager 助手**（admin 与 dashboard 顶部助手口径一致），此前只取第一个。
+- 项目「最近」排序 key = max(workflow updated_at, project updated_at)（workflow updated_at 多为空导致 ts 恒 0、排序退化）。
+
 ## 0.5.2-beta9.323（2026-12-17）：外部 Agent 角色必选
 
 - 管理页创建外部 Agent 时 **role 不再默认 assistant**，必须显式选择（assistant=秘书 / worker=团队成员）；未选择时拒绝创建并提示。

@@ -145,8 +145,10 @@ function HomePage(props: HomePageProps) {
         }
       }
     }
-    const mgr = (managers || [])[0];
-    if (mgr && mgr.name) {
+    // Every registered Manager is an assistant target (admin sees the same
+    // list the dashboard exposes as the top-level assistants).
+    for (const mgr of managers || []) {
+      if (!mgr || !mgr.name) continue;
       out.push({
         key: `manager:${mgr.name}`,
         label: mgr.name,

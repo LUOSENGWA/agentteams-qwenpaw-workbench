@@ -1017,7 +1017,10 @@ function mapProjectWorkflow(
     // 老项目 meta 无 requester/updated_at（v1.2.2 脚本模板不写）→ 仍为空，
     // 属数据缺字段，非映射 bug。
     coordinator: typeof wf.requester === "string" && wf.requester ? wf.requester : undefined,
-    ts: isoToMs(wf.updated_at),
+    // Recent ordering: workflow meta.updated_at is often absent (only the
+    // lifecycle API writes it); fall back to the project row updated_at so
+    // the sort key is not zero for every project.
+    ts: Math.max(isoToMs(wf.updated_at), isoToMs(proj.updated_at)),
   };
 }
 
