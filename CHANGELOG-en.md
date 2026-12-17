@@ -1,3 +1,8 @@
+## 0.5.2-beta9.323 (2026-12-17): external agent role is now required
+
+- Creating an external agent in the admin page no longer defaults to `assistant`; the role must be chosen explicitly (`assistant` = secretary, `worker` = team member). Creation without a role is rejected.
+- Description text updated to the secretary/worker ownership model; source-contract tests updated.
+
 ## 0.5.2-beta9.322 (2026-12-17): version bump
 
 - Version-only bump (0.5.2-beta9.321 -> 0.5.2-beta9.322), no functional change; the next feature change will carry the release.

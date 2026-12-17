@@ -155,5 +155,8 @@ test("admin External section: no d41 default, explicit team selection, join-code
   assert.match(section, /listExternalAgents/);
   assert.match(section, /revokeJoinCode/);
   assert.match(section, /owner=human，runtime=qwenpaw/);
-  assert.match(section, /useState<"worker" \| "assistant">\("assistant"\)/);
+  assert.doesNotMatch(section, /useState<"worker" \| "assistant">\("assistant"\)/);
+  assert.match(section, /useState<"" \| "worker" \| "assistant">\(""\)/);
+  assert.match(section, /请选择角色/);
+  assert.match(section, /if \(!fRole\)/);
 });

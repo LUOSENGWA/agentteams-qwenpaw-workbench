@@ -85,7 +85,7 @@ export default function ExternalSection({
   // 创建表单
   const [fName, setFName] = React.useState("");
   const [fTeam, setFTeam] = React.useState("");
-  const [fRole, setFRole] = React.useState<"worker" | "assistant">("assistant");
+  const [fRole, setFRole] = React.useState<"" | "worker" | "assistant">("");
   const [fDisplay, setFDisplay] = React.useState("");
   const [teamOptions, setTeamOptions] = React.useState<string[]>([]);
   const [teamsUnavailable, setTeamsUnavailable] = React.useState(false);
@@ -219,6 +219,10 @@ export default function ExternalSection({
     const name = fName.trim();
       if (!name || !fTeam.trim()) {
       setNotify("err", tr("Agent 名与团队名必填"));
+      return;
+    }
+    if (!fRole) {
+      setNotify("err", tr("请选择角色"));
       return;
     }
     setBusy(true);
@@ -547,7 +551,7 @@ export default function ExternalSection({
                 marginBottom: 8,
               }}
             >
-              {tr("外部纳管助手 Agent（owner=human，runtime=qwenpaw；role=assistant 为本地助手，worker 为团队成员）。")}
+              {tr("外部纳管 Agent（owner=human，runtime=qwenpaw；role 必选：assistant=秘书（owner 绑定），worker=团队成员（归团队管））。")}
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <div>
@@ -595,12 +599,13 @@ export default function ExternalSection({
                   <select
                     value={fRole}
                     onChange={(e) =>
-                      setFRole(e.target.value as "worker" | "assistant")
+                      setFRole(e.target.value as "" | "worker" | "assistant")
                     }
                     style={inputStyle}
                   >
-                    <option value="assistant">assistant</option>
-                    <option value="worker">worker</option>
+                    <option value="">{tr("请选择角色")}</option>
+                    <option value="assistant">{tr("assistant（秘书）")}</option>
+                    <option value="worker">{tr("worker（团队成员）")}</option>
                   </select>
                 </div>
               </div>
