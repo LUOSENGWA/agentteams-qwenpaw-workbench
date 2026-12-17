@@ -139,6 +139,17 @@ export interface ProjectSidebarProps {
   children?: ReactNS.ReactNode;
   /** 显式窄屏模式（测试用）；缺省按窗口宽自动。 */
   narrowMode?: boolean;
+  /** Registered Manager assistants (the same list the dashboard assistant
+   * group shows). Rendered as a top group above the project groups. */
+  managers?: Array<{
+    name: string;
+    matrixUserID?: string;
+    roomID?: string;
+    runtime?: string;
+    phase?: string;
+  }>;
+  /** Open a DM with an assistant (Manager) room. */
+  onDm?: (mxid: string, roomId?: string, name?: string) => Promise<void> | void;
 }
 
 export function ProjectSidebar({
@@ -157,6 +168,8 @@ export function ProjectSidebar({
   narrowMode,
   selectedTeamId,
   onSelectTeam,
+  managers,
+  onDm,
 }: ProjectSidebarProps) {
   // beta9.43 P12：形态 = 列表（现状）| 图（portfolio/group 缩略 TopologyView）。
   // 会话级 UI 偏好（不持久化；排序/搜索/自定义顺序状态与本开关同在组件级，
@@ -366,9 +379,9 @@ export function ProjectSidebar({
         style={{
           display: "flex",
           alignItems: "center",
-          gap: 8,
+          gap: 4,
           flexWrap: "wrap",
-          padding: "10px 10px 4px",
+          padding: "6px 8px 2px",
           flexShrink: 0,
         }}
       >
@@ -396,7 +409,7 @@ export function ProjectSidebar({
             size="small"
             value={effTeamId}
             onChange={(v: unknown) => onSelectTeam?.(String(v))}
-            style={{ width: 120 }}
+            style={{ width: 96 }}
             options={[
               { value: "", label: tr("全部团队") },
               ...teamOptions.map((tid) => ({
@@ -427,7 +440,7 @@ export function ProjectSidebar({
           alignItems: "center",
           gap: 4,
           flexWrap: "wrap",
-          padding: "4px 2px 2px",
+          padding: "2px 2px 1px",
         }}
       >
         <antd.Segmented
@@ -443,7 +456,7 @@ export function ProjectSidebar({
           size="small"
           value={orgFilter}
           onChange={(v: unknown) => setOrgFilter(String(v))}
-          style={{ width: 108 }}
+          style={{ width: 96 }}
           options={[
             { value: "all", label: tr("全部分组") },
             { value: UNGROUPED_GROUP_ID, label: tr("未分组") },
@@ -524,6 +537,49 @@ export function ProjectSidebar({
         </div>
       ) : (
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "0 6px 8px" }}>
+          {managers && managers.length > 0 ? (
+            <div data-testid="project-assistants-group" style={{ marginBottom: 4 }}>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 5,
+                  padding: "5px 6px 3px",
+                  fontSize: 11.5,
+                  color: t.textSecondary,
+                }}
+              >
+                {tr("助手")}
+              </div>
+              {managers.map((mgr) => (
+                <div
+                  key={"assistant:" + mgr.name}
+                  data-testid={"project-assistant-" + mgr.name}
+                  onClick={() => {
+                    void onDm?.(mgr.matrixUserID || mgr.name, mgr.roomID, mgr.name);
+                  }}
+                  title={tr("与助手私聊")}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                    padding: "6px 8px",
+                    borderRadius: 6,
+                    cursor: "pointer",
+                    fontSize: 12,
+                    color: t.text,
+                  }}
+                >
+                  <span aria-hidden style={{ opacity: 0.6 }}>
+                    🤖
+                  </span>
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {mgr.name}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : null}
           {groupedRows.map((row) => {
             if (row.kind === "group") {
               const collapsed = !!collapsedGroups[row.id];

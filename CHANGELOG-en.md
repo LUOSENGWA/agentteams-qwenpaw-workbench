@@ -1,3 +1,8 @@
+## 0.5.2-beta9.325 (2026-12-17): assistant group on top of the project list, tighter sidebar layout
+
+- Added an **assistants group** at the top of the project list (lists every Manager; click opens a DM), matching the dashboard assistant group (admin).
+- Tightened sidebar filter spacing/widths so the controls no longer take multiple wrapped rows.
+
 ## 0.5.2-beta9.324 (2026-12-17): all assistants + project sort fallback
 
 - The new-task wizard now lists **every Manager assistant** (matches the dashboard assistant list); it previously used only the first manager.

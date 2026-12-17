@@ -1301,6 +1301,8 @@ export default function WorkbenchPage() {
       }}
       onJoinRoom={handleJoinRoom}
       roomsByProject={roomsByProject}
+      managers={adminData?.managers}
+      onDm={handleDmStable}
     >
       {teamRoomsEl}
     </ProjectSidebar>
