@@ -1,3 +1,10 @@
+## 0.5.2-beta4 (2026-12-18): credentials encrypted at rest + identity/L2 credential hygiene (Harmony security parity)
+
+- Encryption at rest (reuses QwenPaw host `secret_store`: keyring / 0600 master key → Fernet, ciphertext carries `ENC:`): config.json `admin_password`/`controller_token`/`console_session`/`matrix.access_token`, `entry_auth_*` and address-entry auth `password`/`token`; accounts.json `admin_password`/`matrix_access_token`. Transparent decryption on read; legacy plaintext still loads and is encrypted on the next write; `ENC:` is idempotent.
+- Identity hygiene: on single-entry Matrix user change (GET /controller-auth auto-login, PUT /config, account switch) or when /me reports a non-L1 identity, the stale shared `controller_token`/`console_session` are cleared; account switch also clears controller-auth and frontend data caches, so L2 no longer inherits stale L1 admin credentials.
+- Imports still reject `***` placeholders; v4 encrypted export/import is unaffected (uses the decrypted in-memory config).
+- Tests: backend 824 passed (new `tests/test_secret_fields.py` with 3 cases covering encrypted config/accounts, self-heal decryption and hygiene cleanup); frontend node 12/12; tsc; i18n; build.
+
 ## 0.5.2-beta3 (2026-12-18): fix hooks-order crash when opening Manage (TeamSection early return before a useMemo)
 
 - On the Manage "Team" page, when the column count changed (narrow→wide) the `variant="right"` branch returned early and skipped the following `mgrDetailPane` useMemo → React #300 (page error). The early return now sits after the useMemo.

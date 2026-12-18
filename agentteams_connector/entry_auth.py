@@ -603,6 +603,22 @@ async def ensure_admin_session(
         )
     except Exception as exc:  # noqa: BLE001 - 落盘失败不掩盖登录结果
         logger.warning("entry admin token persist failed: %s", exc)
+    # 换 Matrix 用户卫生（对齐鸿蒙 App）：旧共享 controller_token /
+    # console_session 不得继承给新账号（尤其是 L2 不能沿用旧 L1 管理 token）。
+    _new_user = str(login.get("user_id") or "")
+    if (
+        _new_user
+        and _user_localpart(user_id) != _user_localpart(_new_user)
+        and (
+            str(cfg.get("entry_url") or "").strip()
+            or str(cfg.get("entry_url_wan") or "").strip()
+        )
+    ):
+        try:
+            if config_mod.clear_legacy_credentials("entry-admin-login.identity"):
+                logger.warning("legacy credentials cleared after Matrix user change")
+        except Exception as exc:  # noqa: BLE001 - 清理失败不掩盖登录结果
+            logger.warning("legacy credential cleanup failed: %s", exc)
     me = await probe_me(
         login["base"], login["access_token"], auth=login.get("auth")
     )

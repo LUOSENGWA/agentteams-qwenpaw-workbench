@@ -480,13 +480,38 @@ def build_config_router() -> APIRouter:
                 merged = config_mod.load_config()
         # 登录身份变更（同 /login 语义）→ 清聚合缓存 + 重启 sync 游标。
         # 只按 user_id 判定——普通保存配置（未换账号）不触发重启。
-        if (prev.get("matrix") or {}).get("user_id") != (
+        _identity_changed = (prev.get("matrix") or {}).get("user_id") != (
             merged.get("matrix") or {}
-        ).get("user_id"):
+        ).get("user_id")
+        if _identity_changed:
             invalidate_data_caches("config.matrix")
             from .. import sync_watcher as _sw  # noqa: PLC0415
 
             await _sw.restart("config.matrix")
+        # 换人/降级卫生（对齐鸿蒙 App）：单入口模式下换 Matrix 用户或 /me 判定
+        # 非 L1（L2/L3 只读）→ 清掉旧共享 controller_token / console_session，
+        # 防止旧 L1 管理凭据被新账号继承。旧多地址形态不受影响。
+        _single_entry_now = bool(
+            str(merged.get("entry_url") or "").strip()
+            or str(merged.get("entry_url_wan") or "").strip()
+        )
+        _perm_level = 0
+        try:
+            _perm_level = int((_entry_auth or {}).get("permissionLevel") or 0)
+        except (TypeError, ValueError):
+            _perm_level = 0
+        if _single_entry_now and (_identity_changed or _perm_level > 1):
+            try:
+                if config_mod.clear_legacy_credentials(
+                    "config.matrix.identity-or-l2"
+                ):
+                    merged = config_mod.load_config()
+            except Exception as exc:  # noqa: BLE001 - 清理失败不拖累保存/登录
+                import logging as _logging
+
+                _logging.getLogger(
+                    "qwenpaw.plugins.agentteams_qwenpaw_workbench"
+                ).warning("stale legacy credential cleanup failed: %s", exc)
         # 地址/token/身份变更 → 能力探测缓存作废（下次请求重新探测 /me）。
         controller_auth.invalidate_controller_auth_cache()
         # 多账号（对齐鸿蒙 A2）：当前配置同步进账号档案（失败不拖累保存）。

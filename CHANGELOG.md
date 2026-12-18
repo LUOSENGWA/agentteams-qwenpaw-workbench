@@ -1,3 +1,10 @@
+## 0.5.2-beta4（2026-12-18）：凭据落盘加密 + 换人/L2 凭据卫生（对齐鸿蒙 App 安全口径）
+
+- 落盘加密（复用 QwenPaw 宿主 secret_store：keyring/0600 master key → Fernet，密文带 `ENC:`）：config.json 的 admin_password/controller_token/console_session/matrix.access_token、entry_auth_* 与地址条目 auth 的 password/token；accounts.json 的 admin_password/matrix_access_token。读取透明解密；明文旧配置兼容、写盘转密文；`ENC:` 幂等不重复加密。
+- 换 Matrix 用户/切换账号/L2 卫生：单入口模式换人（GET /controller-auth 自动登录、PUT /config、账号切换）或 /me 判定非 L1 时清旧共享 controller_token / console_session；账号切换同时清 controller 能力缓存与前端数据缓存；L2 不再继承旧 L1 管理凭据。
+- 导入仍拒收 `***` 占位；密文导出 v4 信封不受影响（导出/导入走明文内存态）。
+- 测试：后端 824 passed（新增 `tests/test_secret_fields.py` 3 项：配置/账号档案落盘密文、自愈解密、卫生清理）；前端 node 12/12；tsc；i18n；build。
+
 ## 0.5.2-beta3（2026-12-18）：修复管理页打开时的 hooks 顺序崩溃（TeamSection 提前 return 在 useMemo 之前）
 
 - 管理页「团队管理」在列数变化（窄→宽）时 `variant="right"` 分支提前 return，跳过后续 `mgrDetailPane` useMemo → React #300（页面异常）。把提前 return 移到 useMemo 之后。
