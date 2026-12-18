@@ -1,9 +1,11 @@
 ## 0.5.2-beta1 (2026-12-18): login line + AgentTeams 1.3.0 alignment + Dashboard gaps (alignment branch)
 
-- Based on the login line (dual LAN/WAN entry, multiple accounts, v4 encrypted backup, L2 hidden admin surfaces).
+- Based on the login line (dual LAN/WAN entry, multiple accounts, v4 encrypted backup, L2 hidden admin surfaces, TeamSection hooks fix).
 - AgentTeams 1.3.0 alignment: entry admin password rotation + LAN HTTPS; Worker/Manager Harness health report & probe; task files/traces (task inspection drawer); chat context usage/compact/cancel.
-- Dashboard gaps: personal avatar (upload → Matrix profile avatar_url, shown in header/account card); the old persistent backup password is no longer stored/shown.
+- Dashboard gaps: personal avatar (upload → Matrix profile avatar_url, shown in header/account card).
+- Security (login line beta4 merged): credentials encrypted at rest via QwenPaw host `secret_store` (`ENC:` ciphertext; no plaintext passwords/tokens in config.json or accounts.json); stale shared `controller_token`/`console_session` cleared on Matrix user/account switch or L2 identity, with controller-auth and frontend data caches cleared.
 - Version 0.5.2-beta1; this branch excludes the remaining beta9 features (secretary task tool/KB/artifacts etc. stay on the future branch).
+
 
 ## 0.5.2-beta3 (2026-12-18): fix hooks-order crash when opening Manage (TeamSection early return before a useMemo)
 

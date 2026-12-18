@@ -1,9 +1,11 @@
 ## 0.5.2-beta1（2026-12-18）：登录线 + AgentTeams 1.3.0 对齐 + Dashboard 缺口（对齐分支）
 
-- 基于登录线（统一入口双地址/多账号/v4 加密备份/L2 隐藏管理面）。
+- 基于登录线（统一入口双地址/多账号/v4 加密备份/L2 隐藏管理面/TeamSection hooks 修复）。
 - AgentTeams 1.3.0 对齐：入口管理员密码轮换 + LAN HTTPS；Worker/Manager Harness 健康报告与探测；任务文件/Trace（任务巡检抽屉）；聊天上下文用量/压缩/取消。
-- Dashboard 缺口：个人头像（上传 → Matrix profile avatar_url，头部/账号卡显示）；不再保存/显示旧备份门密码。
+- Dashboard 缺口：个人头像（上传 → Matrix profile avatar_url，头部/账号卡显示）。
+- 安全（登录线 beta4 合入）：凭据落盘加密（复用 QwenPaw 宿主 secret_store，`ENC:` 密文；config.json 与 accounts.json 的密码/token 不再明文）；换 Matrix 用户/切账号/L2 时清旧共享 controller_token / console_session，清 controller 能力缓存与前端数据缓存。
 - 版本 0.5.2-beta1；本分支不含 beta9 的其余功能（秘书任务工具/KB/产物等留未来分支）。
+
 
 ## 0.5.2-beta3（2026-12-18）：修复管理页打开时的 hooks 顺序崩溃（TeamSection 提前 return 在 useMemo 之前）
 
