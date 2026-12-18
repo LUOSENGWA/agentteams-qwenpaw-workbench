@@ -1,3 +1,10 @@
+## 0.5.2-beta9.376 (2026-12-18): structured HITL replies + secure-input
+
+- `org.agentteams.approval` runtime approval card (RuntimeApprovalCard): approve/deny, severity/risk/parameters, structured `com.agentteams.answer` (kind=tool_approval with context_id/agent_id/actor/tool_name) or legacy runtime commands; receipt state is merged from the room timeline (terminal approval / own submitted answer), so a successful send is never shown as Agent acceptance.
+- `org.agentteams.run` confirmation extensions: questions/options/multi_select/requested_of/reply_format/status/severity/risk_details; Ask User option + free-text input → `com.agentteams.answer` (kind=ask_user, lossless responses); local submitted state, terminal receipts, requested_of gate; legacy cards keep the Matrix-reply hint; structured attention no longer creates a duplicate legacy pending item / decision card.
+- secure-input: exact single-line `[secure_input:<32hex>]` card (Matrix L1 only), browser WebCrypto AES-256-GCM + RSA-OAEP-SHA256, BFF `GET/POST /agentteams-proxy/secure-inputs/{id}[/submit|cancel]` always uses the user's Matrix token, 32hex/no query/no-store/65s/12KiB, blocks 3xx, passes upstream statuses through; chat receives only a non-sensitive receipt and credentials never enter message content or logs.
+- Fix state restore: when reopening the plugin, preset the displayed-room guard before fetching messages for the restored room, so restored rooms no longer briefly show “no messages”.
+- Tests: BFF pytest 7; backend 1043 passed; node 260/260; vitest chat-run-blocks 18/18, hitl-protocol 3/3, a11y 13/13; Playwright mock (QP002) verifies the secure-input envelope decrypts, no plaintext secret is sent to chat, tool_approval/ask_user payload fields are exact, and 0 page errors.
 ## 0.5.2-beta9.375 (2026-12-18): attachment PDF/PPT/PPTX preview
 
 - FilePreview gains PDF/PPT/PPTX branches (50MB cap): PDF uses the same native browser `<embed type="application/pdf">` as the QwenPaw host; PPT/PPTX use client-side `@web-ppt/core` 0.8.0 (MIT) parsing + SVG rendering, supporting both .ppt and .pptx without LibreOffice/server conversion.

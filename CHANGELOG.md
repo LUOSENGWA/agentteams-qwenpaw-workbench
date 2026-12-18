@@ -1,3 +1,10 @@
+## 0.5.2-beta9.376（2026-12-18）：结构化 HITL 答复 + secure-input
+
+- `org.agentteams.approval` 工具审批卡（RuntimeApprovalCard）：批准/拒绝、severity/risk/parameters、结构化 `com.agentteams.answer`（kind=tool_approval，带 context_id/agent_id/actor/tool_name）或旧 runtime 命令映射；`needs receipt` 状态由时间线归并（审批终态 / 自己的答复提交），不把发送成功当作 Agent 已接受。
+- `org.agentteams.run` confirmation 扩展：questions/options/multi_select/requested_of/reply_format/status/severity/risk_details；Ask User 选项+自由输入 → `com.agentteams.answer`（kind=ask_user，lossless responses）；独立答复提交、终态回执、requested_of 门控；legacy 卡仍保留 Matrix 回复提示；带结构化 confirmation 的 attention 不再生成旧启发式 pending/决策卡，避免双卡。
+- secure-input：精确单行 `[secure_input:<32hex>]` 卡片（仅 Matrix L1 会话），浏览器 WebCrypto AES-256-GCM + RSA-OAEP-SHA256 加密，BFF `GET/POST /agentteams-proxy/secure-inputs/{id}[/submit|cancel]` 始终使用用户 Matrix token、32hex/无 query/no-store/65s/12KiB、不跟随 3xx、状态原样透传；聊天只发非敏感回执，凭据不进消息/日志。
+- 修状态恢复：重开插件恢复上次房间时先预置 displayed-room 守卫再取消息，恢复的房间不再先显示“暂无消息”。
+- 测试：BFF pytest 7 项；全量后端 1043 passed；node 260/260；vitest chat-run-blocks 18/18、hitl-protocol 3/3、a11y 13/13；Playwright mock（QP002）验证 secure-input 信封可解密、聊天发送中无明文、tool_approval/ask_user 载荷字段正确、0 pageerror。
 ## 0.5.2-beta9.375（2026-12-18）：附件 PDF/PPT/PPTX 预览
 
 - FilePreview 新增 PDF / PPT / PPTX 分支（50MB 上限）：PDF 沿用 QwenPaw 宿主同款浏览器原生 `<embed type="application/pdf">`；PPT/PPTX 使用纯前端 `@web-ppt/core`（0.8.0，MIT）解析并以 SVG 渲染，支持 .ppt 与 .pptx，不依赖 LibreOffice / 服务端转换。

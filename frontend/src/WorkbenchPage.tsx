@@ -359,6 +359,7 @@ export default function WorkbenchPage() {
     setActiveRoom,
     initialUi,
     refreshMessages,
+    presetDisplayedRoom,
     setWorkerTree,
     setTreeSource,
     setSpawnLoading,
@@ -657,6 +658,7 @@ export default function WorkbenchPage() {
     handleRetryFailed,
     handleRemoveFailed,
     handleSendApproval,
+    handleSendAddressed,
     handleReact,
     handleSendFiles,
     handleSendEdit,
@@ -999,6 +1001,8 @@ export default function WorkbenchPage() {
       // useCallback 引用（内联箭头每次渲染新引用会击穿 RoomChat memo）。
       onSend={handleSend}
       onSendApproval={handleSendApproval}
+      onSendAddressed={handleSendAddressed}
+      secureInputEnabled={controllerAuth?.state === "matrix_l1"}
       onSendFiles={handleSendFiles}
       onSendEdit={handleSendEdit}
       onRedact={handleRedact}

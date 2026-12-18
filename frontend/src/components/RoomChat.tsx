@@ -24,6 +24,8 @@ import RoomChatSidebar from "./RoomChatSidebar";
 import { RoomChatTyping } from "./RoomChatTyping";
 import { useRoomChatView } from "./RoomChatView";
 
+import type { AddressedSend } from "../lib/runtimeHitl";
+
 const host = window.QwenPaw.host;
 const React = host.React;
 
@@ -62,6 +64,10 @@ export interface RoomChatProps {
     cmd: string,
     replyTo?: { event_id: string; sender: string; body: string },
   ) => Promise<void> | void;
+  /** 结构化 HITL 答复 / 安全输入回执：目标 Agent 的 @提及 + 自定义 content。 */
+  onSendAddressed?: AddressedSend;
+  /** 当前会话是否为可提交 secure-input 的 L1 身份。 */
+  secureInputEnabled?: boolean;
   /** 编辑自己的消息（m.replace 标注替换，Element 同款）。 */
   onSendEdit?: (originalEventId: string, body: string) => Promise<void> | void;
   /** 撤回自己的消息（redaction）。 */

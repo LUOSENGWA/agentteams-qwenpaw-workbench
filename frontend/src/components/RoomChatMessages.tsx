@@ -67,6 +67,9 @@ export default function RoomChatMessages(props: {
     liveByRunId,
     teamName,
     resolvedApprovals,
+    hitlState,
+    onSendAddressed,
+    secureInputEnabled,
     activeThread,
     workerSessionByMxid,
     memberWorkerNames,
@@ -501,6 +504,11 @@ minHeight: 0 是 flex 高度链必配项（教训 #615：
                           block={block}
                           t={t}
                           tr={tr}
+                          sender={turn.sender}
+                          eventId={firstTop?.event_id}
+                          myUserId={myUserId}
+                          hitlState={hitlState}
+                          onSendAddressed={onSendAddressed}
                         />
                       ))}
                     </div>
@@ -577,6 +585,9 @@ minHeight: 0 是 flex 高度链必配项（教训 #615：
                       liveByRunId={liveByRunId}
                       teamName={teamName}
                       resolvedApprovals={resolvedApprovals}
+                      hitlState={hitlState}
+                      onSendAddressed={onSendAddressed}
+                      secureInputEnabled={secureInputEnabled}
                       onReact={onReact}
                       onDm={onDm}
                       onOpenWorkerChats={onOpenWorkerChats}

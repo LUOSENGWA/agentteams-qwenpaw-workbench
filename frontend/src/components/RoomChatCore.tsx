@@ -60,6 +60,10 @@ import {
 import { selectCompanionIds } from "../pending/tally";
 import { notifyPending } from "../pending/notify";
 import type { PendingItem } from "../pending/types";
+import {
+  buildHitlTimelineState,
+  type HitlTimelineEvent,
+} from "../lib/runtimeHitl";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -77,6 +81,8 @@ export function useRoomChatCore(props: RoomChatProps) {
     onSend,
     onSendFiles,
     onSendApproval,
+    onSendAddressed,
+    secureInputEnabled,
     onSendEdit,
     onRedact,
     onRetryFailed,
@@ -122,6 +128,29 @@ export function useRoomChatCore(props: RoomChatProps) {
     (liveWorkflows ?? []).forEach((ev) => m.set(ev.runId, ev));
     return m;
   }, [liveWorkflows]);
+  // 结构化 HITL 时间线（审批终态 / 提交证明 / 问题回执）：按 room messages
+  // 归并；卡片只渲染状态，不在发送成功时假装 Agent 已接受。
+  const hitlState = React.useMemo(() => {
+    const events: HitlTimelineEvent[] = messages.map((m) => ({
+      origin_server_ts: m.origin_server_ts,
+      runtimeApproval: m.runtimeApproval,
+      answerContent: m.answerContent,
+      confirmationReceipts: (m.runBlocks ?? [])
+        .filter(
+          (b): b is Extract<typeof b, { type: "confirmation" }> =>
+            b.type === "confirmation" &&
+            (b.status === "answered" ||
+              b.status === "cancelled" ||
+              b.status === "expired"),
+        )
+        .map((b) => ({
+          confirmation_id: b.confirmation_id,
+          status: b.status as "answered" | "cancelled" | "expired",
+        })),
+    }));
+    return buildHitlTimelineState(events);
+  }, [messages]);
+
   const [draft, setDraft] = React.useState("");
   // #87 团队共享文件引用——team 名从房间名推导（Controller 建团队房间
   // 命名 "Team: <name>"，provisioner 实锤）；推不出=非团队房间→
@@ -893,6 +922,19 @@ export function useRoomChatCore(props: RoomChatProps) {
         }
         continue;
       }
+      // 带结构化 confirmation 的新 attention 走 com.agentteams.answer，
+      // 不再创建旧 body 启发式 pending（避免双卡/双计数）。
+      if (
+        m.runBlocks?.some(
+          (b) =>
+            b.type === "confirmation" &&
+            (b.reply_format === "com.agentteams.answer" ||
+              !!b.question ||
+              !!b.questions?.length),
+        )
+      ) {
+        continue;
+      }
       const ap = parseAttentionMessage(m.body);
       if (ap) {
         const dup = store.items.some(
@@ -1267,6 +1309,9 @@ export function useRoomChatCore(props: RoomChatProps) {
         liveByRunId={liveByRunId}
         teamName={teamName}
         resolvedApprovals={resolvedApprovals}
+        hitlState={hitlState}
+        onSendAddressed={onSendAddressed}
+        secureInputEnabled={secureInputEnabled}
         onApprovalAction={handleApprovalAction}
         onDeliverable={handleDeliverable}
         onOpenProject={onOpenProject}
@@ -1293,6 +1338,9 @@ export function useRoomChatCore(props: RoomChatProps) {
     liveByRunId,
     teamName,
     resolvedApprovals,
+    hitlState,
+    onSendAddressed,
+    secureInputEnabled,
     handleApprovalAction,
     handleDeliverable,
     onOpenProject,
@@ -1462,6 +1510,9 @@ export function useRoomChatCore(props: RoomChatProps) {
     onSend,
     onSendFiles,
     onSendApproval,
+    onSendAddressed,
+    secureInputEnabled,
+    hitlState,
     onSendEdit,
     onRedact,
     onRetryFailed,

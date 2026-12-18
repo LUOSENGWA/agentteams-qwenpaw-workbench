@@ -68,6 +68,8 @@ export interface WorkbenchPageDataCtx {
   setActiveRoom: React.Dispatch<React.SetStateAction<TeamRoom | null>>;
   initialUi: React.MutableRefObject<{ tab?: string; roomId?: string; wfView?: string; wfTopo?: string } | null>;
   refreshMessages: (room: TeamRoom, silent?: boolean) => Promise<void>;
+  /** 开房间前同步预置跨房守卫镜像（恢复上次房间也必须走）。 */
+  presetDisplayedRoom: (roomId: string) => void;
   setWorkerTree: React.Dispatch<React.SetStateAction<WorkerTreeTeam[]>>;
   setTreeSource: (v: string) => void;
   setSpawnLoading: (v: boolean) => void;
@@ -88,7 +90,7 @@ export interface WorkbenchPageDataCtx {
 }
 
 export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
-  const { activeRoom, config, setConfig, configRef, configLoadState, setConfigLoadState, setAuthStatus, setMatrixNoneDismissed, setRooms, setRoomsLoading, setInvites, setMutedRooms, setActiveRoom, initialUi, refreshMessages, setWorkerTree, setTreeSource, setSpawnLoading, tab, messages, setWorkflowEvents, setWorkflowLoading, setWorkflowSource, setWorkflowFailReason, setWorkflowFailDetail, setAdminData, setAdminLoading, setAdminFailCount, setSelectedRunId, setTabState, writeUiState, tr } = ctx;
+  const { activeRoom, config, setConfig, configRef, configLoadState, setConfigLoadState, setAuthStatus, setMatrixNoneDismissed, setRooms, setRoomsLoading, setInvites, setMutedRooms, setActiveRoom, initialUi, refreshMessages, presetDisplayedRoom, setWorkerTree, setTreeSource, setSpawnLoading, tab, messages, setWorkflowEvents, setWorkflowLoading, setWorkflowSource, setWorkflowFailReason, setWorkflowFailDetail, setAdminData, setAdminLoading, setAdminFailCount, setSelectedRunId, setTabState, writeUiState, tr } = ctx;
 
   // P0 人工介入闭环：attention / workflow 两个取数面同步喂 pending store
   // （顶栏 banner / 通知中心「待处理」/ 系统通知统一口径）。actions 走
@@ -245,6 +247,7 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
             // 缓存被浅页覆盖：上会话翻过的深历史在恢复瞬间蒸发，游标
             // 回退假死家族）。refreshMessages = 缓存即时显示 + 合并 +
             // 首窗游标 + 预取起步，一条路径全语义。
+            presetDisplayedRoom(saved.room_id);
             void refreshMessages(saved);
           }
         }

@@ -38,6 +38,13 @@ import { mediaKindOf, type MediaKind } from "../lib/mediaGallery";
 import WorkerSessionDot from "./WorkerSessionDot";
 import { type WorkerSessionState } from "../workerSessionState";
 import { WbTooltip } from "./WbTooltip";
+import { RuntimeApprovalCard } from "./RuntimeApprovalCard";
+import { SecureInputCard } from "./SecureInputCard";
+import {
+  secureInputMessage,
+  type AddressedSend,
+  type HitlTimelineState,
+} from "../lib/runtimeHitl";
 import {
   CARD_RADIUS,
   PRIMARY,
@@ -839,6 +846,10 @@ function MessageBody({
   fileRefTeam,
   room,
   onOpenMedia,
+  myUserId,
+  hitlState,
+  onSendAddressed,
+  secureInputEnabled,
 }: {
   msg: RoomMessage;
   mine: boolean;
@@ -870,6 +881,14 @@ function MessageBody({
   live?: WorkflowEvent | null;
   /** 点击图片 → 打开应用内灯箱（调用方按 event_id 算连续图片画廊）。 */
   onOpenMedia?: (eventId: string) => void;
+  /** 当前登录用户 MXID（结构化答复 actor / secure-input recipient 校验）。 */
+  myUserId?: string;
+  /** 房间时间线归并的 HITL 状态（审批终态 / 答复提交 / 问题回执）。 */
+  hitlState?: HitlTimelineState;
+  /** 结构化答复 / secure-input 回执：目标 Agent 的 @提及 + 自定义 content。 */
+  onSendAddressed?: AddressedSend;
+  /** 是否允许渲染 secure-input 卡片（L1 Matrix 会话）。 */
+  secureInputEnabled?: boolean;
 }) {
   const tr = useT();
   const t = useThemeColors();
@@ -973,6 +992,48 @@ function MessageBody({
         live={live ?? null}
         onOpenProject={onOpenProject}
         onIntervened={onWorkflowIntervened}
+      />
+    );
+  }
+  // 安全输入（仅在 L1 会话且消息是精确单行 marker 时渲染；凭据不进聊天）。
+  const secure =
+    !mine &&
+    secureInputEnabled &&
+    msg.msgtype === "m.text" &&
+    !msg.pending
+      ? secureInputMessage(msg.body || "")
+      : undefined;
+  if (secure) {
+    return (
+      <div style={{ display: "grid", gap: 6 }}>
+        {secure.before ? (
+          <MdText text={secure.before} formattedBody={msg.formatted_body} />
+        ) : null}
+        <SecureInputCard
+          id={secure.id}
+          sender={msg.sender}
+          eventId={msg.event_id}
+          myUserId={myUserId || ""}
+          onSendAddressed={onSendAddressed}
+        />
+        {secure.after ? <MdText text={secure.after} /> : null}
+      </div>
+    );
+  }
+  // Matrix 结构化工具审批（org.agentteams.approval）：优先于旧 body 启发式，
+  // 否则旧卡片会发送无 request_id 的 /approval 命令。
+  if (!mine && msg.runtimeApproval) {
+    return (
+      <RuntimeApprovalCard
+        approval={msg.runtimeApproval}
+        status={hitlState?.approvals[msg.runtimeApproval.request_id]}
+        submitted={!!hitlState?.submitted[msg.runtimeApproval.request_id]}
+        sender={msg.sender}
+        myUserId={myUserId}
+        eventId={msg.event_id}
+        onSendAddressed={onSendAddressed}
+        t={t}
+        tr={tr}
       />
     );
   }
@@ -1082,6 +1143,13 @@ function MessageBody({
     !mine &&
     msg.msgtype === "m.text" &&
     !msg.pending &&
+    !msg.runBlocks?.some(
+      (b) =>
+        b.type === "confirmation" &&
+        (b.reply_format === "com.agentteams.answer" ||
+          !!b.question ||
+          !!b.questions?.length),
+    ) &&
     parseAttentionMessage(msg.body || "")
   ) {
     return (

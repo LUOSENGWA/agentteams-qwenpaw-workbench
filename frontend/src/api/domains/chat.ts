@@ -10,6 +10,16 @@ import {
   parseAgentExecution,
   type AgentExecutionSignal,
 } from "../../lib/executionControl";
+import {
+  ANSWER_CONTENT_KEY,
+  RUNTIME_APPROVAL_KEY,
+  parseAnswerContent,
+  parseRuntimeApproval,
+  type ConfirmationAnswerField,
+  type RuntimeApproval,
+  type RuntimeConfirmationOption,
+  type RuntimeConfirmationQuestion,
+} from "../../lib/runtimeHitl";
 
 export interface RoomMessage {
   event_id: string;
@@ -76,6 +86,10 @@ export interface RoomMessage {
   /** AgentTeams 执行控制信号（content['com.agentteams.execution']，
  * AT 1.3.0 / Dashboard #286 #326）：聊天页据此显示停止/steer 控制。 */
   execution?: AgentExecutionSignal;
+  /** Matrix 工具审批请求/终态回执（content['org.agentteams.approval']）。 */
+  runtimeApproval?: RuntimeApproval;
+  /** 自己或他人的结构化答复（content['com.agentteams.answer']）。 */
+  answerContent?: ConfirmationAnswerField;
   /** 富文本正文（content.formatted，仅 format === "org.matrix.custom.html"
  * 时携带）。MdText 渲染源优先（htmlToPlainText 剥 HTML 后走纯文本块解析）；
  * 无该字段 → 沿用 body。 */
@@ -122,6 +136,17 @@ export interface RunBlockConfirmation {
   parameters?: string;
   external_files?: string;
   expires_at?: number;
+  /** v1 工具审批 / v2 干预：结构化答复与选项。 */
+  reply_format?: "com.agentteams.answer";
+  status?: "pending" | "answered" | "cancelled" | "expired";
+  severity?: string;
+  risk_details?: string;
+  question?: string;
+  options?: RuntimeConfirmationOption[];
+  multi_select?: boolean;
+  questions?: RuntimeConfirmationQuestion[];
+  answer_schema?: Record<string, unknown>;
+  requested_of?: string;
 }
 
 export interface RunBlockError {
@@ -155,6 +180,40 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
+}
+
+function normalizeConfirmationOptions(raw: unknown): RuntimeConfirmationOption[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: RuntimeConfirmationOption[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    if (!isNonEmptyString(item.id) || !isNonEmptyString(item.label)) continue;
+    out.push({
+      id: item.id,
+      label: item.label,
+      ...(typeof item.description === "string" ? { description: item.description } : {}),
+      ...(item.recommended === true ? { recommended: true } : {}),
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+function normalizeConfirmationQuestions(
+  raw: unknown,
+): RuntimeConfirmationQuestion[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: RuntimeConfirmationQuestion[] = [];
+  for (const item of raw) {
+    if (!isRecord(item) || !isNonEmptyString(item.question)) continue;
+    const options = normalizeConfirmationOptions(item.options);
+    out.push({
+      ...(isNonEmptyString(item.id) ? { id: item.id } : {}),
+      question: item.question,
+      ...(options ? { options } : {}),
+      ...(item.multi_select === true ? { multi_select: true } : {}),
+    });
+  }
+  return out.length > 0 ? out : undefined;
 }
 
 /** v1 块归一化：必填字段缺失/非法 → null（跳过，不修复）；可选字段补默认。 */
@@ -195,10 +254,12 @@ function normalizeV1Block(raw: unknown): RunBlock | null {
           : {}),
         ...("result" in raw ? { result: raw.result } : {}),
       };
-    case "confirmation":
+    case "confirmation": {
       if (!isNonEmptyString(raw.tool_name) || !isNonEmptyString(raw.confirmation_id)) {
         return null;
       }
+      const options = normalizeConfirmationOptions(raw.options);
+      const questions = normalizeConfirmationQuestions(raw.questions);
       return {
         type: "confirmation",
         tool_name: raw.tool_name,
@@ -212,7 +273,36 @@ function normalizeV1Block(raw: unknown): RunBlock | null {
         ...(typeof raw.expires_at === "number"
           ? { expires_at: raw.expires_at }
           : {}),
+        ...(raw.reply_format === "com.agentteams.answer"
+          ? { reply_format: "com.agentteams.answer" as const }
+          : {}),
+        ...(["pending", "answered", "cancelled", "expired"].includes(
+          String(raw.status),
+        )
+          ? {
+              status: raw.status as
+                | "pending"
+                | "answered"
+                | "cancelled"
+                | "expired",
+            }
+          : {}),
+        ...(typeof raw.severity === "string" && raw.severity.trim()
+          ? { severity: raw.severity.trim() }
+          : {}),
+        ...(typeof raw.risk_details === "string" && raw.risk_details.trim()
+          ? { risk_details: raw.risk_details.trim() }
+          : {}),
+        ...(isNonEmptyString(raw.question) ? { question: raw.question } : {}),
+        ...(options ? { options } : {}),
+        ...(raw.multi_select === true ? { multi_select: true } : {}),
+        ...(questions ? { questions } : {}),
+        ...(isRecord(raw.answer_schema) ? { answer_schema: raw.answer_schema } : {}),
+        ...(isNonEmptyString(raw.requested_of)
+          ? { requested_of: raw.requested_of }
+          : {}),
       };
+    }
     case "error":
       if (!RUN_ERROR_KINDS.includes(raw.kind as RunErrorKind)) return null;
       if (!isNonEmptyString(raw.title)) return null;
@@ -789,6 +879,12 @@ export async function fetchRoomMessages(
       // 结构化运行时块（org.agentteams.run）——无块/畸形 → undefined（回退 body）。
       const runBlocks = redacted ? undefined : parseRunBlocks(content);
       const execution = redacted ? undefined : parseAgentExecution(content);
+      const runtimeApproval = redacted
+        ? undefined
+        : parseRuntimeApproval(content[RUNTIME_APPROVAL_KEY]);
+      const answerContent = redacted
+        ? undefined
+        : parseAnswerContent(content[ANSWER_CONTENT_KEY]);
       // 团队共享文件引用（#87）——容错解析（信封/裸数组/畸形丢弃）。
       const refs = parseFileRefs(content[FILE_REFS_CONTENT_KEY]);
       return {
@@ -827,6 +923,8 @@ export async function fetchRoomMessages(
           : {}),
         ...(runBlocks ? { runBlocks } : {}),
         ...(execution ? { execution } : {}),
+        ...(runtimeApproval ? { runtimeApproval } : {}),
+        ...(answerContent ? { answerContent } : {}),
         ...(editedBy
           ? {
               edited: true as const,
@@ -1034,6 +1132,22 @@ export async function sendRoomMessage(
     };
   }
   return sendMatrixMessage(roomId, content);
+}
+
+/** 结构化答复 / 回执：以目标 Agent 的 @提及发送，可附带自定义 content 键。
+ * QwenPaw 群房间默认 require_mention；m.mentions + formatted_body + body
+ * 三重标记沿用 sendRoomMessage 的实现。 */
+export async function sendAddressedMessage(
+  roomId: string,
+  targetMxid: string,
+  body: string,
+  extraContent?: Record<string, unknown>,
+  replyTo?: { event_id: string; sender: string; body: string },
+): Promise<{ event_id: string }> {
+  const local = (targetMxid.split(":")[0] || targetMxid).replace(/^@/, "");
+  const text = local ? `@${local} ${body}` : body;
+  const mentions = local ? [{ mxid: targetMxid, localpart: local }] : undefined;
+  return sendRoomMessage(roomId, text, replyTo, undefined, mentions, extraContent);
 }
 
 /** 审批命令带 @Worker（真机反馈：无 @ 的
