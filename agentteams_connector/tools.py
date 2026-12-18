@@ -486,4 +486,10 @@ async def agentteams_qwenpaw_workbench_tasks(
         )
     if status != 200:
         return _read_error(status, data, text)
+    # Some external task action responses are summary receipts rather than
+    # full task objects. Refresh the task so the agent always sees the
+    # current id/title/status/result.
+    refreshed_status, refreshed_data, refreshed_text = await _controller_get(task_path, ctx["token"])
+    if refreshed_status == 200:
+        return _format_task_detail(_task_payload(refreshed_data), ctx)
     return _format_task_detail(_task_payload(data), ctx)

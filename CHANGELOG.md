@@ -1,3 +1,8 @@
+## 0.5.2-beta9.334（2026-12-18）：秘书任务工具动作后刷新任务详情
+
+- `agentteams_qwenpaw_workbench_tasks` 的 `claim/progress/submit` 动作后补一次 GET 任务详情，修复部分控制器动作回执不含完整 task 时 Agent 只看到 `id: ?`/空标题的问题。
+- 不改任务权限与动作集合；仅改进返回给 Agent 的详情可读性。
+
 ## 0.5.2-beta9.333（2026-12-18）：QwenPaw 秘书 AgentTeams 任务工具
 
 - 新增 agent 工具 `agentteams_qwenpaw_workbench_tasks`：支持 `action=list|get|claim|progress|submit`，按当前外部绑定身份查询/推进分配给自己的 AgentTeams 任务；task_id 必填（除 list），progress 可带 notes，submit 可带 summary/result_status。

@@ -1,3 +1,8 @@
+## 0.5.2-beta9.334 (2026-12-18): refresh task detail after secretary task tool actions
+
+- After `claim/progress/submit`, `agentteams_qwenpaw_workbench_tasks` now performs one follow-up GET of the task so the Agent receives the full id/title/status/result even when the controller action receipt is only a summary.
+- Task permissions and action set are unchanged; this only improves the detail rendered to the Agent.
+
 ## 0.5.2-beta9.333 (2026-12-18): QwenPaw secretary AgentTeams task tool
 
 - Adds agent tool `agentteams_qwenpaw_workbench_tasks` with `action=list|get|claim|progress|submit` for tasks assigned to the bound external agent; `task_id` is required except for list, progress accepts notes, submit accepts summary/result_status.
