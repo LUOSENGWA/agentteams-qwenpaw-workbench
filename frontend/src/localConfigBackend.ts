@@ -21,6 +21,7 @@
 
 import { isLocalHost } from "./hostEnv";
 import { translate } from "./i18n";
+import { buildExportEnvelope, decryptExportEnvelope } from "./lib/exportEnvelope";
 
 // 历史键名含 "offline"（15.12 期命名）——localStorage 持久化标识，不改值
 // （改了会丢已填存的配置）；概念上这是「独立宿主配置域」的存储键。
@@ -461,16 +462,33 @@ function handlePut(init: RequestInit | undefined): Record<string, unknown> {
   return resp;
 }
 
-// ── POST /config/import（覆盖式恢复；轻校验对齐服务端 schema 门） ────
+// ── 导出/导入（v4 自包含密文信封，与服务端/鸿蒙 App 同格式）──────────
 
-function handleImport(init: RequestInit | undefined): Record<string, unknown> {
-  let data: unknown = null;
+function exportPasswordOf(init: RequestInit | undefined): string {
+  const headers = init?.headers;
+  if (!headers) return "";
   try {
-    const body = init?.body;
-    data = body && typeof body === "string" ? (JSON.parse(body) as unknown) : null;
+    return new Headers(headers).get("X-AT-Export-Password") || "";
   } catch {
-    throw new Error(translate("HTTP 400: 导入失败：请求体不是合法 JSON"));
+    return "";
   }
+}
+
+async function handleExportEnvelope(init: RequestInit | undefined): Promise<unknown> {
+  const password = exportPasswordOf(init);
+  if (password.length < 8) {
+    throw new Error(translate("HTTP 400: 导出密码至少 8 位"));
+  }
+  try {
+    return await buildExportEnvelope(password, JSON.stringify(readState().config));
+  } catch (e) {
+    throw new Error("HTTP 400: " + (e instanceof Error ? e.message : String(e)));
+  }
+}
+
+/** 解密后的配置应用（覆盖式恢复；轻校验对齐服务端 schema 门）。 */
+function applyImportData(input: unknown): Record<string, unknown> {
+  let data = input;
   // 容错：{"config": {...}} 包裹独占 body 时拆包（同服务端规则）。
   if (isObj(data) && Object.keys(data).length === 1 && isObj(data.config)) {
     data = data.config;
@@ -506,6 +524,38 @@ function handleImport(init: RequestInit | undefined): Record<string, unknown> {
   state.savedAt = Math.floor(Date.now() / 1000);
   writeState(state);
   return { ok: true, restart: "none", config: redactConfig(data) };
+}
+
+async function handleImportEnvelope(
+  init: RequestInit | undefined,
+): Promise<Record<string, unknown>> {
+  const password = exportPasswordOf(init);
+  if (password.length < 8) {
+    throw new Error(translate("HTTP 400: 请输入导出时设置的密码（至少 8 位）"));
+  }
+  let payload: unknown = null;
+  try {
+    const body = init?.body;
+    payload = body && typeof body === "string" ? (JSON.parse(body) as unknown) : null;
+  } catch {
+    throw new Error(translate("HTTP 400: 导入失败：请求体不是合法 JSON"));
+  }
+  if (isObj(payload) && Object.keys(payload).length === 1 && "envelope" in payload) {
+    payload = payload.envelope;
+  }
+  let plain: string;
+  try {
+    plain = await decryptExportEnvelope(password, payload);
+  } catch (e) {
+    throw new Error("HTTP 400: " + (e instanceof Error ? e.message : String(e)));
+  }
+  let cfg: unknown;
+  try {
+    cfg = JSON.parse(plain) as unknown;
+  } catch {
+    throw new Error(translate("HTTP 400: 导入失败：解密后的配置不是合法 JSON"));
+  }
+  return applyImportData(cfg);
 }
 
 // ── POST /config/test（独立宿主=真拨号诊断；响应形态对齐 ConfigTestResponse）
@@ -679,11 +729,11 @@ export function tryLocalConfigEndpoint(
     return Promise.resolve(handlePut(init));
   }
   if (p === "/agentteams-proxy/config/export" && method === "GET") {
-    // 含明文凭据的完整配置（备份通道，与服务端 export 同源同形）。
-    return Promise.resolve(readState().config);
+    // v4 自包含密文信封（每次导出密码；与服务端 export/鸿蒙 App 同格式）。
+    return handleExportEnvelope(init);
   }
   if (p === "/agentteams-proxy/config/import" && method === "POST") {
-    return Promise.resolve(handleImport(init));
+    return handleImportEnvelope(init);
   }
   if (p === "/agentteams-proxy/config/test" && method === "POST") {
     return Promise.resolve(handleTest(init));

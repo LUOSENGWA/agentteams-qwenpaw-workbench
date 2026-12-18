@@ -9,7 +9,6 @@ unchanged.
 from __future__ import annotations
 
 import base64
-import hashlib
 import json
 import re
 from typing import Any, Dict, List, Optional, Union
@@ -532,14 +531,6 @@ _DEFAULTS: Dict[str, Any] = {
         "device_id": "",
     },
 }
-
-
-def _hash_export_password(password: str, salt: str) -> str:
-    """salted SHA-256（salt:password）——本地门控强度足够（单用户、非
- 高并发撞库场景），不落明文。"""
-    return hashlib.sha256(
-        (salt + ":" + password).encode("utf-8"),
-    ).hexdigest()
 
 
 def _redact_entry_list(entries: Any) -> None:

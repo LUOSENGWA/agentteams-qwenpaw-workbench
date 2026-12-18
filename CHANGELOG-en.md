@@ -1,3 +1,10 @@
+## 0.5.2-beta9.367 (2026-12-18): port the login line's v4 encrypted backup (per-export password, Harmony parity)
+
+- Full backup export/import now uses a per-export self-contained v4 encrypted envelope (AES-256-GCM; PBKDF2-SHA256 derives a KEK wrapping a random CEK); plaintext credentials never enter the response and the password is never stored; legacy plaintext / wrong password / tampering return readable 400 errors.
+- Removed the persistent backup password (`export_key.json` / `/config/export-password*`) and the old settings UI for password status/set/clear; the export dialog asks for a per-export password before showing the envelope and import asks for the password set at export; standalone (`local`) mode uses the same format via WebCrypto.
+- Same source as the login line (0.5.2-beta2); this branch already hides L2 admin entries with no admin notice.
+- Tests: backend `pytest tests/` 1025 passed; frontend node 241/241 (incl. v4 WebCrypto roundtrip); a11y 13/13; tsc; i18n 4254 missing=0 dup=0; build.
+
 ## 0.5.2-beta9.366 (2026-12-18): chat context usage ring + compact/cancel (Controller 1.3.0 / Dashboard #390)
 
 - Adds a context usage ring left of the chat composer (thresholds <50% green / ≥50% yellow / ≥65% orange / ≥80% red; group chats use the max ratio among known agents in the room plus a members glyph). Clicking opens a panel listing each agent's status, used/window tokens, and unavailable/unsupported/read-only notes.

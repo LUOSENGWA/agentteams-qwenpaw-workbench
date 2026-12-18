@@ -586,17 +586,15 @@ export async function testAddresses(
   })) as ConfigTestResponse;
 }
 
-/** 完整配置导出（含明文凭据）——用户自己的
- * 备份用途（换环境/装包后 10 秒还原）。返回落盘同形的完整配置对象，原文
- * JSON 化即可复制保存；与 GET /config 的脱敏输出（展示面）区分。
- * 注意：返回含凭据——只可保存到可信位置。
- * 需 exportPassword（门密码，X-Export-Password 头）——宿主鉴权可关 + 8088
- * 绑 0.0.0.0 时防匿名局域网 dump 整集群凭据。 */
+/** 完整配置导出（v4 自包含密文信封；每次导出单独设密码）。
+ * 需本次导出密码（≥8 位，X-AT-Export-Password 头）；返回
+ * {v:4, alg:"AES-256-GCM", salt, iter, wrappedKey, iv, ct}——明文凭据
+ * 不进响应。导入同一信封时必须输入同一密码。 */
 export async function exportFullConfig(
-  exportPassword?: string,
+  exportPassword: string,
 ): Promise<Record<string, unknown>> {
   const headers: Record<string, string> = {};
-  if (exportPassword) headers["X-Export-Password"] = exportPassword;
+  if (exportPassword) headers["X-AT-Export-Password"] = exportPassword;
   return (await requestJson(
     "/agentteams-proxy/config/export",
     { headers },
@@ -614,10 +612,10 @@ interface ConfigImportResult {
 }
 export async function importFullConfig(
   config: unknown,
-  exportPassword?: string,
+  exportPassword: string,
 ): Promise<ConfigImportResult> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (exportPassword) headers["X-Export-Password"] = exportPassword;
+  if (exportPassword) headers["X-AT-Export-Password"] = exportPassword;
   const r = (await requestJson("/agentteams-proxy/config/import", {
     method: "POST",
     headers,
@@ -631,48 +629,7 @@ export async function importFullConfig(
   return r;
 }
 
-/** 完整备份门密码状态（是否已设）。60s 缓存（状态类低频；
- * set/clearExportPassword 成功后失效同 tag）。 */
-interface ExportPasswordStatus {
-  has_password: boolean;
-}
-export function exportPasswordStatus(): Promise<ExportPasswordStatus> {
-  return cachedRequest(
-    "export-password-status",
-    60_000,
-    () =>
-      requestJson(
-        "/agentteams-proxy/config/export-password-status",
-      ) as Promise<ExportPasswordStatus>,
-    { tags: ["export-password"] },
-  );
-}
 
-/** 设置/修改完整备份门密码（≥8 位）。 */
-export async function setExportPassword(
-  password: string,
-): Promise<{ ok: boolean; has_password: boolean }> {
-  const r = (await requestJson("/agentteams-proxy/config/export-password", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ password }),
-  })) as { ok: boolean; has_password: boolean };
-  invalidateTags(["export-password"]);
-  return r;
-}
-
-/** 清除完整备份门密码。 */
-export async function clearExportPassword(): Promise<{
-  ok: boolean;
-  has_password: boolean;
-}> {
-  const r = (await requestJson(
-    "/agentteams-proxy/config/export-password",
-    { method: "DELETE" },
-  )) as { ok: boolean; has_password: boolean };
-  invalidateTags(["export-password"]);
-  return r;
-}
 
 /** Controller 管理员密码轮换能力（GET /admin/password）。 */
 export interface AdminPasswordInfo {
