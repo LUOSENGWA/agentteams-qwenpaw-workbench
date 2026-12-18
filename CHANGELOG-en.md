@@ -1,3 +1,8 @@
+## 0.5.2-beta9.355 (2026-12-18): propagate login failure reasons/rate-limit details + regression tests
+
+- `entry_auth.verify_entry` failure results now carry `reason` (`rate_limited` / `gateway_auth` / `matrix_auth` / `slot_auth_overrides_bearer`, etc.) and `retry_after`, so callers can tailor prompts/backoff.
+- New unit tests: 429 rate-limit message and retry_after_ms conversion; login 401 gateway-auth vs Matrix password classification; verify-entry reusing the existing session (no login request); probe_me slot-auth-overrides-Bearer classification.
+
 ## 0.5.2-beta9.354 (2026-12-18): stop retrying password login when gateway/address auth blocks /me (saves Matrix login quota)
 
 - In `entry_auth.ensure_admin_session` / `verify_entry`, when reusing an existing token, if `GET /api/v1/me` reports gateway auth rejected or per-slot address auth overriding Bearer (`reason=gateway_auth` / `slot_auth_overrides_bearer`), return that diagnosis directly instead of falling back to password login (the same gateway would block /me again and the extra attempt consumes Matrix login quota, causing 429).

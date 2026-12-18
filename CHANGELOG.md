@@ -1,3 +1,8 @@
+## 0.5.2-beta9.355（2026-12-18）：登录失败分类/限流原因透传 + 回归单测
+
+- `entry_auth.verify_entry` 失败结果透传 `reason`（`rate_limited` / `gateway_auth` / `matrix_auth` / `slot_auth_overrides_bearer` 等）与 `retry_after`，调用方可按原因做提示/冷却。
+- 新增单测：429 限流文案与 `retry_after_ms` 秒数换算、登录 401 的「网关认证被拒」vs「Matrix 账号密码错」、`verify-entry` 复用现有会话（不产生登录请求）、`probe_me` 地址认证覆盖 Bearer 分类。
+
 ## 0.5.2-beta9.354（2026-12-18）：网关/地址认证挡住 /me 时不再重复密码登录（省 Matrix 登录配额）
 
 - `entry_auth.ensure_admin_session` / `verify_entry` 复用现有 token 时：若 `GET /api/v1/me` 返回「网关认证被拒」或「每槽地址认证覆盖了 Bearer」（`reason=gateway_auth` / `slot_auth_overrides_bearer`）→ 直接返回该诊断，不再回落密码登录（同一网关同样会挡住 /me，且会消耗 Matrix 登录配额导致 429）。

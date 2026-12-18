@@ -463,6 +463,8 @@ async def verify_entry(
             "ok": False,
             "base": login.get("base") or base,
             "error": login.get("error") or "登录失败",
+            "reason": login.get("reason"),
+            "retry_after": login.get("retry_after"),
         }
     matched_auth = login.get("auth")
     me = await probe_me(
