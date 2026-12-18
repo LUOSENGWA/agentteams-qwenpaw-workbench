@@ -175,6 +175,14 @@ export function SettingsTabView(props: {
     runVerify,
     doLogin,
   } = c;
+  // 统一入口（D41）：入口地址已保存/正在填写 → 登录 = 入口 + 一个 Matrix
+  // 账号/密码。Higress Console 地址/账号密码是旧版 Controller（无 /me 或
+  // /api/v1/gateway）回退才需要的遗留凭据——单入口形态下隐藏、不要求。
+  const singleEntryMode = Boolean(
+    (config?.entry_url || config?.entry_url_wan || "").trim() ||
+      (entryAddress || "").trim() ||
+      (entryAddressWan || "").trim(),
+  );
 
   // Controller 双认证能力状态（/controller-auth；登录/保存/验证后重探）。
   const authState = controllerAuth?.state || "";
@@ -673,7 +681,11 @@ export function SettingsTabView(props: {
         items={[
           {
             key: "legacy",
-            label: tr("高级 / 兼容配置（旧多地址、Controller token、Higress Console、SGLang、Matrix 手工登录）"),
+            label: tr(
+              singleEntryMode
+                ? "高级 / 兼容配置（旧多地址、Controller token、SGLang、Matrix 手工登录）"
+                : "高级 / 兼容配置（旧多地址、Controller token、Higress Console、SGLang、Matrix 手工登录）",
+            ),
             children: (
               <div
                 style={{
@@ -726,7 +738,9 @@ export function SettingsTabView(props: {
                 tr("SGLang 地址凭据（通常不需要）"),
                 ((config.sglang as { urls?: AddressEntry[] } | undefined)?.urls || []).some((e) => typeof e === "object" && e !== null && (e as { auth?: unknown }).auth),
               ],
-            ] as [string, boolean][]).map(([label, on]) => (
+            ] as [string, boolean][])
+              .filter(([label]) => !singleEntryMode || !label.includes("Higress"))
+              .map(([label, on]) => (
               <span
                 key={label}
                 style={{ display: "flex", alignItems: "center", gap: 6 }}
@@ -868,7 +882,7 @@ export function SettingsTabView(props: {
  固定档控制。
  Higress=模型管理面=L1 专属 → L2 模式
  隐藏（如果是 L2 登录，该隐藏的就隐藏）。 */}
-        {ctlMode === "token" && (
+        {ctlMode === "token" && !singleEntryMode && (
         <div>
           <div style={{ fontWeight: 600, marginBottom: 4 }}>
             {tr("Higress Console 地址（模型管理面；内网/外网按序降级）")}
@@ -1288,9 +1302,10 @@ export function SettingsTabView(props: {
               {tr("使用当前登录的 Matrix 账号，无需 token。新 Controller（#1573+）会自动识别权限等级：L1 直接可管理，L2/L3 只读；旧版 Controller 1.2.6 没有该能力接口，管理面请切到「旧版 Controller / 备用管理员 token」粘贴 token。")}
             </div>
           )}
-          {/* ② Higress Console 认证——独立认证系统（10/17 用户：admin token 认证
-     与 Higress 认证是两回事——不再隶属 L1 管理面模式；模型面 alias/提供商/路由
-     与 Controller 认证模式无关，独立配置）。 */}
+          {/* ② Higress Console 认证——旧版 Controller 回退专用；统一入口
+     模式（登录=入口+Matrix 账号）下不显示、不要求（网关管理走
+     Controller /api/v1/gateway，同一 Matrix L1 账号）。 */}
+          {!singleEntryMode && (
           <div style={{ display: "grid", gap: 10, marginTop: 14, padding: "10px 12px", border: "1px solid rgba(128,128,128,0.18)", borderRadius: 8 }}>
               <div style={{ display: "grid", gap: 6, padding: "8px 10px", background: t.hoverBg, borderRadius: 8 }}>
                 <div style={{ fontSize: 12, fontWeight: 600 }}>
@@ -1446,8 +1461,11 @@ export function SettingsTabView(props: {
                 </div>
               ) : null}
           </div>
+          )}
           <div style={{ fontSize: 12, color: "#888", marginTop: 6 }}>
-            {tr("Matrix 登录后按 Controller 能力自动分流：L1 直接管理（CRD/全量视图/日志/网关管理 API），L2/L3 只读本团队数据；旧版 Controller 1.2.6 的管理面仍需「旧版 Controller / 备用管理员 token」。Higress Console 账号+密码是另一套独立凭据（模型下拉 alias 层），与 Controller 认证互不替代、可同时配置。")}
+            {singleEntryMode
+              ? tr("统一入口模式：登录只需「入口地址 + 一个 Matrix 账号/密码」——入口登录后 Controller 管理面（/api/v1/me）与网关/模型管理（/api/v1/gateway）都直接用这个 Matrix 账号（L1 可管理，L2/L3 只读），无需再填 Higress Console 地址/账号密码。Controller token 仅为旧版 Controller（无 /me 或 /api/v1/gateway）回退保留。")
+              : tr("Matrix 登录后按 Controller 能力自动分流：L1 直接管理（CRD/全量视图/日志/网关管理 API），L2/L3 只读本团队数据；旧版 Controller 1.2.6 的管理面仍需「旧版 Controller / 备用管理员 token」。Higress Console 账号+密码是另一套独立凭据（模型下拉 alias 层），与 Controller 认证互不替代、可同时配置。")}
           </div>
         </div>
         <StartupPrefRow />

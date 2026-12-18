@@ -852,6 +852,16 @@ def build_config_router() -> APIRouter:
         from .. import config as cfgmod
 
         cfg = await asyncio.to_thread(cfgmod.load_config)
+        # 统一入口（D41）模式：登录 = 入口地址 + 一个 Matrix 账号/密码。
+        # 网关/模型管理（alias/提供商/路由）现代 Controller 已提供
+        # /api/v1/gateway（Bearer=Matrix L1 token）；Higress Console 地址/账号
+        # 密码是旧版 Controller（无该端点）回退才需要的遗留凭据。单入口模式下
+        # 不允许再用「Higress 账号+密码」验证路径，避免它把 admin_username/
+        # admin_password（= 入口 Matrix 登录账号）覆写成 Console 账号。
+        _entry_single = bool(
+            str(cfg.get("entry_url") or "").strip()
+            or str(cfg.get("entry_url_wan") or "").strip()
+        )
 
         username = (body.admin_username or "").strip()
         password = (body.admin_password or "").strip()
@@ -879,6 +889,18 @@ def build_config_router() -> APIRouter:
 
         # --- 路径 A：admin 账号密码 → Console /session/login ---
         if username and password:
+            if _entry_single:
+                return {
+                    "ok": False,
+                    "mode": "entry",
+                    "error": (
+                        "统一入口模式不需要单独填 Higress Console 地址/账号密码："
+                        "请在「AgentTeams 单一入口」用 Matrix 账号+密码登录（入口登录后，"
+                        "Controller 管理面与网关/模型管理（/api/v1/gateway）都用同一个 Matrix "
+                        "账号凭据：L1 可管理，L2/L3 只读）。Higress Console 会话仅旧版 "
+                        "Controller（无 /api/v1/gateway 端点）回退时使用。"
+                    ),
+                }
             # Higress 地址（设计，「同主机 8001/6868
             # 顺序探测行不通，每个人映射的端口都不一样」）：Higress Console 与
             # Controller 同容器不同端口（源码实锤：install 脚本
