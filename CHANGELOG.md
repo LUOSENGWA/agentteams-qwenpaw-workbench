@@ -7,6 +7,7 @@
 - 安全（登录线 beta4 合入）：凭据落盘加密（复用 QwenPaw 宿主 secret_store，`ENC:` 密文；config.json 与 accounts.json 的密码/token 不再明文）；换 Matrix 用户/切账号/L2 时清旧共享 controller_token / console_session，清 controller 能力缓存与前端数据缓存。
 - 宿主左侧导航名称由「团队工作台」改为「AT工作台」（`registerRoutes`/`menu.add` label；插件卡片此前已是 AgentTeams / AT工作台）。
 - Agent 展示名（Dashboard #287）：Worker 树透传 `workerName`/`identity`；前端 `workerDisplayName()` 优先显式名、其次解析 IDENTITY.md `Name:`、最后 CR 名；已接入 Worker 详情/团队树/Worker 会话/首页新任务/命令面板/上下文面板。
+- Steer / 停止单 Agent（AT 1.3.0）：解析 `com.agentteams.execution`；1:1 房间活跃执行时自动附带 `com.agentteams.control` steer，群聊按 @ 提及附带 `com.agentteams.group_control`；composer 显示执行中停止按钮并直发 stop 控制；新增 6 项纯函数测试。
 - 版本 0.5.2-beta1；本分支不含 beta9 的其余功能（秘书任务工具/KB/产物等留未来分支）。
 
 

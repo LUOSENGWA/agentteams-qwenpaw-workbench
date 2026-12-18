@@ -7,6 +7,7 @@
 - Security (login line beta4 merged): credentials encrypted at rest via QwenPaw host `secret_store` (`ENC:` ciphertext; no plaintext passwords/tokens in config.json or accounts.json); stale shared `controller_token`/`console_session` cleared on Matrix user/account switch or L2 identity, with controller-auth and frontend data caches cleared.
 - The host left-navigation label is renamed from "团队工作台" to "AT工作台" (`registerRoutes`/`menu.add` label; the plugin card was already AgentTeams / AT工作台).
 - Agent display names (Dashboard #287): worker tree forwards `workerName`/`identity`; frontend `workerDisplayName()` prefers the explicit name, then IDENTITY.md `Name:`, then the CR name; wired into Worker detail/team tree/Worker chats/home task/command palette/context panel.
+- Steer / stop single Agent (AT 1.3.0): parse `com.agentteams.execution`; auto-attach `com.agentteams.control` steer to 1:1 messages while a run is active and `com.agentteams.group_control` in group chats when mentioned; composer shows running-stop controls and sends explicit stop controls; 6 pure-function tests added.
 - Version 0.5.2-beta1; this branch excludes the remaining beta9 features (secretary task tool/KB/artifacts etc. stay on the future branch).
 
 
