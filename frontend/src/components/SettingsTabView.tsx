@@ -406,6 +406,7 @@ export function SettingsTabView(props: {
             <div style={{ fontWeight: 600 }}>{tr("添加账号")}</div>
             <antd.Input
               placeholder={tr("名称（可选）")}
+              aria-label={tr("账号名称")}
               value={accLabel}
               onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
                 setAccLabel(e.target.value)
@@ -413,6 +414,7 @@ export function SettingsTabView(props: {
             />
             <antd.Input
               placeholder={tr("内网入口地址")}
+              aria-label={tr("内网入口地址")}
               value={accLan}
               onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
                 setAccLan(e.target.value)
@@ -420,6 +422,7 @@ export function SettingsTabView(props: {
             />
             <antd.Input
               placeholder={tr("外网入口地址（可选）")}
+              aria-label={tr("外网入口地址（可选）")}
               value={accWan}
               onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
                 setAccWan(e.target.value)
@@ -427,6 +430,7 @@ export function SettingsTabView(props: {
             />
             <antd.Input
               placeholder={tr("Matrix 账号")}
+              aria-label={tr("Matrix 账号")}
               value={accUser}
               onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
                 setAccUser(e.target.value)
@@ -434,6 +438,7 @@ export function SettingsTabView(props: {
             />
             <antd.Input.Password
               placeholder={tr("Matrix 密码")}
+              aria-label={tr("Matrix 密码")}
               value={accPass}
               onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
                 setAccPass(e.target.value)

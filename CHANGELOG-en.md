@@ -1,3 +1,9 @@
+## 0.5.2-beta9.350 (2026-12-18): aria-labels for account-modal inputs (a11y gate regression) + align KB hierarchy static test with names-only
+
+- Fix: the five inputs in the `.348` Accounts & servers modal only had placeholders and no aria-label (a11y-static gate failed the settings-page check) — added `aria-label` (account label / LAN entry / WAN entry / Matrix account / Matrix password) and the new i18n key "Account label".
+- Tests: two static assertions in `knowledge-hierarchy.test.mts` still predated the `.330` names-only change (`hierarchyNodePlaneInfo(` / `仅分组`) — aligned with current behaviour (doesNotMatch); `node --test` now 231/231.
+- Regression: full backend `pytest tests/` **999 passed** (host venv: pytest/pytest-asyncio/pyyaml/jsonschema); vitest-shim gate across 67 files (all green except the documented environment-limited files); a11y-static 13/13; tsc rc0; i18n 4177/0/0; build OK.
+
 ## 0.5.2-beta9.349 (2026-12-18): unified-entry login cleanup — one Matrix account/password only (no Higress Console URL/credentials required)
 
 - Login chain: with the unified entry, signing in = entry URL (± WAN slot / per-slot auth) + one Matrix account/password → `POST {entry}/_matrix/client/v3/login` → `GET {entry}/api/v1/me` yields `permissionLevel` (1 = L1 admin, 2/3 read-only); the same token serves the Controller admin API (Bearer) and the Matrix data plane. Gateway/model management uses Controller `/api/v1/gateway/ai/*` with that L1 Matrix token; Higress Console URL/account/session are kept only as a fallback for old Controllers (no `/api/v1/gateway`, 404/405/501).

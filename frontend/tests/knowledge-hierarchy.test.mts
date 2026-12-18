@@ -862,11 +862,11 @@ test("feature-detect wiring: KnowledgeBase imports hierarchy and keeps legacy fl
   // New BFF route (not the retired /kb file channel) and force refresh.
   assert.match(api, /agentteams-proxy\/knowledge\/hierarchy/);
   assert.match(api, /force=1/);
-  // Every selected row aggregates its full per-plane subtree; labels use the
-  // active plane and show grouping/aggregate counts.
+  // Every selected row aggregates its full per-plane subtree; options show the
+  // node name only (.330 names-only) and no longer render plane/status labels.
   assert.match(selector, /tr\("数据面"\)/);
   assert.match(selector, /hierarchyAggregateScopes\(/);
-  assert.match(selector, /hierarchyNodePlaneInfo\(/);
+  assert.doesNotMatch(selector, /hierarchyNodePlaneInfo\(/);
   assert.match(selector, /hierarchyPathForKey\(/);
   assert.match(selector, /AggregateScopes/);
   assert.match(selector, /data-aggregate-count/);
@@ -878,5 +878,5 @@ test("feature-detect wiring: KnowledgeBase imports hierarchy and keeps legacy fl
   assert.doesNotMatch(selector, /minWidth: 300/);
   assert.doesNotMatch(selector, /width: 64/);
   assert.doesNotMatch(selector, /退出聚合/);
-  assert.match(selector, /仅分组/);
+  assert.doesNotMatch(selector, /仅分组/);
 });

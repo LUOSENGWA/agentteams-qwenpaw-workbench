@@ -1,3 +1,9 @@
+## 0.5.2-beta9.350（2026-12-18）：账号弹窗输入框补 aria-label（a11y 门回归修复）+ KB 层级静态测试对齐 names-only
+
+- 修复：`.348` 账号与服务器弹窗的 5 个输入框只有 placeholder、缺 aria-label（a11y-static 门：设置页 2 文件检查失败）→ 补 `aria-label`（账号名称/内网入口地址/外网入口地址/Matrix 账号/Matrix 密码），新增 i18n 键「账号名称」。
+- 测试：`knowledge-hierarchy.test.mts` 有 2 条静态断言停留在 `.330` names-only 改版前（`hierarchyNodePlaneInfo(` / `仅分组`）→ 对齐现行为（doesNotMatch），前端 `node --test` 231/231。
+- 回归：后端全量 `pytest tests/` **999 passed**（host venv：pytest/pytest-asyncio/pyyaml/jsonschema）；vitest-shim 门 67 文件（除既有环境限制文件外全绿）；a11y-static 13/13；tsc rc0；i18n 4177/0/0；build OK。
+
 ## 0.5.2-beta9.349（2026-12-18）：统一入口登录收口——只需一个 Matrix 账号/密码（不再要求 Higress Console 地址/凭据）
 
 - 登录链路核对：统一入口后登录 = 入口地址（±外网槽/每槽鉴权）+ 一个 Matrix 账号/密码 → `POST {entry}/_matrix/client/v3/login` 换 token → `GET {entry}/api/v1/me` 得 `permissionLevel`（1=L1 管理，2/3 只读）；该 token 同时用于 Controller 管理面（Bearer）与 Matrix 数据面。网关/模型管理走 Controller `/api/v1/gateway/ai/*`（同一 L1 Matrix token）；Higress Console 地址/账号/会话仅为旧版 Controller（无 `/api/v1/gateway`，回退 404/405/501）保留。
