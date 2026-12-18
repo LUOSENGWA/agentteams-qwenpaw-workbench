@@ -470,7 +470,8 @@ _TASKS_TOOL_USAGE = (
     "用法：action=list（默认，列出分配给当前绑定 Agent 的任务）；"
     "action=get|claim|progress|submit|artifacts|timeline|artifact_register 需要 task_id；"
     "progress 可带 notes；submit 可带 summary/result_status；artifacts 只读列出任务产物；"
-    "timeline 只读最近任务事件；artifact_register 登记任务产物引用"
+    "timeline 只读最近任务事件；artifact_register 登记任务产物引用；"
+    "list 可带 status（如 in_progress/submitted/completed）按状态过滤"
     "（需要 artifact_name/artifact_key/artifact_sha256，可带 artifact_size）。"
 )
 
@@ -629,6 +630,7 @@ async def agentteams_qwenpaw_workbench_tasks(
     notes: str = "",
     result_status: str = "SUCCESS",
     limit: int = 5,
+    status: str = "",
     artifact_name: str = "",
     artifact_key: str = "",
     artifact_sha256: str = "",
@@ -643,6 +645,7 @@ async def agentteams_qwenpaw_workbench_tasks(
         notes: Progress note for ``progress``.
         result_status: ``SUCCESS`` (default) or failure status for ``submit``.
         limit: Maximum tasks shown for ``list`` (1-20).
+        status: Optional task status filter for ``list`` (for example ``in_progress``, ``submitted`` or ``completed``); empty shows all.
         artifact_name: Artifact file name for ``artifact_register``.
         artifact_key: Relative object-storage key for ``artifact_register``.
         artifact_sha256: 64-hex sha256 of the artifact bytes for ``artifact_register``.
@@ -670,9 +673,19 @@ async def agentteams_qwenpaw_workbench_tasks(
         if not ctx.get("agent"):
             return "当前绑定缺少 agent 名称，无法按 assignee 查询任务。"
         query = urlencode({"assignee_id": ctx["agent"], "limit": _bounded_limit(limit, 5)})
-        status, data, text = await _controller_get("/api/v1/tasks?" + query, ctx["token"])
-        if status != 200:
-            return _read_error(status, data, text)
+        status_code, data, text = await _controller_get("/api/v1/tasks?" + query, ctx["token"])
+        if status_code != 200:
+            return _read_error(status_code, data, text)
+        wanted_status = (status or "").strip().lower()
+        if wanted_status:
+            tasks = data.get("tasks") if isinstance(data, dict) else None
+            matched = [
+                task for task in (tasks if isinstance(tasks, list) else [])
+                if isinstance(task, dict) and str(task.get("status") or "").strip().lower() == wanted_status
+            ]
+            if not matched:
+                return f"AgentTeams 任务{_actor_label(ctx)}（status={wanted_status} 无匹配）"
+            data = {**data, "tasks": matched}
         return _format_task_list(data, ctx, _bounded_limit(limit, 5))
     task_id = (task_id or "").strip()
     if not task_id:

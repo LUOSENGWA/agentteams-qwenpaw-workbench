@@ -123,3 +123,28 @@ def test_write_error_shapes():
     assert "403" in tools._write_error(403, {"error": {"message": "task: forbidden"}}, "", "exec-1")
     assert "422" in tools._write_error(422, {"error": {"code": "artifact_invalid", "message": "task: invalid artifact: name is required"}}, "", "exec-1")
     assert "401" in tools._write_error(401, {"message": "unauthorized"}, "", "exec-1")
+
+
+def test_task_list_status_filter(monkeypatch):
+    async def fake_get(path, token):
+        return 200, {
+            "tasks": [
+                {"id": "exec-1", "title": "one", "task_kind": "execution", "status": "assigned"},
+                {"id": "exec-2", "title": "two", "task_kind": "execution", "status": "in_progress"},
+            ]
+        }, ""
+
+    monkeypatch.setattr(tools, "_controller_get", fake_get)
+    monkeypatch.setattr(
+        tools,
+        "_binding_context",
+        lambda allow_worker=False: (
+            {"agent": "e2e-secretary", "owner": "admin", "role": "assistant", "token": "hidden"},
+            "",
+        ),
+    )
+    out = asyncio.run(tools.agentteams_qwenpaw_workbench_tasks("list", status="in_progress"))
+    assert "exec-2" in out
+    assert "exec-1" not in out
+    empty = asyncio.run(tools.agentteams_qwenpaw_workbench_tasks("list", status="completed"))
+    assert "无匹配" in empty

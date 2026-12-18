@@ -217,7 +217,8 @@ class AgentTeamsWorkbenchPlugin:
                 "artifact_register; task_id required except list; summary/notes "
                 "optional for submit/progress; artifacts lists task deliverables; "
                 "timeline lists recent task events; artifact_register registers an "
-                "artifact reference (name/object_key/sha256) on the agent's task."
+                "artifact reference (name/object_key/sha256) on the agent's task; "
+                "list accepts an optional status filter."
             ),
             icon="✅",
             enabled=False,

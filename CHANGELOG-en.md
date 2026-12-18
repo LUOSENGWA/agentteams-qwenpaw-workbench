@@ -1,3 +1,8 @@
+## 0.5.2-beta9.343 (2026-12-18): status filter for the task list
+
+- `agentteams_qwenpaw_workbench_tasks` `action=list` adds an optional `status` parameter (for example `in_progress`, `submitted` or `completed`); it only filters the list returned by the tool — controller permissions and the fetched set are unchanged, and omitting it keeps the previous behaviour.
+- Returns an explicit message when nothing matches; unit test added (status filter + no match).
+
 ## 0.5.2-beta9.342 (2026-12-18): artifact registration in the secretary task tool
 
 - `agentteams_qwenpaw_workbench_tasks` adds `action=artifact_register` (requires task_id): POSTs artifact references (artifact_name/artifact_key/artifact_sha256, optional artifact_size) to `/api/v1/tasks/{id}/artifacts`; the client validates the relative safe object key and the 64-hex sha256.

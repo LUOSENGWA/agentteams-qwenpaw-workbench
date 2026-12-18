@@ -1,3 +1,8 @@
+## 0.5.2-beta9.343（2026-12-18）：任务列表支持状态过滤
+
+- `agentteams_qwenpaw_workbench_tasks` 的 `action=list` 新增可选 `status` 参数（如 `in_progress`、`submitted`、`completed`）；只过滤工具返回的任务列表，controller 权限/返回集合不变，不传时行为不变。
+- 无匹配时返回明确提示；补单元测试（状态过滤 + 无匹配）。
+
 ## 0.5.2-beta9.342（2026-12-18）：秘书任务工具登记产物
 
 - `agentteams_qwenpaw_workbench_tasks` 新增 `action=artifact_register`（task_id 必填）：把产物引用（artifact_name/artifact_key/artifact_sha256，可带 artifact_size）POST 到 `/api/v1/tasks/{id}/artifacts` 登记；客户端校验相对安全 object key 与 64-hex sha256。
