@@ -1522,7 +1522,7 @@ export default function WorkbenchPage() {
                 whiteSpace: "nowrap",
               }}
             >
-              AgentTeams {tr("团队工作台")}
+              {tr("AT工作台")}
             </antd.Typography.Title>
           )}
           {!narrow && (

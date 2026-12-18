@@ -1,3 +1,10 @@
+## 0.5.2-beta9.365 (plugin rename: AgentTeams Workbench / Chinese AT工作台; host display name AgentTeams)
+
+- Plugin `name` is now **AgentTeams** (shown in the QwenPaw host sidebar / plugin list); added `name_i18n` (`zh-CN`: **AT工作台**, `en-US`: **AgentTeams Workbench**).
+- Workbench title i18n: Chinese **AT工作台** / English **AgentTeams Workbench** (home title and page header).
+- README / docs titles aligned: AgentTeams Workbench（AT工作台）; descriptions (zh/en) updated.
+- Tests: frontend node 233/233; a11y 13/13; tsc; i18n gate; build.
+
 ## 0.5.2-beta9.364 (2026-12-18): loading state for the task files/trace sections
 
 - `TaskFileTraceSections` now distinguishes loading (`undefined`, shows "Loading…") from failure (`null`, unavailable) and empty (`No task files`).

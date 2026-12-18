@@ -1,6 +1,6 @@
 # AgentTeams Workbench 文档
 
-AgentTeams QwenPaw Workbench（`agentteams-qwenpaw-workbench`）是 AgentTeams（HiClaw）集群在 QwenPaw 里的**一站式团队协作工作台**：团队管理、工作流跟踪、项目产物、团队知识库与知识图谱、团队聊天、审批与通知、技能与 MCP 管理，全部在一个控制台页面（或独立桌面窗口）里完成——不改宿主一行代码。
+AgentTeams Workbench（`agentteams-qwenpaw-workbench`，中文名 **AT工作台**）是 AgentTeams（HiClaw）集群在 QwenPaw 里的**一站式团队协作工作台**：团队管理、工作流跟踪、项目产物、团队知识库与知识图谱、团队聊天、审批与通知、技能与 MCP 管理，全部在一个控制台页面（或独立桌面窗口）里完成——不改宿主一行代码。
 
 - 英文文档：[README-en.md](./README-en.md)
 - 版本：v0.5.2-beta9.18（支持 QwenPaw 2.0 – 2.2）

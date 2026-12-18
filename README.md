@@ -1,4 +1,4 @@
-# AgentTeams QwenPaw Workbench（AgentTeams 团队工作台）
+# AgentTeams Workbench（AT工作台）
 
 **版本 Version**：0.5.2-beta9.80 ｜ **作者 Author**：LUOSENGWA
 **依赖要求 Requirements**：QwenPaw 2.0–2.2（`qwenpaw_version: >=2.0.0, <3.0.0`，2.1+ 解锁宿主技能详情/知识图谱/重索引；2.0 下对应功能自动降级）+ AgentTeams Controller（HiClaw 集群）
@@ -38,7 +38,7 @@ A team workbench for AgentTeams (HiClaw) clusters through QwenPaw: manage teams,
 
 1. 打开 QwenPaw 控制台 → **设置 → 插件管理**（Settings → Plugin Manager）
 2. 点击 **安装**（Install），选择本 ZIP 文件（`agentteams-qwenpaw-workbench-v0.5.2-beta9.49.zip`）
-3. 安装完成后刷新控制台，侧边栏出现 **AgentTeams QwenPaw Workbench**（AgentTeams logo 图标）
+3. 安装完成后刷新控制台，侧边栏出现 **AgentTeams**（AgentTeams logo 图标）
 
 **方式二：CLI** / **Option 2: CLI**
 

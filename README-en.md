@@ -1,4 +1,4 @@
-# AgentTeams QwenPaw Workbench
+# AgentTeams Workbench
 
 **Version**: 0.5.2-beta9.80 ｜ **Author**: LUOSENGWA
 **Requirements**: QwenPaw 2.0 – 2.2 (`qwenpaw_version: >=2.0.0, <3.0.0` — 2.1+ unlocks host-skill details / knowledge graph / reindex; on 2.0 those features auto-degrade) + AgentTeams Controller (HiClaw cluster)
@@ -35,7 +35,7 @@ Product-grade feature docs (bilingual, one page per feature): [docs/](./docs/REA
 
 1. Open the QwenPaw console → **Settings → Plugin Manager**
 2. Click **Install** and select the ZIP file (`agentteams-qwenpaw-workbench-v0.5.2-beta9.49.zip`, available in [Releases](https://github.com/LUOSENGWA/agentteams-qwenpaw-workbench/releases))
-3. Refresh the console after install — **AgentTeams QwenPaw Workbench** (with the AgentTeams logo icon) appears in the sidebar
+3. Refresh the console after install — **AgentTeams** (with the AgentTeams logo icon) appears in the sidebar
 
 **Option 2: CLI**
 

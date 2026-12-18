@@ -1,3 +1,10 @@
+## 0.5.2-beta9.365（插件更名：AgentTeams Workbench / 中文 AT工作台；宿主显示名 AgentTeams）
+
+- 插件 `name` 改为 **AgentTeams**（QwenPaw 宿主侧边栏/插件列表显示名）；新增 `name_i18n`（`zh-CN`: **AT工作台**、`en-US`: **AgentTeams Workbench**）。
+- 工作台内标题 i18n：中文 **AT工作台** / 英文 **AgentTeams Workbench**（首页标题与页头）。
+- README / docs 标题同步：AgentTeams Workbench（AT工作台）；描述（zh/en）更新。
+- 测试：前端 node 233/233；a11y 13/13；tsc；i18n 门；build。
+
 ## 0.5.2-beta9.364（2026-12-18）：任务文件/Trace 区加载态（不再先闪「不可用」）
 
 - `TaskFileTraceSections`：加载中用 `undefined` 表示，显示「加载中…」；失败/旧 Controller 才显示不可用；空清单显示「暂无任务文件」。
