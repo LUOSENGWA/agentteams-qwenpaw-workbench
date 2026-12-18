@@ -1,3 +1,8 @@
+## 0.5.2-beta3 (2026-12-18): fix hooks-order crash when opening Manage (TeamSection early return before a useMemo)
+
+- On the Manage "Team" page, when the column count changed (narrow→wide) the `variant="right"` branch returned early and skipped the following `mgrDetailPane` useMemo → React #300 (page error). The early return now sits after the useMemo.
+- L2/L3 can open Manage again; CRD/People/Cluster remain hidden behind the L1 gate.
+
 ## 0.5.2-beta2 (2026-12-18): export/import uses a per-export encrypted v4 envelope (aligned with the Harmony App); L2 hides admin entries
 
 - Full backup export/import (aligned with the Harmony App): the export dialog asks for a per-export password (≥8 chars + confirmation) and the backend returns a self-contained v4 encrypted envelope (AES-256-GCM; PBKDF2-SHA256 100k iterations derives a KEK that wraps a random CEK; plaintext credentials never appear in the response and the password is never stored). Import asks for the same password, decrypts, validates, backs up the current config and overwrites; wrong password / tampering / legacy plaintext return readable 400 errors.
