@@ -1,3 +1,13 @@
+## 0.5.2-beta9.342 (2026-12-18): artifact registration in the secretary task tool
+
+- `agentteams_qwenpaw_workbench_tasks` adds `action=artifact_register` (requires task_id): POSTs artifact references (artifact_name/artifact_key/artifact_sha256, optional artifact_size) to `/api/v1/tasks/{id}/artifacts`; the client validates the relative safe object key and the 64-hex sha256.
+- QP003 L2 live: the Agent wrote a file, hashed it, registered artifact `01MA3C0NG12G2E5E6V685N1F34` and confirmed three artifacts. External binding create/reassign remain 403 (by design).
+
+## 0.5.2-beta9.341 (2026-12-18): task timeline support in the secretary task tool
+
+- `agentteams_qwenpaw_workbench_tasks` adds `action=timeline` (requires task_id, read-only): reads controller `GET /api/v1/tasks/{id}/timeline` and renders recent task events (seq/kind/actor/status transition/time), default 10, max 50.
+- QP003 L2 live: exec-64b46908... returned 10 events (created -> ... -> completed).
+
 ## 0.5.2-beta9.340 (2026-12-18): full artifact sha256
 
 - Fixes the .339 artifact list truncating sha256 to the first 12 characters; now returns the full 64-character sha256 so the Agent can quote the complete hash.

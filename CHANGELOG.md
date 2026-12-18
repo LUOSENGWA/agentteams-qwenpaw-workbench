@@ -1,3 +1,13 @@
+## 0.5.2-beta9.342（2026-12-18）：秘书任务工具登记产物
+
+- `agentteams_qwenpaw_workbench_tasks` 新增 `action=artifact_register`（task_id 必填）：把产物引用（artifact_name/artifact_key/artifact_sha256，可带 artifact_size）POST 到 `/api/v1/tasks/{id}/artifacts` 登记；客户端校验相对安全 object key 与 64-hex sha256。
+- QP003 L2 live：Agent 写文件 → sha256sum → 登记（artifact `01MA3C0NG12G2E5E6V685N1F34`）→ artifacts 确认 3 产物。外部绑定 create/reassign 仍 403（设计边界）。
+
+## 0.5.2-beta9.341（2026-12-18）：秘书任务工具支持时间线
+
+- `agentteams_qwenpaw_workbench_tasks` 新增 `action=timeline`（task_id 必填，只读）：读取 controller `GET /api/v1/tasks/{id}/timeline`，格式化最近任务事件（seq/kind/actor/状态迁移/时间），默认 10 条、上限 50。
+- QP003 L2 live：exec-64b46908… 返回 10 条事件（created → … → completed）。
+
 ## 0.5.2-beta9.340（2026-12-18）：任务产物 sha256 不再截断
 
 - 修复 .339 产物列表把 sha256 截成前 12 位的问题；现在返回完整 64 位 sha256，避免 Agent 只能引用截断哈希。
