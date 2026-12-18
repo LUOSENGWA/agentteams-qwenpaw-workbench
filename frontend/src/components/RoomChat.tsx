@@ -24,6 +24,8 @@ import RoomChatSidebar from "./RoomChatSidebar";
 import { RoomChatTyping } from "./RoomChatTyping";
 import { useRoomChatView } from "./RoomChatView";
 
+import type { AddressedSend } from "../lib/runtimeHitl";
+
 const host = window.QwenPaw.host;
 const React = host.React;
 
@@ -48,6 +50,9 @@ export interface RoomChatProps {
     replyTo?: { event_id: string; sender: string; body: string },
     threadRoot?: string,
     fileRefs?: FileRef[],
+    /** 执行控制等自定义 content（AT 1.3.0 com.agentteams.control /
+     * com.agentteams.group_control）；与 fileRefs 合并发送。 */
+    extraContent?: Record<string, unknown>,
   ) => Promise<void> | void;
   /** 发送文件/图片（上传 → m.file/m.image 消息）。 */
   onSendFiles?: (files: File[]) => Promise<void> | void;
@@ -59,6 +64,10 @@ export interface RoomChatProps {
     cmd: string,
     replyTo?: { event_id: string; sender: string; body: string },
   ) => Promise<void> | void;
+  /** 结构化 HITL 答复 / 安全输入回执：目标 Agent 的 @提及 + 自定义 content。 */
+  onSendAddressed?: AddressedSend;
+  /** 当前会话是否为可提交 secure-input 的 L1 身份。 */
+  secureInputEnabled?: boolean;
   /** 编辑自己的消息（m.replace 标注替换，Element 同款）。 */
   onSendEdit?: (originalEventId: string, body: string) => Promise<void> | void;
   /** 撤回自己的消息（redaction）。 */

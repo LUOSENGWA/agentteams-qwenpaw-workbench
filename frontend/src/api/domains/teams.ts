@@ -104,6 +104,9 @@ export interface SpawnNode {
 
 export interface WorkerSpawnGroup {
   worker_name: string;
+  /** /teams/structure 从 Controller /workers 透传的显示名与 IDENTITY.md（#287）。 */
+  workerName?: string;
+  identity?: string;
   mxid: string;
   role: "leader" | "worker" | "critic" | "unknown";
   is_self?: boolean;

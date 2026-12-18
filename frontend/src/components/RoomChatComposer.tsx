@@ -1,5 +1,6 @@
 import type * as ReactNS from "react";
 import AgentActivityTrack from "./AgentActivityTrack";
+import RoomContextUsage from "./RoomContextUsage";
 import {
   CloseIcon,
   EditIcon,
@@ -109,6 +110,10 @@ export function RoomChatComposer(props: { p: RoomChatProps; c: RoomChatCoreState
     confirmMention,
     handleDraftChange,
     handleKeyDown,
+    directExecution,
+    groupExecutions,
+    handleStopDirect,
+    handleStopGroup,
     narrow,
   } = c;
 
@@ -283,6 +288,57 @@ export function RoomChatComposer(props: { p: RoomChatProps; c: RoomChatCoreState
           onOpenProject={onOpenProject}
           onWorkflowIntervened={onWorkflowIntervened}
         />
+        {(() => {
+          const directWorking =
+            directExecution &&
+            (directExecution.status === "running" ||
+              directExecution.status === "stopping");
+          const stopRuns = groupExecutions
+            ? Array.from(groupExecutions.values()).filter((run) => run.stop)
+            : [];
+          if (!directWorking && stopRuns.length === 0) return null;
+          return (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                flexWrap: "wrap",
+                fontSize: 12,
+                color: t.textSecondary,
+              }}
+            >
+              <span>{tr("执行中")}</span>
+              {directWorking ? (
+                <antd.Button
+                  size="small"
+                  danger
+                  disabled={sending || directExecution?.status === "stopping"}
+                  onClick={() => void handleStopDirect()}
+                >
+                  {tr(
+                    directExecution?.status === "stopping"
+                      ? "正在停止执行"
+                      : "停止执行",
+                  )}
+                </antd.Button>
+              ) : null}
+              {stopRuns.map((run) => (
+                <antd.Button
+                  key={run.agent_id}
+                  size="small"
+                  danger
+                  disabled={sending}
+                  onClick={() => void handleStopGroup(run.agent_id)}
+                >
+                  {tr("停止 {name}", {
+                    name: senderShortName(run.agent_id, room),
+                  })}
+                </antd.Button>
+              ))}
+            </div>
+          );
+        })()}
         {replyTo ? (
           <div
             style={{
@@ -501,7 +557,8 @@ export function RoomChatComposer(props: { p: RoomChatProps; c: RoomChatCoreState
             ) : null}
             {/* 输入框 + 按钮：窄屏 附件(左)|输入框(自动增高≤5行)|发送(右) 同行；宽屏输入框整行。
       拖拽手柄已删——改 autoSize 随内容自动增高（1~5 行封顶），无需手动拖；表情按钮已删。 */}
-            <div style={{ display: narrow ? "flex" : "block", alignItems: "flex-end", gap: narrow ? 6 : 0 }}>
+            <div style={{ display: "flex", alignItems: "flex-end", gap: 6 }}>
+              <RoomContextUsage room={room} sending={!!sending} />
               {narrow ? (
                 <div style={{ flexShrink: 0, paddingBottom: 2 }}>{composerAttachBtn}</div>
               ) : null}

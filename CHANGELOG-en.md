@@ -1,43 +1,35 @@
-## 0.5.2-beta1 (login line: unified entry, multi-account, single-entry sign-in, security hardening · 2026-12-18)
+## 0.5.2-beta1 (AgentTeams 1.3.0 alignment + HITL/secure-input + PDF/PPT previews · 2026-12-18)
 
-This branch is based on 0.5.1 main and contains only the unified-entry / login work (AgentTeams 1.2.8–1.2.9+ and 1.3.0 alignment lives on a separate branch). The plugin is renamed **AgentTeams Workbench** (Chinese **AT工作台**; the QwenPaw host displays **AgentTeams**).
+Built on the unified-entry/login line, this release adds AgentTeams 1.3.0 alignment, Dashboard gaps, and the P1 HITL/secure-input and attachment-preview work; the version remains `0.5.2-beta1`.
 
-**Unified entry and login**
-- Single entry (D41): one entry URL + one L1 Matrix admin account; Controller / Matrix / model addresses are derived from the entry; legacy multi-address settings move to "Advanced / compatibility" and stay readable/editable; clearing the entry reverts.
-- LAN + WAN dual entry addresses (Harmony A8): `entry_url` / `entry_url_wan`; address mode `auto` / `lan` / `wan` (auto prefers the healthy cached address; fixed modes use only their slot and do not fall back).
-- Per-slot auth (Harmony A8b): `entry_auth_lan` / `entry_auth_wan` = `none` / `basic` / `bearer`; derived entries are `{url, auth}`, used as Authorization override when dialing; secrets stay locally and are redacted as `***` in GET.
-- Single-entry login cleanup: legacy Controller token / Higress Console credentials are ignored in single-entry mode; the Console password path of `/config/verify-admin` is rejected; legacy fields are kept on disk.
-- Multiple accounts and servers (Harmony A2): save / switch accounts and servers, a separate "Add account & server" dialog, rename, change password (after verification), current account cannot be removed; switching validates first and rolls back on failure.
-- After a switch the settings page repopulates the current account and server info (entry slots, address mode, per-slot auth, Matrix account, password placeholder) and the "Accounts & servers" header.
-- Each account caches its last successful Matrix session; switching reuses it when it still matches the username (`sessionReused:true`, no password login), otherwise signs in once (the old double login that could trigger Matrix 429 is removed).
-- Login failures are classified: gateway auth failure, per-slot auth overriding Bearer (`/api/v1/me` 401), Matrix credentials, Matrix 429 rate limit (with `retry_after` and retry time); `verify-entry` reuses a still-valid session.
-- Tests: backend `pytest tests/` 821 passed; frontend node tests 10/10; a11y 13/13; tsc; i18n missing=0 dup=0; build.
+**Login-line baseline**
+- Unified-entry LAN/WAN dual addresses / per-slot authentication / multi-account switching / single-entry sign-in close-out (entry and account semantics are in the login-line entry).
+- Per-export-password v4 encrypted backup import/export, L2-hidden admin domains, TeamSection hooks fix, encrypted credential storage with identity/L2 hygiene, and the host sidebar label AT工作台.
 
-**export/import uses a per-export encrypted v4 envelope (aligned with the Harmony App); L2 hides admin entries**
+**AgentTeams 1.3.0 alignment**
+- Entry admin password rotation + LAN HTTPS; Worker/Manager Harness health report & probe; task files/traces (task inspection drawer); chat context usage/compact/cancel.
+- Agent display names (Dashboard #287): the Worker tree forwards `workerName`/`identity`; `workerDisplayName()` prefers the explicit name, then `IDENTITY.md`'s `Name:`, then the CR name; wired into Worker detail, team tree, Worker chats, home new task, command palette, and context panel.
+- Steer / stop single Agent (AT 1.3.0): parse `com.agentteams.execution`; auto-attach `com.agentteams.control` steer to 1:1 messages and `com.agentteams.group_control` in group chats when mentioned; the composer shows running-stop controls and sends explicit stop controls.
 
-- Full backup export/import (aligned with the Harmony App): the export dialog asks for a per-export password (≥8 chars + confirmation) and the backend returns a self-contained v4 encrypted envelope (AES-256-GCM; PBKDF2-SHA256 100k iterations derives a KEK that wraps a random CEK; plaintext credentials never appear in the response and the password is never stored). Import asks for the same password, decrypts, validates, backs up the current config and overwrites; wrong password / tampering / legacy plaintext return readable 400 errors.
-- Removed the persistent "full backup password" chain (export_key.json, `/config/export-password*`); the settings page no longer shows the password status/set/clear UI or the "set a backup password first" prompt. The export dialog asks for a password before showing the encrypted result; the import dialog asks for the password set at export. Standalone (`local`) mode uses the same WebCrypto v4 envelope.
-- L2/L3: no more "this Matrix account is L2/L3…" / admin-feature notice or prompt; the Manage page hides L1-only domains (CRD management / People / Cluster logs+audit), and deep links to those domains fall back to Team management.
-- Tests: backend `pytest tests/` 821 passed (backup/audit tests migrated to v4 envelopes + roundtrip/wrong password/tampering/legacy plaintext/removed endpoints); frontend node 12/12; a11y 13/13; tsc; i18n missing=0 dup=0; build.
+**Dashboard gaps and avatars**
+- Personal avatar: upload → Matrix profile `avatar_url`, shown in the header/account card; `/matrix/upload` validates `purpose=avatar` (≤2MB, PNG/JPEG/WebP/GIF, magic bytes); the frontend shares a profile cache with request de-duplication and refreshes after account switch/login/import; only the signed-in human's Matrix profile is changed (never Worker/Manager).
 
-**fix hooks-order crash when opening Manage (TeamSection early return before a useMemo)**
+**P1: attachment previews**
+- PDF uses the same native browser `<embed>` as the QwenPaw host; PPT/PPTX use `@web-ppt/core` 0.8.0 for client-side parsing + SVG (supports `.ppt`, 50MB cap, previous/next page, SVG sanitization, download fallback); files `previewable` now accepts pdf/ppt/pptx.
+- Note: the QwenPaw host FilePreview supports image/PDF/md/html/csv only (no PPT and no plugin-callable preview API); PDF keeps the host's native embed and adds no pdfjs dependency, while PPT adds only the minimal client library.
 
-- On the Manage "Team" page, when the column count changed (narrow→wide) the `variant="right"` branch returned early and skipped the following `mgrDetailPane` useMemo → React #300 (page error). The early return now sits after the useMemo.
-- L2/L3 can open Manage again; CRD/People/Cluster remain hidden behind the L1 gate.
+**P1: HITL / secure-input**
+- `org.agentteams.approval` tool-approval card: structured `com.agentteams.answer` (kind=tool_approval with context_id/agent_id/actor/tool_name) or legacy runtime command mapping; terminal approval and own submission are merged from the timeline, so send success is never shown as Agent acceptance.
+- `org.agentteams.run` confirmation: questions/options/multi-select/free text/requested_of/reply_format/status/severity/risk_details; Ask User options + free text → `com.agentteams.answer` (kind=ask_user, lossless `responses`); terminal receipts and `requested_of` gating; structured attention no longer creates the legacy heuristic pending item/decision card.
+- secure-input: exact single-line `[secure_input:<32hex>]` card (Matrix L1 only); browser WebCrypto AES-256-GCM + RSA-OAEP-SHA256; fixed-path BFF `GET/POST /agentteams-proxy/secure-inputs/{id}[/submit|cancel]` always uses the user's Matrix token, 32hex/no query/no-store/65s/12KiB, rejects 3xx, and passes upstream statuses through; only a non-sensitive receipt goes to chat and credentials never enter messages/logs.
 
-**credentials encrypted at rest + identity/L2 credential hygiene (Harmony security parity)**
+**Compatibility and version**
+- Adds `@web-ppt/core` 0.8.0 (MIT), registered in `THIRD-PARTY-NOTICES` and the bundle banner; no PDF third-party library; no schema migration.
+- This branch does not include the other features on the future development branch (secretary task tools, KB, artifacts, etc.).
+- Version carriers: `plugin.json`, `frontend/package.json`, `frontend/package-lock.json`, `README.md` / `README-en.md` = `0.5.2-beta1`; dist rebuilt.
 
-- Encryption at rest (reuses QwenPaw host `secret_store`: keyring / 0600 master key → Fernet, ciphertext carries `ENC:`): config.json `admin_password`/`controller_token`/`console_session`/`matrix.access_token`, `entry_auth_*` and address-entry auth `password`/`token`; accounts.json `admin_password`/`matrix_access_token`. Transparent decryption on read; legacy plaintext still loads and is encrypted on the next write; `ENC:` is idempotent.
-- Identity hygiene: on single-entry Matrix user change (GET /controller-auth auto-login, PUT /config, account switch) or when /me reports a non-L1 identity, the stale shared `controller_token`/`console_session` are cleared; account switch also clears controller-auth and frontend data caches, so L2 no longer inherits stale L1 admin credentials.
-- Imports still reject `***` placeholders; v4 encrypted export/import is unaffected (uses the decrypted in-memory config).
-- Tests: backend 824 passed (new `tests/test_secret_fields.py` with 3 cases covering encrypted config/accounts, self-heal decryption and hygiene cleanup); frontend node 12/12; tsc; i18n; build.
-
-**host sidebar label renamed to AT工作台**
-
-- The QwenPaw left navigation entry (`registerRoutes` label + `menu.add` label) is renamed from "团队工作台" to "AT工作台"; the plugin card/host display name was already AgentTeams / AT工作台.
-- The alignment branch 0.5.2-beta1 includes this change as well.
-
-- **Full verification after consolidating 0.5.2-beta1**: backend `pytest tests/` 825 passed; frontend node 12/12; a11y 13/13; tsc; i18n missing=0 dup=0; build.
+**Verification**
+- Backend `pytest tests/` 847 passed; node 37/37; files-actions 6/6; a11y 13/13; chat-run-blocks 18/18; hitl-protocol 3/3; tsc; i18n missing=0 duplicate=0; `vite build`.
 
 ## 0.5.2-alpha.1 (D41 single-entry settings: one entry URL + one L1 admin account · 2026-11-17)
 

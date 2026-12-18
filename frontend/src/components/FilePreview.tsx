@@ -1,7 +1,14 @@
 import { ClipIcon, WarnIcon } from "./icons";
 import type * as ReactNS from "react";
 import { useThemeColors } from "../theme";
+import { useT } from "../i18n";
 import WbTableFade from "./WbTableFade";
+import { DocumentPreview } from "./DocumentPreview";
+import {
+  detectDocumentKind,
+  DOCUMENT_PREVIEW_MAX_BYTES,
+  type DocumentKind,
+} from "../documentPreview";
 
 import { downloadViaHost, fetchFile } from "../api";
 import { parseDelimited, parseXlsx, type TableData } from "../previewTables";
@@ -71,7 +78,8 @@ export function FilePreview({
   file: PreviewFile | null;
   onClose: () => void;
 }) {
-  const t = useThemeColors(); 
+  const t = useThemeColors();
+  const tr = useT();
   const [state, setState] = React.useState<{
     loading?: boolean;
     url?: string;
@@ -85,6 +93,9 @@ export function FilePreview({
     error?: string;
     /** xlsx 解析后的表格数据。 */
     table?: TableData;
+    /** PDF/PPT 文档预览。 */
+    docKind?: DocumentKind;
+    docData?: ArrayBuffer;
   }>({});
 
   // close 稳定化——onClose 是父组件内联箭头（每次渲染新引用），
@@ -128,6 +139,7 @@ export function FilePreview({
     const isMd = ["md", "markdown"].includes(ext) || mime.includes("markdown");
     const isImage = IMAGE_EXT.has(ext) || mime.startsWith("image/");
     const isText = TEXT_PREVIEW_EXT.has(ext) || mime.startsWith("text/");
+    const docKind = detectDocumentKind(file.name, mime);
 
     // fetch 回退链——
     // ① apiPath（host.fetch 同源带鉴权）：mxc 媒体代理 / 产物正源 /
@@ -196,6 +208,38 @@ export function FilePreview({
       } else {
         setState({ url: file.url });
       }
+      return;
+    }
+
+    // PDF / PPT / PPTX 纯前端预览：单文件 bundle 内联渲染器，
+    // 不依赖浏览器 PDF 插件，也不把文档上传到第三方服务。
+    if (docKind) {
+      if (file.size && file.size > DOCUMENT_PREVIEW_MAX_BYTES) {
+        antd.message.info(tr("文档超过 50MB，请直接下载"));
+        close();
+        return;
+      }
+      setState({ loading: true });
+      void (async () => {
+        try {
+          const resp = await fetchWithFallback();
+          const cl = Number(resp.headers.get("content-length") || 0);
+          if (cl > DOCUMENT_PREVIEW_MAX_BYTES) {
+            antd.message.info(tr("文档超过 50MB，请直接下载"));
+            close();
+            return;
+          }
+          const buf = await resp.arrayBuffer();
+          if (buf.byteLength > DOCUMENT_PREVIEW_MAX_BYTES) {
+            antd.message.info(tr("文档超过 50MB，请直接下载"));
+            close();
+            return;
+          }
+          setState({ docKind, docData: buf });
+        } catch (e) {
+          fail(e);
+        }
+      })();
       return;
     }
 
@@ -327,7 +371,7 @@ export function FilePreview({
         )
       }
       onCancel={close}
-      width={720}
+      width={state.docKind ? 960 : 720}
     >
       {state.errorUrl ? (
         <div
@@ -426,6 +470,17 @@ export function FilePreview({
             ) : null}
           </div>
         </div>
+      ) : state.docKind && state.docData ? (
+        <DocumentPreview
+          kind={state.docKind}
+          data={state.docData}
+          onError={(msg) =>
+            setState((prev) => ({
+              ...prev,
+              error: tr("预览解析失败：{e}", { e: msg }),
+            }))
+          }
+        />
       ) : state.table ? (
         <TableView table={state.table} />
       ) : state.text !== undefined ? (

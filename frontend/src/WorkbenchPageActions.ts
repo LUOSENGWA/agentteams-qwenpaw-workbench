@@ -11,6 +11,7 @@ import {
   leaveRoom,
   forgetRoom,
   sendRoomMessage,
+  sendAddressedMessage,
   sendApprovalCommand,
   sendRoomMessageEdit,
   sendRoomFile,
@@ -56,6 +57,7 @@ export function useWorkbenchChatActions(ctx: WorkbenchPageActionsCtx) {
       replyTo?: { event_id: string; sender: string; body: string },
       threadRoot?: string,
       fileRefs?: FileRef[],
+      extraContent?: Record<string, unknown>,
     ) => {
       if (!activeRoom) return;
       // 乐观回显：先本地插入 pending 消息，成功后 refresh 拉正式事件替换；
@@ -93,8 +95,9 @@ export function useWorkbenchChatActions(ctx: WorkbenchPageActionsCtx) {
           replyTo,
           threadRoot,
           mentionList,
-          // #87 文件引用并入 content（envelope 键，服务端透传；无引用=空对象）。
-          buildFileRefsContent(fileRefs),
+          // #87 文件引用并入 content（envelope 键，服务端透传；无引用=空对象）；
+          // 执行控制（com.agentteams.control / group_control）同层并入。
+          { ...buildFileRefsContent(fileRefs), ...(extraContent || {}) },
         );
         await refreshMessages(activeRoom);
       } catch (e) {
@@ -130,6 +133,33 @@ export function useWorkbenchChatActions(ctx: WorkbenchPageActionsCtx) {
       } catch (e) {
         message.error(e instanceof Error ? e.message : tr("发送失败"));
         throw e;
+      }
+    },
+    [activeRoom, refreshMessages],
+  );
+
+  // 结构化 HITL 答复 / 安全输入回执：目标 Agent 的 @提及 + 自定义 content。
+  const handleSendAddressed = React.useCallback(
+    async (
+      targetMxid: string,
+      body: string,
+      extraContent?: Record<string, unknown>,
+      replyTo?: { event_id: string; sender: string; body: string },
+    ): Promise<boolean> => {
+      if (!activeRoom || !targetMxid) return false;
+      try {
+        await sendAddressedMessage(
+          activeRoom.room_id,
+          targetMxid,
+          body,
+          extraContent,
+          replyTo,
+        );
+        await refreshMessages(activeRoom);
+        return true;
+      } catch (e) {
+        message.error(e instanceof Error ? e.message : tr("发送失败"));
+        return false;
       }
     },
     [activeRoom, refreshMessages],
@@ -387,6 +417,7 @@ export function useWorkbenchChatActions(ctx: WorkbenchPageActionsCtx) {
   return {
     handleSend,
     handleSendApproval,
+    handleSendAddressed,
     handleReact,
     handleSendFiles,
     handleSendEdit,

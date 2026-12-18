@@ -11,9 +11,15 @@ import { PRIMARY, senderShortName, formatTime, dateLabel } from "./RoomChatShare
 import { SenderAvatarMemo } from "./RoomChatBubbles";
 import { ShieldIcon, WarnIcon } from "./icons";
 import type { ThemeColors } from "../theme";
+import {
+  buildAnswerContent,
+  type AddressedSend,
+  type HitlTimelineState,
+} from "../lib/runtimeHitl";
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
+const antd = host.antd;
 // 宿主 antdIcons 可能非全量（部署版 vs SC main 差异）——缺图标降级为空组件，
 // 避免 React #130（undefined 组件）拖垮聊天室（同 RoomChatMessageRow 模式）。
 const icons = (host.antdIcons || {}) as Record<string, ReactNS.ComponentType>;
@@ -161,36 +167,239 @@ export function ChatUnreadLine({
 // 只读呈现：审批动作由 AgentTeams 审批链路（Matrix 回复）承载，这里不
 // 新造 approve/deny 交互；error 是 run 结束哨兵，一行状态条。
 
-/** 待审批确认卡（tool_call 的 tool-guard 请求，confirmation 块）。 */
+interface ConfirmationQuestionLike {
+  id?: string;
+  question: string;
+  options?: Array<{
+    id: string;
+    label: string;
+    description?: string;
+    recommended?: boolean;
+  }>;
+  multi_select?: boolean;
+}
+
+function confirmationQuestions(
+  block: RunBlockConfirmation,
+): ConfirmationQuestionLike[] {
+  if (block.questions && block.questions.length > 0) return block.questions;
+  if (block.question) {
+    return [
+      {
+        question: block.question,
+        options: block.options,
+        multi_select: block.multi_select,
+      },
+    ];
+  }
+  return [];
+}
+
+function questionKey(q: ConfirmationQuestionLike, index: number, total: number) {
+  return q.id || (total === 1 ? "decision" : `q${index + 1}`);
+}
+
+/** 结构化 confirmation：Ask User（问题/选项/自定义）或工具审批。 */
 export function RunConfirmationCard({
   block,
   t,
   tr,
+  sender,
+  eventId,
+  myUserId,
+  hitlState,
+  onSendAddressed,
 }: {
   block: RunBlockConfirmation;
   t: ThemeColors;
   tr: (text: string, vars?: Record<string, string | number>) => string;
+  sender?: string;
+  eventId?: string;
+  myUserId?: string;
+  hitlState?: HitlTimelineState;
+  onSendAddressed?: AddressedSend;
 }) {
+  const [sending, setSending] = React.useState(false);
+  const [localSubmitted, setLocalSubmitted] = React.useState(false);
+  const [selected, setSelected] = React.useState<Record<string, string[]>>({});
+  const [custom, setCustom] = React.useState<Record<string, string>>({});
+  const [notice, setNotice] = React.useState("");
+
   const params = block.parameters ? String(block.parameters) : "";
+  const questions = confirmationQuestions(block);
+  const isAsk = questions.length > 0;
+  const structured = block.reply_format === "com.agentteams.answer";
+  const receiptStatus = hitlState?.confirmationStatus[block.confirmation_id];
+  const resolved =
+    receiptStatus ||
+    (block.status && block.status !== "pending" ? block.status : undefined);
+  const submitted =
+    localSubmitted ||
+    block.status === "answered" ||
+    !!hitlState?.submitted[block.confirmation_id];
+  const requestedMismatch = !!(
+    block.requested_of &&
+    myUserId &&
+    block.requested_of !== myUserId
+  );
+  const canInteract =
+    structured &&
+    !resolved &&
+    !submitted &&
+    !requestedMismatch &&
+    !!sender &&
+    !!onSendAddressed;
+
+  // 旧版纯回执（无题目、无结构化答复，仅 answered/cancelled/expired）不再
+  // 单独画一张「已处理」卡；状态只用于关掉原请求卡。
+  if (resolved === "answered" && !isAsk && !structured) return null;
+  if ((resolved === "cancelled" || resolved === "expired") && !isAsk && !structured) {
+    return null;
+  }
+
+  const statusText = resolved
+    ? resolved === "answered"
+      ? tr("已答复")
+      : resolved === "cancelled"
+        ? tr("已取消")
+        : tr("已过期")
+    : submitted
+      ? tr("已提交，等待确认")
+      : "";
+
+  const sendDecision = async (decision: "approved" | "rejected") => {
+    if (!canInteract || !onSendAddressed || !sender) return;
+    setSending(true);
+    setNotice("");
+    try {
+      const extra = buildAnswerContent({
+        kind: "tool_approval",
+        agent_id: sender,
+        confirmation_id: block.confirmation_id,
+        answer: decision,
+        actor: myUserId,
+        tool_name: block.tool_name,
+      });
+      const body =
+        decision === "approved"
+          ? tr("批准请求 {id}", { id: block.confirmation_id })
+          : tr("拒绝请求 {id}", { id: block.confirmation_id });
+      const ok = await Promise.resolve(
+        onSendAddressed(sender, body, extra, {
+          event_id: eventId || "",
+          sender,
+          body: params.slice(0, 200),
+        }),
+      );
+      if (ok === true) setLocalSubmitted(true);
+      else if (ok === false) setNotice(tr("发送失败"));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const toggleOption = (qid: string, optionId: string, multi: boolean) => {
+    setSelected((prev) => {
+      const current = prev[qid] || [];
+      if (multi) {
+        return {
+          ...prev,
+          [qid]: current.includes(optionId)
+            ? current.filter((id) => id !== optionId)
+            : [...current, optionId],
+        };
+      }
+      return {
+        ...prev,
+        [qid]: current.includes(optionId) ? [] : [optionId],
+      };
+    });
+  };
+
+  const submitAnswer = async () => {
+    if (!canInteract || !onSendAddressed || !sender) return;
+    const responses: Array<{ id: string; selected: string[]; custom?: string }> = [];
+    const lines: string[] = [];
+    for (let i = 0; i < questions.length; i += 1) {
+      const q = questions[i];
+      const qid = questionKey(q, i, questions.length);
+      const selectedIds = selected[qid] || [];
+      const customText = (custom[qid] || "").trim();
+      if (selectedIds.length === 0 && !customText) {
+        setNotice(tr("请输入答复"));
+        return;
+      }
+      const labels = selectedIds.map(
+        (id) => q.options?.find((opt) => opt.id === id)?.label || id,
+      );
+      const textParts = [...labels, ...(customText ? [customText] : [])];
+      responses.push({
+        id: qid,
+        selected: selectedIds,
+        ...(customText ? { custom: customText } : {}),
+      });
+      lines.push(`A${i + 1}：${textParts.join("；")}`);
+    }
+    const answer = `【干预答复】\n${lines.join("\n")}`;
+    const extra = buildAnswerContent({
+      kind: "ask_user",
+      agent_id: sender,
+      confirmation_id: block.confirmation_id,
+      answer,
+      actor: myUserId,
+      tool_name: block.tool_name,
+      responses,
+    });
+    setSending(true);
+    setNotice("");
+    try {
+      const ok = await Promise.resolve(
+        onSendAddressed(sender, answer, extra, {
+          event_id: eventId || "",
+          sender,
+          body: (block.question || "").slice(0, 200),
+        }),
+      );
+      if (ok === true) setLocalSubmitted(true);
+      else if (ok === false) setNotice(tr("发送失败"));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const accent = isAsk ? "#1677ff" : "#fa8c16";
+  const complete = !canInteract && !resolved && !submitted;
+
   return (
     <div
       style={{
-        border: "1px solid #fa8c16",
+        border: `1px solid ${resolved ? t.border : accent}`,
         borderRadius: 10,
         padding: "8px 12px",
         background: t.cardBg,
-        maxWidth: 420,
+        maxWidth: 460,
         minWidth: 0,
+        opacity: resolved ? 0.75 : 1,
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4, flexWrap: "wrap" }}>
         <ShieldIcon size={14} />
         <span style={{ fontWeight: 600, fontSize: 13, wordBreak: "break-all" }}>
-          {block.tool_name}
+          {isAsk ? tr("请求答复") : block.tool_name}
         </span>
-        <span style={{ fontSize: 11, color: "#fa8c16" }}>{tr("待确认")}</span>
+        {statusText ? (
+          <span style={{ fontSize: 11, color: t.textSecondary }}>{statusText}</span>
+        ) : !resolved && !submitted ? (
+          <span style={{ fontSize: 11, color: accent }}>{tr("待确认")}</span>
+        ) : null}
       </div>
-      {params ? (
+      {block.severity || block.risk_details ? (
+        <div style={{ fontSize: 12, color: t.textSecondary, marginBottom: 4 }}>
+          {block.severity ? `${block.severity} ` : ""}
+          {block.risk_details || ""}
+        </div>
+      ) : null}
+      {params && !isAsk ? (
         <div
           style={{
             fontSize: 12,
@@ -209,9 +418,114 @@ export function RunConfirmationCard({
           {tr("外部文件")}：{block.external_files}
         </div>
       ) : null}
-      <div style={{ marginTop: 6, fontSize: 11, color: t.textSecondary }}>
-        {tr("需在 Matrix 回复审批")}
-      </div>
+
+      {isAsk && questions.length > 0 ? (
+        <div style={{ display: "grid", gap: 8, marginTop: 6 }}>
+          {questions.map((q, index) => {
+            const qid = questionKey(q, index, questions.length);
+            const current = selected[qid] || [];
+            const isMulti = q.multi_select === true;
+            return (
+              <div key={qid} style={{ display: "grid", gap: 6 }}>
+                <div style={{ fontSize: 13, fontWeight: 600 }}>{q.question}</div>
+                {q.options?.length ? (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {q.options.map((opt) => {
+                      const active = current.includes(opt.id);
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={active}
+                          disabled={!canInteract || sending}
+                          onClick={() => toggleOption(qid, opt.id, isMulti)}
+                          title={opt.description}
+                          style={{
+                            border: `1px solid ${active ? accent : t.border}`,
+                            background: active ? "color-mix(in srgb, #1677ff 15%, transparent)" : t.toolBg,
+                            color: t.text,
+                            borderRadius: 8,
+                            padding: "6px 10px",
+                            fontSize: 12,
+                            cursor: canInteract && !sending ? "pointer" : "default",
+                          }}
+                        >
+                          {opt.label}
+                          {opt.recommended ? " ★" : ""}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+                {canInteract ? (
+                  <antd.Input
+                    size="small"
+                    value={custom[qid] || ""}
+                    placeholder={q.options?.length ? tr("补充说明（可选）") : tr("请输入答复")}
+                    disabled={sending}
+                    onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                      setCustom((prev) => ({ ...prev, [qid]: e.target.value }))
+                    }
+                  />
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {canInteract && isAsk ? (
+        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
+          <antd.Button
+            size="small"
+            type="primary"
+            loading={sending}
+            disabled={!sender || !onSendAddressed}
+            onClick={() => void submitAnswer()}
+          >
+            {tr("提交答复")}
+          </antd.Button>
+        </div>
+      ) : null}
+      {canInteract && !isAsk ? (
+        <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8 }}>
+          <antd.Button
+            size="small"
+            type="primary"
+            loading={sending}
+            disabled={!sender || !onSendAddressed}
+            onClick={() => void sendDecision("approved")}
+          >
+            {tr("批准")}
+          </antd.Button>
+          <antd.Button
+            size="small"
+            danger
+            loading={sending}
+            disabled={!sender || !onSendAddressed}
+            onClick={() => void sendDecision("rejected")}
+          >
+            {tr("拒绝")}
+          </antd.Button>
+        </div>
+      ) : null}
+      {requestedMismatch ? (
+        <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 4 }}>
+          {tr("仅 {name} 可答复", {
+            name: (block.requested_of || "").split(":")[0].replace(/^@/, ""),
+          })}
+        </div>
+      ) : null}
+      {complete ? (
+        <div style={{ marginTop: 6, fontSize: 11, color: t.textSecondary }}>
+          {tr("需在 Matrix 回复审批")}
+        </div>
+      ) : null}
+      {notice ? (
+        <div role="status" style={{ marginTop: 4, fontSize: 11, color: "#d4380d" }}>
+          {notice}
+        </div>
+      ) : null}
     </div>
   );
 }

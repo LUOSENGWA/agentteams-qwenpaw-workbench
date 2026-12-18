@@ -16,6 +16,8 @@
  * - file：相对文件根路径（管理页文件域根目录条目）
  */
 
+import { workerDisplayName } from "./workerDisplayName";
+
 export type PaletteGroup =
   | "quick"
   | "people"
@@ -70,6 +72,7 @@ export interface PaletteTeam {
 export interface PaletteWorker {
   name: string;
   workerName?: string;
+  identity?: string;
   team?: string;
   runtime?: string;
   model?: string;
@@ -175,7 +178,7 @@ function workerItems(source: PaletteSource): PaletteItem[] {
   return source.workers.map((w) => ({
     id: `worker:${w.name}`,
     group: "worker" as const,
-    title: w.workerName || w.name,
+    title: workerDisplayName(w),
     subtitle: [w.role, w.runtime, w.model, w.team].filter(Boolean).join(" · ") || w.name,
     key: w.name,
     keywords: `${w.name} ${w.team || ""} ${w.runtime || ""}`,
