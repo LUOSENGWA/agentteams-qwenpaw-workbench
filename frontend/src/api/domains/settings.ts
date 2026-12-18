@@ -452,7 +452,7 @@ export async function activateWorkbenchAccount(id: string): Promise<{
   login?: { ok?: boolean; error?: string | null };
 }> {
   invalidateTags(["auth-status"]);
-  return (await requestJson(
+  const r = (await requestJson(
     `/agentteams-proxy/accounts/${encodeURIComponent(id)}/activate`,
     { method: "POST" },
   )) as {
@@ -462,6 +462,13 @@ export async function activateWorkbenchAccount(id: string): Promise<{
     current?: string;
     accounts?: AccountsResponse;
   };
+  // 切账号成功 → 清全部数据面读缓存（防上一账号的列表/工作流/产物串号；
+  // 服务端已清聚合缓存，前端 TTL 缓存同样必须清）。
+  if (r && r.ok !== false && r.switched !== false) {
+    clearAll();
+    lruClear();
+  }
+  return r;
 }
 
 /** 改账号档案（label / 密码；改密码先验证新密码可登录）。 */

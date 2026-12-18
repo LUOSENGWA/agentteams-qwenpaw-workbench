@@ -21,6 +21,7 @@ import time
 from collections import deque
 from pathlib import Path
 
+from . import secret_fields
 from .config_entries import (  # noqa: F401
     AddressEntry,
     _AUTH_TYPES,
@@ -225,8 +226,10 @@ def _atomic_write_config(path: Path, data: Dict[str, Any]) -> None:
     _ensure_dir()
     tmp = path.with_name(path.name + ".tmp")
     try:
+        # 落盘层凭据加密（宿主 secret_store；ENC: 幂等，不重复加密密文）。
+        payload = secret_fields.encrypt_config(data)
         tmp.write_text(
-            json.dumps(data, ensure_ascii=False, indent=2),
+            json.dumps(payload, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
         tmp.replace(path)
@@ -378,6 +381,9 @@ def load_config() -> Dict[str, Any]:
                     _presence_errno,
                 )
                 return json.loads(json.dumps(_DEFAULTS))
+
+        # 落盘凭据解密（ENC: 前缀；明文旧配置原样通过）。
+        raw = secret_fields.decrypt_config(raw)
 
         # 存量 644 → 600 兜底（一次性收敛）。
         try:
@@ -541,6 +547,8 @@ def save_config(
         _before = json.loads(_CONFIG_PATH.read_text(encoding="utf-8"))
         if not isinstance(_before, dict):
             _before = None
+        else:
+            _before = secret_fields.decrypt_config(_before)
     except (OSError, ValueError):
         _before = None
     with _lock:
@@ -550,6 +558,8 @@ def save_config(
             # ——「保存成功」必须以磁盘实况为准，读回不一致直接抛错（由端点
             # 转 500 详情）。
             _back = json.loads(_CONFIG_PATH.read_text(encoding="utf-8"))
+            if isinstance(_back, dict):
+                _back = secret_fields.decrypt_config(_back)
             if _back != config:
                 raise IOError("配置写盘校验不一致（磁盘内容与内存态不同）")
         except Exception as exc:  # noqa: BLE001
@@ -775,6 +785,8 @@ def update_config(
     # 值盖损坏文件」，不豁免「丢未触碰数据」）。
     try:
         _disk_now = json.loads(_CONFIG_PATH.read_text(encoding="utf-8"))
+        if isinstance(_disk_now, dict):
+            _disk_now = secret_fields.decrypt_config(_disk_now)
     except (OSError, ValueError):
         _disk_now = None
     if isinstance(_disk_now, dict):
@@ -801,3 +813,24 @@ def update_config(
                 )
     save_config(merged, source=source)
     return merged
+
+
+def clear_legacy_credentials(source: str = "identity-change") -> bool:
+    """身份切换/L2 卫生：清掉遗留的共享 controller_token / console_session。
+
+ 对齐鸿蒙 App「换 Matrix 用户清旧 controllerToken/admin/consoleSession」：
+ 这些是旧多地址/共享凭据，不能跟随新账号继承（否则 L2 账号可能沿用旧 L1
+ 管理 token）。返回是否发生清理。
+ """
+    cfg = load_config()
+    if not str(cfg.get("controller_token") or "").strip() and not str(
+        cfg.get("console_session") or ""
+    ).strip():
+        return False
+    cfg["controller_token"] = ""
+    cfg["console_session"] = ""
+    save_config(cfg, source=source)
+    logger.warning(
+        "stale legacy controller credentials cleared (source=%s)", source
+    )
+    return True

@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from . import config as config_mod
+from . import secret_fields
 from .config_entries import normalize_entry_auth, normalize_entry_url
 
 logger = logging.getLogger("qwenpaw.plugins.agentteams_qwenpaw_workbench")
@@ -56,7 +57,9 @@ def load_store() -> Dict[str, Any]:
             return {
                 "version": 1,
                 "current": str(data.get("current") or ""),
-                "accounts": data["accounts"],
+                "accounts": [
+                    secret_fields.decrypt_account(rec) for rec in data["accounts"]
+                ],
             }
     except FileNotFoundError:
         pass
@@ -69,7 +72,14 @@ def _save(store: Dict[str, Any]) -> None:
     path = _path()
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(store, ensure_ascii=False, indent=2), encoding="utf-8")
+    payload = {
+        **store,
+        "accounts": [
+            secret_fields.encrypt_account(rec)
+            for rec in (store.get("accounts") or [])
+        ],
+    }
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     try:
         os.chmod(tmp, 0o600)
     except OSError:
@@ -298,6 +308,19 @@ async def activate(account_id: str) -> Dict[str, Any]:
             "error": session.get("error") or "入口登录失败",
         }
     merged = config_mod.load_config()
+    # 换账号卫生（对齐鸿蒙 App）：清掉旧共享 legacy 凭据（controller_token /
+    # console_session），L2 账号不能继承旧 L1 管理 token。
+    try:
+        if config_mod.clear_legacy_credentials("accounts.activate.identity"):
+            merged = config_mod.load_config()
+    except Exception as exc:  # noqa: BLE001 - 清理失败不影响切换结果（已登录）
+        logger.warning("accounts.activate legacy credential cleanup failed: %s", exc)
+    try:
+        from . import controller_auth as _ca  # noqa: PLC0415
+
+        _ca.invalidate_controller_auth_cache()
+    except Exception:  # noqa: BLE001
+        pass
     try:
         # 把刚登录/复用的会话回写到该账号（下次切换可免登录）。
         upsert_current(merged)
