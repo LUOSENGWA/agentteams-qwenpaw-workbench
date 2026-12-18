@@ -38,4 +38,4 @@
 
 ## 能力探测（诚实降级）
 
-- 前端每次进入知识库页会探测 `GET /api/v1/knowledge/scopes`（不缓存，每次进页面调一次）；**该端点在当前两线控制器均未实现** → 探测 404，前端 by-design 优雅降级（不抛错、不占位报错）；上游实现后自动点亮。详见 [Controller 版本兼容](./15-controller-compatibility.md)「契约缺口探测」。
+- 前端每次进入知识库页会探测 `GET /api/v1/knowledge/scopes`（不缓存，每次进页面调一次）；探测 404/405 → 视为该 Controller 未注册此路由，入口按设计隐藏（不抛错、不占位报错），端点实现后自动点亮。**2026-12-18 实测**：集成分支控制器（live r182 `extperm-20261227`）已实现该端点 —— 经工作台代理 L1/admin 返回 200（4,520 B），外部 L2 返回 200（331 B，scope = `human:l2-tester`）；`origin/main`（`bc66b6bd5`）当前尚未注册该路由（main 线仍按 404 隐藏）。详见 [Controller 版本兼容](./15-controller-compatibility.md)「契约缺口探测」。

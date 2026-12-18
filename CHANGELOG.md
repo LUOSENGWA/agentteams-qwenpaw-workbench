@@ -1,3 +1,8 @@
+## 0.5.2-beta9.345（2026-12-18）：契约探测文档对齐 live 现状
+
+- 修正 `docs/07-knowledge.md` / `docs/12-config.md` / `docs/15-controller-compatibility.md` 中「`knowledge/scopes`、`model-access` 未实现」的过时表述：2026-12-18 live 实测经工作台代理两者均返回 200（L1/L2）；`origin/main`（`bc66b6bd5`）已注册 `model-access`、尚未注册 `knowledge/scopes`。
+- 行为不变：探测 404/405 才隐藏入口；401/403/5xx/网络仍视为可用（0.5.2-beta9.288 起的路由能力门控），诚实降级语义保持。
+
 ## 0.5.2-beta9.344（2026-12-18）：秘书任务工具支持查看评审
 
 - `agentteams_qwenpaw_workbench_tasks` 新增 `action=reviews`（task_id 必填，只读）：读取 controller `GET /api/v1/tasks/{id}/reviews`，展示评审 verdict/reviewer/note/review_id/时间；默认 10 条、上限 50。

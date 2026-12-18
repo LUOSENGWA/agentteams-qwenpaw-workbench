@@ -100,6 +100,8 @@
 |------|------|------|
 | `GET /api/v1/model-access?worker=` | 单 Worker 模型授权信息 | 404 → 降级为「无授权信息」（`unsupported=true`），UI 不炸 |
 
+**2026-12-18 实测（live r182 `extperm-20261227`，均经工作台代理）**：`knowledge/scopes` L1/admin 200（4,520 B）、外部 L2 200（331 B，scope = `human:l2-tester`）；`model-access?worker=deepworker` 200（709 B / 754 B）。`origin/main`（`bc66b6bd5`）已注册 `model-access`、未注册 `knowledge/scopes` → main 线知识库入口仍按 404 隐藏（设计如此，端点实现后自动点亮）。
+
 这类探测属「诚实降级」设计：**端点缺失不算错误**；上游实现后对应 UI 自动点亮。
 
 ## 规则（工作台侧无版本门）
