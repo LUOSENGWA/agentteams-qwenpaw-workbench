@@ -102,3 +102,24 @@ def test_task_timeline_format():
     assert "task.accept accept" in text
     assert "submitted->completed" in text
     assert "leader:deepworker" in text
+
+
+def test_artifact_register_requires_name():
+    out = asyncio.run(tools._register_task_artifact("/api/v1/tasks/exec-1", "exec-1", CTX, "", "art/x.txt", "a" * 64, 1))
+    assert "artifact_name" in out
+
+
+def test_artifact_register_rejects_absolute_key():
+    out = asyncio.run(tools._register_task_artifact("/api/v1/tasks/exec-1", "exec-1", CTX, "x.txt", "/abs/x.txt", "a" * 64, 1))
+    assert "相对存储键" in out
+
+
+def test_artifact_register_rejects_bad_sha256():
+    out = asyncio.run(tools._register_task_artifact("/api/v1/tasks/exec-1", "exec-1", CTX, "x.txt", "art/x.txt", "zzz", 1))
+    assert "64 位十六进制" in out
+
+
+def test_write_error_shapes():
+    assert "403" in tools._write_error(403, {"error": {"message": "task: forbidden"}}, "", "exec-1")
+    assert "422" in tools._write_error(422, {"error": {"code": "artifact_invalid", "message": "task: invalid artifact: name is required"}}, "", "exec-1")
+    assert "401" in tools._write_error(401, {"message": "unauthorized"}, "", "exec-1")

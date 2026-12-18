@@ -333,17 +333,36 @@ async def _controller_get(path: str, token: str) -> tuple[int, Any, str]:
     return await ctl_json("GET", path, token)
 
 
-def _read_error(status: int, data: Any, text: str) -> str:
-    detail = ""
+def _error_detail(data: Any, text: str) -> str:
     if isinstance(data, dict):
-        detail = str(data.get("message") or data.get("error") or data.get("detail") or "")
-    if not detail:
-        detail = str(text or "")
-    detail = detail.strip()
+        err = data.get("error")
+        if isinstance(err, dict):
+            detail = str(err.get("message") or "")
+        else:
+            detail = str(err or data.get("message") or data.get("error") or data.get("detail") or "")
+    else:
+        detail = ""
+    return detail.strip() or str(text or "").strip()
+
+
+def _read_error(status: int, data: Any, text: str) -> str:
+    detail = _error_detail(data, text)
     if status == 401:
         hint = "外部绑定可能已过期或已吊销；请重新执行 /join <接入码> 绑定。"
         return f"读取失败：HTTP 401（{hint}）" + (f"：{detail[:240]}" if detail else "")
     return f"读取失败：HTTP {status}" + (f"：{detail[:240]}" if detail else "")
+
+
+def _write_error(status: int, data: Any, text: str, task_id: str) -> str:
+    detail = _error_detail(data, text)
+    if status == 401:
+        hint = "外部绑定可能已过期或已吊销；请重新执行 /join <接入码> 绑定。"
+        return f"登记失败：HTTP 401（{hint}）" + (f"：{detail[:240]}" if detail else "")
+    if status == 403:
+        return "登记失败：HTTP 403（无该任务产物登记权限）" + (f"：{detail[:240]}" if detail else "")
+    if status == 422:
+        return f"产物登记被拒绝：HTTP 422（参数校验失败）" + (f"：{detail[:240]}" if detail else "")
+    return f"登记失败：HTTP {status}" + (f"：{detail[:240]}" if detail else "")
 
 
 async def agentteams_qwenpaw_workbench_memory(action: str = "anchors", anchor: str = "", limit: int = 8) -> str:
@@ -449,8 +468,10 @@ async def agentteams_qwenpaw_workbench_knowledge(
 
 _TASKS_TOOL_USAGE = (
     "用法：action=list（默认，列出分配给当前绑定 Agent 的任务）；"
-    "action=get|claim|progress|submit|artifacts|timeline 需要 task_id；"
-    "progress 可带 notes；submit 可带 summary/result_status；artifacts 只读列出任务产物；timeline 只读最近任务事件。"
+    "action=get|claim|progress|submit|artifacts|timeline|artifact_register 需要 task_id；"
+    "progress 可带 notes；submit 可带 summary/result_status；artifacts 只读列出任务产物；"
+    "timeline 只读最近任务事件；artifact_register 登记任务产物引用"
+    "（需要 artifact_name/artifact_key/artifact_sha256，可带 artifact_size）。"
 )
 
 
@@ -533,6 +554,40 @@ def _format_task_timeline(
     return "\n".join(lines)
 
 
+async def _register_task_artifact(
+    task_path: str, task_id: str, ctx: dict[str, str], name: str, object_key: str, sha256: str, size: int
+) -> str:
+    """Register an artifact reference on the bound agent's own task."""
+    import re
+
+    if not name:
+        return "artifact_register 需要 artifact_name（产物文件名）。"
+    if not object_key or object_key.startswith("/") or ".." in object_key:
+        return "artifact_key 必须是非绝对、不含 .. 的相对存储键。"
+    if not re.fullmatch(r"[0-9a-f]{64}", sha256):
+        return "artifact_sha256 必须是 64 位十六进制字符。"
+    body: Dict[str, Any] = {"name": name, "object_key": object_key, "sha256": sha256}
+    if size > 0:
+        body["size"] = int(size)
+    status, data, text = await _controller_call("POST", task_path + "/artifacts", ctx["token"], body)
+    if status not in (200, 201):
+        return _write_error(status, data, text, task_id)
+    art = data if isinstance(data, dict) else {}
+    lines = [f"AgentTeams 任务产物已登记 {task_id}{_actor_label(ctx)}"]
+    artifact_id = art.get("artifact_id") or art.get("id") or ""
+    if artifact_id:
+        lines.append(f"- artifact_id: {artifact_id}")
+    lines.append(f"- 名称: {art.get('name') or name}")
+    lines.append(f"- object_key: {art.get('object_key') or object_key}")
+    lines.append(f"- sha256: {art.get('sha256') or sha256}")
+    if art.get("size") is not None:
+        lines.append(f"- size: {art.get('size')}")
+    version = art.get("version")
+    if version is not None:
+        lines.append(f"- version: {version}")
+    return "\n".join(lines)
+
+
 def _format_task_detail(task: Dict[str, Any], ctx: dict[str, str]) -> str:
     if not task:
         return f"AgentTeams 任务{_actor_label(ctx)}\n（无任务详情）"
@@ -574,6 +629,10 @@ async def agentteams_qwenpaw_workbench_tasks(
     notes: str = "",
     result_status: str = "SUCCESS",
     limit: int = 5,
+    artifact_name: str = "",
+    artifact_key: str = "",
+    artifact_sha256: str = "",
+    artifact_size: int = 0,
 ) -> str:
     """List or act on AgentTeams tasks assigned to the bound external agent.
 
@@ -584,12 +643,25 @@ async def agentteams_qwenpaw_workbench_tasks(
         notes: Progress note for ``progress``.
         result_status: ``SUCCESS`` (default) or failure status for ``submit``.
         limit: Maximum tasks shown for ``list`` (1-20).
+        artifact_name: Artifact file name for ``artifact_register``.
+        artifact_key: Relative object-storage key for ``artifact_register``.
+        artifact_sha256: 64-hex sha256 of the artifact bytes for ``artifact_register``.
+        artifact_size: Optional artifact size in bytes for ``artifact_register``.
     """
     ctx, error = _binding_context(allow_worker=True)
     if error:
         return error
     action = (action or "list").strip().lower()
-    if action not in ("list", "get", "claim", "progress", "submit", "artifacts", "timeline"):
+    if action not in (
+        "list",
+        "get",
+        "claim",
+        "progress",
+        "submit",
+        "artifacts",
+        "timeline",
+        "artifact_register",
+    ):
         return _TASKS_TOOL_USAGE
     from urllib.parse import quote
     from urllib.parse import urlencode
@@ -621,6 +693,14 @@ async def agentteams_qwenpaw_workbench_tasks(
         if status != 200:
             return _read_error(status, data, text)
         return _format_task_timeline(data, task_id, ctx, _bounded_limit(limit, 10, maximum=50))
+    if action == "artifact_register":
+        return await _register_task_artifact(
+            task_path, task_id, ctx,
+            (artifact_name or "").strip(),
+            (artifact_key or "").strip(),
+            (artifact_sha256 or "").strip().lower(),
+            artifact_size or 0,
+        )
     if action == "claim":
         status, data, text = await _controller_call(
             "POST",

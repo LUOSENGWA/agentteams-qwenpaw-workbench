@@ -213,9 +213,11 @@ class AgentTeamsWorkbenchPlugin:
             tool_func=tools.agentteams_qwenpaw_workbench_tasks,
             description=(
                 "List or act on AgentTeams tasks assigned to the bound external "
-                "agent. action: list|get|claim|progress|submit|artifacts|timeline; "
-                "task_id required except list; summary/notes optional for submit/progress; "
-                "artifacts lists task deliverables; timeline lists recent task events."
+                "agent. action: list|get|claim|progress|submit|artifacts|timeline|"
+                "artifact_register; task_id required except list; summary/notes "
+                "optional for submit/progress; artifacts lists task deliverables; "
+                "timeline lists recent task events; artifact_register registers an "
+                "artifact reference (name/object_key/sha256) on the agent's task."
             ),
             icon="✅",
             enabled=False,

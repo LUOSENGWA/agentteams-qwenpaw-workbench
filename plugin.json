@@ -1,7 +1,7 @@
 {
   "id": "agentteams-qwenpaw-workbench",
   "name": "AgentTeams QwenPaw Workbench",
-  "version": "0.5.2-beta9.341",
+  "version": "0.5.2-beta9.342",
   "type": "app",
   "description": "AgentTeams team workbench: teams, workflows, projects, deliverables, worker management and knowledge graph through QwenPaw.",
   "description_i18n": {
@@ -49,7 +49,7 @@
       },
       {
         "name": "agentteams_qwenpaw_workbench_tasks",
-        "description": "List or act on AgentTeams tasks assigned to the bound external agent (list/get/claim/progress/submit/artifacts/timeline)",
+        "description": "List or act on AgentTeams tasks assigned to the bound external agent (list/get/claim/progress/submit/artifacts/timeline/artifact_register)",
         "icon": "✅",
         "requires_config": true
       }
