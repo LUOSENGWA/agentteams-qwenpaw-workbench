@@ -5097,14 +5097,17 @@ function FilesToolbar({
 const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "gif", "svg", "webp", "bmp"]);
 
 /** #1669：是否可预览（与 components/FilePreview 支持的类型集一致：
- * 图片 / 文本类（含 md / csv / tsv / json）/ xlsx）。入参可为扩展名或
- * 文件名；其余类型详情面板只给「下载」。纯函数（测试断言）。 */
+ * 图片 / 文本类（含 md / csv / tsv / json）/ xlsx / PDF / PPT / PPTX）。
+ * 入参可为扩展名或文件名；其余类型详情面板只给「下载」。纯函数（测试断言）。 */
 export function previewable(nameOrExt: string): boolean {
   const s = nameOrExt.trim().toLowerCase();
   const i = s.lastIndexOf(".");
   const ext = i >= 0 ? s.slice(i + 1) : s;
   return (
     ext === "xlsx" ||
+    ext === "pdf" ||
+    ext === "ppt" ||
+    ext === "pptx" ||
     IMAGE_EXT.has(ext) ||
     new Set([
       // TEXT_PREVIEW_EXT（与 FilePreview 保持同步）。

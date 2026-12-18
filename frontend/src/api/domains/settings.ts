@@ -9,6 +9,7 @@ import {
   conditionalValue,
 } from "../../requestCache";
 import { lruReadThrough, lruClear } from "../../cache/memoryLru";
+import { notifyMatrixProfileChanged } from "../../lib/matrixProfileEvents";
 
 interface SelfCheckItem {
   name: string;
@@ -467,6 +468,7 @@ export async function activateWorkbenchAccount(id: string): Promise<{
   if (r && r.ok !== false && r.switched !== false) {
     clearAll();
     lruClear();
+    notifyMatrixProfileChanged();
   }
   return r;
 }
@@ -633,7 +635,100 @@ export async function importFullConfig(
   // CRD 条目全部作废）。
   clearAll();
   lruClear();
+  notifyMatrixProfileChanged();
   return r;
 }
 
 
+/** Controller 管理员密码轮换能力（GET /admin/password）。 */
+export interface AdminPasswordInfo {
+  available: boolean;
+  username?: string;
+  pending?: boolean;
+  managerRestartRequired?: boolean;
+  reason?: string;
+  error?: string;
+}
+
+export async function getAdminPassword(): Promise<AdminPasswordInfo> {
+  return (await requestJson("/agentteams-proxy/admin/password")) as AdminPasswordInfo;
+}
+
+/** 轮换管理员密码；成功且本地入口账号同一账号时后端会同步本地密码并重登。 */
+export async function changeAdminPassword(body: {
+  currentPassword: string;
+  newPassword: string;
+}): Promise<{
+  ok?: boolean;
+  changed?: boolean;
+  username?: string;
+  localCredentialUpdated?: boolean;
+  warning?: string;
+}> {
+  invalidateTags(["auth-status"]);
+  return (await requestJson("/agentteams-proxy/admin/password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })) as {
+    ok?: boolean;
+    changed?: boolean;
+    username?: string;
+    localCredentialUpdated?: boolean;
+    warning?: string;
+  };
+}
+
+/** 入口 LAN HTTPS 证书状态（GET /admin/entry-tls；未启用 → available=false）。 */
+export interface EntryTlsInfo {
+  available: boolean;
+  reason?: string;
+  error?: string;
+  port?: string;
+  ip?: string;
+  generated?: boolean;
+  ips?: string[];
+  expires?: string;
+  fingerprint?: string;
+  certificate?: string;
+  rootCertificate?: string;
+  rootFingerprint?: string;
+}
+
+/** 当前 Matrix 账号资料（whoami + profile）：显示名与头像 mxc 地址。 */
+export interface MatrixProfile {
+  user_id: string;
+  display_name: string;
+  avatar_url: string;
+}
+export async function fetchMatrixProfile(): Promise<MatrixProfile> {
+  return (await requestJson("/agentteams-proxy/matrix/profile/me")) as MatrixProfile;
+}
+/** 设置当前 Matrix 账号头像（content_uri 先经 /matrix/upload 上传）。 */
+export async function setMatrixAvatar(
+  contentUri: string,
+): Promise<{ ok: boolean; avatar_url: string }> {
+  return (await requestJson("/agentteams-proxy/matrix/profile/avatar", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ content_uri: contentUri }),
+  })) as { ok: boolean; avatar_url: string };
+}
+
+export async function getEntryTls(): Promise<EntryTlsInfo> {
+  return (await requestJson("/agentteams-proxy/admin/entry-tls")) as EntryTlsInfo;
+}
+
+/** 生成/上传入口 LAN HTTPS 证书（POST /admin/entry-tls）。 */
+export async function setEntryTls(body: {
+  ip: string;
+  generate: boolean;
+  certificate?: string;
+  privateKey?: string;
+}): Promise<EntryTlsInfo> {
+  return (await requestJson("/agentteams-proxy/admin/entry-tls", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })) as EntryTlsInfo;
+}

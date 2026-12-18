@@ -34,6 +34,8 @@ import type * as ReactNS from "react";
 import {
   updateWorker,
   probeWorkerGateway,
+  probeWorkerHealth,
+  fetchWorkerHealth,
   bindWorkerGatewayConsumer,
   fetchWorkerRuntimeEnv,
   fetchWorkerDetail,
@@ -41,6 +43,7 @@ import {
   httpErrorDetail,
   type WorkerInfo,
   type WorkerRuntimeEnv,
+  type WorkerHealthReport,
 } from "../api";
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
@@ -167,6 +170,20 @@ function WorkerEnvPanel({
     text: string;
     sub?: string;
   } | null>(null);
+  // Harness 健康报告（GET /workers/{name}/health；旧 Controller 404 → null）。
+  const [healthReport, setHealthReport] = React.useState<WorkerHealthReport | null>(null);
+  const [healthBusy, setHealthBusy] = React.useState(false);
+  const healthGen = React.useRef(0);
+  React.useEffect(() => {
+    let live = true;
+    setHealthReport(null);
+    void fetchWorkerHealth(worker.name).then((r) => {
+      if (live) setHealthReport(r);
+    });
+    return () => {
+      live = false;
+    };
+  }, [worker.name]);
 
   // 运行时环境（容器 PID 1 实际生效 env，只读；15.27「QwenPaw 运行时
   // 环境变量预填充」正源——Controller detail GET 不回显 spec.env，此处
@@ -367,6 +384,71 @@ function WorkerEnvPanel({
       });
     } finally {
       setProbeBusy("");
+    }
+  };
+
+  const probeHealth = async () => {
+    const gen = ++healthGen.current;
+    setHealthBusy(true);
+    setProbeRes(null);
+    try {
+      const r = await probeWorkerHealth(worker.name);
+      if (r.queued === true) {
+        const requestId = r.request_id ?? "";
+        setProbeRes({
+          kind: "model",
+          ok: true,
+          text: tr("健康检查已入队（request {id}），等待 Worker 镜像回报…", {
+            id: requestId.slice(0, 8),
+          }),
+          sub: r.expires_at
+            ? tr("请求窗口至 {t}（harness 轮询周期 ≤30s）", {
+                t: r.expires_at.replace("T", " ").replace("Z", " UTC"),
+              })
+            : undefined,
+        });
+        const deadline = r.expires_at
+          ? new Date(r.expires_at).getTime()
+          : Date.now() + 120000;
+        const tick = async () => {
+          if (gen !== healthGen.current) return;
+          const rep = await fetchWorkerHealth(worker.name);
+          if (gen !== healthGen.current) return;
+          if (rep && rep.request_id === requestId) {
+            setHealthReport(rep);
+            setProbeRes({
+              kind: "model",
+              ok: rep.status === "ok",
+              text: rep.status === "ok" ? tr("探测成功") : tr("探测失败"),
+              sub: rep.reason ? tr("原因：{r}", { r: rep.reason }) : undefined,
+            });
+            return;
+          }
+          if (Date.now() >= deadline) {
+            setProbeRes({
+              kind: "model",
+              ok: false,
+              text: tr("请求窗口已到期，Worker 镜像未回报健康报告（request {id}）", {
+                id: requestId.slice(0, 8),
+              }),
+            });
+            return;
+          }
+          window.setTimeout(tick, 5000);
+        };
+        window.setTimeout(tick, 5000);
+        return;
+      }
+      setHealthReport(await fetchWorkerHealth(worker.name));
+      setProbeRes({
+        kind: "model",
+        ok: r.success === true,
+        text: r.message || (r.success ? tr("探测成功") : tr("探测失败")),
+      });
+    } catch (e) {
+      setProbeRes({ kind: "model", ok: false, text: httpErrorDetail(e) || tr("探测失败") });
+    } finally {
+      setHealthBusy(false);
     }
   };
 
@@ -717,6 +799,17 @@ function WorkerEnvPanel({
           "用该 Worker 已保存的模型/MCP 配置与身份向网关发一次最小请求，验证 Consumer 授权、路由与上游连通。不改动任何配置。",
         )}
       </div>
+      <div style={{ fontSize: 11, color: t.textSecondary }}>
+        {tr("最近健康报告：{status} · {reason} · {checked}", {
+          status: healthReport?.status || tr("无报告"),
+          reason: healthReport?.reason || "—",
+          checked:
+            healthReport?.checked_at &&
+            !String(healthReport.checked_at).startsWith("0001-")
+              ? String(healthReport.checked_at).slice(0, 19)
+              : "—",
+        })}
+      </div>
       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
         <antd.Button
           size="small"
@@ -725,6 +818,13 @@ function WorkerEnvPanel({
           onClick={() => void probe("model")}
         >
           {tr("探测模型网关")}
+        </antd.Button>
+        <antd.Button
+          size="small"
+          loading={healthBusy}
+          onClick={() => void probeHealth()}
+        >
+          {tr("健康探测")}
         </antd.Button>
         {worker.model ? null : (
           <span style={{ fontSize: 11, color: t.textSecondary }}>

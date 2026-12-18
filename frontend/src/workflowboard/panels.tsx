@@ -9,6 +9,7 @@ import { type WorkflowEvent, cancelTask } from "../api";
 import ArtifactLines from "../components/ArtifactLines";
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
+import TaskFileTraceSections from "../components/TaskFileTraceSections";
 import { canEditTaskMeta } from "../lib/metaEntry";
 import { UserIcon } from "../components/icons";
 import {
@@ -288,6 +289,7 @@ export function TaskInspectionDrawer(props: {
           onDone={props.onDone}
         />
       ) : null}
-    </antd.Drawer>
+          {taskId ? <TaskFileTraceSections taskId={taskId} /> : null}
+</antd.Drawer>
   );
 }

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import urllib.parse
 
 from typing import Any, Dict, List
 
@@ -30,6 +31,12 @@ from ..router import (
 )
 
 
+class MatrixAvatarRequest(BaseModel):
+    """当前账号头像设置（content_uri = /matrix/upload 返回的 mxc:// 地址）。"""
+
+    content_uri: str = ""
+
+
 class MarkReadRequest(BaseModel):
     """已读回执请求体。
 
@@ -40,6 +47,68 @@ class MarkReadRequest(BaseModel):
     room_id: str = ""
     event_id: str = ""
     room_ids: List[str] = []
+
+
+# 头像上传约束（对齐 Dashboard：#400 / 2MB / 4 种图片类型）。
+_MAX_AVATAR_BYTES = 2 * 1024 * 1024
+_AVATAR_TYPES = {
+    "image/png": (b"\x89PNG\r\n\x1a\n",),
+    "image/jpeg": (b"\xff\xd8\xff",),
+    "image/gif": (b"GIF87a", b"GIF89a"),
+    "image/webp": (b"RIFF",),
+}
+
+
+def _avatar_magic_ok(content_type: str, data: bytes) -> bool:
+    """头像字节魔数粗校验（防「改扩展名/声明类型」的伪装上传）。"""
+    if content_type == "image/webp":
+        return len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    return any(data.startswith(sig) for sig in _AVATAR_TYPES.get(content_type, ()))
+
+
+def _validate_avatar_upload(content_type: str, data: bytes) -> None:
+    """头像上传约束（类型 / 2MB / 魔数）；不满足抛 400/413。"""
+    ctype = content_type.split(";", 1)[0].strip().lower()
+    if ctype not in _AVATAR_TYPES:
+        raise HTTPException(
+            status_code=400, detail="头像仅支持 PNG/JPEG/WebP/GIF 图片"
+        )
+    if len(data) > _MAX_AVATAR_BYTES:
+        raise HTTPException(status_code=413, detail="头像图片不能超过 2MB")
+    if not _avatar_magic_ok(ctype, data):
+        raise HTTPException(status_code=400, detail="头像图片内容与文件类型不符")
+
+
+def _matrix_self_target() -> tuple[Dict[str, Any], str, Dict[str, str]]:
+    """当前配置的 Matrix 自身请求目标（cfg / base / headers），未登录抛错。"""
+    cfg = config_mod.load_config()
+    homeserver = _pick_address(cfg, "matrix")
+    token = (cfg.get("matrix") or {}).get("access_token") or ""
+    if not homeserver:
+        raise HTTPException(status_code=502, detail="未配置 Matrix 地址")
+    if not token:
+        raise HTTPException(status_code=401, detail="未登录，请先在配置页登录")
+    base = homeserver.rstrip("/")
+    headers = _headers_for(
+        cfg, "matrix", homeserver, {"Authorization": f"Bearer {token}"}
+    )
+    return cfg, base, headers
+
+
+async def _matrix_self_user_id(client: Any, base: str, headers: Dict[str, str]) -> str:
+    """用当前 token 调 whoami，得到本人 userId（只能改自己的资料）。"""
+    w = await client.get(
+        f"{base}/_matrix/client/v3/account/whoami", headers=headers
+    )
+    if w.status_code != 200:
+        raise HTTPException(
+            status_code=401 if w.status_code == 401 else 502,
+            detail=f"Matrix 身份读取失败 HTTP {w.status_code}",
+        )
+    user_id = str((w.json() or {}).get("user_id") or "")
+    if not user_id:
+        raise HTTPException(status_code=502, detail="Matrix 未返回 user_id")
+    return user_id
 
 
 def build_matrix_router() -> APIRouter:
@@ -219,7 +288,6 @@ def build_matrix_router() -> APIRouter:
 
  用户向房间发文件/图片的反向交付通道（先上传拿 mxc，再发 m.file/m.image）。
  """
-        import httpx as _httpx
         import urllib.parse as _up
 
         cfg = config_mod.load_config()
@@ -245,6 +313,9 @@ def build_matrix_router() -> APIRouter:
             raise HTTPException(status_code=400, detail="文件为空")
         filename = (file_obj.filename or "file").strip() or "file"
         content_type = file_obj.content_type or "application/octet-stream"
+        purpose = str(form.get("purpose") or "").strip().lower()
+        if purpose == "avatar":
+            _validate_avatar_upload(content_type, data)
 
         url = (
             f"{homeserver.rstrip('/')}/_matrix/media/v3/upload"
@@ -273,6 +344,69 @@ def build_matrix_router() -> APIRouter:
             if not content_uri:
                 raise HTTPException(status_code=502, detail="Matrix 未返回 content_uri")
             return {"ok": True, "content_uri": content_uri, "filename": filename}
+        except HTTPException:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(
+                status_code=502,
+                detail=f"{selfcheck._classify_error(exc)}{_pinned_note(cfg)}",
+            ) from exc
+
+    @router.get("/matrix/profile/me")
+    async def matrix_profile_me() -> Dict[str, Any]:
+        """当前 Matrix 账号资料（whoami + profile）：显示名与头像 mxc 地址。"""
+        cfg, base, headers = _matrix_self_target()
+        try:
+            async with GatedAsyncClient(timeout=15.0, verify=False) as client:
+                user_id = await _matrix_self_user_id(client, base, headers)
+                p = await client.get(
+                    f"{base}/_matrix/client/v3/profile/"
+                    f"{urllib.parse.quote(user_id, safe='')}",
+                    headers=headers,
+                )
+                if p.status_code == 404:
+                    return {"user_id": user_id, "display_name": "", "avatar_url": ""}
+                if p.status_code != 200:
+                    raise HTTPException(
+                        status_code=502,
+                        detail=f"Matrix 资料读取失败 HTTP {p.status_code}",
+                    )
+                data = p.json() or {}
+                return {
+                    "user_id": user_id,
+                    "display_name": str(data.get("display_name") or ""),
+                    "avatar_url": str(data.get("avatar_url") or ""),
+                }
+        except HTTPException:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(
+                status_code=502,
+                detail=f"{selfcheck._classify_error(exc)}{_pinned_note(cfg)}",
+            ) from exc
+
+    @router.put("/matrix/profile/avatar")
+    async def matrix_profile_avatar(req: MatrixAvatarRequest) -> Dict[str, Any]:
+        """设置当前 Matrix 账号头像（content_uri 需先经受校验的 /matrix/upload 上传）。"""
+        content_uri = (req.content_uri or "").strip()
+        if not content_uri.startswith("mxc://") or len(content_uri) <= 6:
+            raise HTTPException(status_code=400, detail="content_uri 必须是 mxc:// 地址")
+        cfg, base, headers = _matrix_self_target()
+        try:
+            async with GatedAsyncClient(timeout=15.0, verify=False) as client:
+                user_id = await _matrix_self_user_id(client, base, headers)
+                put = await client.put(
+                    f"{base}/_matrix/client/v3/profile/"
+                    f"{urllib.parse.quote(user_id, safe='')}/avatar_url",
+                    headers={**headers, "Content-Type": "application/json"},
+                    json={"avatar_url": content_uri},
+                )
+                if put.status_code != 200:
+                    raise HTTPException(
+                        status_code=502,
+                        detail=f"Matrix 头像设置失败 HTTP {put.status_code}",
+                    )
+                return {"ok": True, "avatar_url": content_uri}
         except HTTPException:
             raise
         except Exception as exc:  # noqa: BLE001

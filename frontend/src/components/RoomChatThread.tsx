@@ -46,6 +46,7 @@ import {
 } from "../chat/ChatIR";
 import { roomMessagesToIR } from "../chat/roomAdapter";
 import { collectGallery, type GalleryItem } from "../lib/mediaGallery";
+import type { AddressedSend, HitlTimelineState } from "../lib/runtimeHitl";
 import { MediaViewer } from "./MediaViewer";
 
 const host = window.QwenPaw.host;
@@ -94,6 +95,9 @@ export function ThreadPanelView({
   liveByRunId,
   teamName,
   resolvedApprovals,
+  hitlState,
+  onSendAddressed,
+  secureInputEnabled,
   onApprovalAction,
   onDeliverable,
   onOpenProject,
@@ -126,6 +130,9 @@ export function ThreadPanelView({
   teamName?: string | null;
   /** 已裁决审批（event_id → approve/deny，审批卡回只读态）。 */
   resolvedApprovals?: Record<string, "approve" | "deny">;
+  hitlState?: HitlTimelineState;
+  onSendAddressed?: AddressedSend;
+  secureInputEnabled?: boolean;
   /** 审批通知卡动作（Matrix 回复 approve/deny，主列表同源 handler）。 */
   onApprovalAction?: (msg: RoomMessage, action: "approve" | "deny") => void;
   /** 产物验收：accept=接受交付；revise=提出修改意见（text 非空）。 */
@@ -319,6 +326,13 @@ export function ThreadPanelView({
       !mine &&
       roomMsg.msgtype === "m.text" &&
       !roomMsg.pending &&
+      !roomMsg.runBlocks?.some(
+        (b) =>
+          b.type === "confirmation" &&
+          (b.reply_format === "com.agentteams.answer" ||
+            !!b.question ||
+            !!b.questions?.length),
+      ) &&
       !!parseAttentionMessage(roomMsg.body || "");
     // 结构化 run 的 text 块替代 body（主列表 runBlockBodies 同口径）：
     // splitTurn 已把答案 body 换成功块文本，渲染时写回原消息副本。
@@ -395,6 +409,10 @@ export function ThreadPanelView({
                 approvalResolved={
                   resolvedApprovals?.[roomMsg.event_id] || null
                 }
+                myUserId={myUserId}
+                hitlState={hitlState}
+                onSendAddressed={onSendAddressed}
+                secureInputEnabled={secureInputEnabled}
                 onDeliverable={onDeliverable}
                 onOpenProject={onOpenProject}
                 onWorkflowIntervened={onWorkflowIntervened}
@@ -579,6 +597,11 @@ export function ThreadPanelView({
                           block={block}
                           t={t}
                           tr={tr}
+                          sender={headerMsg?.sender}
+                          eventId={headerMsg?.event_id}
+                          myUserId={myUserId}
+                          hitlState={hitlState}
+                          onSendAddressed={onSendAddressed}
                         />
                       ))}
                     </div>

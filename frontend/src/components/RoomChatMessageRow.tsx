@@ -10,6 +10,7 @@ import {
 } from "../api";
 import WorkerSessionDot from "./WorkerSessionDot";
 import { type WorkerSessionState } from "../workerSessionState";
+import type { AddressedSend, HitlTimelineState } from "../lib/runtimeHitl";
 import {
   PRIMARY,
   TOUCH_ONLY,
@@ -70,6 +71,9 @@ export interface RoomChatMessageRowProps {
   liveByRunId: Map<string, WorkflowEvent>;
   teamName: string | null;
   resolvedApprovals: Record<string, "approve" | "deny">;
+  hitlState?: HitlTimelineState;
+  onSendAddressed?: AddressedSend;
+  secureInputEnabled?: boolean;
   onReact?: (eventId: string, emoji: string) => Promise<void> | void;
   onDm?: (mxid: string, roomId?: string) => void;
   onOpenWorkerChats?: (worker: string) => void;
@@ -123,6 +127,9 @@ function RoomChatMessageRow(props: RoomChatMessageRowProps) {
     liveByRunId,
     teamName,
     resolvedApprovals,
+    hitlState,
+    onSendAddressed,
+    secureInputEnabled,
     onReact,
     onDm,
     onOpenWorkerChats,
@@ -291,6 +298,10 @@ function RoomChatMessageRow(props: RoomChatMessageRowProps) {
                   mine={mine}
                   onApprovalAction={handleApprovalAction}
                   approvalResolved={resolvedApprovals[msg.event_id] || null}
+                  myUserId={myUserId}
+                  hitlState={hitlState}
+                  onSendAddressed={onSendAddressed}
+                  secureInputEnabled={secureInputEnabled}
                   onDeliverable={handleDeliverable}
                   onOpenProject={onOpenProject}
                   onWorkflowIntervened={onWorkflowIntervened}
