@@ -1,3 +1,9 @@
+## 0.5.2-beta9.336 (2026-12-18): knowledge search/content reads
+
+- `agentteams_qwenpaw_workbench_knowledge` adds `action=search` (requires `scope` + `query`; optional `mode=keyword|hybrid`) and `action=content` (requires `scope` + `path`); returns hit snippets/scores/degraded flag or one node's content (within 2000 chars, with truncation note).
+- Reuses the local external assistant binding token and controller knowledge read APIs; authorization remains on the controller; default tool enablement is unchanged.
+- Adds knowledge search/content formatter tests; live QP002 check of `team:deepteam` search W4 and atomic-memory content read succeeded.
+
 ## 0.5.2-beta9.335 (2026-12-18): follow-up fixes from tool review
 
 - Memory/knowledge/task tools now detect an expired external-binding `expiresAt` and return “binding expired, run /join again” instead of dialing out and showing a generic 401; 401 errors also include the binding-expiry/revocation hint.

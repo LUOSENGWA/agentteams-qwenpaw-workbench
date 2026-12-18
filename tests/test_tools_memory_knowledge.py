@@ -110,3 +110,25 @@ def test_unknown_memory_action_is_rejected(monkeypatch):
     )
     out = asyncio.run(tools.agentteams_qwenpaw_workbench_memory("write"))
     assert "用法" in out
+
+
+def test_format_knowledge_search():
+    data = {
+        "mode": "keyword",
+        "total": 1,
+        "degraded": True,
+        "hits": [{"node": {"path": "memory/a.md"}, "score": 0.5, "snippet": "line1\nline2"}],
+    }
+    text = tools._format_knowledge_search(data, "team:deepteam", "W4", CTX)
+    assert "memory/a.md" in text
+    assert "degraded=keyword-only" in text
+    assert "score=0.5" in text
+    assert "line1 line2" in text
+
+
+def test_format_knowledge_content_truncates():
+    data = {"content": "z" * 30, "content_type": "text/markdown"}
+    text = tools._format_knowledge_content(data, "team:deepteam", "memory/a.md", CTX, limit=10)
+    assert "text/markdown" in text
+    assert "已截断，原长 30 字符" in text
+    assert text.count("z") == 10

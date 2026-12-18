@@ -198,9 +198,10 @@ class AgentTeamsWorkbenchPlugin:
             tool_name="agentteams_qwenpaw_workbench_knowledge",
             tool_func=tools.agentteams_qwenpaw_workbench_knowledge,
             description=(
-                "Read AgentTeams knowledge scopes or tree for the bound external "
-                "assistant (Phase 1 owner-anchor read-only). action: scopes|tree; "
-                "scope required for tree (for example team:deepteam)."
+                "Read AgentTeams knowledge scopes, tree, search or content for the bound "
+                "external assistant (Phase 1 owner-anchor read-only). action: "
+                "scopes|tree|search|content; scope required except scopes; search "
+                "needs query; content needs path."
             ),
             icon="📚",
             enabled=False,

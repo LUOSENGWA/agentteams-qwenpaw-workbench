@@ -139,7 +139,7 @@ async def agentteams_qwenpaw_workbench_status(scope: str = "overview") -> str:
 # ---------------------------------------------------------------------------
 
 _MEMORY_TOOL_USAGE = "用法：action=anchors（列出可读锚点）或 action=entries（需 anchor，例如 team:deepteam）。"
-_KNOWLEDGE_TOOL_USAGE = "用法：action=scopes（列出可读 scope）或 action=tree（需 scope，例如 team:deepteam）。"
+_KNOWLEDGE_TOOL_USAGE = "用法：action=scopes，或 tree/search/content（需 scope；search 需 query，content 需 path）。"
 
 
 def _bounded_limit(limit: Any, default: int = 8, maximum: int = 20) -> int:
@@ -263,6 +263,49 @@ def _format_knowledge_tree(data: Dict[str, Any], scope: str, ctx: dict[str, str]
     return "\n".join(lines)
 
 
+def _format_knowledge_search(
+    data: Dict[str, Any], scope: str, query: str, ctx: dict[str, str], limit: int = 8
+) -> str:
+    hits = data.get("hits") if isinstance(data, dict) else None
+    hits = [h for h in hits if isinstance(h, dict)] if isinstance(hits, list) else []
+    mode = str(data.get("mode") or "keyword") if isinstance(data, dict) else "keyword"
+    degraded = bool(data.get("degraded")) if isinstance(data, dict) else False
+    total = data.get("total") if isinstance(data, dict) else len(hits)
+    if not hits:
+        return f"AgentTeams 知识库搜索 {scope}{_actor_label(ctx)}（q={query}，mode={mode}）\n（无命中）"
+    flags = [f"q={query}", f"mode={mode}", f"total={total}"]
+    if degraded:
+        flags.append("degraded=keyword-only")
+    lines = [f"AgentTeams 知识库搜索 {scope}{_actor_label(ctx)}（{'，'.join(flags)}）"]
+    for hit in hits[:limit]:
+        node = hit.get("node") if isinstance(hit.get("node"), dict) else {}
+        path = str(node.get("path") or node.get("label") or node.get("id") or "?")
+        snippet = str(hit.get("snippet") or "").replace("\n", " ").strip()
+        if len(snippet) > 240:
+            snippet = snippet[:240] + "…"
+        score = hit.get("score")
+        suffix = f"（score={score}）" if score is not None else ""
+        lines.append(f"- {path}{suffix}: {snippet}")
+    if len(hits) > limit:
+        lines.append(f"…另有 {len(hits) - limit} 条")
+    return "\n".join(lines)
+
+
+def _format_knowledge_content(
+    data: Dict[str, Any], scope: str, path: str, ctx: dict[str, str], limit: int = 2000
+) -> str:
+    content = str(data.get("content") or "") if isinstance(data, dict) else ""
+    content_type = str(data.get("content_type") or "") if isinstance(data, dict) else ""
+    header = f"AgentTeams 知识库内容 {scope} / {path}{_actor_label(ctx)}"
+    if content_type:
+        header += f"（{content_type}）"
+    if not content:
+        return header + "\n（空内容）"
+    if len(content) > limit:
+        return header + "\n" + content[:limit] + f"\n…（已截断，原长 {len(content)} 字符）"
+    return header + "\n" + content
+
+
 async def _controller_get(path: str, token: str) -> tuple[int, Any, str]:
     from agentteams_connector.ctl_client import ctl_json
 
@@ -316,21 +359,32 @@ async def agentteams_qwenpaw_workbench_memory(action: str = "anchors", anchor: s
     return _format_memory_entries(data, anchor, ctx, _bounded_limit(limit))
 
 
-async def agentteams_qwenpaw_workbench_knowledge(action: str = "scopes", scope: str = "", limit: int = 8) -> str:
-    """Read AgentTeams knowledge scopes or tree for the bound external assistant.
+async def agentteams_qwenpaw_workbench_knowledge(
+    action: str = "scopes",
+    scope: str = "",
+    query: str = "",
+    path: str = "",
+    mode: str = "keyword",
+    limit: int = 8,
+) -> str:
+    """Read AgentTeams knowledge scopes, tree, search or content for the assistant.
 
     Args:
-        action: ``"scopes"`` or ``"tree"``.
-        scope: Required for ``tree`` (for example ``team:deepteam``).
-        limit: Maximum tree nodes to show (1-20).
+        action: ``"scopes"``, ``"tree"``, ``"search"`` or ``"content"``.
+        scope: Required for tree/search/content (for example ``team:deepteam``).
+        query: Search query for ``search``.
+        path: Node path for ``content``.
+        mode: Search mode for ``search``: ``keyword`` (default) or ``hybrid``.
+        limit: Maximum tree/search items to show (1-20).
     """
     ctx, error = _binding_context()
     if error:
         return error
     action = (action or "scopes").strip().lower()
-    if action not in ("scopes", "tree"):
+    if action not in ("scopes", "tree", "search", "content"):
         return _KNOWLEDGE_TOOL_USAGE
     from urllib.parse import quote
+    from urllib.parse import urlencode
 
     if action == "scopes":
         status, data, text = await _controller_get("/api/v1/knowledge/scopes", ctx["token"])
@@ -340,13 +394,32 @@ async def agentteams_qwenpaw_workbench_knowledge(action: str = "scopes", scope: 
     scope = (scope or "").strip()
     if not scope:
         return _KNOWLEDGE_TOOL_USAGE
-    status, data, text = await _controller_get(
-        "/api/v1/knowledge/" + quote(scope, safe=":") + "/tree",
-        ctx["token"],
-    )
+    scope_path = "/api/v1/knowledge/" + quote(scope, safe=":")
+    if action == "tree":
+        status, data, text = await _controller_get(scope_path + "/tree", ctx["token"])
+        if status != 200:
+            return _read_error(status, data, text)
+        return _format_knowledge_tree(data, scope, ctx, _bounded_limit(limit))
+    if action == "search":
+        query = (query or "").strip()
+        if not query:
+            return _KNOWLEDGE_TOOL_USAGE
+        mode = (mode or "keyword").strip().lower()
+        if mode not in ("keyword", "hybrid"):
+            return "mode 必须是 keyword 或 hybrid。"
+        params = urlencode({"q": query, "mode": mode})
+        status, data, text = await _controller_get(scope_path + "/search?" + params, ctx["token"])
+        if status != 200:
+            return _read_error(status, data, text)
+        return _format_knowledge_search(data, scope, query, ctx, _bounded_limit(limit))
+    path = (path or "").strip()
+    if not path:
+        return _KNOWLEDGE_TOOL_USAGE
+    params = urlencode({"path": path})
+    status, data, text = await _controller_get(scope_path + "/content?" + params, ctx["token"])
     if status != 200:
         return _read_error(status, data, text)
-    return _format_knowledge_tree(data, scope, ctx, _bounded_limit(limit))
+    return _format_knowledge_content(data, scope, path, ctx)
 
 
 # ---------------------------------------------------------------------------

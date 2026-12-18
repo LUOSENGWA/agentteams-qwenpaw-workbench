@@ -1,3 +1,9 @@
+## 0.5.2-beta9.336（2026-12-18）：知识库搜索/内容读取
+
+- `agentteams_qwenpaw_workbench_knowledge` 新增 `action=search`（需 `scope` + `query`，可选 `mode=keyword|hybrid`）与 `action=content`（需 `scope` + `path`）；返回命中片段/分数/降级标记，或单节点内容（2000 字符内，超长标注截断）。
+- 复用本地 external assistant binding token 与 controller knowledge 只读接口；权限仍由 controller 判定；默认工具开关不变。
+- 补 knowledge search/content formatter 测试；QP002 实测 `team:deepteam` 搜索 W4 与读取 atomic-memory 节点成功。
+
 ## 0.5.2-beta9.335（2026-12-18）：工具审查 Low 项修正
 
 - 外部绑定的 `expiresAt` 过期时，记忆/知识/任务工具直接返回“绑定已过期，请重新 /join”，不再继续拨号后只显示通用 401；401 错误文案补充绑定过期/吊销提示。
