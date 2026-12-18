@@ -1,6 +1,6 @@
-# AgentTeams QwenPaw Workbench
+# AgentTeams Workbench
 
-**Version**: 0.5.0-beta.16 ｜ **Author**: LUOSENGWA
+**Version**: 0.5.2-beta1 ｜ **Author**: LUOSENGWA
 **Requirements**: QwenPaw 2.0 – 2.2 (`qwenpaw_version: >=2.0.0, <3.0.0` — 2.1+ unlocks host-skill details / knowledge graph / reindex; on 2.0 those features auto-degrade) + AgentTeams Controller (HiClaw cluster)
 
 > 中文版本: [README.md](README.md)
@@ -37,7 +37,7 @@ Product-grade feature docs (bilingual, one page per feature): [docs/](./docs/REA
 
 1. Open the QwenPaw console → **Settings → Plugin Manager**
 2. Click **Install** and select the ZIP file (`agentteams-qwenpaw-workbench-v0.5.0-beta.16.zip`, available in [Releases](https://github.com/LUOSENGWA/agentteams-qwenpaw-workbench/releases))
-3. Refresh the console after install — **AgentTeams QwenPaw Workbench** (with the AgentTeams logo icon) appears in the sidebar
+3. Refresh the console after install — **AgentTeams** (with the AgentTeams logo icon) appears in the sidebar
 
 **Option 2: CLI**
 
@@ -109,11 +109,20 @@ cd .. && bash tools/pack-plugin-zip.sh
 Open the workbench → **Config**:
 
 1. **Matrix address** (at least one required): two entries — LAN + WAN (`http://<node>:6867`); auto latency probing, auto-switch to the fastest, periodic re-probe — no manual switching
-2. **Auth mode** (choose one):
-   - **L2 regular member (default)**: select "Matrix login" and enter your own Matrix account (username + password, delivered at onboarding). L2 can only read/write data within its `accessibleTeams` scope (upstream  auth + scope filtering)
-   - **L1 admin**: paste the Controller admin token (`docker exec agentteams-controller cat /var/run/agentteams/cli-token`, one-time, remembered permanently after saving)
-3. **Controller address** (optional, only needed for the full cross-team views): the AgentTeams Controller API address; multi-address failover supported
-4. Click **Save & self-check** — the  Self-check tab verifies L0-L3 item by item (local environment / connectivity / auth & API / per-room live test)
+### Single entry (default, recommended)
+
+AgentTeams converges on a single entry (Higress exposes one address: `/api` → Controller, `/_matrix` → Matrix, `/v1` → model gateway; Console is not exposed). Aligned with Harmony App A8/A8b/A2: **LAN + WAN entry addresses**, **automatic LAN/WAN selection** (`auto` / `lan` / `wan`) and **per-slot auth modes** (`none` / `basic` / `bearer`), plus **multiple accounts and servers** (save/switch).
+
+1. **AgentTeams LAN entry** (optional **WAN entry**): e.g. `http://127.0.0.1:18080` or `https://agentteams.example.com` — Controller / Matrix / model addresses are derived from the entry
+2. **Address mode**: `auto` (prefer the healthy cached address) / `lan` / `wan`; each slot can carry its own auth mode
+3. **Admin account**: the L1 admin account (usually `admin`)
+4. **Admin password** (leave empty when already saved to keep it)
+
+Click **Save & verify entry**: the plugin signs in through the entry, confirms L1 with `GET /api/v1/me` (`permissionLevel=1`), and then Controller admin surfaces / chat / notifications work without a manual Controller token or an HTTP Console session. Login failures are classified (gateway auth / per-slot auth overriding Bearer / Matrix credential / 429 rate limit with retry time).
+
+**Accounts & servers**: save multiple accounts and servers, switching verifies the target first; each account caches its last successful Matrix session, so switching reuses it with **no password login** when it still matches, otherwise signs in once. The settings page repopulates the current account/server after a switch. See [docs/12-config-en.md](docs/12-config-en.md).
+
+5. Click **Save & self-check** — the Self-check tab verifies L0-L3 item by item (local environment / connectivity / auth & API / per-room live test)
 
 ## Uninstall
 

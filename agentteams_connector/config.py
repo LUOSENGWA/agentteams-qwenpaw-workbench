@@ -14,20 +14,18 @@ No manual profile switching.
 
 from __future__ import annotations
 
-import hmac
 import json
 import logging
-import secrets
 import threading
 import time
 from collections import deque
 from pathlib import Path
 
+from . import secret_fields
 from .config_entries import (  # noqa: F401
     AddressEntry,
     _AUTH_TYPES,
     _DEFAULTS,
-    _hash_export_password,
     _normalize_auth,
     _redact_entry_list,
     address_url,
@@ -35,8 +33,16 @@ from .config_entries import (  # noqa: F401
     build_auth_map,
     credential_gaps,
     credential_state,
+    derive_entry_addresses,
+    derive_entry_addresses_dual,
+    entry_auth_state,
+    entry_from_legacy,
+    is_single_entry,
+    merge_entry_auth,
+    normalize_entry_auth,
     headers_with_auth,
     merge_address_entries,
+    normalize_entry_url,
     persisted_credential_kinds,
     redact,
 )
@@ -52,7 +58,6 @@ _CONFIG_PATH = _CONFIG_DIR / "config.json"
 # （**不在 config.json 内** → /config/export 返回的完整配置天然不含它，
 # /config/import 覆盖 config.json 也不会清掉它）。每装机一份主密钥：换环境
 # 还原时目标机用自己的门密码，备份文件本身只是数据。
-_EXPORT_KEY_PATH = _CONFIG_DIR / "export_key.json"
 
 _lock = threading.Lock()
 # load_config 读缓存（进程内单进程安全：同 _lock 保护；键=文件 mtime+size，
@@ -146,6 +151,8 @@ def _config_signature(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     if not isinstance(data, dict):
         return {
             "mode": None,
+            "schema": None,
+            "entry": False,
             "admin_user": False,
             "admin_pass": False,
             "console_session": False,
@@ -154,6 +161,9 @@ def _config_signature(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     matrix = data.get("matrix") or {}
     return {
         "mode": data.get("address_mode"),
+        # D41 单入口形态（single/legacy）+ 是否已配置入口地址。
+        "schema": data.get("config_schema"),
+        "entry": bool(str(data.get("entry_url") or "").strip()),
         "admin_user": bool(str(data.get("admin_username") or "").strip()),
         "admin_pass": bool(str(data.get("admin_password") or "").strip()),
         "console_session": bool(str(data.get("console_session") or "").strip()),
@@ -206,78 +216,6 @@ def _config_bak_path() -> Path:
     return _CONFIG_PATH.with_name("config.bak.json")
 
 
-def _export_key_path() -> Path:
-    """门密码哈希文件路径——从 _CONFIG_PATH 派生（测试 monkeypatch 主
- 文件路径时自动跟随，零额外注入点）。"""
-    return _CONFIG_PATH.with_name("export_key.json")
-
-
-def has_export_password() -> bool:
-    """是否已设置完整备份的门密码（export_key.json 存在且可解析出 hash）。"""
-    p = _export_key_path()
-    if not p.exists():
-        return False
-    try:
-        data = json.loads(p.read_text(encoding="utf-8"))
-    except Exception:  # noqa: BLE001
-        return False
-    return bool(data.get("hash")) and bool(data.get("salt"))
-
-
-def set_export_password(password: str) -> None:
-    """设置（或修改）完整备份的门密码——新 salt + SHA-256 落盘 600。
- 空/过短密码拒绝（门控强度下限 8 位）。"""
-    if not isinstance(password, str) or len(password) < 8:
-        raise ValueError("导出密码至少 8 位")
-    import os as _os
-
-    salt = secrets.token_hex(16)
-    data = {"salt": salt, "hash": _hash_export_password(password, salt)}
-    _ensure_dir()
-    p = _export_key_path()
-    tmp = p.with_name(p.name + ".tmp")
-    try:
-        tmp.write_text(
-            json.dumps(data, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
-        tmp.replace(p)
-        try:
-            _os.chmod(p, 0o600)
-        except Exception:  # noqa: BLE001
-            pass
-    except Exception as exc:  # noqa: BLE001
-        raise IOError(f"导出密码写入失败：{exc}") from exc
-
-
-def clear_export_password() -> None:
-    """清除门密码（删除 export_key.json；幂等）。"""
-    try:
-        _export_key_path().unlink(missing_ok=True)
-    except Exception:  # noqa: BLE001
-        pass
-
-
-def verify_export_password(password: str) -> bool:
-    """校验门密码——常量时间比较（hmac.compare_digest）防时序侧漏。
- 未设置密码返回 False（调用方据此区分「未设」与「错」）。"""
-    if not isinstance(password, str):
-        return False
-    p = _export_key_path()
-    if not p.exists():
-        return False
-    try:
-        data = json.loads(p.read_text(encoding="utf-8"))
-        salt = data.get("salt", "")
-        expected = data.get("hash", "")
-    except Exception:  # noqa: BLE001
-        return False
-    if not salt or not expected:
-        return False
-    actual = _hash_export_password(password, salt)
-    return hmac.compare_digest(actual, expected)
-
-
 def _atomic_write_config(path: Path, data: Dict[str, Any]) -> None:
     """原子落盘（tmp + os.replace + chmod 600）——保存与备份恢复共用。
 
@@ -288,8 +226,10 @@ def _atomic_write_config(path: Path, data: Dict[str, Any]) -> None:
     _ensure_dir()
     tmp = path.with_name(path.name + ".tmp")
     try:
+        # 落盘层凭据加密（宿主 secret_store；ENC: 幂等，不重复加密密文）。
+        payload = secret_fields.encrypt_config(data)
         tmp.write_text(
-            json.dumps(data, ensure_ascii=False, indent=2),
+            json.dumps(payload, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
         tmp.replace(path)
@@ -442,6 +382,14 @@ def load_config() -> Dict[str, Any]:
                 )
                 return json.loads(json.dumps(_DEFAULTS))
 
+        # 落盘凭据解密（ENC: 前缀；明文旧配置原样通过）。若磁盘还是明文凭据，
+        # 读取后一次性迁移为密文（对齐 App「首次访问透明迁移」）。
+        _plaintext_on_disk = (
+            secret_fields.host_available()
+            and secret_fields.has_plaintext_config_secrets(raw)
+        )
+        raw = secret_fields.decrypt_config(raw)
+
         # 存量 644 → 600 兜底（一次性收敛）。
         try:
             import os as _os
@@ -471,6 +419,14 @@ def load_config() -> Dict[str, Any]:
             "sglang",
             "matrix",
             "address_mode",
+            # D41 单一入口（不加入 → 落盘值重载时被丢）。双槽 + 每槽鉴权
+            # 对齐鸿蒙 App A8/A8b。
+            "entry_url",
+            "entry_url_wan",
+            "entry_auth_lan",
+            "entry_auth_wan",
+            "config_schema",
+            "legacy_migrated",
         ):
             if key in raw and raw[key] is not None:
                 merged[key] = raw[key]
@@ -530,11 +486,56 @@ def load_config() -> Dict[str, Any]:
             if legacy:
                 sg["urls"] = [legacy]
             sg.pop("url", None)
+        # ── D41 单一入口归一 ───────────────────────────────────────
+        # 入口地址存在 = 单入口形态：controller/matrix canonical 列表由
+        # 入口派生（同一 origin；consumer 走 router._raw_addresses，各自
+        # 拼 /api/v1、/_matrix 路径）。旧多地址配置（entry_url 为空）保持
+        # 原列表原样读取——不自动改写（旧部署内外网可能不是同一入口，
+        # 盲目迁移会断连；迁移由用户在设置页显式保存触发）。
+        _entry = normalize_entry_url(merged.get("entry_url"))
+        _entry_wan = normalize_entry_url(merged.get("entry_url_wan"))
+        if _entry or _entry_wan:
+            merged["entry_url"] = _entry
+            merged["entry_url_wan"] = _entry_wan
+            merged["config_schema"] = "single"
+            merged.update(
+                derive_entry_addresses_dual(
+                    _entry,
+                    _entry_wan,
+                    merged.get("entry_auth_lan"),
+                    merged.get("entry_auth_wan"),
+                )
+            )
+        else:
+            merged["entry_url"] = ""
+            merged["entry_url_wan"] = ""
+            merged["config_schema"] = "legacy"
+            merged["legacy_migrated"] = False
+        # 旧明文凭据一次性迁移为密文（不改值；主文件与备份都迁移）。
+        if _plaintext_on_disk:
+            try:
+                _atomic_write_config(_CONFIG_PATH, raw)
+                _stat_key = None
+                _bak_mig = _config_bak_path()
+                if _bak_mig.exists():
+                    try:
+                        _braw = secret_fields.decrypt_config(
+                            json.loads(_bak_mig.read_text(encoding="utf-8"))
+                        )
+                        _atomic_write_config(_bak_mig, _braw)
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning("config backup secret migration failed: %s", exc)
+                logger.info("config secrets migrated to encrypted storage")
+            except Exception as exc:  # noqa: BLE001 - 迁移失败仍返回明文读取结果
+                logger.warning("config secret migration failed: %s", exc)
         # 自愈/缺失路径（_stat_key=None，文件在调用中重写或不存在）不缓存
         # ——下次 load 按新文件 stat 判定，避免缓存与重写后内容失配。
         if _stat_key is not None:
+            # 缓存归一化后的 merged（不是原始落盘 raw）：缓存命中路径与
+            # 未命中路径同语义——统一入口派生地址/每槽鉴权、默认值补全、
+            # address_mode 降级等归一化结果不会在第二次读取时丢失。
             _config_read_cache.update(
-                {"mtime_ns": _stat_key[0], "size": _stat_key[1], "data": raw}
+                {"mtime_ns": _stat_key[0], "size": _stat_key[1], "data": merged}
             )
         # 仅「正常磁盘读」路径标 ok——无条件置 ok 会抹掉
         # restored-from-backup 标记（既有缺陷：14.27 加的「已从备份恢复，
@@ -568,6 +569,8 @@ def save_config(
         _before = json.loads(_CONFIG_PATH.read_text(encoding="utf-8"))
         if not isinstance(_before, dict):
             _before = None
+        else:
+            _before = secret_fields.decrypt_config(_before)
     except (OSError, ValueError):
         _before = None
     with _lock:
@@ -577,6 +580,8 @@ def save_config(
             # ——「保存成功」必须以磁盘实况为准，读回不一致直接抛错（由端点
             # 转 500 详情）。
             _back = json.loads(_CONFIG_PATH.read_text(encoding="utf-8"))
+            if isinstance(_back, dict):
+                _back = secret_fields.decrypt_config(_back)
             if _back != config:
                 raise IOError("配置写盘校验不一致（磁盘内容与内存态不同）")
         except Exception as exc:  # noqa: BLE001
@@ -615,10 +620,78 @@ def update_config(
  force_persist=True 显式放行。文件不存在（全新安装首写）不受影响。
  """
     merged = load_config()
+    # ── D41 单一入口写入 ─────────────────────────────────────────
+    # 新前端只提交 entry_url（+ 管理员账号密码）；这里把旧列表写成入口
+    # 派生值（老版本插件/回退时仍能读到可拨号的 controller/matrix 地址），
+    # 并打 config_schema 标记。旧 gateway/sglang/token/console 字段一律
+    # 不动（旧字段保留读取，不硬删）。entry_url 为空 = 回退旧多地址形态。
+    _entry_touched = False
+    if (
+        isinstance(patch.get("entry_url"), str)
+        or isinstance(patch.get("entry_url_wan"), str)
+    ):
+        _entry_touched = True
+        _prev_entry = normalize_entry_url(merged.get("entry_url"))
+        _prev_entry_wan = normalize_entry_url(merged.get("entry_url_wan"))
+        _new_entry, _new_entry_wan = _prev_entry, _prev_entry_wan
+        if isinstance(patch.get("entry_url"), str):
+            _val = normalize_entry_url(patch["entry_url"])
+            if _val != "***":
+                _new_entry = _val
+        if isinstance(patch.get("entry_url_wan"), str):
+            _val = normalize_entry_url(patch["entry_url_wan"])
+            if _val != "***":
+                _new_entry_wan = _val
+        _had_legacy_lists = bool(
+            merged.get("controller_urls") or merged.get("matrix_homeservers")
+        )
+        if _new_entry or _new_entry_wan:
+            merged["entry_url"] = _new_entry
+            merged["entry_url_wan"] = _new_entry_wan
+            merged["config_schema"] = "single"
+            # 从旧多地址配置迁移 → 记账（审计/排障可查；旧字段仍在盘上）。
+            if not _prev_entry and not _prev_entry_wan and _had_legacy_lists:
+                merged["legacy_migrated"] = True
+        else:
+            merged["entry_url"] = ""
+            merged["entry_url_wan"] = ""
+            merged["config_schema"] = "legacy"
+    # 入口每槽鉴权（对齐鸿蒙 A8b）：缺键保持 / None·""·none 清除 /
+    # basic·bearer 合并（*** 或空 secret 同槽同类型继承；类型切换不继承）；
+    # 该槽 URL 为空时鉴权恒清。
+    for _slot, _url_key in (("lan", "entry_url"), ("wan", "entry_url_wan")):
+        _auth_key = "entry_auth_" + _slot
+        if _auth_key in patch:
+            merged[_auth_key] = merge_entry_auth(
+                merged.get(_auth_key), patch.get(_auth_key)
+            )
+        if not normalize_entry_url(merged.get(_url_key)):
+            merged[_auth_key] = None
     # 地址条目 str | {url, auth?}——按位置合并（保留旧秘密）。
     for key in ("matrix_homeservers", "controller_urls"):
         if key in patch and isinstance(patch[key], list):
             merged[key] = merge_address_entries(merged.get(key), patch[key])
+    # 统一入口形态下 controller/matrix 列表恒为双槽派生值（忽略列表补丁，
+    # 防「入口 + 旧列表」半迁移；与鸿蒙 A8 一致）。
+    if _entry_touched or "entry_auth_lan" in patch or "entry_auth_wan" in patch:
+        if normalize_entry_url(merged.get("entry_url")) or normalize_entry_url(
+            merged.get("entry_url_wan")
+        ):
+            merged["entry_url"] = normalize_entry_url(merged.get("entry_url"))
+            merged["entry_url_wan"] = normalize_entry_url(
+                merged.get("entry_url_wan")
+            )
+            merged["config_schema"] = "single"
+            merged.update(
+                derive_entry_addresses_dual(
+                    merged.get("entry_url"),
+                    merged.get("entry_url_wan"),
+                    merged.get("entry_auth_lan"),
+                    merged.get("entry_auth_wan"),
+                )
+            )
+        elif _entry_touched:
+            merged["config_schema"] = "legacy"
     if "controller_token" in patch and isinstance(patch["controller_token"], str):
         tok = patch["controller_token"].strip()
         # "***" 是脱敏占位符（导出再导入场景）——不覆盖真实 token。
@@ -734,6 +807,8 @@ def update_config(
     # 值盖损坏文件」，不豁免「丢未触碰数据」）。
     try:
         _disk_now = json.loads(_CONFIG_PATH.read_text(encoding="utf-8"))
+        if isinstance(_disk_now, dict):
+            _disk_now = secret_fields.decrypt_config(_disk_now)
     except (OSError, ValueError):
         _disk_now = None
     if isinstance(_disk_now, dict):
@@ -760,3 +835,24 @@ def update_config(
                 )
     save_config(merged, source=source)
     return merged
+
+
+def clear_legacy_credentials(source: str = "identity-change") -> bool:
+    """身份切换/L2 卫生：清掉遗留的共享 controller_token / console_session。
+
+ 对齐鸿蒙 App「换 Matrix 用户清旧 controllerToken/admin/consoleSession」：
+ 这些是旧多地址/共享凭据，不能跟随新账号继承（否则 L2 账号可能沿用旧 L1
+ 管理 token）。返回是否发生清理。
+ """
+    cfg = load_config()
+    if not str(cfg.get("controller_token") or "").strip() and not str(
+        cfg.get("console_session") or ""
+    ).strip():
+        return False
+    cfg["controller_token"] = ""
+    cfg["console_session"] = ""
+    save_config(cfg, source=source)
+    logger.warning(
+        "stale legacy controller credentials cleared (source=%s)", source
+    )
+    return True

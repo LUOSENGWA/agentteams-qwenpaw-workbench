@@ -9,7 +9,6 @@ unchanged.
 from __future__ import annotations
 
 import base64
-import hashlib
 import json
 import re
 from typing import Any, Dict, List, Optional, Union
@@ -39,6 +38,149 @@ def address_url(entry: Any) -> str:
         return entry.strip()
     if isinstance(entry, dict):
         return str(entry.get("url") or "").strip()
+    return ""
+
+
+# ── D41 单一入口（AgentTeams entry）helper ──────────────────────────
+# 设计：AgentTeams 已收敛为「一个入口地址」（Higress 单一入口）——
+# /api/* → Controller，/_matrix/* → Matrix homeserver，/v1/* → 模型网关，
+# Console 不对外。插件只需 entry_url + 一个 L1 管理员账密；controller /
+# matrix 的 canonical 地址列表都由入口派生（同一 origin）。旧多地址配置
+# 保留读取（config_schema=legacy），迁移后旧字段不硬删（回退/老版本可读）。
+
+
+def is_single_entry(cfg: Any) -> bool:
+    """统一入口形态判定：entry_url 或 entry_url_wan 任一非空。
+
+ 统一入口与旧多地址是二选一的两套登录形态：单入口激活时，旧多地址/
+ 每槽之外的 controller_token、Higress Console 等旧凭据一律忽略（不删除，
+ 清空入口地址后可回退旧模式）。
+ """
+    if not isinstance(cfg, dict):
+        return False
+    return bool(
+        str(cfg.get("entry_url") or "").strip()
+        or str(cfg.get("entry_url_wan") or "").strip()
+    )
+
+
+def normalize_entry_url(raw: Any) -> str:
+    """入口地址归一：去首尾空白 + 去尾斜杠（无协议原样保留——保存时统一
+ 解析协议，与其它地址条目同路径）。"""
+    return str(raw or "").strip().rstrip("/")
+
+
+def derive_entry_addresses(entry: Any) -> Dict[str, List[str]]:
+    """单一入口 → controller / matrix canonical 地址列表。
+
+ 同一 origin 上 controller 在 /api/v1、matrix 在 /_matrix（由入口路由），
+ 故列表元素就是入口 origin 本身；拨号点各自拼服务路径。
+ """
+    e = normalize_entry_url(entry)
+    if not e:
+        return {"controller_urls": [], "matrix_homeservers": []}
+    return {"controller_urls": [e], "matrix_homeservers": [e]}
+
+
+def normalize_entry_auth(raw: Any) -> Optional[Dict[str, str]]:
+    """统一入口槽级鉴权归一（None = 服务自身认证/未配置）。
+
+ 对齐鸿蒙 App A8b：类型 none（缺省，等同 None）/ basic（username+password）/
+ bearer（token）；basic/bearer 缺凭据或秘密为 "***" → None（视为未填）。
+ """
+    if not isinstance(raw, dict):
+        return None
+    if str(raw.get("type") or "").strip().lower() in ("", "none"):
+        return None
+    return _normalize_auth(raw)
+
+
+def merge_entry_auth(old: Any, incoming: Any) -> Optional[Dict[str, str]]:
+    """PUT /config 入口槽鉴权合并（缺键由调用方保持旧值，不调本函数）。
+
+ 语义对齐鸿蒙 A8b：None/""/{type:none} = 清除；basic/bearer 的 secret 为
+ "***" 或空且同槽同类型（Basic 还需同用户名）→ 继承旧秘密；类型切换不继承。
+ """
+    if incoming is None or incoming == "":
+        return None
+    if not isinstance(incoming, dict):
+        return None
+    kind = str(incoming.get("type") or "").strip().lower()
+    if kind in ("", "none"):
+        return None
+    prev = normalize_entry_auth(old) or {}
+    if str(prev.get("type") or "").lower() != kind:
+        prev = {}
+    if kind == "basic":
+        username = str(incoming.get("username") or "").strip()
+        password = str(incoming.get("password") or "").strip()
+        if (
+            not password or password == "***"
+        ) and str(prev.get("username") or "") == username:
+            password = str(prev.get("password") or "")
+        if username and password and password != "***":
+            return {"type": "basic", "username": username, "password": password}
+        return None
+    if kind == "bearer":
+        token = str(incoming.get("token") or "").strip()
+        if (not token or token == "***") and str(prev.get("type") or "") == "bearer":
+            token = str(prev.get("token") or "")
+        if token and token != "***":
+            return {"type": "bearer", "token": token}
+        return None
+    return None
+
+
+def entry_auth_state(auth: Any) -> str:
+    """入口槽鉴权存在态：none / username-only / saved（redact 前计算）。"""
+    a = normalize_entry_auth(auth)
+    if not a:
+        return "none"
+    if a.get("type") == "basic":
+        if not str(a.get("username") or "").strip():
+            return "none"
+        return "saved" if str(a.get("password") or "").strip() else "username-only"
+    return "saved" if str(a.get("token") or "").strip() else "none"
+
+
+def derive_entry_addresses_dual(
+    entry_lan: Any,
+    entry_wan: Any,
+    auth_lan: Any = None,
+    auth_wan: Any = None,
+) -> Dict[str, List[Any]]:
+    """统一入口双槽（内网/外网）→ controller / matrix canonical 地址列表。
+
+ 对齐鸿蒙 App A8：`[内网, 外网]` 非空保序去重；槽带 basic/bearer 鉴权时
+ 输出 `{url, auth}` 条目（复用既有地址条目/鉴权/脱敏/合并语义）；无鉴权槽
+ 输出裸 URL 字符串（旧单入口形态逐字节不变）。
+ """
+    entries: List[Any] = []
+    for raw, auth in ((entry_lan, auth_lan), (entry_wan, auth_wan)):
+        url = normalize_entry_url(raw)
+        if not url:
+            continue
+        if any(address_url(e) == url for e in entries):
+            continue
+        normalized = normalize_entry_auth(auth)
+        entries.append({"url": url, "auth": normalized} if normalized else url)
+    return {"controller_urls": list(entries), "matrix_homeservers": list(entries)}
+
+
+def entry_from_legacy(config: Dict[str, Any]) -> str:
+    """旧多地址配置 → 推导的入口候选（只读展示/迁移提示，绝不自动落盘）。
+
+ 顺序：controller（管理面主入口）> matrix > gateway。空/全空 → ""。
+ 旧部署的内外网两条路径可能并非同一 origin 的单一入口（例如 matrix 与
+ controller 端口不同）——所以这里只做「建议」，是否迁移由用户显式保存。
+ """
+    if not isinstance(config, dict):
+        return ""
+    for key in ("controller_urls", "matrix_homeservers", "gateway_admin_urls"):
+        for entry in config.get(key) or []:
+            url = address_url(entry)
+            if url:
+                return url.rstrip("/")
     return ""
 
 
@@ -370,20 +512,25 @@ _DEFAULTS: Dict[str, Any] = {
     # "lan"=固定内网[列表索引 0] / "wan"=固定外网[索引 1]）——固定档失败
     # 诚实报错不 failover，探测循环照跑只供显示。
     "address_mode": "auto",
+    # ── D41 单一入口（AgentTeams entry）────────────────────────
+    # 新版默认形态：只有一个入口地址 + 一个 L1 管理员账号；controller /
+    # matrix / 模型都由入口派生。config_schema 标记当前配置形态
+    # （single=单入口 / legacy=旧多地址），旧字段全部保留读取。
+    "entry_url": "",
+    # 外网入口（对齐鸿蒙 App A8）：entry_url = 内网槽；空 = 未配置外网。
+    "entry_url_wan": "",
+    # 入口每槽鉴权（对齐鸿蒙 A8b）：None = 服务自身认证；否则
+    # {type: basic, username, password} / {type: bearer, token}。
+    "entry_auth_lan": None,
+    "entry_auth_wan": None,
+    "config_schema": "legacy",
+    "legacy_migrated": False,
     "matrix": {
         "user_id": "",
         "access_token": "",
         "device_id": "",
     },
 }
-
-
-def _hash_export_password(password: str, salt: str) -> str:
-    """salted SHA-256（salt:password）——本地门控强度足够（单用户、非
- 高并发撞库场景），不落明文。"""
-    return hashlib.sha256(
-        (salt + ":" + password).encode("utf-8"),
-    ).hexdigest()
 
 
 def _redact_entry_list(entries: Any) -> None:
@@ -437,6 +584,8 @@ def credential_state(cfg: Dict[str, Any]) -> Dict[str, Any]:
     out["admin_password"] = (
         "saved" if str(cfg.get("admin_password") or "").strip() else "none"
     )
+    out["entry_auth_lan"] = entry_auth_state(cfg.get("entry_auth_lan"))
+    out["entry_auth_wan"] = entry_auth_state(cfg.get("entry_auth_wan"))
     return out
 
 
@@ -460,4 +609,14 @@ def redact(config: Dict[str, Any]) -> Dict[str, Any]:
     matrix = out.get("matrix") or {}
     if matrix.get("access_token"):
         matrix["access_token"] = "***"
+    # 入口每槽鉴权（A8b）：password/token 脱敏，username/type 保留回显。
+    for key in ("entry_auth_lan", "entry_auth_wan"):
+        auth = out.get(key)
+        if isinstance(auth, dict):
+            if auth.get("password"):
+                auth["password"] = "***"
+            if auth.get("token"):
+                auth["token"] = "***"
+            if str(auth.get("type") or "").strip().lower() in ("", "none"):
+                out[key] = None
     return out

@@ -919,7 +919,7 @@ export default function WorkbenchPage() {
                 whiteSpace: "nowrap",
               }}
             >
-              AgentTeams 团队工作台
+              {tr("AT工作台")}
             </antd.Typography.Title>
           )}
           {!narrow && (

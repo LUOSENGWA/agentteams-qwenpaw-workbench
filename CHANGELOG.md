@@ -1,3 +1,54 @@
+## 0.5.2-beta1（登录线：统一入口双地址 + 多账号切换 + 单入口登录收口 + 安全加固 · 2026-12-18）
+
+本分支基于 0.5.1 main，只含统一入口 / 登录相关改动（AgentTeams 1.2.8–1.2.9+ 与 1.3.0 适配在独立分支）。插件更名 **AgentTeams Workbench**（中文 **AT工作台**；QwenPaw 宿主显示名 **AgentTeams**）。
+
+**统一入口与登录**
+- 单一入口（D41）：一个入口地址 + 一个 L1 Matrix 管理员账号；Controller / Matrix / 模型地址由入口派生；旧多地址配置收进「高级 / 兼容配置」，保留读取与编辑，可清空入口回退。
+- 内外网双地址（对齐鸿蒙 A8）：`entry_url` / `entry_url_wan`；地址模式 `auto` / `lan` / `wan`（自动优先健康缓存地址；固定档只走对应槽，失败不自动切换）。
+- 每槽认证方式（对齐鸿蒙 A8b）：`entry_auth_lan` / `entry_auth_wan` = `none` / `basic` / `bearer`；派生条目为 `{url, auth}`，拨号时以该槽鉴权覆盖 Authorization；秘密本机保存，GET 脱敏 `***`。
+- 单入口登录收口：单入口下忽略旧 Controller token / Higress Console 凭据；`/config/verify-admin` 的 Console 账密路径被拒绝；旧字段不硬删。
+- 多账号与服务器（对齐鸿蒙 A2）：保存 / 切换账号与服务器、独立「添加账号与服务器」对话框、改名、改密（验证后生效）、移除当前账号被拒绝；切换前验证、失败回滚。
+- 切换后配置页自动回填当前账号与服务器信息（入口双槽、地址模式、每槽认证、Matrix 账号、密码占位符），「账号与服务器」卡头同步。
+- 账号缓存最近一次成功登录的 Matrix 会话；切换时若仍匹配用户名则复用（`sessionReused:true`，免密码登录），否则只登录一次（去掉旧的双重登录，避免触发 Matrix 429）。
+- 登录失败分类与提示：网关门认证失败、每槽认证覆盖 Bearer（`/api/v1/me` 401）、Matrix 凭据错误、Matrix 429 限流（带 `retry_after` 与重试时间）；`verify-entry` 复用仍有效的会话。
+- 测试：后端 `pytest tests/` 821 passed；前端 node 测试 10/10；a11y 13/13；tsc；i18n 缺0 重0；build。
+
+**导入导出改为每次密码的 v4 密文信封（对齐鸿蒙 App）+ L2 隐藏管理员入口**
+
+- 完整备份导出/导入（对齐鸿蒙 App）：导出时设置本次密码（≥8 位 + 二次确认）→ 后端生成 v4 自包含密文信封（AES-256-GCM；PBKDF2-SHA256 10 万轮派生 KEK 包裹随机 CEK；明文凭据不进响应、密码不落盘）；导入时输入导出密码 → 解密 → 校验 → 自动备份当前配置 → 覆盖；错密码/篡改/旧明文格式 400 可读错误。
+- 删除持久「完整备份密码」（export_key.json、/config/export-password*）全链；设置页移除密码状态/设置/清除与「请先设置完整备份密码」提示；导出来源弹窗先输密码再出密文结果；导入弹窗要求输入导出时设置的密码。独立宿主（local）同样走 WebCrypto v4 信封。
+- L2/L3：不再显示「当前 Matrix 账号是 L2/L3…」及管理员功能提示/弹框；管理页隐藏 L1 专属域（CRD 管理 / 人员管理 / 集群管理[日志/审计]），深链落到隐藏域时回落团队管理。
+- 测试：后端 `pytest tests/` 821 passed（备份/审计测试迁到 v4 信封 + 新增 roundtrip/错密码/篡改/旧明文/端点移除）；前端 node 12/12；a11y 13/13；tsc；i18n 缺0 重0；build。
+
+**修复管理页打开时的 hooks 顺序崩溃（TeamSection 提前 return 在 useMemo 之前）**
+
+- 管理页「团队管理」在列数变化（窄→宽）时 `variant="right"` 分支提前 return，跳过后续 `mgrDetailPane` useMemo → React #300（页面异常）。把提前 return 移到 useMemo 之后。
+- L2/L3 打开管理页不再崩溃；管理域仍按 L1 门隐藏 CRD/人员/集群。
+
+**凭据落盘加密 + 换人/L2 凭据卫生（对齐鸿蒙 App 安全口径）**
+
+- 落盘加密（复用 QwenPaw 宿主 secret_store：keyring/0600 master key → Fernet，密文带 `ENC:`）：config.json 的 admin_password/controller_token/console_session/matrix.access_token、entry_auth_* 与地址条目 auth 的 password/token；accounts.json 的 admin_password/matrix_access_token。读取透明解密；明文旧配置兼容、写盘转密文；`ENC:` 幂等不重复加密。
+- 换 Matrix 用户/切换账号/L2 卫生：单入口模式换人（GET /controller-auth 自动登录、PUT /config、账号切换）或 /me 判定非 L1 时清旧共享 controller_token / console_session；账号切换同时清 controller 能力缓存与前端数据缓存；L2 不再继承旧 L1 管理凭据。
+- 导入仍拒收 `***` 占位；密文导出 v4 信封不受影响（导出/导入走明文内存态）。
+- 测试：后端 824 passed（新增 `tests/test_secret_fields.py` 3 项：配置/账号档案落盘密文、自愈解密、卫生清理）；前端 node 12/12；tsc；i18n；build。
+
+**宿主左侧导航名称改为 AT工作台**
+
+- QwenPaw 左侧菜单条目（`registerRoutes` label + `menu.add` label）由「团队工作台」改为「AT工作台」；插件卡片/宿主显示名此前已是 AgentTeams / AT工作台。
+- 对齐分支 0.5.2-beta1 同步纳入本改动。
+
+- **0.5.2-beta1 合并后全量验证**：后端 `pytest tests/` 825 passed；前端 node 12/12；a11y 13/13；tsc；i18n 缺0 重0；build。
+
+## 0.5.2-alpha.1（D41 单一入口设置：一个入口地址 + 一个 L1 管理员账号 · 2026-11-17）
+
+AgentTeams 已收敛为单一入口（Higress 统一暴露一个地址：`/api` → Controller、`/_matrix` → Matrix、`/v1` → 模型网关，Console 不对外）。设置页从「多套地址 + 多套凭据」收敛为**一个入口地址 + 一个管理员账号**，其余地址由入口派生。
+
+- **设置页三字段**：AgentTeams 入口地址 / 管理员账号（L1）/ 管理员密码；「保存并验证入口」= 保存 + 自动登录 + `GET /api/v1/me` 确认 L1；「测试连接」可用草稿值直接验证（不落盘）
+- **后端 config 收敛**：新增 `entry_url`（`config_schema`: single/legacy）；入口存在时派生 `controller_urls`/`matrix_homeservers` 为同一 origin（Controller=`/api/v1`、Matrix=`/_matrix`），旧多地址字段保留读取、不硬删；旧配置迁移写回新字段并记 `legacy_migrated`（清空入口 = 回退旧形态）
+- **单账号自动会话**：管理员账密即 Matrix 账号（L1），保存后自动 `POST /_matrix/client/v3/login` 换 token 并落盘 `matrix.*`（脱敏，永不回前端），Controller 管理面/聊天/通知直接可用；旧 controller_token / console_session 仍作为高级兼容配置生效
+- **前端**：旧多地址/凭据配置收进「高级 / 兼容配置」折叠区（默认收起，字段与保存逻辑保留）；单入口草稿校验（URL/必填/账号密码）纯函数化并加 node 单测
+- **测试**：后端新增 `tests/test_single_entry_config.py`（归一/迁移/派生/redact/PUT 校验/自动登录/controller_auth 与 attention 经入口地址）与 `tests/test_entry_auth.py`（登录/me/L1 判定/token 复用/落盘）；前端 `tsc --noEmit` + `vite build` + `node --test tests/entryDraft.test.mts`
+
 ## 0.5.1（首个正式版：聊天对齐收口 · 模型成对写入 · 发版前审计清理 · 2026-11-17）
 
 首个正式版，脱离 `0.5.0-beta` 线：内容 = `0.5.0-beta.17.2`–`17.6` 聊天线 + 模型 provider/model 成对写入强制执行 + 发版前全量审计清理。逐版明细见下方各 `beta.17.x` 条目，发布说明见 `方案与设计/工作台插件/release/RELEASE-v0.5.1.md`。
@@ -86,6 +137,7 @@ Beta.17 汇总见 `方案与设计/工作台插件/release/RELEASE-v0.5.0-beta.1
 - 清理源码注释中剩余的真实内网示例地址（`httpUrl.ts`），统一为 `192.168.x.x` 占位；发布物零内网 IP/凭据。
 
 **测试**：tsc 0 · build 0；pytest 738（16.142 基线）。
+
 ## 0.5.0-beta.16.143（敏扫/文档收口 · 2026-11-08）
 
 **安全/文档**
@@ -93,6 +145,7 @@ Beta.17 汇总见 `方案与设计/工作台插件/release/RELEASE-v0.5.0-beta.1
 - README 当前线更新为 `release/16.69`（16.142→16.143），beta.17 release notes 进入 DRAFT 待验收。
 
 **测试**：pytest 738 · tsc 0 · build 0。
+
 ## 0.5.0-beta.16.142（CodingCLI 语音模型 · 2026-11-08）
 
 **新增**
@@ -102,6 +155,7 @@ Beta.17 汇总见 `方案与设计/工作台插件/release/RELEASE-v0.5.0-beta.1
   - 说明行标明「QwenCode 语音/转写模型」，与 vision/image 分区区分。
 
 **测试**：pytest 738 passed · tsc 0 · build 0。
+
 ## 0.5.0-beta.16.141（文件全局搜索 · 2026-11-08）
 
 **新增**
@@ -112,6 +166,7 @@ Beta.17 汇总见 `方案与设计/工作台插件/release/RELEASE-v0.5.0-beta.1
 - 端点不可用（404/403/501）降级为「全局搜索不可用」，当前目录过滤不受影响。
 
 **测试**：tsc 0 · build 0。
+
 ## 0.5.0-beta.16.140（文件详情卡圆角 · 2026-11-08）
 
 **样式**
@@ -119,6 +174,7 @@ Beta.17 汇总见 `方案与设计/工作台插件/release/RELEASE-v0.5.0-beta.1
 - 深色/浅色 token 适配；文件页三视图与详情栏内部布局不变。
 
 **测试**：tsc 0 · build 0。
+
 ## 0.5.0-beta.16.139（集群页控制器卡 · 2026-11-08）
 
 **新增**
@@ -126,6 +182,7 @@ Beta.17 汇总见 `方案与设计/工作台插件/release/RELEASE-v0.5.0-beta.1
 - 401/403 → 整卡隐藏；单端点失败只让对应格显示「—」；`dev` 版本标注「镜像未注入版本」。
 
 **测试**：tsc 0 · build 0。
+
 ## 0.5.0-beta.16.138（文件树高亮修复 · 2026-11-08）
 
 **修复**
@@ -134,6 +191,7 @@ Beta.17 汇总见 `方案与设计/工作台插件/release/RELEASE-v0.5.0-beta.1
 - 空白点击提升到页面根容器，详情栏（aside）内点击不误清。
 
 **测试**：tsc 0 · build 0。
+
 ## 0.5.0-beta.16.137（文件页收口 · 团队设置 UI · 模块更新/桥安装 · 2026-11-08）
 
 **文件管理**
@@ -170,6 +228,7 @@ English version: [CHANGELOG-en.md](CHANGELOG-en.md)
 - `RoomChatTurnParts.tsx` 抽出 TurnHeader/日期分隔/未读线，与消息组首行共用同一实现。
 
 **测试**：pytest 738 · vitest 394 · `tsc` 0 · build 0。
+
 ## 0.5.0-beta.16.134（思考折叠/文件二批/检查点卡/同步触发 · 2026-11-07）
 
 **新增**
@@ -179,6 +238,7 @@ English version: [CHANGELOG-en.md](CHANGELOG-en.md)
 - 同步：宿主 `watchfiles` 监听 `files/**`（2s 去抖）、Agent 回合结束触发、关机 ≤10s 小文件 flush、`sync_paused` 暂停开关（API+UI），优先级 手动>agent_stop>watch>定时。
 
 **测试**：pytest 738 · vitest 373 · `tsc` 0 · build 0。
+
 ## 0.5.0-beta.16.133（聊天 DB/文件 DnD/媒体灯箱/同步背压/管理灯/Tracing/语音 · 2026-11-07）
 
 **新增**
@@ -194,6 +254,7 @@ English version: [CHANGELOG-en.md](CHANGELOG-en.md)
 - `clampPan` -0 归一；聊天写库失败不污染内存窗口（失败静默且可重试）。
 
 **测试**：pytest 728 · vitest 314 · `tsc` 0 · build 0。
+
 ## 0.5.0-beta.16.132（mark-read 422 修复 · 2026-11-07）
 
 **修复**
@@ -201,6 +262,7 @@ English version: [CHANGELOG-en.md](CHANGELOG-en.md)
 - 同时保留 16.131 的 `Content-Type: application/json` 默认（其他 POST 少头时不再 422）。
 
 **测试**：pytest 681 · vitest 222 · build 0。
+
 ## 0.5.0-beta.16.130（#1544/#1545 适配 · 2026-11-07）
 
 **新增/适配**
@@ -211,6 +273,7 @@ English version: [CHANGELOG-en.md](CHANGELOG-en.md)
 - sync/status 调用不变（形状仍五字段，适配 #1545 元数据实现）。
 
 **测试**：pytest 680 · vitest 219 · `tsc` 0 · build 0。
+
 ## 0.5.0-beta.16.129（双地址空槽修复 · 2026-11-07）
 
 **修复**
@@ -218,6 +281,7 @@ English version: [CHANGELOG-en.md](CHANGELOG-en.md)
 - 凭据按槽位继承不变（`***` 占位仍取旧秘密），位置不迁移。
 
 **测试**：pytest 672 · vitest 213 · build 0。
+
 ## 0.5.0-beta.16.127（地址协议识别 · 2026-11-07）
 
 **修复**
@@ -228,6 +292,7 @@ English version: [CHANGELOG-en.md](CHANGELOG-en.md)
 **依据**：浏览器地址栏 HTTPS-first（Chrome/Edge/Firefox）、curl `--proto-default https`、nginx 对 TLS 端口收明文返回 400；探测结果按 host:port 缓存 10 分钟。
 
 **测试**：pytest 9（新增协议解析）+ vitest 213 + `tsc` 0 + build 0。
+
 ## 0.5.0-beta.16.126（R4 静态 a11y 门 · 2026-11-07）
 
 **新增**
@@ -235,6 +300,7 @@ English version: [CHANGELOG-en.md](CHANGELOG-en.md)
 - 关键页修复：工作流看板（BoardView / blocks / panels）、文件区（FilesSection）、Worker 详情（WorkerDetailPane）、同步设置弹窗补 aria-label / 键盘可达性。
 
 **测试**：vitest 211 passed · `tsc --noEmit` 0 · `npm run build` 0。
+
 ## 0.5.0-beta.16.125（修复模块更新崩溃 · 2026-11-07）
 
 **修复**
@@ -243,6 +309,7 @@ English version: [CHANGELOG-en.md](CHANGELOG-en.md)
 - `moduleEntryVersions()` 增加对象 map 兜底；新增真实 beta 形状的回归测试（对象 modules + 对象 versions + bundle pluginId）。
 
 **测试**：vitest 198 passed · `tsc --noEmit` 0 · `npm run build` 0。
+
 ## 0.5.0-beta.16.124（千锻工作台重构 · 2026-11-07）
 
 **变更**
@@ -252,6 +319,7 @@ English version: [CHANGELOG-en.md](CHANGELOG-en.md)
 - 删除无挂载的 `CrdManage.tsx` 与 `ModuleUpdatesPanel` 转发壳；CRD 建队折叠区与行操作保持不变。
 
 **测试**：vitest 195 passed · `tsc --noEmit` 0 · `npm run build` 0。
+
 ## 0.5.0-beta.16.123（2026-11-07 · 上传队列 / 树视图批量）
 
 **新增**

@@ -20,12 +20,13 @@ from pathlib import Path
 import pytest
 
 from agentteams_connector import config as config_mod
+from agentteams_connector import export_envelope
 from agentteams_connector import selfcheck as selfcheck_mod
 from agentteams_connector.router import build_router
 
-# 完整备份门密码（import 恢复通道 P0 门控）——测试先设密码 + 带头。
+# 每次导出的密码（v4 自包含信封；import 恢复通道须同一密码）。
 _EXPORT_PW = "audit-export-pw-123"
-_EXPORT_HDR = {"X-Export-Password": _EXPORT_PW}
+_EXPORT_HDR = {"X-AT-Export-Password": _EXPORT_PW}
 
 
 @pytest.fixture()
@@ -279,15 +280,20 @@ def test_put_config_force_persist_409_then_import_recovers(client, tmp_config):
     )
     assert r.status_code == 409
     # 恢复通道=import（绕过 update_config 守卫，自带备份回滚点）。
-    # P0 门控：先设门密码，import 带头。
-    config_mod.set_export_password(_EXPORT_PW)
+    # v4 自包含信封：本次密码加密导出的配置，import 同密码解密。
     r2 = client.post(
         "/config/import",
-        json={
-            "address_mode": "wan",
-            "admin_password": "recovered",
-            "controller_urls": [],
-        },
+        json=export_envelope.build_envelope(
+            _EXPORT_PW,
+            json.dumps(
+                {
+                    "address_mode": "wan",
+                    "admin_password": "recovered",
+                    "controller_urls": [],
+                },
+                ensure_ascii=False,
+            ),
+        ),
         headers=_EXPORT_HDR,
     )
     assert r2.status_code == 200

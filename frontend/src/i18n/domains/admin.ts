@@ -36,7 +36,8 @@ export const adminDict: Record<string, { en: string; zh?: string }> = {
   // ── 第八批：集群负载（可选模块）──
   "集群负载": { en: "Cluster Load" },
   "首页": { en: "Home" },
-  "AgentTeams 工作台": { en: "AgentTeams QwenPaw Workbench" },
+  "AT工作台": { en: "AgentTeams Workbench" },
+  "AgentTeams 工作台": { en: "AgentTeams Workbench" },
   "团队协作总览": { en: "Team Overview" },
   "打开群聊": { en: "Open Chat" },
   "有 {n} 条未读": { en: "{n} unread" },

@@ -845,10 +845,6 @@ export default function TeamSection({ nav, cols, data, variant }: ManageSectionP
     useCallerLevel({ admin: data.admin, myUserId: data.myUserId, hasToken: data.hasToken }),
   );
 
-  // 列表态右栏留空（用户明确要求）——四栏下右栏改显引导不留空。
-  // hooks 之后才允许提前返回。
-  if (variant === "right" && nav.teamView === "list" && cols !== 4) return null;
-
   // ── Manager zone (team management top) ──
 
 
@@ -870,6 +866,10 @@ export default function TeamSection({ nav, cols, data, variant }: ManageSectionP
       />
     );
   }, [nav.selectedManager, data.admin, data.onRefreshAdmin, data.hasToken, data.onDm]);
+
+  // 列表态右栏留空（用户明确要求）——四栏下右栏改显引导不留空。
+  // hooks 之后才允许提前返回（mgrDetailPane useMemo 必须在早退之前）。
+  if (variant === "right" && nav.teamView === "list" && cols !== 4) return null;
 
   // Manager 行：和团队并列在列表里（"一个等级"）。
 

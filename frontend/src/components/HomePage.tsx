@@ -373,7 +373,7 @@ function HomePage(props: HomePageProps) {
               alt=""
               style={{ verticalAlign: "-3px", marginRight: 4 }}
             />
-            {tr("AgentTeams 工作台")}
+            {tr("AT工作台")}
           </div>
           {/* 身份行——当前账号 + Controller 视图级别（多账号/双模式
  时一眼看清看的是谁的数据；L2 只看到授权团队，L1 全量）。 */}

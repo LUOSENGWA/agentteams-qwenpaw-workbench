@@ -105,6 +105,11 @@ async def console_try_relogin(cfg: Dict[str, Any]) -> Optional[str]:
  降级，行为不回退旧版）。
  """
     global _console_last_relogin_attempt
+    # 统一入口模式：Higress Console 旧凭据被忽略——不自动重登。
+    from .config_entries import is_single_entry  # noqa: PLC0415
+
+    if is_single_entry(cfg):
+        return None
     if not _console_relogin_allowed():
         return None
     async with _console_relogin_lock:
@@ -551,6 +556,7 @@ from .router_models import (  # noqa: E402
     SearchRequest,
     TokenValidationError,
     VerifyAdminRequest,
+    VerifyEntryRequest,
     _ADDRESS_ENTRY_LISTS,
     _CONFIG_KEY_TYPES,
     _SECRET_FIELDS_TOP,
