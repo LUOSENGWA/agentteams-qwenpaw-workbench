@@ -130,3 +130,104 @@ def test_set_current_only_points_to_existing(monkeypatch, tmp_path):
     assert accounts_store.listed()["current"] == first
     assert accounts_store.set_current("acct-missing") is False
     assert accounts_store.listed()["current"] == first
+
+
+def test_upsert_current_stores_matrix_session_and_redacts(monkeypatch, tmp_path):
+    _write_cfg(monkeypatch, tmp_path, {
+        "entry_url": LAN,
+        "admin_username": "admin",
+        "admin_password": "pw",
+        "matrix": {
+            "user_id": "@admin:hs",
+            "access_token": "tok-abc",
+            "device_id": "DEV1",
+        },
+    })
+    accounts_store.upsert_current(config_mod.load_config())
+    acc = accounts_store.listed()["accounts"][0]
+    assert acc["matrix_access_token"] == "***"
+    assert acc["matrix_user_id"] == "@admin:hs"
+    raw = json.loads(
+        (tmp_path / "agentteams-qwenpaw-workbench" / "accounts.json").read_text(encoding="utf-8")
+    )
+    assert raw["accounts"][0]["matrix_access_token"] == "tok-abc"
+    assert raw["accounts"][0]["matrix_device_id"] == "DEV1"
+
+
+def test_upsert_current_keeps_cached_session_without_config_token(monkeypatch, tmp_path):
+    _write_cfg(monkeypatch, tmp_path, {
+        "entry_url": LAN,
+        "admin_username": "admin",
+        "admin_password": "pw",
+        "matrix": {"user_id": "@admin:hs", "access_token": "tok-abc"},
+    })
+    accounts_store.upsert_current(config_mod.load_config())
+    # 新配置没带矩阵会话（只是保存了其他字段）→ 保留该账号缓存会话。
+    _write_cfg(monkeypatch, tmp_path, {
+        "entry_url": LAN, "admin_username": "admin", "admin_password": "pw"
+    })
+    accounts_store.upsert_current(config_mod.load_config())
+    raw = json.loads(
+        (tmp_path / "agentteams-qwenpaw-workbench" / "accounts.json").read_text(encoding="utf-8")
+    )
+    assert raw["accounts"][0]["matrix_access_token"] == "tok-abc"
+
+
+def test_activate_reuses_cached_session_without_login(monkeypatch, tmp_path):
+    _write_cfg(monkeypatch, tmp_path, {
+        "entry_url": LAN,
+        "admin_username": "admin",
+        "admin_password": "pw",
+        "matrix": {"user_id": "@admin:hs", "access_token": "tok-1", "device_id": "D1"},
+    })
+    first = accounts_store.upsert_current(config_mod.load_config())
+    _write_cfg(monkeypatch, tmp_path, {
+        "entry_url": LAN,
+        "admin_username": "other",
+        "admin_password": "pw2",
+        "matrix": {"user_id": "@other:hs", "access_token": "tok-2"},
+    })
+    from agentteams_connector import entry_auth
+
+    calls = {}
+
+    async def fake_session(cfg_arg, force=False):
+        calls["force"] = force
+        calls["cfg"] = cfg_arg
+        return {"ok": True, "logged_in": False, "reused_session": True}
+
+    monkeypatch.setattr(entry_auth, "ensure_admin_session", fake_session)
+    res = asyncio.run(accounts_store.activate(first))
+    assert res["ok"] is True
+    assert res["sessionReused"] is True
+    assert calls["force"] is False
+    assert calls["cfg"]["admin_username"] == "admin"
+    assert calls["cfg"]["matrix"]["access_token"] == "tok-1"
+    assert config_mod.load_config()["matrix"]["access_token"] == "tok-1"
+
+
+def test_activate_login_path_uses_force_and_no_verify(monkeypatch, tmp_path):
+    _write_cfg(monkeypatch, tmp_path, {
+        "entry_url": LAN, "admin_username": "admin", "admin_password": "pw"
+    })
+    first = accounts_store.upsert_current(config_mod.load_config())
+    second = accounts_store.upsert_current({
+        "entry_url": WAN, "admin_username": "other", "admin_password": "pw2"
+    }, label="second")
+    from agentteams_connector import entry_auth
+
+    calls = {}
+
+    async def fake_session(cfg_arg, force=False):
+        calls["force"] = force
+        return {"ok": True, "logged_in": True}
+
+    async def forbidden_verify(*args, **kwargs):
+        raise AssertionError("activate must not double-login through verify_entry")
+
+    monkeypatch.setattr(entry_auth, "ensure_admin_session", fake_session)
+    monkeypatch.setattr(entry_auth, "verify_entry", forbidden_verify)
+    res = asyncio.run(accounts_store.activate(second))
+    assert res["ok"] is True
+    assert calls["force"] is True
+    assert accounts_store.listed()["current"] == second

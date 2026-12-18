@@ -1,3 +1,10 @@
+## 0.5.2-beta9.361（2026-12-18）：账号切换免重登（缓存每账号 Matrix 会话）+ 不再双重登录
+
+- 账号档案新增 `matrix_user_id`/`matrix_access_token`/`matrix_device_id`（GET /accounts 对 token 脱敏为 `***`）；切换账号时若该账号缓存会话仍匹配用户名，直接用会话验证，**不再密码登录**（对齐鸿蒙 A2「切换不重登」）；会话缺失/失效才走一次登录，并把新会话回写该账号档案。
+- 切换不再先 `verify_entry` 再 `ensure_admin_session(force)`（旧流程失败时一次切换会打两次登录，容易触发 Matrix 429）；现在只登录一次，失败回滚入口/账密/会话字段，当前账号保持原样。
+- 保存该账号配置但没带会话时，保留已缓存会话（不无谓清空）。切换成功响应新增 `sessionReused`。
+- 测试：后端全量 **1025 passed**（新增 4 例：会话存取脱敏、保留缓存会话、免登录切换、强制登录单次）；前端 node 233/233；a11y 13/13；tsc；i18n；build。
+
 ## 0.5.2-beta9.360（2026-12-18）：切换账号后配置页跟随预填（账号 + 服务器 + 每槽认证 + 地址模式）
 
 - 设置页回填键从「仅 `matrix.user_id`」扩为「`user_id` + `entry_url` + `entry_url_wan` + `address_mode` + `admin_username` + `config_schema` + 每槽认证方式/用户名」（`lib/settingsBackfill.ts`，纯函数 + 2 例 node 测试）——切换账号（含同用户名跨服务器）或换入口/认证方式后，配置页重新预填当前账号与服务器信息（入口双槽、地址模式、每槽认证、Matrix 账号、密码占位符）。

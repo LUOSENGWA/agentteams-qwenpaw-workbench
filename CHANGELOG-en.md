@@ -1,3 +1,10 @@
+## 0.5.2-beta9.361 (2026-12-18): account switch reuses cached Matrix session; no double login
+
+- Account records now keep `matrix_user_id` / `matrix_access_token` / `matrix_device_id` (token redacted as `***` in GET /accounts). Switching reuses the account's cached session when it still matches the username, so no password login is made (aligned with Harmony A2 "no re-login on switch"); only a missing/invalid session falls back to one login, and the new session is written back to the account record.
+- Switching no longer calls `verify_entry` and then `ensure_admin_session(force)` (the old flow could perform two logins per switch and provoke Matrix 429). It logs in at most once; on failure it rolls back entry/credentials/session fields so the current account stays unchanged.
+- Saving the account config without a session token keeps the cached session. The switch response adds `sessionReused`.
+- Tests: full backend **1025 passed** (4 new: session storage/redaction, cached-session preservation, login-free switch, single forced login); frontend node 233/233; a11y 13/13; tsc; i18n; build.
+
 ## 0.5.2-beta9.360 (2026-12-18): settings page re-prefills after account switch (account + server + per-slot auth + address mode)
 
 - The settings backfill key is now `user_id + entry_url + entry_url_wan + address_mode + admin_username + config_schema + per-slot auth type/username` (pure helper `lib/settingsBackfill.ts` plus 2 node tests) instead of `matrix.user_id` alone — after switching accounts (including same username on another server) or changing entry/auth, the settings page re-prefills the current account and server info (entry slots, address mode, per-slot auth, Matrix account, password placeholder).
