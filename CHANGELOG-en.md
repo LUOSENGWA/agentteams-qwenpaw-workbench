@@ -1,3 +1,9 @@
+## 0.5.2-beta9.360 (2026-12-18): settings page re-prefills after account switch (account + server + per-slot auth + address mode)
+
+- The settings backfill key is now `user_id + entry_url + entry_url_wan + address_mode + admin_username + config_schema + per-slot auth type/username` (pure helper `lib/settingsBackfill.ts` plus 2 node tests) instead of `matrix.user_id` alone — after switching accounts (including same username on another server) or changing entry/auth, the settings page re-prefills the current account and server info (entry slots, address mode, per-slot auth, Matrix account, password placeholder).
+- Verified in-session on QP003: `l2-tester` → `admin@qp002` → Matrix account becomes `admin`, identity shows `@admin` (L1); switching back restores `l2-tester`; 0 page errors.
+- Tests: frontend node 233/233 (2 new); a11y 13/13; tsc rc0; i18n gate; build OK.
+
 ## 0.5.2-beta9.359 (2026-12-18): show "—" for zero-value health report timestamps
 
 - When a Worker/Manager health report has the Go zero `checked_at` (`0001-01-01T00:00:00Z`, e.g. Manager `missing_report`), show `—` instead of the meaningless date.

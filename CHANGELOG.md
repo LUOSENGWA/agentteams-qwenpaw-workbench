@@ -1,3 +1,9 @@
+## 0.5.2-beta9.360（2026-12-18）：切换账号后配置页跟随预填（账号 + 服务器 + 每槽认证 + 地址模式）
+
+- 设置页回填键从「仅 `matrix.user_id`」扩为「`user_id` + `entry_url` + `entry_url_wan` + `address_mode` + `admin_username` + `config_schema` + 每槽认证方式/用户名」（`lib/settingsBackfill.ts`，纯函数 + 2 例 node 测试）——切换账号（含同用户名跨服务器）或换入口/认证方式后，配置页重新预填当前账号与服务器信息（入口双槽、地址模式、每槽认证、Matrix 账号、密码占位符）。
+- 实测（QP003 单页会话内切换）：`l2-tester` → `admin@qp002` → Matrix 账号变 `admin`、当前身份 `@admin`（L1）；切回 `l2-tester` 恢复；0 page errors。
+- 测试：前端 node 233/233（新增 2 例）；a11y 13/13；tsc rc0；i18n 门通过；build OK。
+
 ## 0.5.2-beta9.359（2026-12-18）：健康报告零值时间显示为 «—»
 
 - Worker/Manager 健康报告 `checked_at` 为 Go 零值（`0001-01-01T00:00:00Z`，如 Manager `missing_report`）时显示 `—`，不显示无意义日期。

@@ -2,6 +2,7 @@ import type * as ReactNS from "react";
 
 import { normalizeHttpUrl } from "../lib/httpUrl";
 import { validateEntryDraft } from "../lib/entryDraft";
+import { settingsBackfillKey } from "../lib/settingsBackfill";
 import {
   clearExportPassword,
   entryUrl,
@@ -528,11 +529,9 @@ export function useSettingsTabCore({
   const backfillKeyRef = React.useRef<string>("");
   React.useEffect(() => {
     if (!config) return;
-    const uid =
-      ((config.matrix as { user_id?: string } | undefined)?.user_id as
-        | string
-        | undefined) || "";
-    const key = uid || "__not-logged-in__";
+    // 回填键覆盖账号 + 服务器 + 认证方式：切换账号（即使同用户名跨服务器）
+    // 或换入口/认证后，配置页会重新预填当前账号与服务器信息。
+    const key = settingsBackfillKey(config);
     if (backfillKeyRef.current === key) return;
     backfillKeyRef.current = key;
     setMatrixLan(entryUrl(config.matrix_homeservers?.[0]));
