@@ -1,3 +1,11 @@
+## 0.5.2-beta9.386 (2026-12-19): Draft attachment preview and active-run media steer (Dashboard #355 alignment)
+
+- Local files selected or dropped now enter a draft attachment rail first instead of uploading immediately; images show thumbnails, while text/PDF/PPT files can be previewed locally through FilePreview and removed individually before sending.
+- Sending uploads and posts attachments before text/file references; active runs receive direct or group media steer control only when `steerMedia` / `group_steer_media` is advertised, and the draft is retained when file delivery fails.
+- FilePreview now reads local `File` objects directly without requiring an uploaded mxc/HTTP URL; download actions are hidden for local drafts.
+- Sends are locked while in flight so repeated Enter cannot duplicate uploads; partial success or concurrently added drafts remove only files actually sent, while failures remain staged; group media steer requires both `group_steer` and `group_steer_media`, and replies must belong to the active run.
+- Tests: tsc; `node --test tests/*.test.mts` **274/274**; new media-steer/reply-target and image-classification cases; default vitest gate 8/8; a11y 13/13; i18n `DICT=4339 missing=0 duplicate=0`; vite build (848 modules).
+
 ## 0.5.2-beta9.385 (2026-12-18): Worker failure redaction and external-control coverage + member refresh cache race
 
 - Completed the Dashboard #367 slice: `retrying` / `create_failed` no longer expose raw registry `message` values, only safe image-pull summaries; external-control restrictions now cover Worker detail, runtime config panels, team-list ensure-ready, and the standalone Worker model dialog so toast links or other entry points cannot bypass them.

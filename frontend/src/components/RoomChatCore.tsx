@@ -26,6 +26,8 @@ import {
   getDirectExecution,
   getGroupExecutions,
   groupControl,
+  groupMediaSteerTargets,
+  groupReplyMediaTarget,
   groupSteerTargets,
   groupStopTarget,
 } from "../lib/executionControl";
@@ -64,6 +66,7 @@ import {
   buildHitlTimelineState,
   type HitlTimelineEvent,
 } from "../lib/runtimeHitl";
+import type { DraftAttachment } from "./RoomChatDraftAttachments";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -162,6 +165,9 @@ export function useRoomChatCore(props: RoomChatProps) {
   }, [room?.name]);
   const [fileRefs, setFileRefs] = React.useState<FileRef[]>([]);
   const [refPickerOpen, setRefPickerOpen] = React.useState(false);
+  const [draftAttachments, setDraftAttachments] = React.useState<DraftAttachment[]>([]);
+  const draftAttachmentSeq = React.useRef(0);
+  const sendInFlight = React.useRef(false);
   // 编辑模式（Element 同款——banner「正在编辑此消息」+
   // 输入框预填原文；发送=m.replace 替换，Esc/✕ 取消）。
   const [editing, setEditing] = React.useState<{
@@ -169,6 +175,22 @@ export function useRoomChatCore(props: RoomChatProps) {
     sender: string;
     body: string;
   } | null>(null);
+  const addDraftAttachments = React.useCallback((files: File[]) => {
+    if (!files.length || editing || !onSendFiles || !canSend || sendInFlight.current) return;
+    setDraftAttachments((prev) => [
+      ...prev,
+      ...files.map((file) => ({
+        id: `draft-${Date.now()}-${++draftAttachmentSeq.current}`,
+        file,
+      })),
+    ]);
+  }, [editing, onSendFiles, canSend]);
+  const removeDraftAttachment = React.useCallback((id: string) => {
+    setDraftAttachments((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+  React.useEffect(() => {
+    if (editing) setDraftAttachments([]);
+  }, [editing]);
   // 重命名（Element 同款）+ 权限诊断。
   const [renameOpen, setRenameOpen] = React.useState(false);
   const [renameValue, setRenameValue] = React.useState("");
@@ -609,6 +631,7 @@ export function useRoomChatCore(props: RoomChatProps) {
   React.useEffect(() => {
     setFileRefs([]);
     setRefPickerOpen(false);
+    setDraftAttachments([]);
   }, [room?.room_id]);
 
   // AT 1.3.0 执行控制：1:1 直聊（com.agentteams.control）与群聊
@@ -635,77 +658,151 @@ export function useRoomChatCore(props: RoomChatProps) {
 
   const handleSend = React.useCallback(async () => {
     const text = draft.trim();
-    // #87：纯引用消息（无文本）也可发——空文本 + 无引用才拦截。
-    if (!text && fileRefs.length === 0) return;
+    const attachments = draftAttachments;
+    // #87：纯引用/纯附件也可发——文本、引用、附件都空才拦截。
+    if (!text && fileRefs.length === 0 && attachments.length === 0) return;
+    if (sendInFlight.current) return;
+    const hasMessage = !!text || fileRefs.length > 0;
+    const sendMessage = onSend;
+    const sendFiles = onSendFiles;
+    if (hasMessage && !sendMessage) return;
+    if (attachments.length > 0 && !sendFiles) return;
     // 编辑模式优先（发送=m.replace 替换，不走新消息链）。
     if (editing) {
       if (!onSendEdit) return;
-      const target = editing;
+      sendInFlight.current = true;
       try {
-        await onSendEdit(target.event_id, text);
-        setDraft("");
+        await onSendEdit(editing.event_id, text);
+        setDraft((prev) => (prev.trim() === text ? "" : prev));
         setEditing(null);
       } catch {
         /* 编辑失败保留草稿和编辑态 */
+      } finally {
+        sendInFlight.current = false;
       }
       return;
     }
-    if (!onSend) return;
-    const replying = replyTo;
-    const refs = fileRefs.length ? fileRefs : undefined;
-    // steer：/ 开头 = 普通命令/斜杠命令，不抢占执行；1:1 房间优先直控；
-    // 群聊仅在 @ 到可 steer 的活跃 Agent（或房间只有唯一 Agent）时附带。
-    let controlExtra: Record<string, unknown> | undefined;
-    if (text && !text.startsWith("/")) {
-      if (directExecution && directExecutionActive(directExecution)) {
-        controlExtra = {
-          [CONTROL_KEY]: executionControl(directExecution, "steer"),
-        };
-      } else if (groupExecutions.size > 0 && room) {
-        const mentions = detectMentions(text, room.members);
-        const singleTarget =
-          !mentions.length && workerMxids?.size === 1
-            ? Array.from(groupExecutions.keys())
-            : [];
-        const targets = groupSteerTargets(
-          groupExecutions,
-          mentions.length ? mentions : singleTarget,
+    sendInFlight.current = true;
+    try {
+      if (attachments.length > 0 && sendFiles) {
+        let mediaExtra:
+          | Record<string, unknown>
+          | (() => Record<string, unknown> | undefined)
+          | undefined;
+        if (directExecution && directExecutionActive(directExecution)) {
+          if (directExecution.steerMedia) {
+            mediaExtra = {
+              [CONTROL_KEY]: executionControl(directExecution, "steer"),
+            };
+          }
+        } else if (groupExecutions.size > 0 && room) {
+          let targets;
+          if (replyTo) {
+            const replyTarget = groupReplyMediaTarget(
+              groupExecutions,
+              messages,
+              replyTo,
+            );
+            targets = replyTarget ? [replyTarget] : undefined;
+          } else if (workerMxids?.size === 1) {
+            targets = groupMediaSteerTargets(
+              groupExecutions,
+              Array.from(groupExecutions.keys()),
+            );
+          }
+          if (targets) {
+            mediaExtra = () => ({
+              [GROUP_CONTROL_EVENT]: groupControl("steer", targets),
+            });
+          }
+        }
+        let result;
+        try {
+          result = await sendFiles(
+            attachments.map((item) => item.file),
+            mediaExtra,
+          );
+        } catch {
+          return;
+        }
+        if (result === false) return;
+        const sentFiles =
+          result && typeof result === "object"
+            ? result.sentFiles
+            : attachments.map((item) => item.file);
+        const sentSet = new Set(sentFiles);
+        setDraftAttachments((prev) =>
+          prev.filter((item) => !sentSet.has(item.file)),
         );
-        if (targets) {
+      }
+      if (!hasMessage) {
+        setReplyTo(null);
+        setReadTs(Date.now());
+        stick.pinToBottom();
+        return;
+      }
+      if (!sendMessage) return;
+      const replying = replyTo;
+      const refs = fileRefs.length ? fileRefs : undefined;
+      // steer：/ 开头 = 普通命令/斜杠命令，不抢占执行；1:1 房间优先直控；
+      // 群聊仅在 @ 到可 steer 的活跃 Agent（或房间只有唯一 Agent）时附带。
+      let controlExtra: Record<string, unknown> | undefined;
+      if (text && !text.startsWith("/")) {
+        if (directExecution && directExecutionActive(directExecution)) {
           controlExtra = {
-            [GROUP_CONTROL_EVENT]: groupControl("steer", targets),
+            [CONTROL_KEY]: executionControl(directExecution, "steer"),
           };
+        } else if (groupExecutions.size > 0 && room) {
+          const mentions = detectMentions(text, room.members);
+          const singleTarget =
+            !mentions.length && workerMxids?.size === 1
+              ? Array.from(groupExecutions.keys())
+              : [];
+          const targets = groupSteerTargets(
+            groupExecutions,
+            mentions.length ? mentions : singleTarget,
+          );
+          if (targets) {
+            controlExtra = {
+              [GROUP_CONTROL_EVENT]: groupControl("steer", targets),
+            };
+          }
         }
       }
-    }
-    try {
-      await onSend(
-        text,
-        replying || undefined,
-        undefined,
-        refs,
-        controlExtra,
-      );
-      setDraft("");
-      setReplyTo(null);
-      setFileRefs([]);
-      // 自己发的消息不算"新消息"——未读线随发送下移。
-      setReadTs(Date.now());
-      // 滚动到底部（instant；其后 DOM 增高的收敛由 stick hook 跟随）。
-      stick.pinToBottom();
-    } catch {
-      /* {tr("发送失败")}保留草稿与已选引用 */
+      try {
+        await sendMessage(
+          text,
+          replying || undefined,
+          undefined,
+          refs,
+          controlExtra,
+        );
+        setDraft((prev) => (prev.trim() === text ? "" : prev));
+        setReplyTo(null);
+        setFileRefs([]);
+        // 自己发的消息不算"新消息"——未读线随发送下移。
+        setReadTs(Date.now());
+        // 滚动到底部（instant；其后 DOM 增高的收敛由 stick hook 跟随）。
+        stick.pinToBottom();
+      } catch {
+        /* {tr("发送失败")}保留草稿与已选引用 */
+      }
+    } finally {
+      sendInFlight.current = false;
     }
   }, [
     draft,
     fileRefs,
+    draftAttachments,
     onSend,
+    onSendFiles,
     onSendEdit,
     replyTo,
     editing,
     directExecution,
     groupExecutions,
     room,
+    messages,
     workerMxids,
   ]);
 
@@ -1547,6 +1644,9 @@ export function useRoomChatCore(props: RoomChatProps) {
     setDraft,
     fileRefs,
     setFileRefs,
+    draftAttachments,
+    addDraftAttachments,
+    removeDraftAttachment,
     refPickerOpen,
     setRefPickerOpen,
     editing,

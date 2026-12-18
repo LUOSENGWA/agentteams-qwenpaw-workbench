@@ -1,3 +1,11 @@
+## 0.5.2-beta9.386（2026-12-19）：聊天草稿附件预览与活动执行媒体 steer（Dashboard #355 对齐）
+
+- 本地文件选择/拖拽先进入草稿附件栏，不再即时上传；图片显示缩略图，文本/PDF/PPT 可通过现有 FilePreview 本地预览，发送前可单独移除。
+- 发送时先上传并发送附件，再发送文本/引用；活动执行中按 `steerMedia`（直聊）或 `group_steer_media`（群聊）能力附带 direct/group media steer 控制，文件发送失败时保留草稿。
+- FilePreview 支持直接读取本地 `File`，不依赖已上传的 mxc/HTTP 地址；本地草稿预览隐藏下载按钮。
+- 发送期间加锁，避免重复 Enter 重复上传；部分成功或并发新增只移除实际发送的文件，失败草稿保留；群聊 media steer 同时要求 `group_steer` + `group_steer_media` 且回复属于当前 run。
+- 测试：tsc 0；`node --test tests/*.test.mts` **274/274**；新增 `execution-control` 媒体 steer/回复目标用例与 `attachment-file` 图片判定用例；默认 vitest 门 8/8；a11y 13/13；i18n `DICT=4339 缺=0 重=0`；vite build（848 modules）。
+
 ## 0.5.2-beta9.385（2026-12-18）：Worker 失败信息脱敏与外部管理门控补齐 + 成员刷新缓存竞态
 
 - Dashboard #367 对齐补齐：`retrying` / `create_failed` 不再展示原始 registry `message`，仅保留安全的镜像拉取摘要；失败/外部管理限制覆盖 Worker 详情、运行配置面板、团队列表的 ensure-ready 与独立 Worker 模型弹窗，避免通过 toast 链接或其它入口绕过。

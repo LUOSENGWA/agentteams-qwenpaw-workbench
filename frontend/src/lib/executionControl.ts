@@ -245,6 +245,41 @@ export function groupSteerTargets(
   return targets.length ? targets : undefined;
 }
 
+/** File/image steering is a narrower capability than text steering. */
+export function groupMediaSteerTargets(
+  active: Map<string, GroupExecution>,
+  mentions: string[],
+): GroupTarget[] | undefined {
+  const targets: GroupTarget[] = [];
+  for (const agent of new Set(mentions)) {
+    const run = active.get(agent);
+    if (!run?.steer || !run.steerMedia) return undefined;
+    targets.push({ agent_id: agent, run_id: run.run_id });
+  }
+  return targets.length ? targets : undefined;
+}
+
+/** A replied message can steer media only when it belongs to the active run. */
+export function groupReplyMediaTarget(
+  active: Map<string, GroupExecution>,
+  messages: ExecutionMessageLike[],
+  reply: { event_id: string; sender: string } | undefined,
+): GroupTarget | undefined {
+  if (!reply) return undefined;
+  const run = active.get(reply.sender);
+  if (!run?.steer || !run.steerMedia) return undefined;
+  const source = messages.find((message) => message.event_id === reply.event_id);
+  if (!source) return undefined;
+  const candidates = [
+    reply.event_id,
+    source.event_id,
+    source.execution?.runId,
+    source.execution?.messageRunId,
+  ].filter((value): value is string => Boolean(value));
+  if (!candidates.includes(run.messageRunId)) return undefined;
+  return { agent_id: run.agent_id, run_id: run.run_id };
+}
+
 export function groupStopTarget(
   active: Map<string, GroupExecution>,
   agentId: string,

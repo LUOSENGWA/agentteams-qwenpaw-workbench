@@ -9,6 +9,8 @@ import {
   getDirectExecution,
   getGroupExecutions,
   groupControl,
+  groupMediaSteerTargets,
+  groupReplyMediaTarget,
   groupSteerTargets,
   groupStopTarget,
   parseAgentExecution,
@@ -129,6 +131,68 @@ test("group steering targets require every mentioned agent to be steerable", () 
   ]);
   assert.equal(groupSteerTargets(active, [AGENT, "@other:matrix.local"]), undefined);
   assert.equal(groupSteerTargets(active, ["@other:matrix.local"]), undefined);
+});
+
+test("group media steering targets require the separate media capability", () => {
+  const textOnly = getGroupExecutions(
+    [
+      message(AGENT, signal({
+        message_run_id: "g1",
+        capabilities: ["group_steer", "group_stop"],
+        controllers: [USER],
+      }), 100),
+    ],
+    USER,
+    [AGENT],
+  );
+  assert.equal(groupMediaSteerTargets(textOnly, [AGENT]), undefined);
+  const withMedia = getGroupExecutions(
+    [
+      message(AGENT, signal({
+        message_run_id: "g2",
+        capabilities: ["group_steer", "group_stop", "group_steer_media"],
+        controllers: [USER],
+      }), 200),
+    ],
+    USER,
+    [AGENT],
+  );
+  assert.deepEqual(groupMediaSteerTargets(withMedia, [AGENT]), [
+    { agent_id: AGENT, run_id: "run-1" },
+  ]);
+  assert.equal(groupMediaSteerTargets(withMedia, [AGENT, "@other:matrix.local"]), undefined);
+});
+
+test("group media steering also requires text steering and a matching replied run", () => {
+  const mediaOnly = getGroupExecutions(
+    [
+      message(AGENT, signal({
+        message_run_id: "g-media-only",
+        capabilities: ["group_stop", "group_steer_media"],
+        controllers: [USER],
+      }), 100),
+    ],
+    USER,
+    [AGENT],
+  );
+  assert.equal(groupMediaSteerTargets(mediaOnly, [AGENT]), undefined);
+  assert.equal(groupMediaSteerTargets(mediaOnly, []), undefined);
+
+  const source = message(AGENT, signal({
+    message_run_id: "msg-source",
+    capabilities: ["group_steer", "group_stop", "group_steer_media"],
+    controllers: [USER],
+  }), 200, "msg-source");
+  const active = getGroupExecutions([source], USER, [AGENT]);
+  assert.deepEqual(
+    groupReplyMediaTarget(active, [source], { event_id: "msg-source", sender: AGENT }),
+    { agent_id: AGENT, run_id: "run-1" },
+  );
+  assert.equal(
+    groupReplyMediaTarget(active, [source], { event_id: "older-message", sender: AGENT }),
+    undefined,
+  );
+  assert.equal(groupReplyMediaTarget(active, [], { event_id: "msg-source", sender: AGENT }), undefined);
 });
 
 test("group control envelopes carry a 32-hex transaction id and stop targets are capability-gated", () => {

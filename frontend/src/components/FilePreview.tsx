@@ -68,6 +68,8 @@ export interface PreviewFile {
    * 无下载 URL 可 fetch）。有值时跳过 url fetch 管道，md/文本走现有
    * text 渲染（含内容嗅探 md 判定）。 */
   content?: string;
+  /** 草稿附件：直接读取本地 File，不上传即可预览。 */
+  localFile?: File;
 }
 
 /** fetch 回退链内部错误标记：catch 里直接重抛、不再包一层
@@ -135,7 +137,7 @@ export function FilePreview({
     // 空 url 守卫——fetch("") 会取当前页面自身（QwenPaw Console 的
     // index.html SPA 壳），「md 预览出控制台 HTML」历史缺陷故即 url 解析器对非 mxc
     // 链接回 "" 所致（见 api.ts resolveFileUrl 注释）。
-    if (!file.url && file.content === undefined) {
+    if (!file.url && file.content === undefined && !file.localFile) {
       setState({ loading: false, errorUrl: true });
       return;
     }
@@ -161,6 +163,11 @@ export function FilePreview({
     // ② http 直链裸 fetch（代抓不可用时的最后一线，同域/CORS 放行时有效）；
     // ③ 全失败 → 带细节的错误态（旧版 toast+close 静默，失败点无从查起）。
     const fetchWithFallback = async (): Promise<Response> => {
+      if (file.localFile) {
+        return new Response(file.localFile, {
+          headers: { "content-type": file.mimeType || file.localFile.type || "application/octet-stream" },
+        });
+      }
       let proxyMsg = "";
       if (file.apiPath) {
         try {
@@ -200,7 +207,7 @@ export function FilePreview({
       // mxc 媒体代理（apiPath）与正源产物一样必须 fetch blob——
       // img src 裸导航带不了鉴权头，会落 SPA 兜底（index.html 壳）或 401。
       // 直链图片同样带 apiPath（代抓）→ 此处统一 blob 路径。
-      if (file.needsFetch || file.apiPath) {
+      if (file.needsFetch || file.apiPath || file.localFile) {
         setState({ loading: true });
         void (async () => {
           try {
@@ -354,7 +361,7 @@ export function FilePreview({
       open
       title={file.name}
       footer={
-        state.errorUrl || state.error ? null : (
+        state.errorUrl || state.error || file.localFile ? null : (
           <antd.Button
             icon={<DownloadIcon />}
             // apiPath 路径（mxc/产物端点/代抓）裸 href 导航带

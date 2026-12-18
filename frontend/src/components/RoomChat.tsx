@@ -29,6 +29,12 @@ import type { AddressedSend } from "../lib/runtimeHitl";
 const host = window.QwenPaw.host;
 const React = host.React;
 
+export interface SendFilesResult {
+  sentFiles: File[];
+}
+
+export type SendFilesReturn = boolean | void | SendFilesResult;
+
 export interface RoomChatProps {
   room: TeamRoom | null;
   messages: RoomMessage[];
@@ -54,8 +60,13 @@ export interface RoomChatProps {
      * com.agentteams.group_control）；与 fileRefs 合并发送。 */
     extraContent?: Record<string, unknown>,
   ) => Promise<void> | void;
-  /** 发送文件/图片（上传 → m.file/m.image 消息）。 */
-  onSendFiles?: (files: File[]) => Promise<void> | void;
+  /** 发送文件/图片（上传 → m.file/m.image 消息）。活动执行可为每个文件生成独立控制。 */
+  onSendFiles?: (
+    files: File[],
+    extraContent?:
+      | Record<string, unknown>
+      | (() => Record<string, unknown> | undefined),
+  ) => Promise<SendFilesReturn> | SendFilesReturn;
   /** 审批命令带 @Worker（sendApprovalCommand）。
  * 群房间无 mention 的命令 Worker 收不到（QwenPaw _require_mention），
  * 审批卡按钮改走此路径而非裸 onSend 文本。 */

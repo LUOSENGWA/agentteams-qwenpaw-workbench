@@ -26,8 +26,10 @@ import {
   type WorkbenchConfig,
 } from "./api";
 import { buildFileRefsContent, type FileRef } from "./lib/file-refs";
+import { isImageAttachment } from "./lib/attachmentFile";
 import { useT } from "./i18n";
 import { detectMentions } from "./WorkbenchPageShared";
+import type { SendFilesResult } from "./components/RoomChat";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -229,25 +231,42 @@ export function useWorkbenchChatActions(ctx: WorkbenchPageActionsCtx) {
 
   // 文件发送：上传 → mxc → 发 m.file/m.image（反向交付通道）。
   const handleSendFiles = React.useCallback(
-    async (files: File[]) => {
-      if (!activeRoom || files.length === 0) return;
+    async (
+      files: File[],
+      extraContent?:
+        | Record<string, unknown>
+        | (() => Record<string, unknown> | undefined),
+    ): Promise<SendFilesResult | false> => {
+      if (!activeRoom || files.length === 0) return false;
       setSending(true);
+      const sentFiles: File[] = [];
       try {
+        const uploads: Array<{ file: File; mxc: string }> = [];
         for (const f of files) {
           const mxc = await uploadMedia(f);
-          const msgtype = f.type.startsWith("image/") ? "m.image" : "m.file";
+          uploads.push({ file: f, mxc });
+        }
+        for (const { file: f, mxc } of uploads) {
+          const msgtype = isImageAttachment(f) ? "m.image" : "m.file";
+          const extra = typeof extraContent === "function"
+            ? extraContent()
+            : extraContent;
           await sendRoomFile(activeRoom.room_id, {
             mxcUri: mxc,
             filename: f.name || "file",
             msgtype,
             mimetype: f.type,
             size: f.size,
+            extraContent: extra,
           });
+          sentFiles.push(f);
         }
         message.success(tr("已发送 {n} 个文件", { n: files.length }));
         await refreshMessages(activeRoom);
+        return { sentFiles: files };
       } catch (e) {
         message.error(e instanceof Error ? e.message : tr("文件发送失败"));
+        return sentFiles.length > 0 ? { sentFiles } : false;
       } finally {
         setSending(false);
       }

@@ -52,6 +52,7 @@ export default function RoomChatMessages(props: {
     hasMore,
     loadingMore,
     onSendFiles,
+    addDraftAttachments,
     errorNote,
     threadGroups,
     stickToBottom,
@@ -251,7 +252,7 @@ minHeight: 0 是 flex 高度链必配项（教训 #615：
                 e.preventDefault();
                 setDragOver(false);
                 const files = Array.from(e.dataTransfer?.files || []);
-                if (files.length > 0) void onSendFiles(files);
+                if (files.length > 0) addDraftAttachments(files);
               }
             : undefined
         }

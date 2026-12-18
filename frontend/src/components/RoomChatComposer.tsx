@@ -1,6 +1,7 @@
 import type * as ReactNS from "react";
 import AgentActivityTrack from "./AgentActivityTrack";
 import RoomContextUsage from "./RoomContextUsage";
+import { RoomChatDraftAttachments } from "./RoomChatDraftAttachments";
 import {
   CloseIcon,
   EditIcon,
@@ -88,6 +89,9 @@ export function RoomChatComposer(props: { p: RoomChatProps; c: RoomChatCoreState
     setDraft,
     fileRefs,
     setFileRefs,
+    draftAttachments,
+    addDraftAttachments,
+    removeDraftAttachment,
     setRefPickerOpen,
     editing,
     setEditing,
@@ -225,9 +229,9 @@ export function RoomChatComposer(props: { p: RoomChatProps; c: RoomChatCoreState
   if (!room) {
     return null;
   }
-  const composerAttachBtn = onSendFiles ? (
+  const composerAttachBtn = onSendFiles && !editing ? (
     <>
-      <WbTooltip title={tr("发送文件/图片")}>
+      <WbTooltip title={tr("添加文件/图片")}>
         <antd.Button
           type="text"
           size="small"
@@ -244,7 +248,7 @@ export function RoomChatComposer(props: { p: RoomChatProps; c: RoomChatCoreState
         onChange={(e) => {
           const files = Array.from(e.target.files || []);
           e.target.value = ""; // 重置——同一文件可再次选择
-          if (files.length) void onSendFiles(files);
+          if (files.length) addDraftAttachments(files);
         }}
       />
     </>
@@ -253,7 +257,7 @@ export function RoomChatComposer(props: { p: RoomChatProps; c: RoomChatCoreState
   // disabled（不发），不再随 draft 有无消失（旧写法 draft.trim()?…:null
   // 让空态整块消失，移动端误以为「没有发送键」）。
   // #87：有已选引用时（即使文本空）发送键可用。
-  const canComposerSend = !!(draft.trim() || fileRefs.length > 0);
+  const canComposerSend = !!(draft.trim() || fileRefs.length > 0 || draftAttachments.length > 0);
   const composerSendBtn = (
     <antd.Button
       size={narrow ? "small" : undefined}
@@ -519,6 +523,13 @@ export function RoomChatComposer(props: { p: RoomChatProps; c: RoomChatCoreState
                   );
                 })}
               </div>
+            ) : null}
+            {!editing && draftAttachments.length > 0 ? (
+              <RoomChatDraftAttachments
+                attachments={draftAttachments}
+                disabled={!!sending}
+                onRemove={removeDraftAttachment}
+              />
             ) : null}
             {/* #87 已选引用 chip 行（发送前可单个移除）——有选中才占行。 */}
             {fileRefs.length > 0 ? (
