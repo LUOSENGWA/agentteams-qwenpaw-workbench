@@ -424,6 +424,8 @@ export async function addWorkbenchAccount(body: {
   label?: string;
   entry_url?: string;
   entry_url_wan?: string;
+  entry_auth_lan?: EntryAuthWire | null;
+  entry_auth_wan?: EntryAuthWire | null;
   address_mode?: string;
   admin_username: string;
   admin_password: string;
@@ -437,9 +439,11 @@ export async function addWorkbenchAccount(body: {
   })) as AccountsResponse;
 }
 
-/** 切换到指定账号（写 config + 自动登录 + 清缓存）。 */
+/** 切换到指定账号（先验证 → 写 config + 自动登录 + 清缓存）。 */
 export async function activateWorkbenchAccount(id: string): Promise<{
   ok?: boolean;
+  switched?: boolean;
+  error?: string;
   current?: string;
   accounts?: AccountsResponse;
   login?: { ok?: boolean; error?: string | null };
@@ -448,11 +452,34 @@ export async function activateWorkbenchAccount(id: string): Promise<{
   return (await requestJson(
     `/agentteams-proxy/accounts/${encodeURIComponent(id)}/activate`,
     { method: "POST" },
-  )) as { ok?: boolean; current?: string; accounts?: AccountsResponse };
+  )) as {
+    ok?: boolean;
+    switched?: boolean;
+    error?: string;
+    current?: string;
+    accounts?: AccountsResponse;
+  };
+}
+
+/** 改账号档案（label / 密码；改密码先验证新密码可登录）。 */
+export async function updateWorkbenchAccount(
+  id: string,
+  patch: { label?: string; admin_password?: string },
+): Promise<{ ok?: boolean; error?: string; accounts?: AccountsResponse }> {
+  invalidateTags(["auth-status"]);
+  return (await requestJson(
+    `/agentteams-proxy/accounts/${encodeURIComponent(id)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    },
+  )) as { ok?: boolean; error?: string; accounts?: AccountsResponse };
 }
 
 export async function deleteWorkbenchAccount(id: string): Promise<{
   removed?: boolean;
+  reason?: string;
   current?: string;
   accounts?: AccountsResponse;
 }> {

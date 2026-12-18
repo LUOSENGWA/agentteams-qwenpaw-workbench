@@ -66,14 +66,23 @@ def test_upsert_current_updates_in_place_and_keeps_label(monkeypatch, tmp_path):
     assert data["accounts"][0]["entry_url_wan"] == WAN
 
 
-def test_remove_clears_current(monkeypatch, tmp_path):
+def test_remove_current_refused_then_other_removed(monkeypatch, tmp_path):
     _write_cfg(monkeypatch, tmp_path, {
         "entry_url": LAN, "admin_username": "admin", "admin_password": "pw"
     })
-    rec_id = accounts_store.upsert_current(config_mod.load_config())
-    res = accounts_store.remove(rec_id)
-    assert res["removed"] is True and res["current"] == ""
-    assert accounts_store.listed()["accounts"] == []
+    first = accounts_store.upsert_current(config_mod.load_config())
+    # 当前账号不允许直接移除（先切到别的账号）。
+    res = accounts_store.remove(first)
+    assert res["removed"] is False and res["reason"] == "current"
+    assert accounts_store.listed()["current"] == first
+    # 新账号成为当前后，旧账号可移除。
+    second = accounts_store.upsert_current({
+        "entry_url": WAN, "admin_username": "other", "admin_password": "pw2"
+    }, label="second")
+    assert second != first
+    res = accounts_store.remove(first)
+    assert res["removed"] is True
+    assert [a["id"] for a in accounts_store.listed()["accounts"]] == [second]
 
 
 def test_activate_switches_config_and_current(monkeypatch, tmp_path):
@@ -93,9 +102,13 @@ def test_activate_switches_config_and_current(monkeypatch, tmp_path):
     async def fake_session(cfg_arg, force=False):
         return {"ok": True, "logged_in": True}
 
+    async def fake_verify(*args, **kwargs):
+        return {"ok": True, "state": "matrix_l1", "permissionLevel": 1}
+
     from agentteams_connector import entry_auth
 
     monkeypatch.setattr(entry_auth, "ensure_admin_session", fake_session)
+    monkeypatch.setattr(entry_auth, "verify_entry", fake_verify)
     res = asyncio.run(accounts_store.activate(second))
     assert res["current"] == second
     cfg2 = config_mod.load_config()

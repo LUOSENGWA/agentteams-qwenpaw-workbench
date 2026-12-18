@@ -94,6 +94,44 @@ def _entry_candidates(base: str) -> List[str]:
     return address_candidates(base)
 
 
+async def _slot_gateway_denied(
+    candidate: str, headers: Dict[str, str], timeout: float
+) -> bool:
+    """登录 401 后归类：同一候选 + 同一请求头 GET /_matrix/client/versions。
+
+ Matrix 的 /versions 是公开端点——401/403 只可能来自网关/地址层认证
+ （例如 Caddy Basic），200 则说明请求到了 Matrix 本体（登录被判=账号问题）。
+ 探测异常一律按「不是网关拒绝」处理（保持原有账号错误口径）。
+ """
+    try:
+        async with GatedAsyncClient(timeout=timeout, verify=False) as client:
+            resp = await client.get(
+                candidate.rstrip("/") + "/_matrix/client/versions",
+                headers=headers,
+            )
+        return int(resp.status_code) in (401, 403)
+    except Exception:  # noqa: BLE001 - 探测失败不改变分类
+        return False
+
+
+def _gateway_auth_error(base: str, auth: Optional[Dict[str, str]]) -> str:
+    kind = str((auth or {}).get("type") or "none").strip().lower()
+    if kind == "basic":
+        return (
+            f"入口网关认证被拒（{base}）：该槽的 Basic 认证凭据无效——"
+            "请检查该槽的认证方式/用户名密码（不是 Matrix 账号密码问题）"
+        )
+    if kind == "bearer":
+        return (
+            f"入口网关认证被拒（{base}）：该槽的 API Key 无效——"
+            "请检查该槽的认证方式/令牌（不是 Matrix 账号密码问题）"
+        )
+    return (
+        f"入口地址要求网关认证（{base}）：该槽的认证方式是「服务自身认证」——"
+        "请选择 Basic 认证/API Key 并填写凭据（不是 Matrix 账号密码问题）"
+    )
+
+
 async def login_admin(
     base: str,
     username: str,
@@ -126,10 +164,21 @@ async def login_admin(
             last_error = f"{type(exc).__name__}: {exc}"
             continue
         if resp.status_code in (401, 403):
+            # 先分清是「网关/地址层认证」还是「Matrix 账号密码」：两者都
+            # 返回 401，旧口径一律说账号密码不正确，会让人反复重填 Matrix
+            # 账号（实测：WAN 槽 Caddy Basic 凭据不对 → 误报账号密码错）。
+            if await _slot_gateway_denied(candidate, headers, timeout):
+                return {
+                    "ok": False,
+                    "base": candidate.rstrip("/"),
+                    "error": _gateway_auth_error(candidate.rstrip("/"), auth),
+                    "reason": "gateway_auth",
+                }
             return {
                 "ok": False,
                 "base": candidate.rstrip("/"),
                 "error": "管理员账号或密码不正确",
+                "reason": "matrix_auth",
             }
         if resp.status_code != 200:
             last_error = f"HTTP {resp.status_code}"
@@ -378,6 +427,30 @@ async def ensure_admin_session(
                 }
     login = await _login_any(slots, username, password, _ENTRY_TIMEOUT)
     if not login.get("ok"):
+        # 旧身份的 token 不能继续冒充当前账号（实测：入口账号改成 luo、
+        # 登录失败后页面仍显示 @admin 当前身份）。账号已不一致 → 清掉旧
+        # Matrix 会话，让界面诚实显示未登录；同一账号登录失败则保留旧
+        # token（可能仍有效，例如只是临时网络失败）。
+        stale_cleared = False
+        if (
+            token
+            and user_id
+            and _user_localpart(user_id) != username
+        ):
+            try:
+                config_mod.update_config(
+                    {
+                        "matrix": {
+                            "user_id": "",
+                            "access_token": "",
+                            "device_id": "",
+                        }
+                    },
+                    source="entry-admin-login-failed",
+                )
+                stale_cleared = True
+            except Exception as exc:  # noqa: BLE001 - 清理失败不掩盖登录错误
+                logger.warning("stale matrix token clear failed: %s", exc)
         logger.warning(
             "entry admin login failed (entry=%s user=%s): %s",
             base,
@@ -389,6 +462,7 @@ async def ensure_admin_session(
             "logged_in": False,
             "base": login.get("base") or base,
             "error": login.get("error") or "登录失败",
+            "stale_identity_cleared": stale_cleared,
         }
     try:
         config_mod.update_config(

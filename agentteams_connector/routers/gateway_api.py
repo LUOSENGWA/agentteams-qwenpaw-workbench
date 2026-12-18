@@ -309,6 +309,8 @@ def build_gateway_router() -> APIRouter:
             auth = await controller_auth.probe_controller_auth(cfg)
         except Exception:  # noqa: BLE001 - 探测异常退化为旧路径判定
             auth = {}
+        from ..config_entries import is_single_entry  # noqa: PLC0415
+
         state = str(auth.get("state") or "")
         configured = bool(auth.get("controllerTokenConfigured"))
         use_modern = state in ("matrix_l1", "matrix_scoped", "matrix_invalid") or (
@@ -318,6 +320,19 @@ def build_gateway_router() -> APIRouter:
             out = await _controller_gateway_passthrough(cfg, path, method, json_body)
             if out is not None:
                 return out
+        if is_single_entry(cfg):
+            # 统一入口模式：只走 Controller /api/v1/gateway；旧 Higress
+            # Console 会话/地址/账号密码一律忽略（二选一，不回落旧凭据）。
+            return {
+                "available": False,
+                "data": None,
+                "reason": "single_entry_controller_only",
+                "detail": (
+                    "统一入口模式：网关/模型管理仅走 Controller "
+                    "/api/v1/gateway（旧 Higress Console 凭据已忽略）；"
+                    "当前 Controller 不支持该端点或无权限"
+                ),
+            }
         return await _console_gateway_passthrough(cfg, path, method, json_body)
 
     schema_cache = gateway_schema_cache.SchemaTTLCache()

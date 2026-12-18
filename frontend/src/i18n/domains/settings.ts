@@ -284,6 +284,32 @@ export const settingsDict: Record<string, { en: string }> = {
   },
   "账号与服务器": { en: "Accounts & servers" },
   "账号名称": { en: "Account label" },
+  "与入口账号不一致": { en: "does not match the entry account" },
+  "其他服务器": { en: "Another server" },
+  "切换失败": { en: "Switch failed" },
+  "切换账号": { en: "Switch account" },
+  "同一入口（服务器）下可保存多个账号，切换即重新登录。": {
+    en: "Save multiple accounts under the same entry (server); switching signs in again.",
+  },
+  "地址模式：{mode}": { en: "Address mode: {mode}" },
+  "当前服务器": { en: "Current server" },
+  "当前服务器：{host}（沿用现有入口地址/地址模式/每槽认证）": {
+    en: "Current server: {host} (reuses the existing entry URLs / address mode / per-slot auth)",
+  },
+  "当前账号不能移除，请先切换到其他账号": {
+    en: "The current account cannot be removed; switch to another account first",
+  },
+  "改名": { en: "Rename" },
+  "服务器": { en: "Server" },
+  "未命名服务器": { en: "Unnamed server" },
+  "统一入口已启用：下面的旧多地址（Matrix/Controller/Higress）与旧凭据（Controller token、Higress Console）已忽略；登录与网关管理统一用入口 + 一个 Matrix 账号。清空入口地址保存后可回退旧多地址模式。": {
+    en: "Unified entry is active: the legacy multi-address settings (Matrix/Controller/Higress) and legacy credentials (Controller token, Higress Console) below are ignored; login and gateway management use the entry plus one Matrix account. Clear the entry URL and save to return to legacy multi-address mode.",
+  },
+  "统一入口模式：登录 = 入口 + 一个 Matrix 账号/密码（上方「保存并验证入口」）。旧 Controller token、Higress Console 账号与地址已忽略。": {
+    en: "Unified-entry mode: sign in with the entry plus one Matrix account/password (\"Save and verify entry\" above). Legacy Controller tokens and Higress Console accounts/URLs are ignored.",
+  },
+  "账号名称已更新": { en: "Account label updated" },
+  "账号添加地址模式": { en: "Address mode for the added account" },
   "管理账号": { en: "Manage accounts" },
   "尚未保存账号": { en: "No saved account yet" },
   "暂无已保存账号（保存当前入口配置后会自动生成一条）": {

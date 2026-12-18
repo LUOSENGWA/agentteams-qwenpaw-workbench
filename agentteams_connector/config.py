@@ -39,6 +39,7 @@ from .config_entries import (  # noqa: F401
     derive_entry_addresses_dual,
     entry_auth_state,
     entry_from_legacy,
+    is_single_entry,
     merge_entry_auth,
     normalize_entry_auth,
     headers_with_auth,

@@ -319,3 +319,104 @@ def test_attention_uses_entry_derived_controller(monkeypatch, tmp_path):
     assert calls and calls[0] == ENTRY + "/api/v1/tasks", calls
     assert calls[1] == ENTRY + "/api/v1/projects", calls
     assert calls[2].startswith(ENTRY + "/api/v1/projects/p1/attention")
+
+
+def test_put_username_change_requires_new_password(client, monkeypatch):
+    """改入口管理员账号但密码留空（=已存密码属于旧账号）→ 400，不落盘。"""
+    http, path = client
+    from agentteams_connector import entry_auth
+
+    async def fake_session(cfg, force=False):
+        return {
+            "ok": True,
+            "logged_in": True,
+            "base": cfg.get("entry_url"),
+            "user_id": "@admin:hs",
+            "permissionLevel": 1,
+            "admin": True,
+            "state": "matrix_l1",
+        }
+
+    monkeypatch.setattr(entry_auth, "ensure_admin_session", fake_session)
+    r = http.put(
+        "/config",
+        json={
+            "config": {
+                "entry_url": ENTRY,
+                "admin_username": "admin",
+                "admin_password": "pw",
+            }
+        },
+    )
+    assert r.status_code == 200, r.text
+    rev = http.get("/config").json()["config_rev"]
+    r = http.put(
+        "/config", json={"config": {"admin_username": "luo"}, "config_rev": rev}
+    )
+    assert r.status_code == 400
+    assert "管理员账号已变更" in r.json().get("detail", "")
+    on_disk = json.loads(path.read_text(encoding="utf-8"))
+    assert on_disk["admin_username"] == "admin"
+    rev = http.get("/config").json()["config_rev"]
+    r = http.put(
+        "/config",
+        json={
+            "config": {"admin_username": "luo", "admin_password": "pw2"},
+            "config_rev": rev,
+        },
+    )
+    assert r.status_code == 200, r.text
+    on_disk = json.loads(path.read_text(encoding="utf-8"))
+    assert on_disk["admin_username"] == "luo"
+    assert on_disk["admin_password"] == "pw2"
+
+
+def test_single_entry_ignores_legacy_credentials(monkeypatch):
+    """统一入口激活时旧 Controller token / Console 会话被忽略（不删除）。"""
+    monkeypatch.delenv("AGENTTEAMS_CONTROLLER_TOKEN", raising=False)
+    cfg = {
+        "entry_url": ENTRY,
+        "controller_token": "legacy-cli-token",
+        "console_session": "caddy-session=abc",
+        "gateway_admin_urls": ["http://10.0.0.9:6868"],
+    }
+    assert controller_auth.explicit_controller_token(cfg) == ("", "")
+    legacy = {
+        "controller_urls": ["http://10.0.0.1:8090"],
+        "controller_token": "legacy-cli-token",
+    }
+    assert controller_auth.explicit_controller_token(legacy) == (
+        "legacy-cli-token",
+        "config",
+    )
+
+
+def test_get_config_hides_legacy_login_fields_in_single_entry(client):
+    http, path = client
+    path.write_text(
+        json.dumps(
+            {
+                "entry_url": ENTRY,
+                "admin_username": "admin",
+                "admin_password": "pw",
+                "controller_token": "legacy-cli-token",
+                "console_session": "caddy-session=abc",
+                "gateway_admin_url": "http://10.0.0.9:6868",
+                "gateway_admin_urls": ["http://10.0.0.9:6868"],
+            }
+        ),
+        encoding="utf-8",
+    )
+    config_mod._config_read_cache.update({"mtime_ns": None, "size": None, "data": None})
+    r = http.get("/config")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["controller_token"] == ""
+    assert body["console_session"] == ""
+    assert body["gateway_admin_urls"] == []
+    assert body["gateway_admin_url"] == ""
+    assert body["controllerTokenSource"] == ""
+    assert body["effective"]["gateway"] == ""
+    # 旧字段文件里仍保留（回退旧模式用）。
+    on_disk = json.loads(path.read_text(encoding="utf-8"))
+    assert on_disk["controller_token"] == "legacy-cli-token"

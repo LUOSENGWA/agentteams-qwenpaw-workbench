@@ -1,3 +1,12 @@
+## 0.5.2-beta9.351（2026-12-18）：登录失败诊断分清网关/账号 + 旧身份清理 + 统一入口与旧多地址二选一 + 账号与服务器重做
+
+- 登录诊断：入口登录 401/403 时用同候选 + 同请求头探测 `GET /_matrix/client/versions`——网关层拒绝（Caddy Basic 等）与 Matrix 账号密码错误分开报：「入口网关认证被拒（该槽的 Basic/API Key 凭据无效，不是 Matrix 账号密码问题）」/「入口要求网关认证但该槽是服务自身认证」/「管理员账号或密码不正确」。
+- 旧身份：入口账号与现有 Matrix token 身份不一致、登录又失败 → 清掉旧 token（界面不再显示 @admin 当前身份）；设置页「当前身份」旁显示「⚠ 与入口账号不一致」。
+- 改账号不重填密码：已存密码只对同一个账号有效——PUT 改 `admin_username` 但密码留空 → 400「管理员账号已变更…请填写新账号的密码」；前端校验/密码占位符同步（账号变了不再显示「已保存 · 留空保持不变」）。
+- 二选一（单入口 vs 旧多地址）：单入口激活时旧凭据一律忽略——`controller_token`/env token、Higress Console 会话/地址、`/config/verify-admin` 全部关闭；网关管理只走 Controller `/api/v1/gateway`；`/config` 与 `/auth-status` 不再回旧 token/旧会话（文件保留，清空入口可回退）；`/config/test` 单入口用 Matrix token 且不探测 Higress；设置页隐藏旧 Matrix/Controller/Higress 地址、Controller token、Higress 认证、Matrix 手工登录，并显示已忽略说明。
+- 账号与服务器（对齐鸿蒙 A2 + 业界账号切换）：切换前先验证（verify_entry）→ 验证失败不切换、当前账号不变、错误就地显示；切换极端失败回滚；当前账号禁止移除；新增 `PATCH /accounts/{id}`（改名/改密需验密）；`POST /accounts` 缺省用当前服务器（只填账密），支持「其他服务器」带内网/外网/地址模式/每槽认证；弹窗按服务器分组（host + 地址模式 + WAN）、当前标记、内联错误、改名；保存配置后自动刷新账号列表。
+- 测试：后端全量 `pytest tests/` **1002 passed**（新增改账号需新密码、单入口旧凭据忽略、`/config` 隐藏旧字段等）；前端 node 231/231；a11y 13/13；i18n DICT=4193 缺0 重0；tsc rc0；build OK。
+
 ## 0.5.2-beta9.350（2026-12-18）：账号弹窗输入框补 aria-label（a11y 门回归修复）+ KB 层级静态测试对齐 names-only
 
 - 修复：`.348` 账号与服务器弹窗的 5 个输入框只有 placeholder、缺 aria-label（a11y-static 门：设置页 2 文件检查失败）→ 补 `aria-label`（账号名称/内网入口地址/外网入口地址/Matrix 账号/Matrix 密码），新增 i18n 键「账号名称」。

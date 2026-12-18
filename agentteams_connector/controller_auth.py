@@ -39,6 +39,7 @@ from typing import Any, Dict, Optional, Tuple
 import httpx
 
 from .dial_gate import GatedAsyncClient
+from .config_entries import is_single_entry
 from .router_models import TokenValidationError, _sanitize_token
 
 _CACHE_TTL_SECONDS = 30.0
@@ -75,8 +76,12 @@ def explicit_controller_token(cfg: Dict[str, Any]) -> Tuple[str, str]:
 
  返回 (token, source)；source ∈ {"", "config", "env"}。token 内容非法 →
  抛 TokenValidationError（与旧 ``_resolve_controller_token`` 语义一致，
- 调用方报明确错误）。
+ 调用方报明确错误）。统一入口模式恒返回 ("", "")——旧凭据被忽略。
  """
+    # 统一入口与旧多地址/Controller token 是二选一的两套登录形态：单入口
+    # 激活时旧凭据一律忽略（不删除，清空入口地址后可回退旧模式）。
+    if is_single_entry(cfg):
+        return "", ""
     t = _sanitize_token(str(cfg.get("controller_token") or ""))
     if t and t != "***":
         return t, "config"
