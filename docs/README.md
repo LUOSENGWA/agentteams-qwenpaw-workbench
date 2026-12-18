@@ -7,7 +7,7 @@ AgentTeams Workbench（`agentteams-qwenpaw-workbench`，中文名 **AT工作台*
 
 ## 快速开始（3 步）
 
-1. **安装**：`qwenpaw plugin install agentteams-qwenpaw-workbench-v0.5.0-beta.16.zip`（详见 [安装与升级](./01-install.md)）
+1. **安装**：`qwenpaw plugin install agentteams-qwenpaw-workbench-v0.5.2-beta1.zip`（详见 [安装与升级](./01-install.md)）
 2. **配置**：打开插件页 → 配置 tab → 默认 Matrix 登录模式（L2，无需 token）；需要全量管理权再填管理员 token（L1）（详见 [5 分钟上手](./02-quickstart.md)）
 3. **开工**：首页看全局概览，发起任务 / 进团队群聊 / 处理审批
 

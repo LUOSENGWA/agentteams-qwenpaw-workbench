@@ -7,7 +7,7 @@ AgentTeams Workbench (`agentteams-qwenpaw-workbench`) is a **one-stop team colla
 
 ## Quick start (3 steps)
 
-1. **Install**: `qwenpaw plugin install agentteams-qwenpaw-workbench-v0.5.0-beta.16.zip` (see [Install & upgrade](./01-install-en.md))
+1. **Install**: `qwenpaw plugin install agentteams-qwenpaw-workbench-v0.5.2-beta1.zip` (see [Install & upgrade](./01-install-en.md))
 2. **Configure**: open the plugin page → Settings tab → default Matrix login mode (L2, no token); paste the admin token (L1) only if you need full management rights (see [5-minute quickstart](./02-quickstart-en.md))
 3. **Go**: home overview, dispatch a task, join a team room, handle approvals
 
