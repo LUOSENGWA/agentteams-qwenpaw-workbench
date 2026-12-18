@@ -485,6 +485,17 @@ def build_config_router() -> APIRouter:
             await _sw.restart("config.matrix")
         # 地址/token/身份变更 → 能力探测缓存作废（下次请求重新探测 /me）。
         controller_auth.invalidate_controller_auth_cache()
+        # 多账号（对齐鸿蒙 A2）：当前配置同步进账号档案（失败不拖累保存）。
+        try:
+            from .. import accounts_store  # noqa: PLC0415 - 避免循环导入
+
+            accounts_store.upsert_current(merged)
+        except Exception as exc:  # noqa: BLE001
+            import logging as _logging
+
+            _logging.getLogger("qwenpaw.plugins.agentteams_qwenpaw_workbench").warning(
+                "accounts sync failed: %s", exc
+            )
         # 地址探测转后台——保存即时返回
         # （<1s），effective 状态随后自动刷新（前端下次 GET /config 可见）。
         # 旧行为=同步 await 全地址探测（本机实测 ~4.8s，WAN 高延迟下保存
@@ -1080,4 +1091,93 @@ def build_config_router() -> APIRouter:
             "ok": False,
             "error": "请填写管理员账号与密码，或 Controller 管理员 token（二选一；token 获取命令见设置页提示，或部署期注入 env AGENTTEAMS_CONTROLLER_TOKEN）",
         }
+    # ── 多账号（对齐鸿蒙 App A2）：列表 / 添加 / 切换 / 移除 ─────
+    @router.get("/accounts")
+    async def list_accounts() -> Dict[str, Any]:
+        """账号档案列表（秘密脱敏）+ 当前账号。"""
+        from .. import accounts_store  # noqa: PLC0415
+
+        return accounts_store.listed()
+
+    @router.post("/accounts")
+    async def add_account(request: Request) -> Dict[str, Any]:
+        """添加账号：先用账密做一次入口登录校验，再写入账号档案。
+
+ body: {label?, entry_url, entry_url_wan?, entry_auth_lan?, entry_auth_wan?,
+ address_mode?, admin_username, admin_password, activate?}
+ """
+        from .. import accounts_store, entry_auth  # noqa: PLC0415
+
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(status_code=400, detail="请求体不是合法 JSON")
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=400, detail="请求体必须是 JSON 对象")
+        lan = config_mod.normalize_entry_url(body.get("entry_url"))
+        wan = config_mod.normalize_entry_url(body.get("entry_url_wan"))
+        username = str(body.get("admin_username") or "").strip()
+        password = str(body.get("admin_password") or "")
+        if not (lan or wan):
+            raise HTTPException(status_code=400, detail="账号必须填写内网或外网入口地址")
+        if not username or not password:
+            raise HTTPException(status_code=400, detail="账号必须填写管理员账号和密码")
+        mode = str(body.get("address_mode") or "auto")
+        if mode not in ("auto", "lan", "wan"):
+            mode = "auto"
+        auth_lan = config_mod.normalize_entry_auth(body.get("entry_auth_lan"))
+        auth_wan = config_mod.normalize_entry_auth(body.get("entry_auth_wan"))
+        result = await entry_auth.verify_entry(
+            lan,
+            username,
+            password,
+            entry_url_wan=wan,
+            auth_lan=auth_lan,
+            auth_wan=auth_wan,
+            address_mode=mode,
+            timeout=8.0,
+        )
+        if not result.get("ok"):
+            raise HTTPException(
+                status_code=400,
+                detail=f"登录校验失败：{result.get('error') or 'unknown'}",
+            )
+        rec_id = accounts_store.upsert_current(
+            {
+                "entry_url": lan,
+                "entry_url_wan": wan,
+                "entry_auth_lan": auth_lan,
+                "entry_auth_wan": auth_wan,
+                "address_mode": mode,
+                "admin_username": username,
+                "admin_password": password,
+            },
+            label=str(body.get("label") or ""),
+        )
+        if body.get("activate") and rec_id:
+            await accounts_store.activate(rec_id)
+        out = accounts_store.listed()
+        out["added"] = rec_id
+        return out
+
+    @router.post("/accounts/{account_id}/activate")
+    async def activate_account(account_id: str) -> Dict[str, Any]:
+        """切到指定账号（写 config + 自动登录 + 清缓存/重启同步游标）。"""
+        from .. import accounts_store  # noqa: PLC0415
+
+        try:
+            res = await accounts_store.activate(account_id)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="账号不存在")
+        res["accounts"] = accounts_store.listed()
+        return res
+
+    @router.delete("/accounts/{account_id}")
+    async def delete_account(account_id: str) -> Dict[str, Any]:
+        from .. import accounts_store  # noqa: PLC0415
+
+        res = accounts_store.remove(account_id)
+        res["accounts"] = accounts_store.listed()
+        return res
+
     return router

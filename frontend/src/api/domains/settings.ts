@@ -395,6 +395,74 @@ export async function verifyEntry(body: {
   })) as VerifyEntryResult;
 }
 
+/** 账号档案（多账号切换，对齐鸿蒙 App A2；秘密字段 GET 回 ***）。 */
+export interface AccountItem {
+  id: string;
+  label?: string;
+  server_key?: string;
+  entry_url?: string;
+  entry_url_wan?: string;
+  entry_auth_lan?: EntryAuthWire | null;
+  entry_auth_wan?: EntryAuthWire | null;
+  address_mode?: string;
+  admin_username?: string;
+  admin_password?: string;
+  updated_at?: string;
+}
+export interface AccountsResponse {
+  current: string;
+  accounts: AccountItem[];
+  added?: string;
+}
+
+export async function getAccounts(): Promise<AccountsResponse> {
+  return (await requestJson("/agentteams-proxy/accounts")) as AccountsResponse;
+}
+
+/** 添加账号（先用账密做入口登录校验；activate=true 时添加后直接切换）。 */
+export async function addWorkbenchAccount(body: {
+  label?: string;
+  entry_url?: string;
+  entry_url_wan?: string;
+  address_mode?: string;
+  admin_username: string;
+  admin_password: string;
+  activate?: boolean;
+}): Promise<AccountsResponse> {
+  invalidateTags(["auth-status"]);
+  return (await requestJson("/agentteams-proxy/accounts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })) as AccountsResponse;
+}
+
+/** 切换到指定账号（写 config + 自动登录 + 清缓存）。 */
+export async function activateWorkbenchAccount(id: string): Promise<{
+  ok?: boolean;
+  current?: string;
+  accounts?: AccountsResponse;
+  login?: { ok?: boolean; error?: string | null };
+}> {
+  invalidateTags(["auth-status"]);
+  return (await requestJson(
+    `/agentteams-proxy/accounts/${encodeURIComponent(id)}/activate`,
+    { method: "POST" },
+  )) as { ok?: boolean; current?: string; accounts?: AccountsResponse };
+}
+
+export async function deleteWorkbenchAccount(id: string): Promise<{
+  removed?: boolean;
+  current?: string;
+  accounts?: AccountsResponse;
+}> {
+  invalidateTags(["auth-status"]);
+  return (await requestJson(
+    `/agentteams-proxy/accounts/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+  )) as { removed?: boolean; accounts?: AccountsResponse };
+}
+
 /** 连通性测试结构化诊断（点击展开详情）——
  外网 DPI 问题定位锚点：TLS 栈指纹（Python/OpenSSL 版本）+ 分步耗时 + 全栈 traceback。 */
 interface ProbeDiagStep {

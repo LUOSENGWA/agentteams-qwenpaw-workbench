@@ -1,3 +1,10 @@
+## 0.5.2-beta9.348 (2026-12-18): saved accounts with one-click switching (aligned with Harmony App A2)
+
+- New local account store `accounts.json` (same directory as config.json, 0600): an account = unified entry dual slots (LAN/WAN) + per-slot auth + address mode + admin username/password; `serverKey` = short fingerprint of the address set + account name; secrets stay local and GET always returns `***`.
+- New API: `GET /accounts` (redacted list + current), `POST /accounts` (add: validates an entry login first; `activate=true` switches right away), `POST /accounts/{id}/activate` (writes config, logs in, clears data caches and restarts the sync watcher when needed), `DELETE /accounts/{id}`; a successful PUT /config syncs the current config into the account store (same account name with a compatible address set migrates in place, no duplicate rows).
+- Settings page gains "Accounts & servers": current-account summary plus a Manage accounts modal (list / switch / remove / add and switch).
+- Branch: `feat/workbench-login` (login/account line; not pushed).
+
 ## 0.5.2-beta9.347 (2026-12-18): dual LAN/WAN entry addresses, selection mode and per-slot auth (aligned with Harmony App A8/A8b)
 
 - Config: new `entry_url_wan` (WAN entry; `entry_url` = LAN slot, old single-entry configs need no migration) and `entry_auth_lan` / `entry_auth_wan` (`none` service-native / `basic` username+password / `bearer` API key); a unified entry is present when either slot is set; derived controller/matrix lists = `[LAN, WAN]` (non-empty, ordered, de-duplicated), slots with auth become `{url, auth}` entries (reusing the existing address-entry auth model).

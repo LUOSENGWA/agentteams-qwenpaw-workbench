@@ -1,3 +1,10 @@
+## 0.5.2-beta9.348（2026-12-18）：多账号保存与一键切换（对齐鸿蒙 App A2）
+
+- 新增本地账号档案 `accounts.json`（与 config.json 同目录、600 权限）：账号 = 统一入口双槽（内/外网）+ 每槽鉴权 + 地址模式 + 管理员账号/密码；`serverKey` = 地址集短指纹 + 账号名；秘密仅本机保存，GET 一律 `***`。
+- 新增 API：`GET /accounts`（脱敏列表 + 当前）、`POST /accounts`（添加：先用账密做入口登录校验；`activate=true` 可直接切换）、`POST /accounts/{id}/activate`（切换：写 config → 自动登录 → 清数据缓存/按需重启同步游标）、`DELETE /accounts/{id}`；PUT /config 成功后自动把当前配置同步进账号档案（同账号名 + 地址集兼容时原地迁移，不产生重复行）。
+- 设置页新增「账号与服务器」：当前账号摘要 + 「管理账号」弹窗（列表 / 切换 / 移除 / 添加并切换）。
+- 分支：`feat/workbench-login`（登录/账号线；未 push）。
+
 ## 0.5.2-beta9.347（2026-12-18）：统一入口支持内外网双地址 + 内外网选择策略 + 每槽鉴权（对齐鸿蒙 App A8/A8b）
 
 - 配置：新增 `entry_url_wan`（外网入口；`entry_url` = 内网槽，旧单入口零迁移）与 `entry_auth_lan` / `entry_auth_wan`（`none` 服务自身认证 / `basic` 用户名+密码 / `bearer` API Key）；统一入口 = 任一槽非空；controller/matrix 派生列表 = `[内网, 外网]` 非空保序去重，带鉴权的槽输出 `{url, auth}` 条目（复用既有地址条目鉴权）。
