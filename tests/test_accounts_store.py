@@ -1,0 +1,105 @@
+# -*- coding: utf-8 -*-
+"""工作台多账号（对齐鸿蒙 App A2）：账号档案存取/脱敏/切换回归。"""
+from __future__ import annotations
+
+import asyncio
+import json
+
+from agentteams_connector import accounts_store
+from agentteams_connector import config as config_mod
+
+LAN = "http://127.0.0.1:18080"
+WAN = "https://agentteams.example.com"
+
+
+def _write_cfg(monkeypatch, tmp_path, data):
+    cfg_dir = tmp_path / "agentteams-qwenpaw-workbench"
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    path = cfg_dir / "config.json"
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(config_mod, "_SECRET_DIR", tmp_path)
+    monkeypatch.setattr(config_mod, "_CONFIG_DIR", cfg_dir)
+    monkeypatch.setattr(config_mod, "_CONFIG_PATH", path)
+    config_mod._config_read_cache.update({"mtime_ns": None, "size": None, "data": None})
+    return path
+
+
+def test_upsert_current_and_redact(monkeypatch, tmp_path):
+    _write_cfg(monkeypatch, tmp_path, {
+        "entry_url": LAN,
+        "entry_url_wan": WAN,
+        "entry_auth_lan": {"type": "basic", "username": "g", "password": "gp"},
+        "address_mode": "auto",
+        "admin_username": "admin",
+        "admin_password": "pw",
+    })
+    cfg = config_mod.load_config()
+    rec_id = accounts_store.upsert_current(cfg, label="lab")
+    assert rec_id and rec_id.startswith("acct-")
+    data = accounts_store.listed()
+    assert data["current"] == rec_id
+    acc = data["accounts"][0]
+    assert acc["label"] == "lab"
+    assert acc["entry_url"] == LAN and acc["entry_url_wan"] == WAN
+    assert acc["admin_password"] == "***"
+    assert acc["entry_auth_lan"]["password"] == "***"
+    assert acc["admin_username"] == "admin"
+    raw = json.loads((tmp_path / "agentteams-qwenpaw-workbench" / "accounts.json").read_text(encoding="utf-8"))
+    assert raw["accounts"][0]["admin_password"] == "pw"
+    assert raw["accounts"][0]["entry_auth_lan"]["password"] == "gp"
+
+
+def test_upsert_current_updates_in_place_and_keeps_label(monkeypatch, tmp_path):
+    _write_cfg(monkeypatch, tmp_path, {
+        "entry_url": LAN, "admin_username": "admin", "admin_password": "pw"
+    })
+    rec_id = accounts_store.upsert_current(config_mod.load_config(), label="my label")
+    cfg = config_mod.update_config({"entry_url_wan": WAN})
+    again = accounts_store.upsert_current(cfg)
+    # 地址集变了 → serverKey/id 换新，但同一账号（同用户名 + 地址集包含）
+    # 原地迁移：不产生重复行、label 保留（对齐鸿蒙 A2 的同 server 迁移）。
+    data = accounts_store.listed()
+    assert len(data["accounts"]) == 1
+    assert data["accounts"][0]["id"] == again
+    assert data["accounts"][0]["id"] != rec_id
+    assert data["accounts"][0]["label"] == "my label"
+    assert data["accounts"][0]["entry_url_wan"] == WAN
+
+
+def test_remove_clears_current(monkeypatch, tmp_path):
+    _write_cfg(monkeypatch, tmp_path, {
+        "entry_url": LAN, "admin_username": "admin", "admin_password": "pw"
+    })
+    rec_id = accounts_store.upsert_current(config_mod.load_config())
+    res = accounts_store.remove(rec_id)
+    assert res["removed"] is True and res["current"] == ""
+    assert accounts_store.listed()["accounts"] == []
+
+
+def test_activate_switches_config_and_current(monkeypatch, tmp_path):
+    _write_cfg(monkeypatch, tmp_path, {
+        "entry_url": LAN, "admin_username": "admin", "admin_password": "pw"
+    })
+    cfg = config_mod.load_config()
+    first = accounts_store.upsert_current(cfg, label="first")
+    second = accounts_store.upsert_current({
+        "entry_url": WAN,
+        "admin_username": "other",
+        "admin_password": "pw2",
+        "address_mode": "wan",
+    }, label="second")
+    assert first != second
+
+    async def fake_session(cfg_arg, force=False):
+        return {"ok": True, "logged_in": True}
+
+    from agentteams_connector import entry_auth
+
+    monkeypatch.setattr(entry_auth, "ensure_admin_session", fake_session)
+    res = asyncio.run(accounts_store.activate(second))
+    assert res["current"] == second
+    cfg2 = config_mod.load_config()
+    assert cfg2["entry_url"] == WAN
+    assert cfg2["admin_username"] == "other"
+    assert cfg2["address_mode"] == "wan"
+    assert accounts_store.listed()["current"] == second

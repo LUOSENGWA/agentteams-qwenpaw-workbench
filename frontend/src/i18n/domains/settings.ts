@@ -283,4 +283,26 @@ export const settingsDict: Record<string, { en: string }> = {
   "请填写 AgentTeams 入口地址（内网或外网至少一个）": {
     en: "Enter the AgentTeams entry URL (LAN or WAN, at least one)",
   },
+  "账号与服务器": { en: "Accounts & servers" },
+  "管理账号": { en: "Manage accounts" },
+  "尚未保存账号": { en: "No saved account yet" },
+  "暂无已保存账号（保存当前入口配置后会自动生成一条）": {
+    en: "No saved accounts yet (saving the current entry config creates one)",
+  },
+  "切换": { en: "Switch" },
+  "添加账号": { en: "Add account" },
+  "名称（可选）": { en: "Label (optional)" },
+  "内网入口地址": { en: "LAN entry URL" },
+  "外网入口地址（可选）": { en: "WAN entry URL (optional)" },
+  "添加并切换": { en: "Add and switch" },
+  "已切换账号": { en: "Account switched" },
+  "账号已移除": { en: "Account removed" },
+  "账号已添加并切换": { en: "Account added and switched" },
+  "请填写入口地址（内网或外网至少一个）": {
+    en: "Enter an entry URL (LAN or WAN, at least one)",
+  },
+  "请填写管理员账号和密码": { en: "Enter the admin account and password" },
+  "账号已切换，但入口登录失败：{err}": {
+    en: "Account switched, but entry login failed: {err}",
+  },
 };

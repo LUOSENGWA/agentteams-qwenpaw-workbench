@@ -15,11 +15,16 @@ import {
   testAddresses,
   verifyAdmin,
   verifyEntry,
+  getAccounts,
+  addWorkbenchAccount,
+  activateWorkbenchAccount,
+  deleteWorkbenchAccount,
 } from "../api";
 import type {
   AddressEntry,
   AddressTestResult,
   ConfigTestResponse,
+  AccountItem,
   ControllerAuthStatus,
   VerifyAdminResult,
   VerifyEntryResult,
@@ -97,6 +102,16 @@ export function useSettingsTabCore({
   const [entryAddress, setEntryAddress] = React.useState("");
   // 外网入口（对齐鸿蒙 App A8）：内网 entry_url + 外网 entry_url_wan 双槽。
   const [entryAddressWan, setEntryAddressWan] = React.useState("");
+  // 多账号（对齐鸿蒙 App A2）：账号列表 / 添加 / 一键切换。
+  const [accounts, setAccounts] = React.useState<AccountItem[]>([]);
+  const [accountsCurrent, setAccountsCurrent] = React.useState("");
+  const [accountsOpen, setAccountsOpen] = React.useState(false);
+  const [accountBusy, setAccountBusy] = React.useState("");
+  const [accLabel, setAccLabel] = React.useState("");
+  const [accLan, setAccLan] = React.useState("");
+  const [accWan, setAccWan] = React.useState("");
+  const [accUser, setAccUser] = React.useState("");
+  const [accPass, setAccPass] = React.useState("");
   const [entryTesting, setEntryTesting] = React.useState(false);
   const [entryResult, setEntryResult] = React.useState<VerifyEntryResult | null>(
     null,
@@ -879,6 +894,100 @@ export function useSettingsTabCore({
     tr,
   ]);
 
+  // ── 多账号（对齐鸿蒙 A2）────────────────────────────────────
+  const loadAccounts = React.useCallback(async () => {
+    try {
+      const res = await getAccounts();
+      setAccounts(res.accounts || []);
+      setAccountsCurrent(res.current || "");
+    } catch {
+      // 旧后端无账号接口时静默（不影响单账号主流程）。
+    }
+  }, []);
+
+  React.useEffect(() => {
+    void loadAccounts();
+  }, [loadAccounts, accountsOpen]);
+
+  const doSwitchAccount = React.useCallback(
+    async (id: string) => {
+      if (!id || accountBusy) return;
+      setAccountBusy(id);
+      try {
+        const res = await activateWorkbenchAccount(id);
+        await loadAccounts();
+        onConfigChange();
+        if (res.login && res.login.ok === false) {
+          message.warning(
+            tr("账号已切换，但入口登录失败：{err}", {
+              err: String(res.login.error || ""),
+            }),
+          );
+        } else {
+          message.success(tr("已切换账号"));
+        }
+      } catch (e) {
+        message.error(e instanceof Error ? e.message : String(e));
+      } finally {
+        setAccountBusy("");
+      }
+    },
+    [accountBusy, loadAccounts, onConfigChange, tr],
+  );
+
+  const doDeleteAccount = React.useCallback(
+    async (id: string) => {
+      if (!id || accountBusy) return;
+      setAccountBusy(id);
+      try {
+        await deleteWorkbenchAccount(id);
+        await loadAccounts();
+        message.success(tr("账号已移除"));
+      } catch (e) {
+        message.error(e instanceof Error ? e.message : String(e));
+      } finally {
+        setAccountBusy("");
+      }
+    },
+    [accountBusy, loadAccounts, tr],
+  );
+
+  const doAddAccount = React.useCallback(async () => {
+    const lan = normalizeHttpUrl(accLan);
+    const wan = normalizeHttpUrl(accWan);
+    if (!lan && !wan) {
+      message.warning(tr("请填写入口地址（内网或外网至少一个）"));
+      return;
+    }
+    if (!accUser.trim() || !accPass.trim()) {
+      message.warning(tr("请填写管理员账号和密码"));
+      return;
+    }
+    setAccountBusy("add");
+    try {
+      await addWorkbenchAccount({
+        label: accLabel.trim(),
+        entry_url: lan,
+        entry_url_wan: wan,
+        admin_username: accUser.trim(),
+        admin_password: accPass.trim(),
+        activate: true,
+      });
+      setAccLabel("");
+      setAccLan("");
+      setAccWan("");
+      setAccUser("");
+      setAccPass("");
+      await loadAccounts();
+      onConfigChange();
+      message.success(tr("账号已添加并切换"));
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAccountBusy("");
+    }
+  }, [accLabel, accLan, accWan, accUser, accPass, loadAccounts, onConfigChange, tr]);
+
   // 地址模式变更即落盘（auto/lan/wan 对统一入口双槽与旧多地址列表同时生效）。
   const changeAddressMode = React.useCallback(
     (v: "auto" | "lan" | "wan") => {
@@ -967,6 +1076,24 @@ export function useSettingsTabCore({
     entryAddressWan,
     setEntryAddressWan,
     changeAddressMode,
+    accounts,
+    accountsCurrent,
+    accountsOpen,
+    setAccountsOpen,
+    accountBusy,
+    accLabel,
+    setAccLabel,
+    accLan,
+    setAccLan,
+    accWan,
+    setAccWan,
+    accUser,
+    setAccUser,
+    accPass,
+    setAccPass,
+    doSwitchAccount,
+    doDeleteAccount,
+    doAddAccount,
     entryTesting,
     entryResult,
     setEntryResult,

@@ -91,6 +91,24 @@ export function SettingsTabView(props: {
     entryAddressWan,
     setEntryAddressWan,
     changeAddressMode,
+    accounts,
+    accountsCurrent,
+    accountsOpen,
+    setAccountsOpen,
+    accountBusy,
+    accLabel,
+    setAccLabel,
+    accLan,
+    setAccLan,
+    accWan,
+    setAccWan,
+    accUser,
+    setAccUser,
+    accPass,
+    setAccPass,
+    doSwitchAccount,
+    doDeleteAccount,
+    doAddAccount,
     entryTesting,
     entryResult,
     doVerifyEntry,
@@ -283,6 +301,146 @@ export function SettingsTabView(props: {
         }}
         aria-disabled={config === null || undefined}
       >
+      {/* 账号与服务器（多账号切换，对齐鸿蒙 App A2）：账号列表 / 添加 / 一键切换。 */}
+      <div
+        style={{
+          gridColumn: "1 / -1",
+          ...cardBox,
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+          flexWrap: "wrap",
+        }}
+      >
+        <span style={{ fontWeight: 700 }}>{tr("账号与服务器")}</span>
+        <span style={{ fontSize: 12, color: t.textSecondary }}>
+          {(() => {
+            const cur = accounts.find((a) => a.id === accountsCurrent);
+            return cur
+              ? `${cur.label || cur.admin_username || cur.id} · ${cur.admin_username || ""} · ${cur.entry_url || cur.entry_url_wan || ""}`
+              : tr("尚未保存账号");
+          })()}
+        </span>
+        <antd.Button size="small" onClick={() => setAccountsOpen(true)}>
+          {tr("管理账号")}
+        </antd.Button>
+      </div>
+      <antd.Modal
+        open={accountsOpen}
+        title={tr("账号与服务器")}
+        footer={null}
+        onCancel={() => setAccountsOpen(false)}
+        width={640}
+      >
+        <div style={{ display: "grid", gap: 10 }}>
+          {accounts.length === 0 ? (
+            <div style={{ color: t.textSecondary, fontSize: 12 }}>
+              {tr("暂无已保存账号（保存当前入口配置后会自动生成一条）")}
+            </div>
+          ) : (
+            accounts.map((a) => (
+              <div
+                key={a.id}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  border: `1px solid ${t.border}`,
+                  borderRadius: 6,
+                  padding: "6px 10px",
+                }}
+              >
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 600 }}>
+                    {a.label || a.admin_username || a.id}
+                    {a.id === accountsCurrent ? ` · ${tr("当前")}` : ""}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: t.textSecondary,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {a.admin_username} · {a.entry_url || a.entry_url_wan || ""}
+                  </div>
+                </div>
+                <antd.Button
+                  size="small"
+                  loading={accountBusy === a.id}
+                  disabled={a.id === accountsCurrent || accountBusy !== ""}
+                  onClick={() => void doSwitchAccount(a.id)}
+                >
+                  {tr("切换")}
+                </antd.Button>
+                <antd.Button
+                  size="small"
+                  danger
+                  loading={accountBusy === a.id}
+                  disabled={a.id === accountsCurrent || accountBusy !== ""}
+                  onClick={() => void doDeleteAccount(a.id)}
+                >
+                  {tr("移除")}
+                </antd.Button>
+              </div>
+            ))
+          )}
+          <div
+            style={{
+              borderTop: `1px solid ${t.border}`,
+              paddingTop: 10,
+              display: "grid",
+              gap: 8,
+            }}
+          >
+            <div style={{ fontWeight: 600 }}>{tr("添加账号")}</div>
+            <antd.Input
+              placeholder={tr("名称（可选）")}
+              value={accLabel}
+              onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                setAccLabel(e.target.value)
+              }
+            />
+            <antd.Input
+              placeholder={tr("内网入口地址")}
+              value={accLan}
+              onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                setAccLan(e.target.value)
+              }
+            />
+            <antd.Input
+              placeholder={tr("外网入口地址（可选）")}
+              value={accWan}
+              onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                setAccWan(e.target.value)
+              }
+            />
+            <antd.Input
+              placeholder={tr("Matrix 账号")}
+              value={accUser}
+              onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                setAccUser(e.target.value)
+              }
+            />
+            <antd.Input.Password
+              placeholder={tr("Matrix 密码")}
+              value={accPass}
+              onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                setAccPass(e.target.value)
+              }
+            />
+            <antd.Button
+              type="primary"
+              loading={accountBusy === "add"}
+              onClick={() => void doAddAccount()}
+            >
+              {tr("添加并切换")}
+            </antd.Button>
+          </div>
+        </div>
+      </antd.Modal>
       {/* ── D41 单一入口（默认形态）──────────────────────────────
   AgentTeams 已收敛为一个入口地址：/api → Controller、/_matrix → Matrix、
   /v1 → 模型网关；Console 不对外。插件只需「入口地址 + 一个 Matrix 账号」，controller/matrix/模型地址全部由入口自动派生。旧多地址配置
