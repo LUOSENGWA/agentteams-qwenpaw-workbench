@@ -1,3 +1,10 @@
+## 0.5.2-beta9.370（2026-12-18）：头像功能审计加固（Human Matrix profile + 校验 + 共享缓存）
+
+- 明确范围：只改当前登录 human 的 Matrix profile（非 Worker/Manager；上游 Worker/Manager 头像仅 Dashboard 本地存储，无共享通道）。
+- 服务端：`/matrix/upload` 支持 `purpose=avatar`，校验 PNG/JPEG/WebP/GIF、≤2MB、文件魔数；profile 路由抽取 whoami/目标 helper 去重；7 项回归测试（GET/PUT/401/400/502/校验/魔数）。
+- 前端：`ProfileAvatarEditor` 与顶部头像共用 module 级缓存 + in-flight 去重（头部/设置各挂一次只发 1 次 `/matrix/profile/me`）；切账号/登录/导入配置统一事件刷新。
+- 测试：后端 1040+（本分支全量）passed；前端 node 全量；tsc；i18n；build。
+
 ## 0.5.2-beta9.369（2026-12-18）：宿主左侧导航名称改为 AT工作台
 
 - 与登录线 beta5 / 对齐线 beta1 同步：QwenPaw 左侧菜单条目由「团队工作台」改为「AT工作台」（`registerRoutes`/`menu.add` label；英文模式仍走 translate → AgentTeams Workbench）。

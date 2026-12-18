@@ -1,3 +1,10 @@
+## 0.5.2-beta9.370 (2026-12-18): avatar audit & hardening (human Matrix profile + validation + shared cache)
+
+- Scope clarified: only the signed-in human's Matrix profile is changed (not Worker/Manager; upstream Worker/Manager avatars live only in Dashboard local storage with no shared channel).
+- Backend: `/matrix/upload` accepts `purpose=avatar` and validates PNG/JPEG/WebP/GIF, ≤2MB and magic bytes; profile routes share whoami/target helpers; 7 regression tests (GET/PUT/401/400/502/validation/magic).
+- Frontend: `ProfileAvatarEditor` and the header avatar share a module-level cache + in-flight dedupe (one `/matrix/profile/me` even with both mounted); account switch/login/import refresh via one event.
+- Tests: backend full suite passed; frontend node full suite; tsc; i18n; build.
+
 ## 0.5.2-beta9.369 (2026-12-18): host sidebar label renamed to AT工作台
 
 - Synced with login beta5 / alignment beta1: the QwenPaw left-navigation label changes from "团队工作台" to "AT工作台" (`registerRoutes`/`menu.add` labels; English mode still goes through translate → AgentTeams Workbench).
