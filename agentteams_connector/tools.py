@@ -449,8 +449,8 @@ async def agentteams_qwenpaw_workbench_knowledge(
 
 _TASKS_TOOL_USAGE = (
     "用法：action=list（默认，列出分配给当前绑定 Agent 的任务）；"
-    "action=get|claim|progress|submit|artifacts 需要 task_id；"
-    "progress 可带 notes；submit 可带 summary/result_status；artifacts 只读列出任务产物。"
+    "action=get|claim|progress|submit|artifacts|timeline 需要 task_id；"
+    "progress 可带 notes；submit 可带 summary/result_status；artifacts 只读列出任务产物；timeline 只读最近任务事件。"
 )
 
 
@@ -507,6 +507,32 @@ def _format_task_artifacts(
     return "\n".join(lines)
 
 
+def _format_task_timeline(
+    data: Dict[str, Any], task_id: str, ctx: dict[str, str], limit: int = 10
+) -> str:
+    events = data.get("events") if isinstance(data, dict) else None
+    events = [e for e in events if isinstance(e, dict)] if isinstance(events, list) else []
+    if not events:
+        return f"AgentTeams 任务时间线 {task_id}{_actor_label(ctx)}\n（无时间线事件）"
+    lines = [f"AgentTeams 任务时间线 {task_id}{_actor_label(ctx)}（最近 {min(len(events), limit)} 条）"]
+    for event in events[:limit]:
+        seq = event.get("Seq", event.get("seq"))
+        kind = event.get("Kind") or event.get("kind") or "?"
+        actor = f"{event.get('ActorType', event.get('actor_type', '?'))}:{event.get('ActorID', event.get('actor_id', '?'))}"
+        action = event.get("Action") or event.get("action") or ""
+        before = event.get("FromStatus") or event.get("from_status") or "?"
+        after = event.get("ToStatus") or event.get("to_status") or "?"
+        created = str(event.get("CreatedAt") or event.get("created_at") or "")[:19]
+        actions = " ".join(x for x in (kind, action) if x)
+        line = f"- #{seq} {actions} {before}->{after} by {actor}"
+        if created:
+            line += f" at {created}"
+        lines.append(line)
+    if len(events) > limit:
+        lines.append(f"…另有 {len(events) - limit} 条历史事件")
+    return "\n".join(lines)
+
+
 def _format_task_detail(task: Dict[str, Any], ctx: dict[str, str]) -> str:
     if not task:
         return f"AgentTeams 任务{_actor_label(ctx)}\n（无任务详情）"
@@ -552,7 +578,7 @@ async def agentteams_qwenpaw_workbench_tasks(
     """List or act on AgentTeams tasks assigned to the bound external agent.
 
     Args:
-        action: ``list``, ``get``, ``claim``, ``progress``, ``submit`` or ``artifacts``.
+        action: ``list``, ``get``, ``claim``, ``progress``, ``submit``, ``artifacts`` or ``timeline``.
         task_id: Required for all actions except ``list``.
         summary: Short result summary for ``submit``.
         notes: Progress note for ``progress``.
@@ -563,7 +589,7 @@ async def agentteams_qwenpaw_workbench_tasks(
     if error:
         return error
     action = (action or "list").strip().lower()
-    if action not in ("list", "get", "claim", "progress", "submit", "artifacts"):
+    if action not in ("list", "get", "claim", "progress", "submit", "artifacts", "timeline"):
         return _TASKS_TOOL_USAGE
     from urllib.parse import quote
     from urllib.parse import urlencode
@@ -590,6 +616,11 @@ async def agentteams_qwenpaw_workbench_tasks(
         if status != 200:
             return _read_error(status, data, text)
         return _format_task_artifacts(data, task_id, ctx, _bounded_limit(limit, 10, maximum=50))
+    if action == "timeline":
+        status, data, text = await _controller_get(task_path + "/timeline", ctx["token"])
+        if status != 200:
+            return _read_error(status, data, text)
+        return _format_task_timeline(data, task_id, ctx, _bounded_limit(limit, 10, maximum=50))
     if action == "claim":
         status, data, text = await _controller_call(
             "POST",

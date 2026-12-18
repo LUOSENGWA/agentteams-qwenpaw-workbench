@@ -80,3 +80,25 @@ def test_task_artifacts_format():
     assert "size=32" in text
     assert "sha256=" + "a" * 64 in text
     assert "key=e2e/result.txt" in text
+
+
+def test_task_timeline_format():
+    data = {
+        "events": [
+            {
+                "Seq": 10,
+                "Kind": "task.accept",
+                "FromStatus": "submitted",
+                "ToStatus": "completed",
+                "ActorType": "leader",
+                "ActorID": "deepworker",
+                "Action": "accept",
+                "CreatedAt": "2026-12-17T21:10:11.854434Z",
+            }
+        ]
+    }
+    text = tools._format_task_timeline(data, "exec-1", CTX)
+    assert "#10" in text
+    assert "task.accept accept" in text
+    assert "submitted->completed" in text
+    assert "leader:deepworker" in text
