@@ -32,6 +32,7 @@
 
 import type * as ReactNS from "react";
 import { useT } from "../i18n";
+import { workerDisplayName } from "../lib/workerDisplayName";
 import {
   type WorkerInfo,
   type WorkerChatSpec,
@@ -453,7 +454,7 @@ function WorkerChats({
               }}
               options={workers.map((w) => ({
                 value: w.name,
-                label: `${w.name}${w.role === "leader" ? "（Leader）" : ""}`,
+                label: `${workerDisplayName(w)}${w.role === "leader" ? "（Leader）" : ""}`,
               }))}
               placeholder={tr("选择 Worker")}
             />

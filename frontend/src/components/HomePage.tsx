@@ -30,6 +30,7 @@ import {
 } from "../api";
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
+import { workerDisplayName } from "../lib/workerDisplayName";
 import { useTabActive } from "../tabActivity";
 import { usePoller } from "../usePoller";
 import { useWbViewport } from "../WbViewportContext";
@@ -117,7 +118,7 @@ function HomePage(props: HomePageProps) {
           const mxid = w.mxid || w.worker_name;
           out.push({
             key: `leader:${w.worker_name}`,
-            label: w.worker_name,
+            label: workerDisplayName(w),
             team: team.team_name,
             mxid,
           });

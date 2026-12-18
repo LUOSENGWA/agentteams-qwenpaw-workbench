@@ -56,6 +56,7 @@ export function useWorkbenchChatActions(ctx: WorkbenchPageActionsCtx) {
       replyTo?: { event_id: string; sender: string; body: string },
       threadRoot?: string,
       fileRefs?: FileRef[],
+      extraContent?: Record<string, unknown>,
     ) => {
       if (!activeRoom) return;
       // 乐观回显：先本地插入 pending 消息，成功后 refresh 拉正式事件替换；
@@ -93,8 +94,9 @@ export function useWorkbenchChatActions(ctx: WorkbenchPageActionsCtx) {
           replyTo,
           threadRoot,
           mentionList,
-          // #87 文件引用并入 content（envelope 键，服务端透传；无引用=空对象）。
-          buildFileRefsContent(fileRefs),
+          // #87 文件引用并入 content（envelope 键，服务端透传；无引用=空对象）；
+          // 执行控制（com.agentteams.control / group_control）同层并入。
+          { ...buildFileRefsContent(fileRefs), ...(extraContent || {}) },
         );
         await refreshMessages(activeRoom);
       } catch (e) {

@@ -22,10 +22,13 @@ import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
 import {
   fetchManagerFull,
+  fetchManagerHealth,
+  probeManagerHealth,
   updateManager,
   updateManagerModel,
   type ManagerInfo,
   type McpServerInfo,
+  type WorkerHealthReport,
 } from "../api";
 import { restartManager } from "../api/domains/lifecycle";
 import {
@@ -213,6 +216,73 @@ export default function ManagerDetailPane({
     };
   }, [manager.name]);
   React.useEffect(loadFull, [loadFull]);
+
+  // Harness 健康（Controller 1.3.0；只读报告 + 202 入队的探测；旧 Controller 404 → null）。
+  const [healthReport, setHealthReport] = React.useState<WorkerHealthReport | null>(null);
+  const [healthBusy, setHealthBusy] = React.useState(false);
+  const [healthNote, setHealthNote] = React.useState("");
+  const healthGen = React.useRef(0);
+  React.useEffect(() => {
+    healthGen.current += 1;
+    if (!l1) {
+      setHealthReport(null);
+      return;
+    }
+    let live = true;
+    setHealthReport(null);
+    void fetchManagerHealth(manager.name).then((r) => {
+      if (live) setHealthReport(r);
+    });
+    return () => {
+      live = false;
+    };
+  }, [manager.name, l1]);
+  const probeHealth = React.useCallback(async () => {
+    const gen = ++healthGen.current;
+    setHealthBusy(true);
+    setHealthNote("");
+    try {
+      const r = await probeManagerHealth(manager.name);
+      if (r.queued === true) {
+        const requestId = r.request_id ?? "";
+        setHealthNote(
+          tr("健康检查已入队（request {id}），等待 Manager 镜像回报…", {
+            id: requestId.slice(0, 8),
+          }),
+        );
+        const deadline = r.expires_at
+          ? new Date(r.expires_at).getTime()
+          : Date.now() + 120000;
+        const tick = async () => {
+          if (gen !== healthGen.current) return;
+          const rep = await fetchManagerHealth(manager.name);
+          if (gen !== healthGen.current) return;
+          if (rep && rep.request_id === requestId) {
+            setHealthReport(rep);
+            setHealthNote(rep.status === "ok" ? tr("健康探测成功") : tr("健康探测未通过"));
+            return;
+          }
+          if (Date.now() >= deadline) {
+            setHealthNote(
+              tr("请求窗口已到期，Manager 镜像未回报健康报告（request {id}）", {
+                id: requestId.slice(0, 8),
+              }),
+            );
+            return;
+          }
+          window.setTimeout(tick, 5000);
+        };
+        window.setTimeout(tick, 5000);
+        return;
+      }
+      setHealthReport(await fetchManagerHealth(manager.name));
+      setHealthNote(r.success === true ? tr("健康探测成功") : tr("健康探测未通过"));
+    } catch (e) {
+      setHealthNote(e instanceof Error ? e.message : tr("探测失败"));
+    } finally {
+      setHealthBusy(false);
+    }
+  }, [manager.name, tr]);
 
   // ── 模型配置弹窗（共享 ModelEditModal，与 Worker 详情面板同源）──
   const union = useModelUnionOptions([manager.model ?? ""], tr);
@@ -658,6 +728,63 @@ export default function ManagerDetailPane({
       {/* 容器日志（旧 ManagerDetail 日志入口迁入）：默认收起、点击才加载；
           端点需管理员 token → L1 门控，无 token 不显。 */}
       <ManagerLogsCard managerName={manager.name} enabled={l1} />
+
+      {/* Harness 健康（1.3.0 适配）：报告只读；探测 202 入队后轮询 GET /health。 */}
+      {l1 ? (
+        <div
+          style={{
+            display: "grid",
+            gap: 6,
+            padding: "10px 14px",
+            borderRadius: 8,
+            background: t.cardBg,
+            border: `1px solid ${t.border}`,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <BulbIcon size={14} style={{ color: t.textSecondary, flexShrink: 0 }} />
+            <span style={{ fontSize: 12, fontWeight: 600, color: t.text }}>
+              {tr("模型健康（Harness）")}
+            </span>
+            {healthReport ? (
+              <antd.Tag
+                color={
+                  healthReport.status === "ok"
+                    ? "green"
+                    : healthReport.status === "failed"
+                      ? "red"
+                      : "default"
+                }
+                style={{ margin: 0 }}
+              >
+                {healthReport.status}
+              </antd.Tag>
+            ) : (
+              <antd.Tag style={{ margin: 0 }}>{tr("无报告")}</antd.Tag>
+            )}
+            <div style={{ flex: 1 }} />
+            <antd.Button size="small" loading={healthBusy} onClick={() => void probeHealth()}>
+              {tr("健康探测")}
+            </antd.Button>
+          </div>
+          <div style={{ fontSize: 11, color: t.textSecondary }}>
+            {healthReport
+              ? tr("最近健康报告：{status} · {reason} · {checked}", {
+                  status: healthReport.status,
+                  reason: healthReport.reason || "—",
+                  checked:
+                    healthReport.checked_at &&
+                    !String(healthReport.checked_at).startsWith("0001-")
+                      ? String(healthReport.checked_at).slice(0, 19)
+                      : "—",
+                })
+              : tr("暂无健康报告（旧 Controller / 镜像未回报）")}
+          </div>
+          {healthNote ? (
+            <div style={{ fontSize: 11, color: t.textSecondary }}>{healthNote}</div>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* 模型配置（弹窗编辑，与 Worker 详情面板共用 ModelEditModal） */}
       <ConfigCard

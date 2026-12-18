@@ -316,4 +316,11 @@ export const workflowDict: Record<string, { en: string }> = {
   "静音设置失败": {
     en: "Mute setting failed",
   },
+  "任务文件": { en: "Task files" },
+  "任务文件不可用（旧 Controller 或服务不可达）": { en: "Task files unavailable (old Controller or service unreachable)" },
+  "暂无任务文件": { en: "No task files" },
+  "敏感": { en: "Sensitive" },
+  "任务 Trace": { en: "Task trace" },
+  "Trace 不可用（旧 Controller / 未配置 Langfuse / 非主任务）": { en: "Trace unavailable (old Controller / Langfuse not configured / not a main task)" },
+  "traces {n} · evidence {e} · links {l} · gaps {g}": { en: "traces {n} · evidence {e} · links {l} · gaps {g}" },
 };

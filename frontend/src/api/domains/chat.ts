@@ -4,6 +4,10 @@ import { requestJson } from "../shared";
 import { cachedRequest, invalidateTags } from "../../requestCache";
 import { FILE_REFS_CONTENT_KEY, parseFileRefs } from "../../lib/file-refs";
 import type { FileRef } from "../../lib/file-refs";
+import {
+  parseAgentExecution,
+  type AgentExecutionSignal,
+} from "../../lib/executionControl";
 
 export interface RoomMessage {
   event_id: string;
@@ -67,6 +71,9 @@ export interface RoomMessage {
  * SC/AgentTeams/docs/design/runtime-block-protocol.md）。缺省 = 无块，
  * 渲染层回退现有 body 启发式。 */
   runBlocks?: RunBlock[];
+  /** AgentTeams 执行控制信号（content['com.agentteams.execution']，
+ * AT 1.3.0 / Dashboard #286 #326）：聊天页据此显示停止/steer 控制。 */
+  execution?: AgentExecutionSignal;
   /** 富文本正文（content.formatted，仅 format === "org.matrix.custom.html"
  * 时携带）。MdText 渲染源优先（htmlToPlainText 剥 HTML 后走纯文本块解析）；
  * 无该字段 → 沿用 body。 */
@@ -719,6 +726,7 @@ export async function fetchRoomMessages(
       const rawWorkflow = content["agentteams.workflow"];
       // 结构化运行时块（org.agentteams.run）——无块/畸形 → undefined（回退 body）。
       const runBlocks = redacted ? undefined : parseRunBlocks(content);
+      const execution = redacted ? undefined : parseAgentExecution(content);
       // 团队共享文件引用（#87）——容错解析（信封/裸数组/畸形丢弃）。
       const refs = parseFileRefs(content[FILE_REFS_CONTENT_KEY]);
       return {
@@ -756,6 +764,7 @@ export async function fetchRoomMessages(
           ? { threadRoot, isThreadReply: true as const }
           : {}),
         ...(runBlocks ? { runBlocks } : {}),
+        ...(execution ? { execution } : {}),
         ...(editedBy
           ? {
               edited: true as const,
@@ -801,9 +810,13 @@ export async function fetchRoomMessages(
 }
 
 /** 上传文件到 Matrix media → 返回 mxc:// content_uri。 */
-export async function uploadMedia(file: File): Promise<string> {
+export async function uploadMedia(
+  file: File,
+  opts: { purpose?: string } = {},
+): Promise<string> {
   const form = new FormData();
   form.append("file", file);
+  if (opts.purpose) form.append("purpose", opts.purpose);
   // 裸路径 POST 会落 SPA 兜底（200 + index.html 壳）→ resp.json()
   // 抛错 = 反向交付（文件发送）静默失败。必须 getApiUrl + token
   //（与 WorkbenchPage SSE /events 同款正确模式）。

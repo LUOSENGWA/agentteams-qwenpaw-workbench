@@ -1,43 +1,16 @@
-## 0.5.2-beta1（登录线：统一入口双地址 + 多账号切换 + 单入口登录收口 + 安全加固 · 2026-12-18）
+## 0.5.2-beta1（2026-12-18）：登录线 + AgentTeams 1.3.0 对齐 + Dashboard 缺口（对齐分支）
 
-本分支基于 0.5.1 main，只含统一入口 / 登录相关改动（AgentTeams 1.2.8–1.2.9+ 与 1.3.0 适配在独立分支）。插件更名 **AgentTeams Workbench**（中文 **AT工作台**；QwenPaw 宿主显示名 **AgentTeams**）。
+- 基于登录线（统一入口双地址/多账号/v4 加密备份/L2 隐藏管理面/TeamSection hooks 修复）。
+- AgentTeams 1.3.0 对齐：入口管理员密码轮换 + LAN HTTPS；Worker/Manager Harness 健康报告与探测；任务文件/Trace（任务巡检抽屉）；聊天上下文用量/压缩/取消。
+- Dashboard 缺口：个人头像（上传 → Matrix profile avatar_url，头部/账号卡显示）。
+- 头像实现加固：只改当前登录用户（human）的 Matrix profile（非 Worker/Manager）；`/matrix/upload` 增加 `purpose=avatar` 服务端校验（≤2MB、PNG/JPEG/WebP/GIF、魔数）；前端共享 profile 缓存/去重请求，切账号/登录/导入后自动刷新。
+- 安全（登录线合入）：凭据落盘加密（复用 QwenPaw 宿主 secret_store，`ENC:` 密文；config.json 与 accounts.json 的密码/token 不再明文）；换 Matrix 用户/切账号/L2 时清旧共享 controller_token / console_session，清 controller 能力缓存与前端数据缓存。
+- 宿主左侧导航名称由「团队工作台」改为「AT工作台」（`registerRoutes`/`menu.add` label；插件卡片此前已是 AgentTeams / AT工作台）。
+- Agent 展示名（Dashboard #287）：Worker 树透传 `workerName`/`identity`；前端 `workerDisplayName()` 优先显式名、其次解析 IDENTITY.md `Name:`、最后 CR 名；已接入 Worker 详情/团队树/Worker 会话/首页新任务/命令面板/上下文面板。
+- Steer / 停止单 Agent（AT 1.3.0）：解析 `com.agentteams.execution`；1:1 房间活跃执行时自动附带 `com.agentteams.control` steer，群聊按 @ 提及附带 `com.agentteams.group_control`；composer 显示执行中停止按钮并直发 stop 控制；新增 6 项纯函数测试。
+- 版本 0.5.2-beta1；本分支不含 beta9 的其余功能（秘书任务工具/KB/产物等留未来分支）。
 
-**统一入口与登录**
-- 单一入口（D41）：一个入口地址 + 一个 L1 Matrix 管理员账号；Controller / Matrix / 模型地址由入口派生；旧多地址配置收进「高级 / 兼容配置」，保留读取与编辑，可清空入口回退。
-- 内外网双地址（对齐鸿蒙 A8）：`entry_url` / `entry_url_wan`；地址模式 `auto` / `lan` / `wan`（自动优先健康缓存地址；固定档只走对应槽，失败不自动切换）。
-- 每槽认证方式（对齐鸿蒙 A8b）：`entry_auth_lan` / `entry_auth_wan` = `none` / `basic` / `bearer`；派生条目为 `{url, auth}`，拨号时以该槽鉴权覆盖 Authorization；秘密本机保存，GET 脱敏 `***`。
-- 单入口登录收口：单入口下忽略旧 Controller token / Higress Console 凭据；`/config/verify-admin` 的 Console 账密路径被拒绝；旧字段不硬删。
-- 多账号与服务器（对齐鸿蒙 A2）：保存 / 切换账号与服务器、独立「添加账号与服务器」对话框、改名、改密（验证后生效）、移除当前账号被拒绝；切换前验证、失败回滚。
-- 切换后配置页自动回填当前账号与服务器信息（入口双槽、地址模式、每槽认证、Matrix 账号、密码占位符），「账号与服务器」卡头同步。
-- 账号缓存最近一次成功登录的 Matrix 会话；切换时若仍匹配用户名则复用（`sessionReused:true`，免密码登录），否则只登录一次（去掉旧的双重登录，避免触发 Matrix 429）。
-- 登录失败分类与提示：网关门认证失败、每槽认证覆盖 Bearer（`/api/v1/me` 401）、Matrix 凭据错误、Matrix 429 限流（带 `retry_after` 与重试时间）；`verify-entry` 复用仍有效的会话。
-- 测试：后端 `pytest tests/` 821 passed；前端 node 测试 10/10；a11y 13/13；tsc；i18n 缺0 重0；build。
-
-**导入导出改为每次密码的 v4 密文信封（对齐鸿蒙 App）+ L2 隐藏管理员入口**
-
-- 完整备份导出/导入（对齐鸿蒙 App）：导出时设置本次密码（≥8 位 + 二次确认）→ 后端生成 v4 自包含密文信封（AES-256-GCM；PBKDF2-SHA256 10 万轮派生 KEK 包裹随机 CEK；明文凭据不进响应、密码不落盘）；导入时输入导出密码 → 解密 → 校验 → 自动备份当前配置 → 覆盖；错密码/篡改/旧明文格式 400 可读错误。
-- 删除持久「完整备份密码」（export_key.json、/config/export-password*）全链；设置页移除密码状态/设置/清除与「请先设置完整备份密码」提示；导出来源弹窗先输密码再出密文结果；导入弹窗要求输入导出时设置的密码。独立宿主（local）同样走 WebCrypto v4 信封。
-- L2/L3：不再显示「当前 Matrix 账号是 L2/L3…」及管理员功能提示/弹框；管理页隐藏 L1 专属域（CRD 管理 / 人员管理 / 集群管理[日志/审计]），深链落到隐藏域时回落团队管理。
-- 测试：后端 `pytest tests/` 821 passed（备份/审计测试迁到 v4 信封 + 新增 roundtrip/错密码/篡改/旧明文/端点移除）；前端 node 12/12；a11y 13/13；tsc；i18n 缺0 重0；build。
-
-**修复管理页打开时的 hooks 顺序崩溃（TeamSection 提前 return 在 useMemo 之前）**
-
-- 管理页「团队管理」在列数变化（窄→宽）时 `variant="right"` 分支提前 return，跳过后续 `mgrDetailPane` useMemo → React #300（页面异常）。把提前 return 移到 useMemo 之后。
-- L2/L3 打开管理页不再崩溃；管理域仍按 L1 门隐藏 CRD/人员/集群。
-
-**凭据落盘加密 + 换人/L2 凭据卫生（对齐鸿蒙 App 安全口径）**
-
-- 落盘加密（复用 QwenPaw 宿主 secret_store：keyring/0600 master key → Fernet，密文带 `ENC:`）：config.json 的 admin_password/controller_token/console_session/matrix.access_token、entry_auth_* 与地址条目 auth 的 password/token；accounts.json 的 admin_password/matrix_access_token。读取透明解密；明文旧配置兼容、写盘转密文；`ENC:` 幂等不重复加密。
-- 换 Matrix 用户/切换账号/L2 卫生：单入口模式换人（GET /controller-auth 自动登录、PUT /config、账号切换）或 /me 判定非 L1 时清旧共享 controller_token / console_session；账号切换同时清 controller 能力缓存与前端数据缓存；L2 不再继承旧 L1 管理凭据。
-- 导入仍拒收 `***` 占位；密文导出 v4 信封不受影响（导出/导入走明文内存态）。
-- 测试：后端 824 passed（新增 `tests/test_secret_fields.py` 3 项：配置/账号档案落盘密文、自愈解密、卫生清理）；前端 node 12/12；tsc；i18n；build。
-
-**宿主左侧导航名称改为 AT工作台**
-
-- QwenPaw 左侧菜单条目（`registerRoutes` label + `menu.add` label）由「团队工作台」改为「AT工作台」；插件卡片/宿主显示名此前已是 AgentTeams / AT工作台。
-- 对齐分支 0.5.2-beta1 同步纳入本改动。
-
-- **0.5.2-beta1 合并后全量验证**：后端 `pytest tests/` 825 passed；前端 node 12/12；a11y 13/13；tsc；i18n 缺0 重0；build。
+- **0.5.2-beta1 合并后全量验证**：后端 `pytest tests/` 840 passed；前端 node 27/27；a11y 13/13；tsc；i18n 缺0 重0；build。
 
 ## 0.5.2-alpha.1（D41 单一入口设置：一个入口地址 + 一个 L1 管理员账号 · 2026-11-17）
 

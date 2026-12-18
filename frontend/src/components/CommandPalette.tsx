@@ -87,6 +87,7 @@ function mapAdmin(admin: AdminData | null): Pick<PaletteSource, "humans" | "team
   const workers = (admin?.workers ?? []).map((w) => ({
     name: w.name,
     workerName: w.workerName || undefined,
+    identity: w.identity || undefined,
     team: w.team || undefined,
     runtime: w.runtime || undefined,
     model: w.model || undefined,
@@ -97,6 +98,7 @@ function mapAdmin(admin: AdminData | null): Pick<PaletteSource, "humans" | "team
     workers.push({
       name: m.name,
       workerName: m.name,
+      identity: undefined,
       team: undefined,
       runtime: m.runtime || undefined,
       model: m.model || undefined,
