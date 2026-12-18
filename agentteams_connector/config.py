@@ -36,7 +36,11 @@ from .config_entries import (  # noqa: F401
     credential_gaps,
     credential_state,
     derive_entry_addresses,
+    derive_entry_addresses_dual,
+    entry_auth_state,
     entry_from_legacy,
+    merge_entry_auth,
+    normalize_entry_auth,
     headers_with_auth,
     merge_address_entries,
     normalize_entry_url,
@@ -479,8 +483,12 @@ def load_config() -> Dict[str, Any]:
             "sglang",
             "matrix",
             "address_mode",
-            # D41 单一入口（不加入 → 落盘值重载时被丢）。
+            # D41 单一入口（不加入 → 落盘值重载时被丢）。双槽 + 每槽鉴权
+            # 对齐鸿蒙 App A8/A8b。
             "entry_url",
+            "entry_url_wan",
+            "entry_auth_lan",
+            "entry_auth_wan",
             "config_schema",
             "legacy_migrated",
         ):
@@ -549,19 +557,32 @@ def load_config() -> Dict[str, Any]:
         # 原列表原样读取——不自动改写（旧部署内外网可能不是同一入口，
         # 盲目迁移会断连；迁移由用户在设置页显式保存触发）。
         _entry = normalize_entry_url(merged.get("entry_url"))
-        if _entry:
+        _entry_wan = normalize_entry_url(merged.get("entry_url_wan"))
+        if _entry or _entry_wan:
             merged["entry_url"] = _entry
+            merged["entry_url_wan"] = _entry_wan
             merged["config_schema"] = "single"
-            merged.update(derive_entry_addresses(_entry))
+            merged.update(
+                derive_entry_addresses_dual(
+                    _entry,
+                    _entry_wan,
+                    merged.get("entry_auth_lan"),
+                    merged.get("entry_auth_wan"),
+                )
+            )
         else:
             merged["entry_url"] = ""
+            merged["entry_url_wan"] = ""
             merged["config_schema"] = "legacy"
             merged["legacy_migrated"] = False
         # 自愈/缺失路径（_stat_key=None，文件在调用中重写或不存在）不缓存
         # ——下次 load 按新文件 stat 判定，避免缓存与重写后内容失配。
         if _stat_key is not None:
+            # 缓存归一化后的 merged（不是原始落盘 raw）：缓存命中路径与
+            # 未命中路径同语义——统一入口派生地址/每槽鉴权、默认值补全、
+            # address_mode 降级等归一化结果不会在第二次读取时丢失。
             _config_read_cache.update(
-                {"mtime_ns": _stat_key[0], "size": _stat_key[1], "data": raw}
+                {"mtime_ns": _stat_key[0], "size": _stat_key[1], "data": merged}
             )
         # 仅「正常磁盘读」路径标 ok——无条件置 ok 会抹掉
         # restored-from-backup 标记（既有缺陷：14.27 加的「已从备份恢复，
@@ -647,26 +668,73 @@ def update_config(
     # 派生值（老版本插件/回退时仍能读到可拨号的 controller/matrix 地址），
     # 并打 config_schema 标记。旧 gateway/sglang/token/console 字段一律
     # 不动（旧字段保留读取，不硬删）。entry_url 为空 = 回退旧多地址形态。
-    if "entry_url" in patch and isinstance(patch["entry_url"], str):
+    _entry_touched = False
+    if (
+        isinstance(patch.get("entry_url"), str)
+        or isinstance(patch.get("entry_url_wan"), str)
+    ):
+        _entry_touched = True
         _prev_entry = normalize_entry_url(merged.get("entry_url"))
-        _new_entry = normalize_entry_url(patch["entry_url"])
-        if _new_entry and _new_entry != "***":
-            _had_legacy_lists = bool(
-                merged.get("controller_urls") or merged.get("matrix_homeservers")
-            )
+        _prev_entry_wan = normalize_entry_url(merged.get("entry_url_wan"))
+        _new_entry, _new_entry_wan = _prev_entry, _prev_entry_wan
+        if isinstance(patch.get("entry_url"), str):
+            _val = normalize_entry_url(patch["entry_url"])
+            if _val != "***":
+                _new_entry = _val
+        if isinstance(patch.get("entry_url_wan"), str):
+            _val = normalize_entry_url(patch["entry_url_wan"])
+            if _val != "***":
+                _new_entry_wan = _val
+        _had_legacy_lists = bool(
+            merged.get("controller_urls") or merged.get("matrix_homeservers")
+        )
+        if _new_entry or _new_entry_wan:
             merged["entry_url"] = _new_entry
+            merged["entry_url_wan"] = _new_entry_wan
             merged["config_schema"] = "single"
-            merged.update(derive_entry_addresses(_new_entry))
             # 从旧多地址配置迁移 → 记账（审计/排障可查；旧字段仍在盘上）。
-            if not _prev_entry and _had_legacy_lists:
+            if not _prev_entry and not _prev_entry_wan and _had_legacy_lists:
                 merged["legacy_migrated"] = True
-        elif not _new_entry:
+        else:
             merged["entry_url"] = ""
+            merged["entry_url_wan"] = ""
             merged["config_schema"] = "legacy"
+    # 入口每槽鉴权（对齐鸿蒙 A8b）：缺键保持 / None·""·none 清除 /
+    # basic·bearer 合并（*** 或空 secret 同槽同类型继承；类型切换不继承）；
+    # 该槽 URL 为空时鉴权恒清。
+    for _slot, _url_key in (("lan", "entry_url"), ("wan", "entry_url_wan")):
+        _auth_key = "entry_auth_" + _slot
+        if _auth_key in patch:
+            merged[_auth_key] = merge_entry_auth(
+                merged.get(_auth_key), patch.get(_auth_key)
+            )
+        if not normalize_entry_url(merged.get(_url_key)):
+            merged[_auth_key] = None
     # 地址条目 str | {url, auth?}——按位置合并（保留旧秘密）。
     for key in ("matrix_homeservers", "controller_urls"):
         if key in patch and isinstance(patch[key], list):
             merged[key] = merge_address_entries(merged.get(key), patch[key])
+    # 统一入口形态下 controller/matrix 列表恒为双槽派生值（忽略列表补丁，
+    # 防「入口 + 旧列表」半迁移；与鸿蒙 A8 一致）。
+    if _entry_touched or "entry_auth_lan" in patch or "entry_auth_wan" in patch:
+        if normalize_entry_url(merged.get("entry_url")) or normalize_entry_url(
+            merged.get("entry_url_wan")
+        ):
+            merged["entry_url"] = normalize_entry_url(merged.get("entry_url"))
+            merged["entry_url_wan"] = normalize_entry_url(
+                merged.get("entry_url_wan")
+            )
+            merged["config_schema"] = "single"
+            merged.update(
+                derive_entry_addresses_dual(
+                    merged.get("entry_url"),
+                    merged.get("entry_url_wan"),
+                    merged.get("entry_auth_lan"),
+                    merged.get("entry_auth_wan"),
+                )
+            )
+        elif _entry_touched:
+            merged["config_schema"] = "legacy"
     if "controller_token" in patch and isinstance(patch["controller_token"], str):
         tok = patch["controller_token"].strip()
         # "***" 是脱敏占位符（导出再导入场景）——不覆盖真实 token。

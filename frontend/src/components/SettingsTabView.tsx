@@ -70,7 +70,6 @@ export function SettingsTabView(props: {
     matrixWan,
     setMatrixWan,
     addressMode,
-    setAddressMode,
     controllerLan,
     setControllerLan,
     controllerWan,
@@ -89,6 +88,9 @@ export function SettingsTabView(props: {
     setDashboardUrl,
     entryAddress,
     setEntryAddress,
+    entryAddressWan,
+    setEntryAddressWan,
+    changeAddressMode,
     entryTesting,
     entryResult,
     doVerifyEntry,
@@ -302,16 +304,60 @@ export function SettingsTabView(props: {
         <div style={{ display: "grid", gap: 10 }}>
           <div>
             <div style={{ fontWeight: 600, marginBottom: 4 }}>
-              {tr("AgentTeams 入口地址")}
+              {tr("AgentTeams 内网入口地址")}
             </div>
             <antd.Input
-              placeholder={tr("http://127.0.0.1:18080 或 https://agentteams.example.com（内外网同一入口）")}
-              aria-label={tr("AgentTeams 入口地址")}
+              placeholder={tr("http://127.0.0.1:18080 或 https://agentteams.example.com（内网入口，至少填一个）")}
+              aria-label={tr("AgentTeams 内网入口地址")}
               value={entryAddress}
               onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
                 setEntryAddress(e.target.value)
               }
             />
+            <AddrAuthEditor
+              value={addrAuth["entry:0"] || EMPTY_ADDR_AUTH}
+              onChange={(v) => setAddrAuthFor("entry:0", v)}
+            />
+          </div>
+          <div>
+            <div style={{ fontWeight: 600, marginBottom: 4 }}>
+              {tr("AgentTeams 外网入口地址（可选）")}
+            </div>
+            <antd.Input
+              placeholder={tr("https://agentteams.example.com（外网入口，可留空）")}
+              aria-label={tr("AgentTeams 外网入口地址")}
+              value={entryAddressWan}
+              onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                setEntryAddressWan(e.target.value)
+              }
+            />
+            <AddrAuthEditor
+              value={addrAuth["entry:1"] || EMPTY_ADDR_AUTH}
+              onChange={(v) => setAddrAuthFor("entry:1", v)}
+            />
+          </div>
+          <div>
+            <div style={{ fontWeight: 600, marginBottom: 4 }}>
+              {tr("内外网选择策略（入口双槽）")}
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <antd.Select
+                value={addressMode}
+                aria-label={tr("内外网选择策略（入口双槽）")}
+                disabled={config === null}
+                onChange={(v: "auto" | "lan" | "wan") => changeAddressMode(v)}
+                style={{ flex: 1, minWidth: 0 }}
+                options={[
+                  { value: "auto", label: tr("自动") },
+                  { value: "lan", label: tr("固定内网") },
+                  { value: "wan", label: tr("固定外网") },
+                ]}
+              />
+              <HelpDot title={tr(ADDR_MODE_HELP[addressMode])} />
+            </div>
+            <div style={{ fontSize: 12, color: "#888", marginTop: 4 }}>
+              {tr("自动：优先可用/健康缓存地址，内外网双槽均尝试；固定内网/固定外网：只用对应槽，失败不自动切换。")}
+            </div>
           </div>
           <div
             style={{
@@ -713,36 +759,7 @@ export function SettingsTabView(props: {
               value={addressMode}
               aria-label={tr("地址模式（内网/外网切换策略）")}
               disabled={config === null}
-              onChange={(v: "auto" | "lan" | "wan") => {
-                setAddressMode(v);
-                // 模式变更即落盘——修复「改了但
-                // 未点保存 → 重开跳回自动」。轻量 PUT，仅 address_mode 一键。
-                // config 未就绪时禁止落盘——默认态
-                // 的「auto」一键 PUT 会覆盖已保存模式（与保存门控同源）。
-                if (config === null) {
-                  message.warning(tr("配置尚未加载完成，暂不能保存"));
-                  return;
-                }
-                void (async () => {
-                  try {
-                    await requestJson("/agentteams-proxy/config", {
-                      method: "PUT",
-                      headers: { "Content-Type": "application/json" },
-                      // 带修订号——14.30 起无 rev 保存（磁盘有文件时）409，
-                      // 防陈旧标签页/默认态覆盖。rev 过期=外部改过磁盘，
-                      // 409 显形提示刷新，不误覆盖。
-                      body: JSON.stringify({
-                        config: { address_mode: v },
-                        config_rev: config.config_rev,
-                      }),
-                    });
-                    message.success(tr("地址模式已保存并即时生效"));
-                    onConfigChange();
-                  } catch {
-                    message.error(tr("地址模式保存失败，请重试"));
-                  }
-                })();
-              }}
+              onChange={(v: "auto" | "lan" | "wan") => changeAddressMode(v)}
               style={{ flex: 1, minWidth: 0 }}
               options={[
                 { value: "auto", label: tr("自动") },

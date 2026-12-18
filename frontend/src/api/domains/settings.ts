@@ -135,6 +135,14 @@ export function entryUrl(e: AddressEntry | undefined | null): string {
   return (e.url || "").trim();
 }
 
+/** 统一入口每槽鉴权（对齐鸿蒙 App A8b）：none=服务自身认证；basic/bearer 覆盖。 */
+export type EntryAuthWire = {
+  type: "basic" | "bearer" | "none" | string;
+  username?: string;
+  password?: string;
+  token?: string;
+};
+
 export interface WorkbenchConfig {
   matrix_homeservers: AddressEntry[];
   controller_urls: AddressEntry[];
@@ -196,6 +204,9 @@ export interface WorkbenchConfig {
     gateway_admin_urls?: string[];
     sglang_urls?: string[];
     admin_password?: "saved" | "none" | string;
+    // 统一入口每槽鉴权存在态（对齐鸿蒙 A8b）。
+    entry_auth_lan?: "saved" | "username-only" | "none" | string;
+    entry_auth_wan?: "saved" | "username-only" | "none" | string;
   };
  // 控制台特效安抚（默认开；false=启用动画）。
  // 保留为兼容键（console_effects 三档取代；
@@ -219,6 +230,10 @@ export interface WorkbenchConfig {
   // 自动派生（同一 origin）。旧多地址配置 config_schema=legacy 时
   // entry_url 为空、entry_suggested 给出只读迁移建议。
   entry_url?: string;
+  // 外网入口 + 每槽鉴权（对齐鸿蒙 A8/A8b）：entry_url=内网槽，此为外网槽。
+  entry_url_wan?: string;
+  entry_auth_lan?: EntryAuthWire | null;
+  entry_auth_wan?: EntryAuthWire | null;
   config_schema?: "single" | "legacy" | string;
   legacy_migrated?: boolean;
   entry_suggested?: string;
@@ -366,6 +381,10 @@ export interface VerifyEntryResult {
  * 不落盘（保存走 PUT /config，保存后后端自动登录并回传 entry_auth）。 */
 export async function verifyEntry(body: {
   entry_url?: string;
+  entry_url_wan?: string;
+  entry_auth_lan?: EntryAuthWire | null;
+  entry_auth_wan?: EntryAuthWire | null;
+  address_mode?: "auto" | "lan" | "wan" | string;
   admin_username?: string;
   admin_password?: string;
 }): Promise<VerifyEntryResult> {

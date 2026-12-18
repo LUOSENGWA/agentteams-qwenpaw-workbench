@@ -267,4 +267,20 @@ export const settingsDict: Record<string, { en: string }> = {
     en: "The entry URL must not contain spaces (e.g. http://agentteams.example.com)",
   },
   "入口地址仅支持 http/https": { en: "The entry URL only supports http/https" },
+  "AgentTeams 内网入口地址": { en: "AgentTeams LAN entry URL" },
+  "http://127.0.0.1:18080 或 https://agentteams.example.com（内网入口，至少填一个）": {
+    en: "http://127.0.0.1:18080 or https://agentteams.example.com (LAN entry; fill at least one)",
+  },
+  "AgentTeams 外网入口地址（可选）": { en: "AgentTeams WAN entry URL (optional)" },
+  "AgentTeams 外网入口地址": { en: "AgentTeams WAN entry URL" },
+  "https://agentteams.example.com（外网入口，可留空）": {
+    en: "https://agentteams.example.com (WAN entry; optional)",
+  },
+  "内外网选择策略（入口双槽）": { en: "LAN/WAN selection policy (entry slots)" },
+  "自动：优先可用/健康缓存地址，内外网双槽均尝试；固定内网/固定外网：只用对应槽，失败不自动切换。": {
+    en: "Auto: prefer the known-healthy address and try both LAN and WAN slots; fixed LAN/WAN: use that slot only and fail without switching.",
+  },
+  "请填写 AgentTeams 入口地址（内网或外网至少一个）": {
+    en: "Enter the AgentTeams entry URL (LAN or WAN, at least one)",
+  },
 };

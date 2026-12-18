@@ -116,9 +116,17 @@ class ConfigTestRequest(BaseModel):
 
 
 class VerifyEntryRequest(BaseModel):
-    """D41 单一入口验证请求（草稿值可未保存；"***"/空密码 = 用已存值）。"""
+    """D41 单一入口验证请求（草稿值可未保存；"***"/空密码 = 用已存值）。
+
+    双槽（内网 entry_url / 外网 entry_url_wan）+ 每槽鉴权（entry_auth_lan /
+    entry_auth_wan）+ 地址模式（auto/lan/wan）对齐鸿蒙 App A8/A8b。
+ """
 
     entry_url: Optional[str] = None
+    entry_url_wan: Optional[str] = None
+    entry_auth_lan: Optional[Dict[str, Any]] = None
+    entry_auth_wan: Optional[Dict[str, Any]] = None
+    address_mode: Optional[str] = None
     admin_username: Optional[str] = None
     admin_password: Optional[str] = None  # "***" = 用已存值
 

@@ -9,6 +9,8 @@
 
 export interface EntryDraft {
   entry: string;
+  /** 外网入口（对齐鸿蒙 App A8）：与 entry（内网）双槽，至少一个非空。 */
+  entryWan?: string;
   username: string;
   password: string;
   /** 后端 credential_state.admin_password === "saved"（留空=保持不变）。 */
@@ -23,11 +25,16 @@ export function normalizeEntryDraftUrl(raw: string): string {
 
 /** 校验单入口草稿；通过返回 null，失败返回可展示的中文错误。 */
 export function validateEntryDraft(d: EntryDraft): string | null {
-  const entry = normalizeEntryDraftUrl(d.entry);
-  if (!entry) return "请填写 AgentTeams 入口地址";
-  if (/\s/.test(entry)) return "入口地址不能包含空格（示例 http://agentteams.example.com）";
-  const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\//.exec(entry);
-  if (scheme && !/^https?$/i.test(scheme[1])) return "入口地址仅支持 http/https";
+  const lan = normalizeEntryDraftUrl(d.entry);
+  const wan = normalizeEntryDraftUrl(d.entryWan || "");
+  if (!lan && !wan) return "请填写 AgentTeams 入口地址（内网或外网至少一个）";
+  for (const entry of [lan, wan]) {
+    if (!entry) continue;
+    if (/\s/.test(entry))
+      return "入口地址不能包含空格（示例 http://agentteams.example.com）";
+    const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\//.exec(entry);
+    if (scheme && !/^https?$/i.test(scheme[1])) return "入口地址仅支持 http/https";
+  }
   if (!d.username.trim()) return "请填写 Matrix 账号";
   if (!d.password.trim() && !d.hasSavedPassword)
     return "请填写 Matrix 密码";
