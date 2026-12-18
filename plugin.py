@@ -182,6 +182,31 @@ class AgentTeamsWorkbenchPlugin:
             tool_type="network",
         )
 
+        api.register_tool(
+            tool_name="agentteams_qwenpaw_workbench_memory",
+            tool_func=tools.agentteams_qwenpaw_workbench_memory,
+            description=(
+                "Read AgentTeams memory anchors or entries for the bound external "
+                "assistant (Phase 1 owner-anchor read-only). action: anchors|entries; "
+                "anchor required for entries (for example team:deepteam or human:admin)."
+            ),
+            icon="🧠",
+            enabled=False,
+            tool_type="network",
+        )
+        api.register_tool(
+            tool_name="agentteams_qwenpaw_workbench_knowledge",
+            tool_func=tools.agentteams_qwenpaw_workbench_knowledge,
+            description=(
+                "Read AgentTeams knowledge scopes or tree for the bound external "
+                "assistant (Phase 1 owner-anchor read-only). action: scopes|tree; "
+                "scope required for tree (for example team:deepteam)."
+            ),
+            icon="📚",
+            enabled=False,
+            tool_type="network",
+        )
+
         # IM 式事件触发（30s 轮询太笨）：后台 /sync 长轮询
         # 循环，@提到我 → 写宿主收件箱 + SSE 推前端（events）。
         api.register_startup_hook(

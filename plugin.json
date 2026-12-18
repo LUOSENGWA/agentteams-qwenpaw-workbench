@@ -1,7 +1,7 @@
 {
   "id": "agentteams-qwenpaw-workbench",
   "name": "AgentTeams QwenPaw Workbench",
-  "version": "0.5.2-beta9.331",
+  "version": "0.5.2-beta9.332",
   "type": "app",
   "description": "AgentTeams team workbench: teams, workflows, projects, deliverables, worker management and knowledge graph through QwenPaw.",
   "description_i18n": {
@@ -33,6 +33,18 @@
         "name": "agentteams_qwenpaw_workbench_status",
         "description": "Query AgentTeams team status (rooms/members/worker tree) for the current user",
         "icon": "🏢",
+        "requires_config": true
+      },
+      {
+        "name": "agentteams_qwenpaw_workbench_memory",
+        "description": "Read AgentTeams memory anchors/entries for the bound external assistant",
+        "icon": "🧠",
+        "requires_config": true
+      },
+      {
+        "name": "agentteams_qwenpaw_workbench_knowledge",
+        "description": "Read AgentTeams knowledge scopes/tree for the bound external assistant",
+        "icon": "📚",
         "requires_config": true
       }
     ]

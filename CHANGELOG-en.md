@@ -1,3 +1,9 @@
+## 0.5.2-beta9.332 (2026-12-18): QwenPaw secretary memory/KB tools (Phase 1 owner anchors)
+
+- Adds agent tools `agentteams_qwenpaw_workbench_memory` (action=anchors|entries) and `agentteams_qwenpaw_workbench_knowledge` (action=scopes|tree). They reuse the local external-assistant binding token and read the owner's human/team/project anchors; binding and access control stay on the controller.
+- Tools are disabled by default; once enabled in the QwenPaw Agent tool panel, the Agent can query readable memory and knowledge scopes during a conversation without exposing the token to the model.
+- Adds pure-format and binding-role regression tests; the Matrix status tool and existing proxy routes are unchanged.
+
 ## 0.5.2-beta9.331 (2026-12-18): workbench plugin × QwenPaw host linkage (paw.chat team assistant)
 
 - Registers PawApp with standard capabilities enabled (app id `agentteams-qwenpaw-workbench`), exposing host-scoped chat/notification routes; the existing `/agentteams-proxy/*` routes stay unchanged and older hosts fall back automatically.

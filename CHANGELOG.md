@@ -1,3 +1,9 @@
+## 0.5.2-beta9.332（2026-12-18）：QwenPaw 秘书记忆/KB 工具（Phase 1 owner 锚点）
+
+- 新增 agent 工具 `agentteams_qwenpaw_workbench_memory`（action=anchors|entries）和 `agentteams_qwenpaw_workbench_knowledge`（action=scopes|tree）；复用本地 external assistant binding token，读取 owner 的 human/team/project 锚点，绑定/权限由 controller 裁定。
+- 工具默认关闭；在 QwenPaw Agent 工具面板启用后，Agent 可在对话中按需查询当前秘书可读的记忆与知识库范围；token 不暴露给模型。
+- 补纯函数/绑定角色回归测试；不改变 Matrix 状态工具和现有代理路由。
+
 ## 0.5.2-beta9.331（2026-12-18）：工作台插件 × QwenPaw 宿主联动（paw.chat 团队助理）
 
 - 注册 PawApp 并开启标准能力（app id `agentteams-qwenpaw-workbench`），暴露宿主作用域的 chat/通知路由；原 `/agentteams-proxy/*` 路由保持不变，旧宿主自动降级。

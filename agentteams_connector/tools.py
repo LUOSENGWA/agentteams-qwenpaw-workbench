@@ -1,8 +1,10 @@
-"""agent 工具实现——补 plugin.json 声明的 ``agentteams_qwenpaw_workbench_status``。
+"""AgentTeams workbench agent tools.
 
-此前 manifest 声明了该工具但无注册代码（代码审计发现的 manifest/实现漂移，
-本轮补齐实现而非删声明）。工具复用 teams/sync 的同一数据链
-（matrix_client.sync + direct_rooms + _parse_sync_rooms），不新增请求面。
+- ``agentteams_qwenpaw_workbench_status``: Matrix /sync based team status.
+- ``agentteams_qwenpaw_workbench_memory``: Phase 1 owner-anchor memory reads
+  for the bound external assistant.
+- ``agentteams_qwenpaw_workbench_knowledge``: Phase 1 owner knowledge scopes
+  and tree reads for the bound external assistant.
 """
 
 from __future__ import annotations
@@ -126,3 +128,197 @@ async def agentteams_qwenpaw_workbench_status(scope: str = "overview") -> str:
         else:
             out.append("无未读")
     return "\n".join(out)
+
+
+# ---------------------------------------------------------------------------
+# Phase 1 external-assistant memory / knowledge tools.
+#
+# These tools use the local external-agent binding token (never exposed to
+# the model) and the existing controller failover client. Reads are limited
+# to the assistant's owner anchors by the controller/service side.
+# ---------------------------------------------------------------------------
+
+_MEMORY_TOOL_USAGE = "用法：action=anchors（列出可读锚点）或 action=entries（需 anchor，例如 team:deepteam）。"
+_KNOWLEDGE_TOOL_USAGE = "用法：action=scopes（列出可读 scope）或 action=tree（需 scope，例如 team:deepteam）。"
+
+
+def _bounded_limit(limit: Any, default: int = 8, maximum: int = 20) -> int:
+    try:
+        value = int(limit)
+    except (TypeError, ValueError):
+        return default
+    return max(1, min(value, maximum))
+
+
+def _binding_context() -> tuple[dict[str, str], str]:
+    """Return the local assistant binding or a user-facing error string."""
+    from agentteams_connector.routers import join_api
+
+    binding = join_api.load_local_binding()
+    token = str(binding.get("bindingToken") or "").strip()
+    if not token:
+        return {}, "当前工作台尚未绑定外部秘书身份；请先通过 /join <接入码> 完成绑定。"
+    agent = binding.get("agent") if isinstance(binding.get("agent"), dict) else {}
+    role = str(binding.get("role") or agent.get("role") or "").strip()
+    if role != "assistant":
+        return {}, f"当前绑定角色为 {role or 'unknown'}；Phase 1 记忆/KB 只读仅 assistant 可用。"
+    name = str(agent.get("name") or agent.get("id") or "").strip()
+    owner = str(agent.get("ownerHuman") or "").strip()
+    return {
+        "token": token,
+        "agent": name,
+        "owner": owner,
+        "role": role,
+    }, ""
+
+
+def _actor_label(ctx: dict[str, str]) -> str:
+    parts = [p for p in (ctx.get("agent"), f"owner={ctx['owner']}" if ctx.get("owner") else "") if p]
+    return f"（{', '.join(parts)}）" if parts else ""
+
+
+def _format_memory_anchors(data: Dict[str, Any], ctx: dict[str, str], limit: int = 20) -> str:
+    anchors = data.get("anchors") if isinstance(data, dict) else None
+    anchors = [a for a in anchors if isinstance(a, str)] if isinstance(anchors, list) else []
+    if not anchors:
+        return f"AgentTeams 记忆锚点{_actor_label(ctx)}\n（无可读锚点）"
+    shown = anchors[:limit]
+    lines = [f"AgentTeams 记忆锚点{_actor_label(ctx)}（{len(anchors)} 个）"]
+    lines.extend(f"- {a}" for a in shown)
+    if len(anchors) > len(shown):
+        lines.append(f"…另有 {len(anchors) - len(shown)} 个")
+    return "\n".join(lines)
+
+
+def _format_memory_entries(data: Dict[str, Any], anchor: str, ctx: dict[str, str], limit: int = 8) -> str:
+    entries = data.get("entries") if isinstance(data, dict) else None
+    entries = [e for e in entries if isinstance(e, dict)] if isinstance(entries, list) else []
+    if not entries:
+        return f"AgentTeams 记忆条目 {anchor}{_actor_label(ctx)}\n（无条目）"
+    lines = [f"AgentTeams 记忆条目 {anchor}{_actor_label(ctx)}（{len(entries)} 条）"]
+    for index, entry in enumerate(entries[:limit], 1):
+        kind = str(entry.get("content_type") or "entry")
+        text = str(entry.get("text") or "").replace("\n", " ").strip()
+        if len(text) > 300:
+            text = text[:300] + "…"
+        lines.append(f"{index}. [{kind}] {text}")
+    if len(entries) > limit:
+        lines.append(f"…另有 {len(entries) - limit} 条")
+    return "\n".join(lines)
+
+
+def _format_knowledge_scopes(data: Dict[str, Any], ctx: dict[str, str], limit: int = 20) -> str:
+    scopes = data.get("scopes") if isinstance(data, dict) else None
+    scopes = [s for s in scopes if isinstance(s, dict)] if isinstance(scopes, list) else []
+    if not scopes:
+        return f"AgentTeams 知识库 scope{_actor_label(ctx)}\n（无可读 scope）"
+    lines = [f"AgentTeams 知识库 scope{_actor_label(ctx)}（{len(scopes)} 个）"]
+    for scope in scopes[:limit]:
+        sid = str(scope.get("id") or "")
+        kind = str(scope.get("kind") or "")
+        caps = ",".join(str(c) for c in (scope.get("capabilities") or []) if c)
+        extras = [x for x in (kind, f"stale={scope['stale']}" if scope.get("stale") else "", caps) if x]
+        lines.append(f"- {sid}" + (f" ({'; '.join(extras)})" if extras else ""))
+    if len(scopes) > limit:
+        lines.append(f"…另有 {len(scopes) - limit} 个")
+    return "\n".join(lines)
+
+
+def _format_knowledge_tree(data: Dict[str, Any], scope: str, ctx: dict[str, str], limit: int = 12) -> str:
+    nodes = data.get("nodes") if isinstance(data, dict) else None
+    nodes = [n for n in nodes if isinstance(n, dict)] if isinstance(nodes, list) else []
+    if not nodes:
+        return f"AgentTeams 知识库树 {scope}{_actor_label(ctx)}\n（无节点）"
+    lines = [f"AgentTeams 知识库树 {scope}{_actor_label(ctx)}（{len(nodes)} 个节点）"]
+    for node in nodes[:limit]:
+        label = str(node.get("label") or node.get("path") or node.get("id") or "?")
+        kind = str(node.get("kind") or "")
+        group = str(node.get("group") or "")
+        suffix = ", ".join(x for x in (kind, group) if x)
+        lines.append(f"- {label}" + (f" [{suffix}]" if suffix else ""))
+    if len(nodes) > limit:
+        lines.append(f"…另有 {len(nodes) - limit} 个节点")
+    return "\n".join(lines)
+
+
+async def _controller_get(path: str, token: str) -> tuple[int, Any, str]:
+    from agentteams_connector.ctl_client import ctl_json
+
+    return await ctl_json("GET", path, token)
+
+
+def _read_error(status: int, data: Any, text: str) -> str:
+    detail = ""
+    if isinstance(data, dict):
+        detail = str(data.get("message") or data.get("error") or data.get("detail") or "")
+    if not detail:
+        detail = str(text or "")
+    detail = detail.strip()
+    return f"读取失败：HTTP {status}" + (f"：{detail[:240]}" if detail else "")
+
+
+async def agentteams_qwenpaw_workbench_memory(action: str = "anchors", anchor: str = "", limit: int = 8) -> str:
+    """Read AgentTeams memory anchors or entries for the bound external assistant.
+
+    Args:
+        action: ``"anchors"`` or ``"entries"``.
+        anchor: Required for ``entries`` (for example ``team:deepteam`` or
+            ``human:admin``).
+        limit: Maximum entries to show (1-20).
+    """
+    ctx, error = _binding_context()
+    if error:
+        return error
+    action = (action or "anchors").strip().lower()
+    if action not in ("anchors", "entries"):
+        return _MEMORY_TOOL_USAGE
+    from urllib.parse import quote
+
+    if action == "anchors":
+        status, data, text = await _controller_get("/api/v1/memory/anchors", ctx["token"])
+        if status != 200:
+            return _read_error(status, data, text)
+        return _format_memory_anchors(data, ctx)
+    anchor = (anchor or "").strip()
+    if not anchor:
+        return _MEMORY_TOOL_USAGE
+    status, data, text = await _controller_get(
+        "/api/v1/memory/anchors/" + quote(anchor, safe=":") + "/entries",
+        ctx["token"],
+    )
+    if status != 200:
+        return _read_error(status, data, text)
+    return _format_memory_entries(data, anchor, ctx, _bounded_limit(limit))
+
+
+async def agentteams_qwenpaw_workbench_knowledge(action: str = "scopes", scope: str = "", limit: int = 8) -> str:
+    """Read AgentTeams knowledge scopes or tree for the bound external assistant.
+
+    Args:
+        action: ``"scopes"`` or ``"tree"``.
+        scope: Required for ``tree`` (for example ``team:deepteam``).
+        limit: Maximum tree nodes to show (1-20).
+    """
+    ctx, error = _binding_context()
+    if error:
+        return error
+    action = (action or "scopes").strip().lower()
+    if action not in ("scopes", "tree"):
+        return _KNOWLEDGE_TOOL_USAGE
+    from urllib.parse import quote
+
+    if action == "scopes":
+        status, data, text = await _controller_get("/api/v1/knowledge/scopes", ctx["token"])
+        if status != 200:
+            return _read_error(status, data, text)
+        return _format_knowledge_scopes(data, ctx)
+    scope = (scope or "").strip()
+    if not scope:
+        return _KNOWLEDGE_TOOL_USAGE
+    status, data, text = await _controller_get(
+        "/api/v1/knowledge/" + quote(scope, safe=":") + "/tree",
+        ctx["token"],
+    )
+    if status != 200:
+        return _read_error(status, data, text)
+    return _format_knowledge_tree(data, scope, ctx, _bounded_limit(limit))
