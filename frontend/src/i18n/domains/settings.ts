@@ -310,6 +310,10 @@ export const settingsDict: Record<string, { en: string }> = {
   },
   "账号名称已更新": { en: "Account label updated" },
   "账号添加地址模式": { en: "Address mode for the added account" },
+  "添加账号与服务器": { en: "Add account & server" },
+  "在当前服务器或另一台服务器上添加一个 Matrix 账号；添加成功即切换过去（先验证登录，失败不改当前账号）。": {
+    en: "Add a Matrix account on the current server or another server; a successful add switches to it right away (login is verified first, so failures leave the current account unchanged).",
+  },
   "入口地址的认证覆盖了 Bearer（Controller 收到网关凭据，401）": {
     en: "The entry address auth replaced the Bearer header (Controller received the gateway credential, 401)",
   },

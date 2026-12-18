@@ -1,3 +1,11 @@
+## 0.5.2-beta9.353 (2026-12-18): login rate-limit (429) diagnostics + session reuse for test-connection + separate add-account dialog + add-without-switch keeps current
+
+- Matrix login 429: detect `M_LIMIT_EXCEEDED` / `retry_after_ms` and report "Matrix login rate-limited (HTTP 429), retry in ~N s — a password-login rate limit, not a wrong account/password" instead of the old generic "entry unreachable or login failed (HTTP 429)".
+- Session reuse for test-connection: when `/config/verify-entry` matches the stored config exactly (same entry slots / address mode / per-slot auth / account / password) and the Matrix token is still present, validate with `GET {entry}/api/v1/me` (returns `reused_session:true`) instead of another password login — repeated "Test connection" clicks no longer trigger 429.
+- Accounts & servers UI: the add-account form moved out of the account-list dialog into a separate "Add account & server" dialog (opened from the top card or the list footer); it closes after a successful add.
+- `POST /accounts` with `activate=false` no longer lets the upsert silently change the current account (restores the previous current); added `accounts_store.set_current`.
+- Verified (QP001): while entry login was rate-limited, `/config/verify-entry` with the stored credentials reused the token and returned the L1 identity without a new login request.
+
 ## 0.5.2-beta9.352 (2026-12-18): /api/v1/me 401 now distinguishes "address auth overrides Bearer" from "identity rejected"
 
 - Entry `/api/v1/me` 401 is now classified: (1) gateway auth rejected (`GET /_matrix/client/versions` also 401) → that slot's auth credentials; (2) the slot has Basic/API key auth (per-slot address auth overrides Authorization per A8b) → Controller never receives the Matrix Bearer; tells the deployment to pass Authorization through on `/api` or drop that slot's address auth; (3) otherwise "Controller rejected the Matrix identity (401)".

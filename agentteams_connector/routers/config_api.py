@@ -863,6 +863,28 @@ def build_config_router() -> APIRouter:
         )
         from .. import entry_auth  # noqa: PLC0415 - 避免循环导入
 
+        # 与已存配置完全一致（同入口双槽/地址模式/每槽鉴权/账号/密码）且
+        # 现有 Matrix token 仍在 → 让 verify_entry 先用 token 调 /me，免去
+        # 一次密码登录（连续点「测试连接」不会触发 Matrix 429 限流）。
+        _matrix = cfg.get("matrix") or {}
+        _existing_token = ""
+        _existing_user = ""
+        if (
+            str(_matrix.get("access_token") or "").strip()
+            and str(cfg.get("admin_username") or "").strip() == username
+            and password == str(cfg.get("admin_password") or "")
+            and entry == config_mod.normalize_entry_url(cfg.get("entry_url"))
+            and entry_wan
+            == config_mod.normalize_entry_url(cfg.get("entry_url_wan"))
+            and address_mode == str(cfg.get("address_mode") or "auto")
+            and config_mod.normalize_entry_auth(auth_lan)
+            == config_mod.normalize_entry_auth(cfg.get("entry_auth_lan"))
+            and config_mod.normalize_entry_auth(auth_wan)
+            == config_mod.normalize_entry_auth(cfg.get("entry_auth_wan"))
+        ):
+            _existing_token = str(_matrix.get("access_token") or "").strip()
+            _existing_user = str(_matrix.get("user_id") or "").strip()
+
         result = await entry_auth.verify_entry(
             entry,
             username,
@@ -871,6 +893,8 @@ def build_config_router() -> APIRouter:
             auth_lan=auth_lan,
             auth_wan=auth_wan,
             address_mode=address_mode,
+            existing_token=_existing_token,
+            existing_user_id=_existing_user,
         )
         result.setdefault("mode", "entry")
         return result
@@ -1219,6 +1243,7 @@ def build_config_router() -> APIRouter:
                 status_code=400,
                 detail=f"登录校验失败：{result.get('error') or 'unknown'}",
             )
+        prev_current = accounts_store.listed().get("current") or ""
         rec_id = accounts_store.upsert_current(
             {
                 "entry_url": lan,
@@ -1233,6 +1258,10 @@ def build_config_router() -> APIRouter:
         )
         if body.get("activate") and rec_id:
             await accounts_store.activate(rec_id)
+        elif prev_current and prev_current != (rec_id or ""):
+            # activate=false：添加/更新档案不应悄悄改当前账号（upsert_current
+            # 会置 current）——恢复到原当前账号（若仍存在）。
+            accounts_store.set_current(prev_current)
         out = accounts_store.listed()
         out["added"] = rec_id
         return out

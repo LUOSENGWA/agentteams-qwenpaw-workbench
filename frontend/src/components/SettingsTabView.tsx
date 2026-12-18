@@ -95,6 +95,8 @@ export function SettingsTabView(props: {
     accountsCurrent,
     accountsOpen,
     setAccountsOpen,
+    addAccountOpen,
+    setAddAccountOpen,
     accountBusy,
     accLabel,
     setAccLabel,
@@ -381,6 +383,9 @@ export function SettingsTabView(props: {
         <antd.Button size="small" onClick={() => setAccountsOpen(true)}>
           {tr("切换账号")}
         </antd.Button>
+        <antd.Button size="small" onClick={() => setAddAccountOpen(true)}>
+          {tr("添加账号")}
+        </antd.Button>
         <span style={{ fontSize: 12, color: t.textSecondary }}>
           {tr("同一入口（服务器）下可保存多个账号，切换即重新登录。")}
         </span>
@@ -542,9 +547,40 @@ export function SettingsTabView(props: {
               );
             })
           )}
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <antd.Button type="primary" onClick={() => setAddAccountOpen(true)}>
+              {tr("添加账号")}
+            </antd.Button>
+          </div>
+        </div>
+      </antd.Modal>
+      <antd.Modal
+        open={addAccountOpen}
+        title={tr("添加账号与服务器")}
+        footer={null}
+        onCancel={() => setAddAccountOpen(false)}
+        width={620}
+      >
+        <div style={{ display: "grid", gap: 10 }}>
+          {accountsError ? (
+            <div
+              style={{
+                fontSize: 12,
+                color: t.mode === "dark" ? "#ff7875" : "#cf1322",
+                background: "rgba(245,34,45,0.08)",
+                padding: "6px 10px",
+                borderRadius: 6,
+                whiteSpace: "pre-wrap",
+              }}
+            >
+              {accountsError}
+            </div>
+          ) : null}
+          <div style={{ fontSize: 12, color: t.textSecondary }}>
+            {tr("在当前服务器或另一台服务器上添加一个 Matrix 账号；添加成功即切换过去（先验证登录，失败不改当前账号）。")}
+          </div>
           <div
             style={{
-              borderTop: `1px solid ${t.border}`,
               paddingTop: 10,
               display: "grid",
               gap: 8,

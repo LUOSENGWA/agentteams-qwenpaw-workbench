@@ -1,3 +1,11 @@
+## 0.5.2-beta9.353（2026-12-18）：登录限流（429）诊断 + 测试连接复用会话 + 添加账号独立对话框 + 添加不切换不改当前账号
+
+- Matrix 登录 429：识别 `M_LIMIT_EXCEEDED` / `retry_after_ms` → 明确报「Matrix 登录被限流（HTTP 429），约 N 秒后可重试——这是 Matrix homeserver 的密码登录限流，不是账号密码错误」，不再与「入口不可达」混报（旧文案为「入口地址不可达或登录失败（HTTP 429）」）。
+- 测试连接复用会话：`/config/verify-entry` 与已存配置完全一致（同入口双槽/地址模式/每槽鉴权/账号/密码）且现有 Matrix token 仍在时，先用 token 调 `GET {entry}/api/v1/me` 验证（返回 `reused_session:true`），不再做一次密码登录，避免连续点「测试连接」触发 429。
+- 账号与服务器 UI：添加账号移出「账号与服务器」列表对话框 → 独立「添加账号与服务器」对话框（顶部卡片「添加账号」或列表底部「添加账号」均打开）；添加成功关闭对话框。
+- `POST /accounts` 在 `activate=false` 时不再让 upsert 悄悄改当前账号（恢复原 current）；新增 `accounts_store.set_current`。
+- 实测（QP001）：入口登录持续 429 时，`/config/verify-entry`（账密=已存）走 token 复用直接返回 L1 身份、不再产生登录请求。
+
 ## 0.5.2-beta9.352（2026-12-18）：/api/v1/me 401 也分清「地址认证覆盖 Bearer」与「身份被拒」
 
 - 入口 `/api/v1/me` 返回 401 时再分类：①网关认证被拒（`GET /_matrix/client/versions` 同样 401）→ 该槽认证凭据问题；②该槽配了 Basic/API Key（A8b 每槽地址认证会覆盖 Authorization）→ Controller 收不到 Matrix Bearer，提示该部署的 `/api` 路由需透传 Authorization 或取消该槽地址认证；③其余才报「Matrix 身份被 Controller 拒绝（401）」。

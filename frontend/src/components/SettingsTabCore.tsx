@@ -107,6 +107,7 @@ export function useSettingsTabCore({
   const [accounts, setAccounts] = React.useState<AccountItem[]>([]);
   const [accountsCurrent, setAccountsCurrent] = React.useState("");
   const [accountsOpen, setAccountsOpen] = React.useState(false);
+  const [addAccountOpen, setAddAccountOpen] = React.useState(false);
   const [accountBusy, setAccountBusy] = React.useState("");
   const [accLabel, setAccLabel] = React.useState("");
   const [accLan, setAccLan] = React.useState("");
@@ -1058,6 +1059,7 @@ export function useSettingsTabCore({
       setAccUseCustomServer(false);
       await loadAccounts();
       onConfigChange();
+      setAddAccountOpen(false);
       message.success(tr("账号已添加并切换"));
     } catch (e) {
       // 后端验证失败的具体原因（网关认证被拒/账号密码不对）就地显形。
@@ -1173,6 +1175,8 @@ export function useSettingsTabCore({
     accountsCurrent,
     accountsOpen,
     setAccountsOpen,
+    addAccountOpen,
+    setAddAccountOpen,
     accountBusy,
     accLabel,
     setAccLabel,
