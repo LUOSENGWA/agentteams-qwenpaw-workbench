@@ -39,6 +39,14 @@
 - **官方版本 1.2.8（v1.2.8）/ Dashboard v1.4.3**：统一入口为新部署默认形态，Dashboard 位于 `<入口>/dashboard`（可选路由）；验证入口成功后插件自动探测并在 Dashboard 地址为空时预填建议值，自检 L1 附「Dashboard (/dashboard)」信息行（不参与门控）。
 - **旧版 Controller 1.2.6** 没有 `/api/v1/me`：单入口下聊天/房间侧功能可用，但管理面需要在「高级 / 兼容配置」里填 Controller token（兼容路径）。新版 Controller（#1573+）的 L1 Matrix 账号直接可管理，不需要 token。
 
+## 入口管理员与 HTTPS（Controller 1.3.0+）
+
+单入口模式下设置页会显示「入口管理员与 HTTPS / Entry administrator & HTTPS」卡：
+
+- **管理员密码轮换**（Controller `/api/v1/admin/password`）：输入当前密码、新密码、确认新密码；新密码 8–128 位且不能与当前相同。修改成功后，如果本地入口登录账号就是被轮换的管理员账号，本地保存的 `admin_password` 会自动同步并重新登录（旧 token 可能随轮换失效）；否则只提示 Controller 已改密。管理员账号显示在卡片上（来自 Controller 返回的 `username`）。
+- **入口 LAN HTTPS 证书**（Controller `/api/v1/admin/entry-tls`，仅 Controller 配置了 `AGENTTEAMS_PORT_HTTPS` 时可用）：显示当前 IP、端口、到期时间、证书指纹、来源（本地 CA 自动生成 / 上传）；可填 IP 后「自动生成（本地 CA）」或「上传证书」粘贴 PEM 证书/私钥，点「应用证书」。未启用时卡片显示原因（`not_enabled`）。
+- 旧版 Controller 无这些端点时显示「不支持或未启用」，不报错。
+
 ## 高级 / 兼容配置（默认收起）
 
 单入口部署一般**不需要**改这些字段；仅老部署、旧 Controller 或特殊网络拓扑（未收敛单一入口）时才用。
