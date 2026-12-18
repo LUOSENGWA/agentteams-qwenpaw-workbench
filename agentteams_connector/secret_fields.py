@@ -49,6 +49,57 @@ def _decrypt_text(value: str) -> str:
     return decrypt(value)
 
 
+def host_available() -> bool:
+    """宿主 secret_store 是否可用（QwenPaw 生产=True；独立测试=False）。"""
+    return _host_available()
+
+
+def _is_plain(value: Any) -> bool:
+    return isinstance(value, str) and bool(value) and not value.startswith(_ENC_PREFIX)
+
+
+def _auth_has_plain(auth: Any) -> bool:
+    if not isinstance(auth, dict):
+        return False
+    return any(_is_plain(auth.get(key)) for key in _AUTH_SECRET_KEYS)
+
+
+def _entries_have_plain(entries: Any) -> bool:
+    if not isinstance(entries, list):
+        return False
+    for entry in entries:
+        if isinstance(entry, dict) and _auth_has_plain(entry.get("auth")):
+            return True
+    return False
+
+
+def has_plaintext_config_secrets(cfg: Any) -> bool:
+    """旧配置是否含明文凭据（用于读取后一次性迁移为密文）。"""
+    if not isinstance(cfg, dict):
+        return False
+    if any(_is_plain(cfg.get(key)) for key in _TOP_SECRETS):
+        return True
+    matrix = cfg.get("matrix")
+    if isinstance(matrix, dict) and _is_plain(matrix.get("access_token")):
+        return True
+    if any(_auth_has_plain(cfg.get(key)) for key in _ENTRY_AUTH_KEYS):
+        return True
+    if any(_entries_have_plain(cfg.get(key)) for key in _ADDRESS_LISTS):
+        return True
+    sg = cfg.get("sglang")
+    if isinstance(sg, dict) and _entries_have_plain(sg.get("urls")):
+        return True
+    return False
+
+
+def has_plaintext_account(rec: Any) -> bool:
+    if not isinstance(rec, dict):
+        return False
+    if any(_is_plain(rec.get(key)) for key in ("admin_password", "matrix_access_token")):
+        return True
+    return any(_auth_has_plain(rec.get(key)) for key in _ENTRY_AUTH_KEYS)
+
+
 def _transform_auth(auth: Any, fn) -> Any:
     if not isinstance(auth, dict):
         return auth

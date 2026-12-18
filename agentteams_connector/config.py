@@ -382,7 +382,12 @@ def load_config() -> Dict[str, Any]:
                 )
                 return json.loads(json.dumps(_DEFAULTS))
 
-        # 落盘凭据解密（ENC: 前缀；明文旧配置原样通过）。
+        # 落盘凭据解密（ENC: 前缀；明文旧配置原样通过）。若磁盘还是明文凭据，
+        # 读取后一次性迁移为密文（对齐 App「首次访问透明迁移」）。
+        _plaintext_on_disk = (
+            secret_fields.host_available()
+            and secret_fields.has_plaintext_config_secrets(raw)
+        )
         raw = secret_fields.decrypt_config(raw)
 
         # 存量 644 → 600 兜底（一次性收敛）。
@@ -506,6 +511,23 @@ def load_config() -> Dict[str, Any]:
             merged["entry_url_wan"] = ""
             merged["config_schema"] = "legacy"
             merged["legacy_migrated"] = False
+        # 旧明文凭据一次性迁移为密文（不改值；主文件与备份都迁移）。
+        if _plaintext_on_disk:
+            try:
+                _atomic_write_config(_CONFIG_PATH, raw)
+                _stat_key = None
+                _bak_mig = _config_bak_path()
+                if _bak_mig.exists():
+                    try:
+                        _braw = secret_fields.decrypt_config(
+                            json.loads(_bak_mig.read_text(encoding="utf-8"))
+                        )
+                        _atomic_write_config(_bak_mig, _braw)
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning("config backup secret migration failed: %s", exc)
+                logger.info("config secrets migrated to encrypted storage")
+            except Exception as exc:  # noqa: BLE001 - 迁移失败仍返回明文读取结果
+                logger.warning("config secret migration failed: %s", exc)
         # 自愈/缺失路径（_stat_key=None，文件在调用中重写或不存在）不缓存
         # ——下次 load 按新文件 stat 判定，避免缓存与重写后内容失配。
         if _stat_key is not None:
