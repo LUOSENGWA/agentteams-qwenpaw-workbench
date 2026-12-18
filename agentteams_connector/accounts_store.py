@@ -81,6 +81,8 @@ def redact_account(rec: Dict[str, Any]) -> Dict[str, Any]:
     out = copy.deepcopy(rec)
     if out.get("admin_password"):
         out["admin_password"] = "***"
+    if out.get("matrix_access_token"):
+        out["matrix_access_token"] = "***"
     for key in ("entry_auth_lan", "entry_auth_wan"):
         auth = out.get(key)
         if isinstance(auth, dict):
@@ -105,6 +107,15 @@ def record_from_config(cfg: Dict[str, Any], label: str = "") -> Dict[str, Any]:
         "address_mode": str(cfg.get("address_mode") or "auto"),
         "admin_username": username,
         "admin_password": str(cfg.get("admin_password") or ""),
+        # 该账号最近一次成功登录的 Matrix 会话（切换时若仍有效可免密码登录，
+        # 对齐鸿蒙 A2「切换不重登」；GET /accounts 脱敏）。
+        "matrix_user_id": str(((cfg.get("matrix") or {}).get("user_id")) or ""),
+        "matrix_access_token": str(
+            ((cfg.get("matrix") or {}).get("access_token")) or ""
+        ),
+        "matrix_device_id": str(
+            ((cfg.get("matrix") or {}).get("device_id")) or ""
+        ),
     }
 
 
@@ -146,6 +157,16 @@ def upsert_current(cfg: Dict[str, Any], label: str = "") -> Optional[str]:
                 if not label:
                     rec["label"] = str(acc.get("label") or "")
                 rec["updated_at"] = acc.get("updated_at")
+                if (
+                    not rec.get("matrix_access_token")
+                    and acc.get("matrix_access_token")
+                    and str(acc.get("admin_username") or "") == rec["admin_username"]
+                ):
+                    # 新配置没带 token（例如本次只是保存别的字段）：保留同账号
+                    # 已缓存的会话，避免切换时无谓地重新登录。
+                    rec["matrix_user_id"] = acc.get("matrix_user_id") or ""
+                    rec["matrix_access_token"] = acc.get("matrix_access_token") or ""
+                    rec["matrix_device_id"] = acc.get("matrix_device_id") or ""
                 accounts[i] = rec
                 break
         else:
@@ -229,29 +250,27 @@ async def activate(account_id: str) -> Dict[str, Any]:
         raise KeyError(account_id)
     from . import entry_auth  # noqa: PLC0415 - 避免循环导入
 
-    verify = await entry_auth.verify_entry(
-        str(rec.get("entry_url") or ""),
-        str(rec.get("admin_username") or ""),
-        str(rec.get("admin_password") or ""),
-        timeout=8.0,
-        entry_url_wan=str(rec.get("entry_url_wan") or ""),
-        auth_lan=rec.get("entry_auth_lan"),
-        auth_wan=rec.get("entry_auth_wan"),
-        address_mode=str(rec.get("address_mode") or "auto"),
-    )
-    if not verify.get("ok"):
-        return {
-            "ok": False,
-            "switched": False,
-            "current": load_store().get("current") or "",
-            "error": verify.get("error") or "登录验证失败",
-        }
     prev = config_mod.load_config()
-    merged = config_mod.update_config(_account_patch(rec), source="accounts.activate")
-    session = await entry_auth.ensure_admin_session(merged, force=True)
+    patch = _account_patch(rec)
+    username = str(rec.get("admin_username") or "")
+    stored_token = str(rec.get("matrix_access_token") or "")
+    stored_user = str(rec.get("matrix_user_id") or "")
+    reuse = bool(
+        stored_token
+        and stored_user
+        and entry_auth._user_localpart(stored_user) == username
+    )
+    if reuse:
+        patch["matrix"] = {
+            "user_id": stored_user,
+            "access_token": stored_token,
+            "device_id": str(rec.get("matrix_device_id") or ""),
+        }
+    merged = config_mod.update_config(patch, source="accounts.activate")
+    # 有该账号自己的仍有效会话 → 免密码登录（对齐鸿蒙 A2 切换不重登）；
+    # 否则用账密登录一次。失败回滚，不把当前账号留在半切状态。
+    session = await entry_auth.ensure_admin_session(merged, force=not reuse)
     if not session.get("ok"):
-        # 极端兜底（验证通过后又失败，例如网络瞬断）：回滚入口/账密字段，
-        # 不把当前账号留在半切状态。
         try:
             config_mod.update_config(
                 {
@@ -262,6 +281,11 @@ async def activate(account_id: str) -> Dict[str, Any]:
                     "address_mode": prev.get("address_mode") or "auto",
                     "admin_username": prev.get("admin_username") or "",
                     "admin_password": prev.get("admin_password") or "",
+                    "matrix": {
+                        "user_id": (prev.get("matrix") or {}).get("user_id") or "",
+                        "access_token": (prev.get("matrix") or {}).get("access_token") or "",
+                        "device_id": (prev.get("matrix") or {}).get("device_id") or "",
+                    },
                 },
                 source="accounts.activate-rollback",
             )
@@ -274,6 +298,11 @@ async def activate(account_id: str) -> Dict[str, Any]:
             "error": session.get("error") or "入口登录失败",
         }
     merged = config_mod.load_config()
+    try:
+        # 把刚登录/复用的会话回写到该账号（下次切换可免登录）。
+        upsert_current(merged)
+    except Exception as exc:  # noqa: BLE001 - 回写失败不影响切换
+        logger.warning("accounts.activate session cache failed: %s", exc)
     try:
         from .router import invalidate_data_caches  # noqa: PLC0415
 
@@ -298,6 +327,7 @@ async def activate(account_id: str) -> Dict[str, Any]:
         "switched": True,
         "current": account_id,
         "login": session,
+        "sessionReused": reuse,
     }
 
 
