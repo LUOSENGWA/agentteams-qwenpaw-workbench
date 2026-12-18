@@ -1,3 +1,9 @@
+## 0.5.2-beta9.379 (2026-12-18): Home identity line follows the resolved Controller permission level
+
+- The home identity line now follows the resolved Controller level (L1 full / L2 authorized scope) instead of inferring it solely from whether `controller_token` is configured. A Matrix L1 admin (e.g. QP002) now shows "Controller L1 full"; L2 keeps "Controller L2 (authorized scope)".
+- When `/controller-auth` is unavailable, the existing `controller_token` fallback is retained for legacy controllers and first paint; login, credential selection and task ACL behavior are unchanged.
+- Tests: tsc; node 260/260; relevant vitest gates; vite build; live QP002 (L1) / QP003 (L2) home header checks.
+
 ## 0.5.2-beta9.378 (2026-12-18): Unified Worker/team avatars from the shared source
 
 - Added a shared Worker avatar hook that prefers the Controller shared store and falls back to the Matrix profile. Manage team rows (team icon = Leader avatar), member rows, and the Worker detail header now read the same source, removing the two-different-avatars window while Matrix profile sync / room refresh catches up.

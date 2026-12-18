@@ -449,7 +449,7 @@ function HomePage(props: HomePageProps) {
                   : config.matrix.user_id}{" · "}
               </>
             ) : null}
-            {config?.controller_token
+            {isL1
               ? tr("Controller L1 全量")
               : config?.matrix?.user_id
                 ? tr("Controller L2 授权范围")

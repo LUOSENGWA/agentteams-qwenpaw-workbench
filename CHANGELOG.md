@@ -1,3 +1,9 @@
+## 0.5.2-beta9.379（2026-12-18）：首页身份行按真实 Controller 认证级别显示
+
+- 首页身份行改为使用已解析的 Controller 权限级别（L1 全量 / L2 授权范围），不再只根据是否配置 `controller_token` 推断；Matrix L1 管理员（如 QP002）显示「Controller L1 全量」，L2 保持「Controller L2 授权范围」。
+- `/controller-auth` 未返回时保留 `controller_token` 回退，兼容旧控制器和首次加载；登录、凭据选择与任务 ACL 行为不变。
+- 测试：tsc；node 260/260；相关 vitest 门；vite build；QP002（L1）/QP003（L2）首页身份行实测。
+
 ## 0.5.2-beta9.378（2026-12-18）：Worker/团队列表统一使用共享头像
 
 - 新增共享 Worker 头像读取 hook：优先 Controller 共享存储，未设置时回退 Matrix profile；Manage 团队列表（团队图标=Leader 头像）、成员行与 Worker 详情头部同源，避免头像更新后 Matrix 同步/房间刷新前出现两个不同头像。

@@ -1965,7 +1965,7 @@ export default function WorkbenchPage() {
                   controllerAuth
                     ? controllerAuth.admin ||
                       controllerAuth.state === "matrix_l1"
-                    : false
+                    : Boolean(config?.controller_token)
                 }
                 config={config}
                 workflowEvents={workflowEvents}
