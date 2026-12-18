@@ -36,3 +36,4 @@ export * from "./api/domains/meta";
 export * from "./api/domains/diagnostics";
 export * from "./api/domains/cluster";
 export * from "./api/domains/capabilities";
+export * from "./api/domains/chatContext";

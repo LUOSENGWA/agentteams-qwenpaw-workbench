@@ -1,3 +1,11 @@
+## 0.5.2-beta9.366 (2026-12-18): chat context usage ring + compact/cancel (Controller 1.3.0 / Dashboard #390)
+
+- Adds a context usage ring left of the chat composer (thresholds <50% green / ≥50% yellow / ≥65% orange / ≥80% red; group chats use the max ratio among known agents in the room plus a members glyph). Clicking opens a panel listing each agent's status, used/window tokens, and unavailable/unsupported/read-only notes.
+- Actions: Compact… (confirmation noting a summary may omit details while Matrix chat history is kept); Cancel queued work; while queued/compacting/busy the panel refreshes every 3s when visible, never while idle; also refreshes on room entry, reply completion and manual refresh.
+- Agent discovery: worker list + manager list (L2 without manager permission ignores it), intersected with room members; `GET/POST /api/v1/chat/context[/compact|/cancel]` through the Controller proxy.
+- Tests: frontend node 239/239 (+6); a11y 13/13; tsc rc0; i18n DICT=4264 missing=0 dup=0; build OK.
+- Note: live r182 QwenPaw runtimes currently answer `{status:"unsupported"}` (context capability not enabled); the panel honestly shows "unsupported".
+
 ## 0.5.2-beta9.365 (plugin rename: AgentTeams Workbench / Chinese AT工作台; host display name AgentTeams)
 
 - Plugin `name` is now **AgentTeams** (shown in the QwenPaw host sidebar / plugin list); added `name_i18n` (`zh-CN`: **AT工作台**, `en-US`: **AgentTeams Workbench**).

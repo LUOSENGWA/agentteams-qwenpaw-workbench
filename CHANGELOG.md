@@ -1,3 +1,11 @@
+## 0.5.2-beta9.366（2026-12-18）：会话上下文用量环 + 压缩/取消（Controller 1.3.0 / Dashboard #390）
+
+- 聊天输入框左侧新增上下文用量环（阈值 <50% 绿 / ≥50% 黄 / ≥65% 橙 / ≥80% 红；群聊取房间内已知 Agent 最大占比并显示成员图标）；点击打开面板：逐 Agent 显示状态、已用/窗口 token、不可用/不支持/只读说明。
+- 动作：压缩…（二次确认，提示摘要可能遗漏细节、Matrix 聊天历史保留）；队列中「取消排队」；排队/压缩中/繁忙时面板可见时每 3 秒刷新，空闲不轮询；进房、回复完成、手动刷新也会刷新。
+- 身份发现：Worker 列表 + Manager 列表（L2 无 Manager 权限时忽略），与房间成员求交；`GET/POST /api/v1/chat/context[/compact|/cancel]` 经 Controller 代理。
+- 测试：前端 node 239/239（+6：比例/阈值/轮询相位/状态映射/成员求交/manager 解析）；a11y 13/13；tsc rc0；i18n DICT=4264 缺0 重0；build OK。
+- 备注：live r182 QwenPaw 运行时当前返回 `{status:"unsupported"}`（Context 能力未启用），面板如实显示「不支持」。
+
 ## 0.5.2-beta9.365（插件更名：AgentTeams Workbench / 中文 AT工作台；宿主显示名 AgentTeams）
 
 - 插件 `name` 改为 **AgentTeams**（QwenPaw 宿主侧边栏/插件列表显示名）；新增 `name_i18n`（`zh-CN`: **AT工作台**、`en-US`: **AgentTeams Workbench**）。
