@@ -449,8 +449,8 @@ async def agentteams_qwenpaw_workbench_knowledge(
 
 _TASKS_TOOL_USAGE = (
     "用法：action=list（默认，列出分配给当前绑定 Agent 的任务）；"
-    "action=get|claim|progress|submit 需要 task_id；"
-    "progress 可带 notes；submit 可带 summary/result_status。"
+    "action=get|claim|progress|submit|artifacts 需要 task_id；"
+    "progress 可带 notes；submit 可带 summary/result_status；artifacts 只读列出任务产物。"
 )
 
 
@@ -484,6 +484,26 @@ def _format_task_list(data: Dict[str, Any], ctx: dict[str, str], limit: int = 5)
     lines.extend(_format_task_line(task) for task in shown)
     if len(tasks) > len(shown):
         lines.append(f"…另有 {len(tasks) - len(shown)} 条")
+    return "\n".join(lines)
+
+
+def _format_task_artifacts(
+    data: Dict[str, Any], task_id: str, ctx: dict[str, str], limit: int = 10
+) -> str:
+    artifacts = data.get("artifacts") if isinstance(data, dict) else None
+    artifacts = [a for a in artifacts if isinstance(a, dict)] if isinstance(artifacts, list) else []
+    if not artifacts:
+        return f"AgentTeams 任务产物 {task_id}{_actor_label(ctx)}\n（无产物）"
+    lines = [f"AgentTeams 任务产物 {task_id}{_actor_label(ctx)}（{len(artifacts)} 个）"]
+    for artifact in artifacts[:limit]:
+        name = artifact.get("Name") or artifact.get("name") or "?"
+        object_key = artifact.get("ObjectKey") or artifact.get("object_key") or ""
+        sha = str(artifact.get("Sha256") or artifact.get("sha256") or "")
+        size = artifact.get("Size", artifact.get("size"))
+        details = [x for x in (f"size={size}" if size is not None else "", f"sha256={sha[:12]}…" if sha else "") if x]
+        lines.append(f"- {name}" + (f" ({'; '.join(details)})" if details else "") + (f" key={object_key}" if object_key else ""))
+    if len(artifacts) > limit:
+        lines.append(f"…另有 {len(artifacts) - limit} 个")
     return "\n".join(lines)
 
 
@@ -532,7 +552,7 @@ async def agentteams_qwenpaw_workbench_tasks(
     """List or act on AgentTeams tasks assigned to the bound external agent.
 
     Args:
-        action: ``list``, ``get``, ``claim``, ``progress`` or ``submit``.
+        action: ``list``, ``get``, ``claim``, ``progress``, ``submit`` or ``artifacts``.
         task_id: Required for all actions except ``list``.
         summary: Short result summary for ``submit``.
         notes: Progress note for ``progress``.
@@ -543,7 +563,7 @@ async def agentteams_qwenpaw_workbench_tasks(
     if error:
         return error
     action = (action or "list").strip().lower()
-    if action not in ("list", "get", "claim", "progress", "submit"):
+    if action not in ("list", "get", "claim", "progress", "submit", "artifacts"):
         return _TASKS_TOOL_USAGE
     from urllib.parse import quote
     from urllib.parse import urlencode
@@ -565,6 +585,11 @@ async def agentteams_qwenpaw_workbench_tasks(
         if status != 200:
             return _read_error(status, data, text)
         return _format_task_detail(_task_payload(data), ctx)
+    if action == "artifacts":
+        status, data, text = await _controller_get(task_path + "/artifacts", ctx["token"])
+        if status != 200:
+            return _read_error(status, data, text)
+        return _format_task_artifacts(data, task_id, ctx, _bounded_limit(limit, 10, maximum=50))
     if action == "claim":
         status, data, text = await _controller_call(
             "POST",

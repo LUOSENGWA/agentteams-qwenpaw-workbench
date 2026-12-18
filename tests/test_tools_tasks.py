@@ -61,3 +61,22 @@ def test_task_action_allowlist_rejects_create(monkeypatch):
     )
     out = asyncio.run(tools.agentteams_qwenpaw_workbench_tasks("create"))
     assert "用法" in out
+
+
+def test_task_artifacts_format():
+    data = {
+        "artifacts": [
+            {
+                "ArtifactID": "a1",
+                "Name": "result.txt",
+                "ObjectKey": "e2e/result.txt",
+                "Sha256": "a" * 64,
+                "Size": 32,
+            }
+        ]
+    }
+    text = tools._format_task_artifacts(data, "exec-1", CTX)
+    assert "result.txt" in text
+    assert "size=32" in text
+    assert "sha256=aaaaaaaaaaaa…" in text
+    assert "key=e2e/result.txt" in text

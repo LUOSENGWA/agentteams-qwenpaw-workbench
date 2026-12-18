@@ -213,8 +213,9 @@ class AgentTeamsWorkbenchPlugin:
             tool_func=tools.agentteams_qwenpaw_workbench_tasks,
             description=(
                 "List or act on AgentTeams tasks assigned to the bound external "
-                "agent. action: list|get|claim|progress|submit; task_id required "
-                "except list; summary/notes optional for submit/progress."
+                "agent. action: list|get|claim|progress|submit|artifacts; task_id "
+                "required except list; summary/notes optional for submit/progress; "
+                "artifacts lists task deliverables."
             ),
             icon="✅",
             enabled=False,

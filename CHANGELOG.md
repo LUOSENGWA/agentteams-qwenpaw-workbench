@@ -1,3 +1,9 @@
+## 0.5.2-beta9.339（2026-12-18）：任务工具支持产物列表
+
+- `agentteams_qwenpaw_workbench_tasks` 新增 `action=artifacts`（task_id 必填，只读列出任务产物名称/大小/sha256/object_key）；仍不提供产物写入或文件上传。
+- 复用本地 external binding token 与 controller external task API；QP003 L2 对 `exec-64b46908…` 的 artifact `e2e-l2-secretary-result.txt` 可读。
+- 补任务产物格式化测试；默认工具开关不变。
+
 ## 0.5.2-beta9.338（2026-12-18）：首页「AgentTeams 会话」快捷入口
 
 - 首页快捷操作新增「AgentTeams 会话」：经 QwenPaw 宿主 API 创建/复用自定义分组 `AgentTeams` 和普通 console chat `AgentTeams 秘书`（固定 session_id `agentteams-secretary`），然后打开该 chat。

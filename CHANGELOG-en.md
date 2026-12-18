@@ -1,3 +1,9 @@
+## 0.5.2-beta9.339 (2026-12-18): task tool artifact listing
+
+- `agentteams_qwenpaw_workbench_tasks` adds `action=artifacts` (requires task_id; read-only list of artifact name/size/sha256/object_key); no artifact write or file upload is offered.
+- Reuses the local external binding token and controller external task API; QP003 L2 can read the `e2e-l2-secretary-result.txt` artifact for `exec-64b46908…`.
+- Adds artifact formatter tests; default tool toggles are unchanged.
+
 ## 0.5.2-beta9.338 (2026-12-18): Home "AgentTeams chat" quick action
 
 - Home quick actions adds “AgentTeams chat”: via QwenPaw host APIs, create/reuse custom group `AgentTeams` and ordinary console chat `AgentTeams 秘书` (fixed session_id `agentteams-secretary`), then open that chat.
