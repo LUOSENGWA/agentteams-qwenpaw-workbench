@@ -1,15 +1,15 @@
 // P0 人工介入闭环 — parse 单测（任务书 §4.1 用例 1-7）。
 //
-// 无测试框架（仓库无 jest/vitest，scripts 仅 build）——本文件是
-// 框架无关脚本：tsc 编译后 node 直跑，全部用例 PASS 退出码 0，
-// 任一 FAIL 退出码 1。用例与任务书 §4.1 一一对应。
+// 无测试框架——本文件是框架无关脚本：node --experimental-strip-types
+// 直跑（import 带 .ts 扩展名），全部用例 PASS 退出码 0，任一 FAIL
+// 退出码 1。用例与任务书 §4.1 一一对应。
 
 import {
   parseAttentionMessage,
   parseOptions,
   classifyMentions,
   attentionPendingKind,
-} from "./parse";
+} from "./parse.ts";
 
 declare const process: { exitCode?: number };
 

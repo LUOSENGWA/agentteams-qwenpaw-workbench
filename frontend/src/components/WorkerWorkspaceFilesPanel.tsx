@@ -1,8 +1,9 @@
 // WorkerWorkspaceFilesPanel.tsx — Worker「工作区文件」卡面板（QwenPaw ≥ 2.1）。
 //
 // 知识库文件只读列表（MEMORY.md / memory/** / digest/**，允许列表由
-// controller validateKbPath 收口）+ 文本预览/保存；image/pdf/csv 之外
-// 的二进制只给下载。
+// controller validateKbPath 收口）+ 文本预览/保存。仅 KB allowlist 路径
+// 可编辑；其余文件（含树中若出现的顶层 AGENTS.md / SOUL.md）只读预览 +
+// 下载，不提供保存入口（前端镜像见 lib/workspaceFilesPolicy.ts）。
 //
 // 版本门：入口（ResourceCards）已由 probeWorkspaceFilesSupported 门控；
 // 面板内 404 兜底降级为一行提示（同会话内控制器降级/worker 越权时不弹错）。
@@ -16,6 +17,7 @@ import type * as ReactNS from "react";
 import {
   listWorkspaceFiles,
   readWorkspaceFile,
+  readWorkspaceReadOnlyFile,
   writeWorkspaceFile,
   fetchWorkspaceFileBlob,
   httpErrorStatus,
@@ -24,6 +26,10 @@ import {
 } from "../api";
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
+import {
+  isKnowledgeBaseWritablePath,
+  KB_WRITE_SCOPE_LABEL,
+} from "../lib/workspaceFilesPolicy";
 import { TreeIcon, BoxIcon } from "./icons";
 
 const host = window.QwenPaw.host;
@@ -73,8 +79,9 @@ export default function WorkerWorkspaceFilesPanel({
 }) {
   const tr = useT();
   const t = useThemeColors();
-  // 当前目录（"" = 根：MEMORY.md / memory/ / digest/）。
-  const [dir, setDir] = React.useState("");
+  // 当前目录（controller 契约：无根列表，仅 memory / digest 两个根目录，
+  // 见 validateKbPath；空 path / 其他根一律 400）。
+  const [dir, setDir] = React.useState("memory");
   const [entries, setEntries] = React.useState<WorkspaceFileEntry[]>([]);
   const [hasMore, setHasMore] = React.useState(false);
   const [cursor, setCursor] = React.useState<string | null>(null);
@@ -104,7 +111,7 @@ export default function WorkerWorkspaceFilesPanel({
   const [ownerName, setOwnerName] = React.useState(worker.name);
   if (ownerName !== worker.name) {
     setOwnerName(worker.name);
-    setDir("");
+    setDir("memory");
     setSelected(null);
     setFileError("");
     setMsg(null);
@@ -148,7 +155,7 @@ export default function WorkerWorkspaceFilesPanel({
     [worker.name, cursor, tr],
   );
 
-  // 目录加载：切 worker（dir 已渲染期复位为 ""）/ 切目录时重拉。
+  // 目录加载：切 worker（dir 已渲染期复位为 "memory"）/ 切目录时重拉。
   // loadDir 不入 deps（其 identity 随 cursor 变，入列会导致追加页后重拉）。
   React.useEffect(() => {
     void loadDir(dir);
@@ -175,11 +182,21 @@ export default function WorkerWorkspaceFilesPanel({
       setContent("");
       setEtag("");
       try {
-        const f = await readWorkspaceFile(worker.name, entry.path);
-        if (cancelledRef.current) return;
-        setContent(f.content ?? "");
-        setEtag(f.etag ?? "");
-        setDraft(f.content ?? "");
+        if (isKnowledgeBaseWritablePath(entry.path)) {
+          const f = await readWorkspaceFile(worker.name, entry.path);
+          if (cancelledRef.current) return;
+          setContent(f.content ?? "");
+          setEtag(f.etag ?? "");
+          setDraft(f.content ?? "");
+        } else {
+          // 顶层 AGENTS.md / SOUL.md 等不在 Controller KB allowlist：走插件
+          // 只读通道预览（无可写 ETag），写入口由下方门控禁用。
+          const f = await readWorkspaceReadOnlyFile(worker.name, entry.path);
+          if (cancelledRef.current) return;
+          setContent(f.content ?? "");
+          setEtag("");
+          setDraft(f.content ?? "");
+        }
       } catch (e) {
         if (cancelledRef.current) return;
         if (httpErrorStatus(e) === 404) {
@@ -198,6 +215,15 @@ export default function WorkerWorkspaceFilesPanel({
 
   const saveFile = React.useCallback(async () => {
     if (!selected) return;
+    if (!isKnowledgeBaseWritablePath(selected.path)) {
+      setMsg({
+        kind: "err",
+        text: tr("该路径不在知识库可写范围（{scope}）内，仅支持只读预览与下载。", {
+          scope: KB_WRITE_SCOPE_LABEL,
+        }),
+      });
+      return;
+    }
     setBusy(true);
     setMsg(null);
     try {
@@ -227,6 +253,17 @@ export default function WorkerWorkspaceFilesPanel({
     async (entry: WorkspaceFileEntry) => {
       setMsg(null);
       try {
+        if (!isKnowledgeBaseWritablePath(entry.path) && isEditableKind(entry.preview_kind)) {
+          // 只读文本（如顶层 AGENTS.md）走同一只读通道取正文，避免请求
+          // Controller 的 file-download 后被 allowlist 400 拒绝。
+          const f = await readWorkspaceReadOnlyFile(worker.name, entry.path);
+          triggerDownload(
+            new Blob([f.content ?? ""], { type: "text/plain;charset=utf-8" }),
+            entry.name,
+          );
+          setMsg({ kind: "ok", text: tr("下载已开始") });
+          return;
+        }
         const { blob, filename } = await fetchWorkspaceFileBlob(worker.name, entry.path);
         triggerDownload(blob, filename);
         setMsg({ kind: "ok", text: tr("下载已开始") });
@@ -246,6 +283,8 @@ export default function WorkerWorkspaceFilesPanel({
     if (!dir) return [] as string[];
     return dir.split("/").filter(Boolean);
   }, [dir]);
+  const textSelected = !!selected && isEditableKind(selected.preview_kind);
+  const selectedWritable = !!selected && isKnowledgeBaseWritablePath(selected.path);
 
   const rowStyle: ReactNS.CSSProperties = {
     display: "flex",
@@ -264,21 +303,28 @@ export default function WorkerWorkspaceFilesPanel({
 
   return (
     <div style={{ display: "grid", gap: 10, minWidth: 0 }}>
-      {/* 面包屑 + 刷新 */}
+      {/* 根切换（controller 契约：无根列表，仅 memory / digest 两根）+ 面包屑 + 刷新 */}
       <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
         <button
           type="button"
-          onClick={() => setDir("")}
-          style={{ ...rowStyle, width: "auto", padding: "2px 8px" }}
+          onClick={() => setDir("memory")}
+          style={{ ...rowStyle, width: "auto", padding: "2px 8px", ...(dir === "memory" || dir.startsWith("memory/") ? { background: t.hoverBg, fontWeight: 600 } : {}) }}
         >
-          {tr("根目录")}
+          memory
         </button>
-        {crumbs.map((c, i) => (
-          <React.Fragment key={crumbs.slice(0, i + 1).join("/")}>
+        <button
+          type="button"
+          onClick={() => setDir("digest")}
+          style={{ ...rowStyle, width: "auto", padding: "2px 8px", ...(dir === "digest" || dir.startsWith("digest/") ? { background: t.hoverBg, fontWeight: 600 } : {}) }}
+        >
+          digest
+        </button>
+        {crumbs.slice(1).map((c, i) => (
+          <React.Fragment key={crumbs.slice(0, i + 2).join("/")}>
             <span style={{ color: t.textSecondary, fontSize: 11 }}>/</span>
             <button
               type="button"
-              onClick={() => setDir(crumbs.slice(0, i + 1).join("/"))}
+              onClick={() => setDir(crumbs.slice(0, i + 2).join("/"))}
               style={{ ...rowStyle, width: "auto", padding: "2px 8px" }}
             >
               {c}
@@ -375,7 +421,7 @@ export default function WorkerWorkspaceFilesPanel({
         </div>
       )}
 
-      {/* 选中文件：文本预览/编辑 或 二进制下载。 */}
+      {/* 选中文件：KB 路径文本可编辑；其余只读预览 + 下载。 */}
       {selected && selected.kind === "file" && (
         <div style={{ display: "grid", gap: 6 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -392,7 +438,7 @@ export default function WorkerWorkspaceFilesPanel({
             >
               {selected.path}
             </span>
-            {isEditableKind(selected.preview_kind) ? (
+            {textSelected && selectedWritable ? (
               editing ? (
                 <>
                   <button
@@ -430,21 +476,27 @@ export default function WorkerWorkspaceFilesPanel({
                   {tr("编辑")}
                 </button>
               )
-            ) : (
-              <button
-                type="button"
-                onClick={() => void downloadFile(selected)}
-                style={{ ...rowStyle, width: "auto", padding: "2px 10px" }}
-              >
-                {tr("下载")}
-              </button>
-            )}
+            ) : null}
+            <button
+              type="button"
+              onClick={() => void downloadFile(selected)}
+              style={{ ...rowStyle, width: "auto", padding: "2px 10px" }}
+            >
+              {tr("下载")}
+            </button>
           </div>
+          {textSelected && !selectedWritable && (
+            <div style={{ fontSize: 12, color: t.textSecondary }}>
+              {tr("该路径不在知识库可写范围（{scope}）内，仅支持只读预览与下载。", {
+                scope: KB_WRITE_SCOPE_LABEL,
+              })}
+            </div>
+          )}
           {fileError && (
             <div style={{ fontSize: 12, color: errColor(t.mode === "dark") }}>{fileError}</div>
           )}
-          {isEditableKind(selected.preview_kind) && !fileError && (
-            editing ? (
+          {textSelected && !fileError && (
+            editing && selectedWritable ? (
               <textarea
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}

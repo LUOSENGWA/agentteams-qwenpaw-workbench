@@ -152,7 +152,13 @@ async def test_watch_changes_debounce_to_one_round(tmp_path):
         trig.mark("watch")
         trig.mark("watch")
         trig.mark("agent_stop")
-        await asyncio.sleep(0.3)
+        # 轮内含 D3 能力探测块（冷启动读宿主 config，时延不定）——
+        # 固定 sleep(0.3) 裕量不足（TD-SYNC-TRIG 定案：测试时序脆弱，
+        # 非代码缺陷）→ 轮询等待 last_result 落定（上限 2s）。
+        for _ in range(100):
+            if trig.last_result is not None:
+                break
+            await asyncio.sleep(0.02)
         assert trig.rounds == 1
         # 一轮 = 一次 status（same-generation 提前返回）
         assert fake.call_count == 1
@@ -197,7 +203,11 @@ async def test_agent_stop_callback_triggers_round(tmp_path, monkeypatch):
     try:
         fse.notify_agent_stop()
         assert trig.pending() is True
-        await asyncio.sleep(0.3)
+        # 同 TD-SYNC-TRIG：轮询等待轮次完成（D3 探测块冷启动时延）
+        for _ in range(100):
+            if trig.last_result is not None:
+                break
+            await asyncio.sleep(0.02)
         assert trig.rounds == 1
         assert fake.call_count == 1
     finally:

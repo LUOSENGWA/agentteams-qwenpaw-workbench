@@ -122,6 +122,30 @@ export function SettingsTabView(props: {
     doSwitchAccount,
     doDeleteAccount,
     doAddAccount,
+    adminPwInfo,
+    adminCurPw,
+    setAdminCurPw,
+    adminNewPw,
+    setAdminNewPw,
+    adminNewPw2,
+    setAdminNewPw2,
+    adminPwBusy,
+    adminPwError,
+    adminPwOk,
+    doChangeAdminPassword,
+    entryTlsInfo,
+    tlsIp,
+    setTlsIp,
+    tlsGenerate,
+    setTlsGenerate,
+    tlsCert,
+    setTlsCert,
+    tlsKey,
+    setTlsKey,
+    tlsBusy,
+    tlsError,
+    tlsOk,
+    doApplyEntryTls,
     entryTesting,
     entryResult,
     doVerifyEntry,
@@ -905,6 +929,134 @@ export function SettingsTabView(props: {
         ) : null}
       </div>
 
+      {singleEntryMode && (
+        <div style={{ gridColumn: "1 / -1", ...cardBox, display: "grid", gap: 12 }}>
+          <div style={{ fontWeight: 700 }}>{tr("入口管理员与 HTTPS")}</div>
+          <div style={{ fontSize: 12, color: t.textSecondary }}>
+            {tr("Controller 1.3.0+ 能力（对齐 Dashboard）：管理员密码轮换、入口 LAN HTTPS 证书。")}
+          </div>
+          {adminPwError ? (
+            <div style={{ fontSize: 12, color: t.mode === "dark" ? "#ff7875" : "#cf1322", background: "rgba(245,34,45,0.08)", padding: "6px 10px", borderRadius: 6 }}>{adminPwError}</div>
+          ) : null}
+          {adminPwOk ? (
+            <div style={{ fontSize: 12, color: t.mode === "dark" ? "#95de64" : "#389e0d", background: "rgba(82,196,26,0.08)", padding: "6px 10px", borderRadius: 6 }}>{adminPwOk}</div>
+          ) : null}
+          <div style={{ display: "grid", gap: 8 }}>
+            <div style={{ fontWeight: 600 }}>{tr("管理员密码轮换")}</div>
+            {adminPwInfo && adminPwInfo.available === false ? (
+              <div style={{ fontSize: 12, color: t.textSecondary }}>
+                {tr("该 Controller 不支持或未启用管理员密码轮换：{reason}", {
+                  reason: String(adminPwInfo.error || adminPwInfo.reason || ""),
+                })}
+              </div>
+            ) : (
+              <>
+                <div style={{ fontSize: 12, color: t.textSecondary }}>
+                  {tr("管理员账号：{user}。新密码 8–128 位；修改后若入口登录账号就是该管理员，本地密码会自动同步并重新登录。", {
+                    user: adminPwInfo?.username || config?.admin_username || "-",
+                  })}
+                  {adminPwInfo?.pending ? " " + tr("（上一次改密尚未完成，请稍后再试）") : ""}
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(220px, 100%), 1fr))", gap: 8 }}>
+                  <antd.Input.Password
+                    placeholder={tr("当前密码")}
+                    aria-label={tr("当前密码")}
+                    value={adminCurPw}
+                    onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) => setAdminCurPw(e.target.value)}
+                  />
+                  <antd.Input.Password
+                    placeholder={tr("新密码（8–128 位）")}
+                    aria-label={tr("新密码")}
+                    value={adminNewPw}
+                    onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) => setAdminNewPw(e.target.value)}
+                  />
+                  <antd.Input.Password
+                    placeholder={tr("确认新密码")}
+                    aria-label={tr("确认新密码")}
+                    value={adminNewPw2}
+                    onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) => setAdminNewPw2(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <antd.Button type="primary" loading={adminPwBusy} disabled={!adminPwInfo || adminPwInfo.available === false} onClick={() => void doChangeAdminPassword()}>
+                    {tr("修改管理员密码")}
+                  </antd.Button>
+                </div>
+              </>
+            )}
+          </div>
+          <div style={{ borderTop: `1px solid ${t.border}`, paddingTop: 10, display: "grid", gap: 8 }}>
+            <div style={{ fontWeight: 600 }}>{tr("入口 LAN HTTPS 证书")}</div>
+            {tlsError ? (
+              <div style={{ fontSize: 12, color: t.mode === "dark" ? "#ff7875" : "#cf1322", background: "rgba(245,34,45,0.08)", padding: "6px 10px", borderRadius: 6 }}>{tlsError}</div>
+            ) : null}
+            {tlsOk ? (
+              <div style={{ fontSize: 12, color: t.mode === "dark" ? "#95de64" : "#389e0d", background: "rgba(82,196,26,0.08)", padding: "6px 10px", borderRadius: 6 }}>{tlsOk}</div>
+            ) : null}
+            {entryTlsInfo && entryTlsInfo.available === false ? (
+              <div style={{ fontSize: 12, color: t.textSecondary }}>
+                {tr("该部署未启用入口 LAN HTTPS（Controller 需配置 AGENTTEAMS_PORT_HTTPS；reason={reason}）", {
+                  reason: String(entryTlsInfo.error || entryTlsInfo.reason || ""),
+                })}
+              </div>
+            ) : (
+              <>
+                <div style={{ fontSize: 12, color: t.textSecondary, lineHeight: 1.7 }}>
+                  {tr("当前：IP {ip} · 端口 {port} · {kind} · 到期 {expires} · 指纹 {fp}", {
+                    ip: entryTlsInfo?.ip || "-",
+                    port: entryTlsInfo?.port || "-",
+                    kind: entryTlsInfo?.generated ? tr("本地自动生成") : tr("上传证书"),
+                    expires: entryTlsInfo?.expires ? String(entryTlsInfo.expires).slice(0, 19) : "-",
+                    fp: (entryTlsInfo?.fingerprint || "").slice(0, 16) || "-",
+                  })}
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <antd.Input
+                    placeholder={tr("入口 IP（如 192.168.1.10）")}
+                    aria-label={tr("入口 IP")}
+                    value={tlsIp}
+                    onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) => setTlsIp(e.target.value)}
+                    style={{ maxWidth: 260 }}
+                  />
+                  <antd.Radio.Group
+                    size="small"
+                    optionType="button"
+                    buttonStyle="solid"
+                    aria-label={tr("证书来源")}
+                    value={tlsGenerate ? "gen" : "upload"}
+                    onChange={(e: { target: { value: string } }) => setTlsGenerate(e.target.value === "gen")}
+                    options={[
+                      { label: tr("自动生成（本地 CA）"), value: "gen" },
+                      { label: tr("上传证书"), value: "upload" },
+                    ]}
+                  />
+                  <antd.Button type="primary" loading={tlsBusy} onClick={() => void doApplyEntryTls()}>
+                    {tr("应用证书")}
+                  </antd.Button>
+                </div>
+                {!tlsGenerate && (
+                  <div style={{ display: "grid", gap: 8 }}>
+                    <antd.Input.TextArea
+                      placeholder={tr("证书（PEM）")}
+                      aria-label={tr("证书（PEM）")}
+                      rows={3}
+                      value={tlsCert}
+                      onChange={(e: ReactNS.ChangeEvent<HTMLTextAreaElement>) => setTlsCert(e.target.value)}
+                    />
+                    <antd.Input.TextArea
+                      placeholder={tr("私钥（PEM）")}
+                      aria-label={tr("私钥（PEM）")}
+                      rows={3}
+                      value={tlsKey}
+                      onChange={(e: ReactNS.ChangeEvent<HTMLTextAreaElement>) => setTlsKey(e.target.value)}
+                    />
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
       {/* 旧多地址/凭据配置收进「高级 / 兼容配置」——默认收起。
  老用户仍可在这里维护旧字段（含 Controller token、Higress Console、
  SGLang、地址模式、Matrix 手工登录）；字段与保存逻辑完全保留。 */}
@@ -1049,7 +1201,7 @@ export function SettingsTabView(props: {
         <>
         <div>
           <div style={{ fontWeight: 600, marginBottom: 4 }}>
-            Matrix 地址（必填至少一个）
+            {tr("Matrix 地址（必填至少一个）")}
             <EffectiveBadge url={config?.effective?.matrix} label={tr("当前")} />
           </div>
           <antd.Input
@@ -1477,6 +1629,17 @@ export function SettingsTabView(props: {
             {tr("「Matrix 登录」= AgentTeams 消息系统账号（与上方 Matrix 地址同一账号）；权限等级由 Controller 的 /api/v1/me 自动识别，与 QwenPaw 页面自身的登录是两回事，不冲突。")}
           </div>
           {ctlMode === "token" ? (
+            /* 旧版 1.2.6 兼容：管理员 token 输入归入折叠区（默认收起）——
+  单 matrix 形态默认零 token 输入，L2 会话恒用自己的 Matrix token
+  （preferred_controller_token 身份化），此 token 只供 L1/legacy 会话。 */
+            <antd.Collapse
+              size="small"
+              defaultActiveKey={[]}
+              items={[
+                {
+                  key: "legacy126",
+                  label: tr("旧版 Controller 1.2.6 兼容——管理员 token（粘贴 / env 注入）"),
+                  children: (
             <div style={{ display: "grid", gap: 14 }}>
               {/* （14.17 「Higress 的认证和 controller
  token 认证应该分开吧」）：两块凭据拆成视觉上独立的两块——
@@ -1559,6 +1722,10 @@ export function SettingsTabView(props: {
                 </div>
               ) : null}
             </div>
+                  ),
+                },
+              ]}
+            />
           ) : (
             <div
               style={{
@@ -1807,8 +1974,8 @@ export function SettingsTabView(props: {
               checked={sglangEnabled}
               aria-label={tr("集群负载（可选模块）")}
               onChange={setSglangEnabled}
-              checkedChildren="开启"
-              unCheckedChildren="关闭"
+              checkedChildren={tr("开启")}
+              unCheckedChildren={tr("关闭")}
             />
           </div>
           {/* SGLang 双地址（内网/外网）——与 Matrix/Controller 同款：

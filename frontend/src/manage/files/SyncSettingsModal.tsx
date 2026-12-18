@@ -7,8 +7,10 @@
  *   取来共享；null = 「加载中…」）。state 未就绪（empty / denied /
  *   unsupported）= 弹窗内显原因（Alert）——「立即同步」按钮仍可点（服务端终裁）。
  * - 上次运行：GET /agentteams-proxy/sync/state 只读快照（lastRunAt 本地化 /
- *   运行中|空闲 / conflicts）。字段可能缺省——一律按可选处理；404（老控制器
- *   无此端点）/405/网络失败/非 JSON 体 → 整块隐藏（不报错、不空壳）。
+ *   运行中|空闲 / conflicts / lastError——NEW-8：lastError 在 S6 进度
+ *   error 态下渲染为原因 Alert，L2 权限契约 403 身份可自诊）。字段可能缺省
+ *   ——一律按可选处理；404（老控制器无此端点）/405/网络失败/非 JSON 体 →
+ *   整块隐藏（不报错、不空壳）。
  * - 立即同步：POST /agentteams-proxy/sync/run（无 body；引擎单写者锁
  *   .sync/lock——后台轮跑中 → {"locked": true} 诚实提示）。
  *   404（老控制器无此端点）/ 引擎 enabled:false（controller_without_manifest）
@@ -101,6 +103,10 @@ interface LastRun {
   running: boolean | null;
   /** 冲突数；null 或 0 → 展示「无」。 */
   conflicts: number | null;
+  /** 最近一次同步错误（引擎 _last_error = 每次 run_once 后刷新，成功即清）；
+   *  null = 无错误/字段缺省。NEW-8：S6 进度 error 态下渲染原因（L2 权限契约
+   *  403 身份下 sync 永久 error 态可自诊，非红条裸显）。 */
+  lastError: string | null;
 }
 
 /** S6 进度快照（file_sync_engine._idle_progress 全字段；缺省按 0/null）。 */
@@ -129,6 +135,8 @@ export interface SyncSettingsModalProps {
   st: SyncStatus | null;
   /** st.state === "ok"（容器用 syncCardVisible 判定）。 */
   syncOk: boolean;
+  /** L1 管理员 token 可用；false = L2 会话（sync/status 恒 403，不读取状态）。 */
+  syncAvailable?: boolean;
   onClose: () => void;
   /** 「立即同步」成功 / 已最新 → 容器刷新状态与文件列表。 */
   onSynced: () => void;
@@ -149,6 +157,7 @@ export default function SyncSettingsModal({
   open,
   st,
   syncOk,
+  syncAvailable = true,
   onClose,
   onSynced,
 }: SyncSettingsModalProps) {
@@ -208,6 +217,12 @@ export default function SyncSettingsModal({
         conflicts:
           typeof j.conflicts === "number" && Number.isFinite(j.conflicts)
             ? j.conflicts
+            : null,
+        // NEW-8：引擎 state().lastError（成功 run 即清；权限契约 403 等
+        // L2 身份下持久存在）= error 态原因，S6 进度区渲染。
+        lastError:
+          typeof j.lastError === "string" && j.lastError
+            ? j.lastError
             : null,
       });
     } catch {
@@ -578,7 +593,13 @@ export default function SyncSettingsModal({
         {/* 同步状态（条目 / 墓碑 / 代数 / 最后写入者 / 更新时间）。 */}
         <div style={{ display: "grid", gap: 4 }}>
           <span style={labelStyle(t)}>{tr("同步状态")}</span>
-          {st === null ? (
+          {!syncAvailable ? (
+            <antd.Alert
+              type="info"
+              showIcon
+              message={tr("需要 L1 管理员权限，L2 不读取同步状态")}
+            />
+          ) : st === null ? (
             <span style={valueStyle(t)}>{tr("加载中…")}</span>
           ) : syncOk ? (
             <>
@@ -653,6 +674,16 @@ export default function SyncSettingsModal({
                     {prog.current_path}
                   </span>
                 ) : null}
+                {/* NEW-8：error 态裸红条无原因 = L2 权限受限身份（sync/status
+                     * HTTP 403 by-design）下用户不可自诊（NEW-5 误诊家族）。
+                     * 原因 = 引擎 state().lastError（成功 run 即清）。 */}
+                {prog.state === "error" && lastRun?.lastError ? (
+                  <antd.Alert
+                    type="warning"
+                    showIcon
+                    message={tr("上次出错：{e}", { e: lastRun.lastError })}
+                  />
+                ) : null}
               </>
             )}
           </div>
@@ -688,7 +719,7 @@ export default function SyncSettingsModal({
           <antd.Button
             type="primary"
             loading={runBusy}
-            disabled={runUnsupported}
+            disabled={runUnsupported || !syncAvailable}
             style={btnTouch}
             onClick={() => void doRun()}
           >

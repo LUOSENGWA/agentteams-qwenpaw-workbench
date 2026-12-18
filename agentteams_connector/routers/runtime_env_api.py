@@ -31,7 +31,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 from .. import config as config_mod
 from ..router import _token_or_none
-from .upgrade_api import _exec
+from .upgrade_api import _ctl_call, _exec
 
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9\-]{0,62}$")
 _SENSITIVE_RE = re.compile(
@@ -49,6 +49,8 @@ _CMD = "head -c 65536 /proc/1/environ | tr '\\0' '\\n' | sort"
 #    预填充链永远拿到真值而非退化为 registry 默认 30s）
 # ④ ?fresh=1 绕过缓存（保存后确认 hot-applied 真值）。
 _ENV_CACHE_TTL = 120.0
+_DOCKER_LIST_TTL = 60.0
+_docker_names: Dict[str, Any] = {"data": None, "ts": 0.0}
 _ENV_EXEC_TIMEOUT = 8.0
 # worker -> (fetched_at, raw_text)；存 raw（未脱敏），渲染时按 reveal 脱敏。
 _env_cache: Dict[str, Tuple[float, str]] = {}
@@ -101,6 +103,43 @@ def _group(key: str) -> str:
     return "other"
 
 
+async def _resolve_container(token: str, worker: str) -> str | None:
+    """worker → 容器名：候选直中 → Docker 清单后缀兜底（60s 缓存）。
+
+    部署前缀不固定（agentteams-worker-* / r182-fm-worker-* / 自定义），
+    硬编码前缀会在非默认部署上恒 502（实测 r182 栈）。清单不可用时
+    仍信任候选名（与 node-version 域同约定）。
+    """
+    now = time.time()
+    if _docker_names["data"] is None or now - _docker_names["ts"] > _DOCKER_LIST_TTL:
+        names: list[str] = []
+        try:
+            st, r, _err = await _ctl_call(
+                token, "GET", "/docker/v1.41/containers/json?all=true", timeout=15.0)
+            if st == 200 and r is not None:
+                body = r.json()
+                if isinstance(body, list):
+                    names = [str((c.get("Names") or [""])[0]).lstrip("/")
+                             for c in body if isinstance(c, dict)]
+        except Exception:  # noqa: BLE001 - 清单不可用 → 仅候选
+            names = []
+        _docker_names.update(data=names, ts=now)
+    names = _docker_names["data"] or []
+    candidate = f"agentteams-worker-{worker}"
+    if not names:
+        return candidate
+    if candidate in names:
+        return candidate
+    hits = [n for n in names if n == worker or n.endswith(f"-{worker}")]
+    if len(hits) == 1:
+        return hits[0]
+    if len(hits) > 1:
+        pref = [n for n in hits if "worker" in n]
+        if len(pref) == 1:
+            return pref[0]
+    return None
+
+
 def build_runtime_env_router() -> APIRouter:
     router = APIRouter()
 
@@ -118,7 +157,11 @@ def build_runtime_env_router() -> APIRouter:
             raise HTTPException(status_code=400, detail="worker 名称非法")
         reveal = request.query_params.get("reveal") == "1"
         fresh = request.query_params.get("fresh") == "1"
-        container = f"agentteams-worker-{worker}"
+        container = await _resolve_container(token, worker)
+        if not container:
+            raise HTTPException(
+                status_code=502,
+                detail=f"未找到 Worker {worker} 的容器（Docker 清单无匹配）")
         now = time.time()
 
         # ① 命中未过期缓存 → 零 exec 直接返回（flaky 免疫；env 值 120s 内不变）。

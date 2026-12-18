@@ -1,6 +1,35 @@
 // worker 域 i18n 字典（自 i18n.ts 按域拆分）：Worker 运行时（环境变量/网关探测/运行配置/技能/模型页/LLM 调优）。
 
 export const workerDict: Record<string, { en: string }> = {
+  "Matrix 房间会话（会话按房间持久化）": { en: "Matrix room conversations (sessions persist per room)" },
+  "该运行时无检查点平面——会话按 Matrix 房间恢复（见「会话」）": { en: "This runtime has no checkpoint plane — sessions resume per Matrix room (see Conversations)" },
+  "DSH 角色技能（适配器按角色投影 · 只读）": { en: "DSH role skills (projected per role by the adapter · read-only)" },
+"技能（DSH 角色投影 · 只读）": { en: "Skills (DSH role projection · read-only)" },
+"DSH 的技能不是配置面：TeamHarness 适配器每 turn 按角色从 plugin.yaml 投影到 runtime/dsh-skills（cordis.patch.yml 的 skill-filesystem 指向该目录）。此处只读展示。": { en: "DSH skills are not a config surface: the TeamHarness adapter projects them per role from plugin.yaml into runtime/dsh-skills every turn (the cordis.patch.yml skill-filesystem plugin points at that directory). Read-only view." },
+"读取 Worker 技能失败": { en: "Failed to read worker skills" },
+"该 Worker 暂无投影技能": { en: "No projected skills for this worker" },
+"技能根": { en: "Skill root" },
+  "个人房间（DM）": { en: "Personal room (DM)" },
+  "Leader↔Admin DM": { en: "Leader↔Admin DM" },
+  "无可用房间": { en: "No room available" },
+  "最近 {n} 条": { en: "latest {n}" },
+  "读取房间消息失败": { en: "Failed to read room messages" },
+  "该房间暂无可见消息": { en: "No visible messages in this room" },
+  "Matrix 房间会话（DSH 会话按房间持久化）": { en: "Matrix room conversations (DSH sessions persist per room)" },
+  "Headless Matrix 桥运行时（DSH / Pi）按 Matrix 房间持久化会话；Controller 的 /chats 端点仅支持 QwenPaw worker，此处显示房间消息历史。": { en: "Headless Matrix-bridged runtimes (DSH / Pi) persist one session per Matrix room; the Controller /chats endpoint only supports QwenPaw workers, so this shows the room message history." },
+  "DSH 无检查点平面——会话按 Matrix 房间恢复（见「会话」）": { en: "DSH has no checkpoint plane — sessions resume per Matrix room (see Conversations)" },
+  "审批模式（DSH 权限预设）": { en: "Approval mode (DSH permission preset)" },
+"DSH 权限预设（容器 env DSH_PERMISSION_MODE）": { en: "DSH permission preset (container env DSH_PERMISSION_MODE)" },
+"DSH 的审批模式 = 权限预设，由容器环境变量 DSH_PERMISSION_MODE 决定；适配器每 turn（含恢复会话）重新应用。": { en: "DSH approval mode is a permission preset driven by the container env DSH_PERMISSION_MODE; the adapter re-applies it every turn (including resumed sessions)." },
+"保存会触发容器重建（spec 变更），进行中的任务会被中断；重建后该预设对每一 turn 生效。": { en: "Saving recreates the container (spec change) and interrupts running tasks; the preset applies to every turn afterwards." },
+"未设置（DSH 默认）": { en: "Not set (DSH default)" },
+"不注入 DSH_PERMISSION_MODE，由镜像/预设表默认值决定": { en: "DSH_PERMISSION_MODE is not injected; the image/preset-table default applies" },
+"仅工作区写入；更广的操作需审批（sandbox=workspace-write + approval=ask）": { en: "Workspace writes only; wider actions require approval (sandbox=workspace-write + approval=ask)" },
+"完全文件访问，不弹审批（sandbox=danger-full-access + approval=never）": { en: "Full file access without approval prompts (sandbox=danger-full-access + approval=never)" },
+"已保存——容器重建后生效（DSH 每 turn 重新应用该预设）": { en: "Saved — effective after container recreation (DSH re-applies the preset every turn)" },
+  // 读取 Worker 配置失败 / 重新读取 / 当前值 / 未设置 已由 chat.ts、manage.ts、
+  // missing.ts 定义（i18n 门「重」判定），此处不重复。
+"自定义环境变量共 {n} 项（整块写回，不改动其它键）": { en: "{n} custom env vars (written back as a whole map; other keys untouched)" },
   // ── Worker MCP 面板（CRD 声明 + worker 自注册合并视图，只读）──
   "Worker MCP": { en: "Worker MCP" },
   "declared": { en: "declared" },
@@ -43,6 +72,109 @@ export const workerDict: Record<string, { en: string }> = {
     en: "Reading worker plugins failed ({reason})",
   },
   "该 worker 未报告任何插件": { en: "No plugins reported by this worker" },
+  // ── Worker 包面板（Pi 运行时声明式扩展包模型，双模型 UI 的 Pi 侧）──
+  "Worker 包（Pi）": { en: "Worker Packages (Pi)" },
+  "source": { en: "source" },
+  "来源层": { en: "Origin" },
+  "镜像内置": { en: "baked-in" },
+  "已安装": { en: "installed" },
+  "内置不可移除": { en: "built-in, not removable" },
+  // 「移除」键已由 Rubric 段注册（全字典合并去重，不重复注册）。
+  "全量更新": { en: "Update all" },
+  "安装扩展包？": { en: "Install package?" },
+  "将向 worker「{w}」安装来源「{s}」。白名单裁决在 worker 侧（不在白名单 → 403 source_not_allowed）。": {
+    en: "Installing source \"{s}\" on worker \"{w}\". The whitelist decision happens worker-side (outside the whitelist → 403 source_not_allowed).",
+  },
+  "移除扩展包？": { en: "Remove package?" },
+  "将从 worker「{w}」移除「{s}」（仅影响声明层，镜像内置层不受影响）。": {
+    en: "Removing \"{s}\" from worker \"{w}\" (only the declared layer is affected; the baked-in image layer is untouched).",
+  },
+  "全量更新扩展包？": { en: "Update all packages?" },
+  "将更新 worker「{w}」全部已声明扩展包（离线模式下 worker 侧跳过）。": {
+    en: "Updating all declared packages of worker \"{w}\" (skipped worker-side in offline mode).",
+  },
+  "操作成功": { en: "Operation succeeded" },
+  "共 {n} 个 · 声明层 {m} 个": { en: "{n} total · {m} in the declared layer" },
+  "当前 controller 未提供 worker 包端点（需 controller 版本支持）": {
+    en: "The current controller does not provide the worker packages endpoint (a controller version with this endpoint is required)",
+  },
+  "未配置 controller 凭据，暂不能读取 worker 包栈": {
+    en: "No controller credential configured; cannot read the worker package stack for now",
+  },
+  "worker 包栈读取失败（{reason}）": {
+    en: "Reading the worker package stack failed ({reason})",
+  },
+  "npm:@scope/pkg、git URL 或本地路径": {
+    en: "npm:@scope/pkg, a git URL, or a local path",
+  },
+  "该 worker 未声明任何扩展包": { en: "No packages declared for this worker" },
+  "qwenpaw：插件表（只读）· pi：包声明模型": {
+    en: "qwenpaw: plugin table (read-only) · pi: package declaration model",
+  },
+  "此运行时（{r}）的扩展管理通道尚未接入": {
+    en: "The extension-management channel of this runtime ({r}) is not wired up yet",
+  },
+  // ── Worker DSH 插件面板（deepseek-harness 运行时 profile 插件通道）──
+  "Worker 插件（DSH）": { en: "Worker Plugins (DSH)" },
+  "DSH 功能配置": { en: "DSH feature configuration" },
+  "DSH 原生配置项（下一轮生效）": { en: "DSH native settings (apply on the next turn)" },
+  "Profile schema（只读）": { en: "Profile schema (read-only)" },
+  "schema sha256：{hash}": { en: "schema sha256: {hash}" },
+  "{n} entries": { en: "{n} entries" },
+
+  "source（依赖 spec）": { en: "source (dependency spec)" },
+  "激活": { en: "active" },
+  "已激活": { en: "active" },
+  "未激活": { en: "inactive" },
+  "spec": { en: "spec" },
+  "安装 DSH 插件？": { en: "Install DSH plugin?" },
+  "将向 worker「{w}」的 DSH headless profile 安装「{s}」（pnpm add）。操作完成后 worker 容器会重启以应用新 profile（分钟级，期间任务可能中断）。": {
+    en: "Installing {s} into the DSH headless profile of worker {w} (pnpm add). After the operation the worker container is restarted to apply the new profile (takes minutes; running tasks may be interrupted).",
+  },
+  "移除 DSH 插件？": { en: "Remove DSH plugin?" },
+  "将从 worker「{w}」的 DSH headless profile 移除「{s}」（pnpm remove）。操作完成后 worker 容器会重启以应用新 profile（分钟级，期间任务可能中断）。": {
+    en: "Removing {s} from the DSH headless profile of worker {w} (pnpm remove). After the operation the worker container is restarted to apply the new profile (takes minutes; running tasks may be interrupted).",
+  },
+  "操作完成并已重启 worker（{a} {p}）": {
+    en: "Operation finished and worker restarted ({a} {p})",
+  },
+  "操作失败（exitCode={c}）": { en: "Operation failed (exitCode={c})" },
+  "任务轮询超时（11min）——请到 Controller 侧审计确认结果": {
+    en: "Task polling timed out (11min) — check the controller-side audit for the result",
+  },
+  "任务查询失败": { en: "Task lookup failed" },
+  "Controller 响应缺少 task_id": {
+    en: "Controller response is missing task_id",
+  },
+  "当前 controller 未提供 DSH 插件端点（需 controller 版本支持）": {
+    en: "The current controller does not provide the DSH plugins endpoint (a controller version with this endpoint is required)",
+  },
+  "未配置 controller 凭据，暂不能读取 DSH 插件库存": {
+    en: "No controller credential configured; cannot read the DSH plugin inventory for now",
+  },
+  "DSH 插件库存读取失败（{reason}）": {
+    en: "Reading the DSH plugin inventory failed ({reason})",
+  },
+  "worker 的 DSH profile 尚未初始化（从未以 headless DSH profile 启动过）": {
+    en: "This worker's DSH profile is not initialized yet (it has never started under the headless DSH profile)",
+  },
+  "该 worker 的 DSH profile 未安装任何插件": {
+    en: "No plugins installed in this worker's DSH profile",
+  },
+  "激活 bundles": { en: "Active bundles" },
+  "cordis.patch.yml（loader patch/disable 层）": {
+    en: "cordis.patch.yml (loader patch/disable layer)",
+  },
+  "共 {n} 个 · 激活 {m} 个": { en: "{n} total · {m} active" },
+  "CLI 已完成，正在重启 worker 应用新 profile（容器短暂停止）……": {
+    en: "CLI finished; restarting the worker to apply the new profile (the container stops briefly)…",
+  },
+  "操作中：{a} {p}（容器内 pnpm 执行中，分钟级）……": {
+    en: "In progress: {a} {p} (pnpm running in the container, takes minutes)…",
+  },
+  "qwenpaw：插件表（只读）· pi：包声明模型 · dsh：profile 插件通道": {
+    en: "qwenpaw: plugin table (read-only) · pi: package declaration model · dsh: profile plugin channel",
+  },
   // ── Worker 环境变量 + 网关探测（1.2.5 #1306 消费，L1/manager only）──
   "环境变量与网关探测": { en: "Env Variables & Gateway Probe" },
   "环境变量": { en: "Env Variables" },
@@ -88,6 +220,32 @@ export const workerDict: Record<string, { en: string }> = {
   "探测成功": { en: "Probe succeeded" },
   "探测失败": { en: "Probe failed" },
   "{consumer} · {ms} ms": { en: "{consumer} · {ms} ms" },
+  // ── PR #1721 harness 健康契约：queued model-probe 诚实状态机（D4 修复）──
+  "模型检查已入队（request {id}），等待 Worker 镜像回报…": {
+    en: "Model check queued (request {id}); waiting for the Worker image to report…",
+  },
+  "请求窗口至 {t}（harness 轮询周期 ≤30s）": {
+    en: "Request window until {t} (harness poll cycle ≤30s)",
+  },
+  "请求窗口已到期，Worker 镜像未回报健康报告（request {id}）": {
+    en: "The request window expired without a harness health report (request {id})",
+  },
+  "该镜像可能早于 harness 健康契约（上游 PR #1721）——Controller 不会回退为直接拨号模型": {
+    en: "The Worker image may predate the harness health contract (upstream PR #1721) — the Controller does not fall back to direct model calls",
+  },
+  "原因：{r}": { en: "Reason: {r}" },
+  // ── 模型连通性（Manager，1.2.8 #1650）+ 自主检查（OpenClaw LLM 心跳，1.2.8 #252）──
+  "模型连通性": { en: "Model Connectivity" },
+  "探测 = 以 Manager 已保存的模型/身份向网关发一次最小请求（服务端 20s 超时，不改任何配置）。探测失败/恢复由 Controller 在 Matrix 房间通告，本面板不另显。": {
+    en: "Probe = one minimal request to the gateway with the Manager's saved model/identity (server-side 20s timeout, no configuration changed). Probe failure/recovery is announced by the Controller in the Matrix room; this panel shows nothing further.",
+  },
+  "自主检查": { en: "Autonomous Check" },
+  "模型驱动自主检查（LLM 心跳）": { en: "Model-driven autonomous check (LLM heartbeat)" },
+  "未设 = 普通 Worker 默认关、Leader 跟随团队心跳周期。仅 Manager/Admin 可改；保存后写入 CRD，容器重建后生效。": {
+    en: "Unset = off by default for plain workers; the Leader follows the team heartbeat period. Only Manager/Admin can change it; saved to the CRD, takes effect after the container is rebuilt.",
+  },
+  "已开启自主检查": { en: "Autonomous check enabled" },
+  "已关闭自主检查": { en: "Autonomous check disabled" },
   // ── 运行配置面板（13.7 QwenPaw 对齐）──
   "记忆后端": { en: "Memory backend" },
   "长期记忆后端（memory_manager_backend）。remelight=轻量本地记忆，adbpg=AnalyticDB PG 向量记忆。L2 白名单键，可编辑。": { en: "Long-term memory backend (memory_manager_backend). remelight = lightweight local, adbpg = AnalyticDB PG. L2 whitelisted, editable." },
@@ -579,6 +737,9 @@ export const workerDict: Record<string, { en: string }> = {
   "此功能仅支持 QwenPaw 运行时的 Worker": {
     en: "This feature only supports workers on the QwenPaw runtime",
   },
+  "部分功能仅支持 QwenPaw 运行时的 Worker": {
+    en: "Some features only support workers on the QwenPaw runtime",
+  },
   "Legacy · 建议升级 QwenPaw": {
     en: "Legacy · upgrade to QwenPaw recommended",
   },
@@ -587,9 +748,6 @@ export const workerDict: Record<string, { en: string }> = {
   },
   "预加载仅支持 QwenPaw 运行时的 Worker（当前：{rt}）": {
     en: "Preload only supports QwenPaw workers (current: {rt})",
-  },
-  "知识文件视图仅支持 QwenPaw 运行时的 Agent（当前：{rt}）": {
-    en: "The knowledge file view only supports QwenPaw agents (current: {rt})",
   },
   "Decode 窗口采样：上游 30s 无 decode 报 0。0 不代表空闲——看下方 KV 绿点（最近一次轮询 KV 有变化 = 推理在跑）": {
     en: "Decode-window sampling: upstream reports 0 after 30s without decode. 0 does not mean idle — see the KV dot below (KV changed on last poll = inference running)",
@@ -626,7 +784,7 @@ export const workerDict: Record<string, { en: string }> = {
     en: "Config is locked (worker is running a task), retry later",
   },
   "重置": { en: "Reset" },
-  "置顶": { en: "Pinned" },
+  "置顶": { en: "Pin" },
   "已归档": { en: "Archived" },
   "没有已归档会话": { en: "No archived chats" },
   "通道": { en: "Channel" },
@@ -756,7 +914,6 @@ export const workerDict: Record<string, { en: string }> = {
   "创建 ↓": { en: "Created ↓" },
   "名称 A-Z": { en: "Name A–Z" },
   "依赖图": { en: "Dependency graph" },
-  "依赖": { en: "deps" },
   "外部依赖": { en: "external deps" },
   "缩小": { en: "Zoom out" },
   "放大": { en: "Zoom in" },
@@ -881,4 +1038,49 @@ export const workerDict: Record<string, { en: string }> = {
   "CLI 安装在 Worker 容器内，容器重建后需重新安装": {
     en: "CLI is installed inside the Worker container; it must be reinstalled after a container rebuild",
   },
+  // ── i18n 审计（2026-11-19）：审批 / 渠道 / 技能 / 环境面板补 en ──
+  "智能": { en: "Smart" },
+  "严格": { en: "Strict" },
+  "{n} 项发现": { en: "{n} findings" },
+  "钉钉": { en: "DingTalk" },
+  "飞书": { en: "Lark" },
+  "（{e}）——请先重试": { en: "({e}) — please retry first" },
+  "(空对象)": { en: "(empty object)" },
+  "——只读（收起行再展开或点「刷新」重试）": { en: " — read-only (collapse the row and re-expand, or click “Refresh” to retry)" },
+  "——不可保存（收起行再展开或点「刷新」重试）": { en: " — cannot save (collapse the row and re-expand, or click “Refresh” to retry)" },
+  "——不可保存": { en: " — cannot save" },
+  "@scope/plugin@version 或插件包 spec": { en: "@scope/plugin@version or plugin package spec" },
+  // ── 模型弹窗：网关解析与连通性探测 ──
+  "网关解析": { en: "Gateway resolution" },
+  "在用": { en: "In use" },
+  "未选择模型": { en: "No model selected" },
+  "Higress 路由：{route} → {provider} / {target}": {
+    en: "Higress route: {route} → {provider} / {target}",
+  },
+  "Provider 类型：{type} · 协议：{protocol}": {
+    en: "Provider type: {type} · protocol: {protocol}",
+  },
+  "该 alias 的路由绑定不可解析（provider 缺失或模型映射无效）": {
+    en: "This alias's route binding cannot be resolved (missing provider or invalid model mapping)",
+  },
+  "同一 alias 命中多条路由，实际转发可能不确定": {
+    en: "Multiple routes match this alias; actual forwarding may be ambiguous",
+  },
+  "Higress 内置 alias（尚未配置匹配路由）": {
+    en: "Higress built-in alias (no matching route configured yet)",
+  },
+  "正在加载网关路由…": { en: "Loading gateway routes…" },
+  "未在网关路由中解析（可能是本地/在服或在用模型）": {
+    en: "Not resolved by a gateway route (may be a local/in-service/in-use model)",
+  },
+  "当前模型不在候选/网关路由中（需人工确认）": {
+    en: "Current model is not in the candidate list or gateway routes (confirm manually)",
+  },
+  "探测上游连通性": { en: "Probe upstream connectivity" },
+  "需选择 Provider 才能探测": { en: "Select a provider before probing" },
+  "探测仅验证上游连通性，不代表 Worker 网关授权或模型能力": {
+    en: "The probe only checks upstream connectivity; it does not prove Worker gateway authorization or model capabilities",
+  },
+  "探测成功：{m}": { en: "Probe succeeded: {m}" },
+  "探测失败：{m}": { en: "Probe failed: {m}" },
 };

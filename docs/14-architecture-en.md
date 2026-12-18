@@ -24,13 +24,16 @@ browser page JS ──(local host API only)──> /agentteams-proxy/* routes (i
 
 | Data | Source of truth | Notes |
 |------|-----------------|-------|
-| Team/Worker CRDs, projects, skills, cluster status | Controller API | the single source of truth for structured data |
-| Room messages, approvals, attachments, ``s | Matrix | room-side facts (views the Controller doesn't have) |
-| Workflow execution trees | Controller (spawn source of truth) | the topology view renders from this |
+| Team/Worker CRDs, skills, cluster status | Controller API | the single source of truth for structured data |
+| Projects | generation-dependent: legacy generation = the Controller projects surface; task/v1 generation = the uid surface (TaskForge service as source of truth) | see [Controller version compatibility](./15-controller-compatibility-en.md) |
+| Room messages, approvals | Matrix | room-side facts (views the Controller doesn't have) |
+| Room attachments (home "Artifacts" card) | Matrix `m.file`/`m.image` | aggregated across rooms by the connector's `/artifacts` endpoint, bypassing the Controller |
+| Project deliverables (project-page Artifacts rail) | **MFGraph (service side)** | not the Controller main surface; exists only on TaskForge cutover stacks — see [Artifacts & projects](./06-artifacts-en.md) |
+| Workflow execution trees | legacy generation = Controller (spawn source of truth); task/v1 generation = TaskForge task surface (`tasks_detail`) | read via frontend dual-track + connector aggregation — see [Workflows](./05-workflows-en.md) |
 
 ## Permission model
 
-Two levels — L1 (admin token) / L2 (Matrix level-2 Human) — with a route-level permission gate. The capability matrix is in [Configuration reference](./12-config-en.md). L2's boundary is exactly what that Matrix account can access in the cluster (room membership + project permissions) — nothing the plugin widens.
+Two levels — L1 (single-entry admin account, or a legacy admin token) / L2 (regular Matrix member) — with a route-level permission gate. The capability matrix is in [Configuration reference](./12-config-en.md). Newer Controllers (#1573+) accept an L1 Matrix account (`permissionLevel=1` from `/api/v1/me`); legacy Controller 1.2.6 has no such endpoint and still needs a Controller token for management surfaces. L2's boundary is exactly what that Matrix account can access in the cluster (room membership + project permissions) — nothing the plugin widens.
 
 ## Dual-version compatibility strategy
 

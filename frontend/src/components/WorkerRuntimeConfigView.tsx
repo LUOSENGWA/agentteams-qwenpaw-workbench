@@ -391,7 +391,7 @@ export function WorkerRuntimeConfigView(props: {
                       value={memBackend ?? String(cfg.memory_manager_backend || "remelight")}
                       onChange={(v: string) => setMemBackend(v)}
                       options={[
-                        { value: "remelight", label: "remelight（轻量本地）" },
+                        { value: "remelight", label: tr("remelight（轻量本地）") },
                         { value: "adbpg", label: "adbpg（AnalyticDB PG）" },
                         { value: String(cfg.memory_manager_backend || "remelight"), label: String(cfg.memory_manager_backend || "remelight") },
                       ].filter((o, i, a) => a.findIndex((x) => x.value === o.value) === i)}
@@ -446,7 +446,7 @@ export function WorkerRuntimeConfigView(props: {
                             setTmplGates(gs);
                           }}
                         >
-                          {label}
+                          {tr(label)}
                           <span style={{ opacity: 0.6, marginLeft: 4 }}>
                             {id}
                           </span>
@@ -466,7 +466,7 @@ export function WorkerRuntimeConfigView(props: {
                             {/* id 与标题同 span：harness exact 断言按整串匹配，
  不与下方 GateSection 标题（纯中文）撞名。 */}
                             <span style={{ fontSize: 11.5 }}>
-                              {LOOP_GATE_DEFS[g].title}
+                              {tr(LOOP_GATE_DEFS[g].title)}
                               <span style={{ fontSize: 10.5, color: t.textSecondary, marginLeft: 4 }}>{g}</span>
                             </span>
                           </antd.Checkbox>
@@ -533,7 +533,7 @@ export function WorkerRuntimeConfigView(props: {
                             .filter((g) => tmplGates[g] !== false)
                             .map((g) => (
                               <antd.Tag key={g} color="blue" style={{ marginInlineEnd: 0 }}>
-                                {LOOP_GATE_DEFS[g].title} {g}
+                                {tr(LOOP_GATE_DEFS[g].title)} {g}
                               </antd.Tag>
                             ))}
                           {(LOOP_TEMPLATES[tmplSel] || []).filter((g) => tmplGates[g] !== false).length === 0
@@ -1200,7 +1200,7 @@ export function WorkerRuntimeConfigView(props: {
                       value={ctxEdits.context_manager_backend != null ? String(ctxEdits.context_manager_backend) : String(cfg.context_manager_backend || "light")}
                       onChange={(v: string) => ctxSet("context_manager_backend", v)}
                       options={[
-                        { value: "light", label: "light（滚动上下文）" },
+                        { value: "light", label: tr("light（滚动上下文）") },
                         { value: String(cfg.context_manager_backend || "light"), label: String(cfg.context_manager_backend || "light") },
                       ].filter((o, i, a) => a.findIndex((x) => x.value === o.value) === i)}
                     />
@@ -1371,7 +1371,7 @@ export function WorkerRuntimeConfigView(props: {
                       value={memBackend ?? String(cfg.memory_manager_backend || "remelight")}
                       onChange={(v: string) => setMemBackend(v)}
                       options={[
-                        { value: "remelight", label: "remelight（轻量本地）" },
+                        { value: "remelight", label: tr("remelight（轻量本地）") },
                         { value: "adbpg", label: "adbpg（AnalyticDB PG）" },
                         { value: String(cfg.memory_manager_backend || "remelight"), label: String(cfg.memory_manager_backend || "remelight") },
                       ].filter((o, i, a) => a.findIndex((x) => x.value === o.value) === i)}

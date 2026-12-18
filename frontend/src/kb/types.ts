@@ -1,8 +1,6 @@
-// KB 域共享类型（QC-164 阶段 1 自 components/KnowledgeBase.tsx 纯搬移，行为零变）。
-// api 侧类型（KbAgent/KbDirItem/Memory* 等）由各消费方继续从 "../api" 直接
-// import（与搬移前同口径），本文件只收 KB 域自身定义的共享类型。
-
-import type { KbDirItem, KbFileItem, MemorySection } from "../api";
+// KB 图谱共享类型（GraphCard / layout2d 等唯一消费方）。
+// 统一 Knowledge API 切流后，旧文件视图的 KbState/SelectedFile/DirChild
+// 类型已随 RemoteKbView 退役，这里只保留图卡需要的节点形状。
 
 export interface GraphNodeLike {
   id: string;
@@ -13,32 +11,8 @@ export interface GraphNodeLike {
   resolved?: boolean;
   /** 聚合图谱节点归属 Agent（agent::path 前缀）。 */
   agent?: string;
-  section?: "daily" | "digest" | null;
-  relative_path?: string | null;
+  /** 节点所属 scope（聚合视图保留；内容打开按它定位来源 scope）。 */
+  scope?: string;
   path?: string;
   description?: string;
 }
-
-export interface SelectedFile {
-  section: MemorySection | "remote";
-  filename: string;
-  title: string;
-}
-
-export interface KbState {
-  agent?: string;
-  team?: string;
-  graphMode?: "agent" | "merged";
-}
-
-export interface AnyFile {
-  filename?: string;
-  path?: string;
-  size?: number;
-  mtime?: number;
-  /** 非文本文件灰显不可点（后端全量列目录）。 */
-  openable?: boolean;
-}
-
-/** 目录懒加载缓存条目。 */
-export type DirChild = { files: KbFileItem[]; dirs: KbDirItem[] };

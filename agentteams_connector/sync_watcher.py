@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import json as _json
 import logging
+import time as _time
 import urllib.parse as _urlparse
 from collections import deque
 from typing import Any, Dict, List, Optional, Tuple
@@ -33,13 +34,18 @@ logger = logging.getLogger("qwenpaw.plugins.agentteams_qwenpaw_workbench.sync_wa
 _SYNC_FILTER = {
     "presence": {"not_types": ["*"]},
     "account_data": {"types": ["m.muted_room"]},
-    # timeline 10→2——实测初始 sync 1.4MB 中消息占
-    # ~1MB（75 房 × 10 条），而本 watcher 只取「最后 1 条消息摘要
-    # （last_ts/last_sender/last_body）+ 成员/房名差分」；多带的 8 条纯浪费
-    # （5Mbps 链路上每次初始 sync 省 ~0.9MB）。内容按需由 /messages 拉取。
+    # timeline limit=10（.271 从 2 回调）：limit=2 的动机是带宽（实测
+    # 初始 sync 1.4MB 中消息占 ~1MB = 75 房 × 10 条，5Mbps 链路每次启动
+    # 省 ~0.9MB），但 Matrix timeline limit 语义 = 每个 /sync 窗口内每房
+    # 只回**最新 N 条**——一个 30s 长轮询窗口内某房新事件 >N 条时，被裁
+    # 掉的事件不进 room_message 广播/mention 检测/审批解析；活跃房此时
+    # 无拉取触发，中间段不可见，直到切 tab/可见性变化/断连 60s 兜底。
+    # agent 输出是突发型的，>2 条/30s 常见 → limit=10 覆盖绝大多数突发；
+    # 仍极端（>10 条/30s/房）时由前端既有 catchup 触发器（切 tab/可见性/
+    # 重连）收口。代价 = 初始 sync 体积回升（仅启动一次，非稳态每轮）。
     "room": {
         "timeline": {
-            "limit": 2,
+            "limit": 10,
             # types 白名单再收窄——timeline 只保留
             # watcher 实际消费的两类（m.room.message=摘要/推送/工作流载荷、
             # m.room.member=成员增减差分）；样本中 timeline 还混有 ~28KB
@@ -176,6 +182,139 @@ _invited_rooms: set = set()
 # 房间列表增量基线（room_id → {name, member_count}）。
 # 首轮全量 /sync 建基线，后续增量 diff 用；账号切换 reset_state 清空。
 _room_meta: "Dict[str, Dict[str, Any]]" = {}
+# ── 成员数低频审计（OBS-4 a+）──────────────────────────────────────────
+# badge 口径 = /sync summary.m.joined_member_count（与 /joined_members 63/63
+# 一致）；本审计是纵深防御：按 AGENTTEAMS_MEMBER_AUDIT_SECONDS（默认 600s）
+# 抽样对账「缓存基线 vs 权威 /joined_members」，只记日志/状态，不发通知。
+# 每轮最多 _MEMBER_AUDIT_LIMIT 房，避免大房间数时打爆拨号闸门。
+_MEMBER_AUDIT_LIMIT = 200
+_last_audit_mono = [0.0]
+_member_audit: Dict[str, Any] = {
+    "at": None,
+    "checked": 0,
+    "drift": 0,
+    "runs": 0,
+    "items": [],
+    "error": None,
+}
+
+
+def member_audit_interval() -> float:
+    import os as _os
+
+    try:
+        return max(
+            0.0,
+            float(_os.environ.get("AGENTTEAMS_MEMBER_AUDIT_SECONDS", "600") or 600),
+        )
+    except (TypeError, ValueError):
+        return 600.0
+
+
+def compare_member_counts(
+    expect: Dict[str, int], actual: Dict[str, int]
+) -> List[Dict[str, Any]]:
+    """纯函数：缓存成员数 vs 权威成员数的漂移清单（审计与测试复用）。"""
+    drift: List[Dict[str, Any]] = []
+    for room_id, authoritative in actual.items():
+        if room_id not in expect:
+            continue
+        badge = expect[room_id]
+        try:
+            same = int(badge) == int(authoritative)
+        except (TypeError, ValueError):
+            same = False
+        if same:
+            continue
+        drift.append(
+            {"room_id": room_id, "badge": badge, "authoritative": authoritative}
+        )
+    return drift
+
+
+async def run_member_audit(limit: int = _MEMBER_AUDIT_LIMIT) -> Dict[str, Any]:
+    """抽样对账缓存成员数 vs /joined_members（低频只读，失败不抛）。"""
+    from . import config as config_mod
+    from .router import _ordered_addresses  # noqa: PLC0415 - 惰性避免循环
+
+    cfg = config_mod.load_config()
+    matrix_cfg = cfg.get("matrix") or {}
+    token = (matrix_cfg.get("access_token") or "").strip()
+    me = (matrix_cfg.get("user_id") or "").strip()
+    homeservers = _ordered_addresses(cfg, "matrix")
+    now_iso = _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime())
+    if not token or not me or not homeservers:
+        _member_audit.update({"at": now_iso, "error": "matrix not configured", "items": []})
+        return dict(_member_audit)
+    target = dict(list(_room_meta.items())[: max(0, limit)])
+    if not target:
+        _member_audit.update(
+            {"at": now_iso, "checked": 0, "drift": 0, "items": [], "error": None}
+        )
+        return dict(_member_audit)
+    hs = homeservers[0]
+    base = hs.rstrip("/")
+    auth_headers = config_mod.headers_with_auth(
+        config_mod.auth_for_url(cfg.get("matrix_homeservers"), hs),
+        {"Authorization": f"Bearer {token}"},
+    )
+
+    async def _one(room_id: str) -> Tuple[str, Optional[int], str]:
+        url = (
+            base
+            + "/_matrix/client/v3/rooms/"
+            + _urlparse.quote(room_id, safe="")
+            + "/joined_members"
+        )
+        try:
+            async with GatedAsyncClient(timeout=15.0, verify=False) as client:
+                resp = await client.get(url, headers=auth_headers)
+            if resp.status_code >= 400:
+                return room_id, None, f"HTTP {resp.status_code}"
+            data = resp.json() if resp.content else {}
+            joined = (data or {}).get("joined") or {}
+            return room_id, len(joined), ""
+        except Exception as exc:  # noqa: BLE001 - 审计不阻断主循环
+            return room_id, None, str(exc)[:120]
+
+    results = await asyncio.gather(*[_one(rid) for rid in target])
+    actual: Dict[str, int] = {}
+    errors: List[str] = []
+    for room_id, count, err in results:
+        if count is None:
+            if err:
+                errors.append(f"{room_id}: {err}")
+            continue
+        actual[room_id] = count
+    expect = {
+        rid: int((meta or {}).get("member_count") or 0)
+        for rid, meta in target.items()
+        if rid in actual
+    }
+    drift = compare_member_counts(expect, actual)
+    _member_audit.update(
+        {
+            "at": now_iso,
+            "checked": len(actual),
+            "drift": len(drift),
+            "runs": int(_member_audit.get("runs") or 0) + 1,
+            "items": drift[:20],
+            "error": errors[0] if errors and not actual else None,
+            "errors": errors[:5],
+        }
+    )
+    if drift:
+        logger.warning(
+            "member audit drift: %d/%d rooms (e.g. %s)",
+            len(drift),
+            len(actual),
+            drift[:3],
+        )
+    return dict(_member_audit)
+
+
+def member_audit_state() -> Dict[str, Any]:
+    return dict(_member_audit)
 
 
 def get_approval_buffer(limit: int = 30) -> List[Dict[str, Any]]:
@@ -306,6 +445,26 @@ def debug_release() -> None:
         _debug_refs -= 1
 
 
+def is_agent_internal_projection(content: Any) -> bool:
+    """Controller 用房间投递的 agent 调度投影（assistant_digest）不是聊天内容。
+
+    结构见 controller coordination_transport.go 的 coordinationPayload：
+    content["org.agentteams.coordination"]["channel_meta"] 中
+    api_projection=true 且 teamharness_coordination.kind=assistant_digest。
+    """
+    if not isinstance(content, dict):
+        return False
+    coordination = content.get("org.agentteams.coordination")
+    if not isinstance(coordination, dict):
+        return False
+    channel = coordination.get("channel_meta")
+    if not isinstance(channel, dict) or channel.get("api_projection") is not True:
+        return False
+    th = channel.get("teamharness_coordination")
+    kind = th.get("kind") if isinstance(th, dict) else ""
+    return kind == "assistant_digest"
+
+
 def room_message_broadcast_decision(
     baseline: bool,
     sender: str,
@@ -363,6 +522,26 @@ async def stop() -> None:
     logger.info("sync watcher stopped")
 
 
+# 工具调用转录标记（「🔧 **tool** ```json...```」形态，agent 执行记录）
+# —— D8 写入侧修复（beta9.13）：L1 inbox_events.json 实证（2026-11-21
+# nav-e2e 残留 21 条中 3 条裸显工具转录 JSON）= 正文兜底提及判据被
+# 转录内嵌 "@admin" 字面量误触发 → 原始转录体进宿主收件箱。
+_TOOL_CALL_MARKER = "🔧 **"
+
+
+def _is_agent_mechanism(body: str) -> bool:
+    """agent 机制消息判据（D8，beta9.13 根因修复）：工具调用转录
+    （``🔧 **tool** ```json````` 形态）= agent 自身执行记录，不是
+    面向人的消息。实证（2026-11-21 nav-e2e 残留，L1
+    inbox_events.json）：manager 的 teamharness__message /
+    execute_shell_command 转录消息内嵌 "@admin" 字面量 → 正文兜底
+    提及判据（``f"@{localpart}" in body``，L1051 区域）触发 → 原始
+    转录体写宿主收件箱 = 「协议 payload 直接当文本显示」的写入侧根因。
+    命中 = 不写收件箱、不进 mention 缓冲（/room-mentions 同样非人面）。
+    """
+    return _TOOL_CALL_MARKER in (body or "")
+
+
 def _mention_body(sender: str, body: str) -> str:
     local = sender.split(":", 1)[0].lstrip("@")
     return f"{local}：{(body or '').strip().replace(chr(10), ' ')[:100]}"
@@ -407,6 +586,12 @@ async def _notify_mention(
     """@提到我：实时缓冲+ 收件箱 + SSE 广播。"""
     if _is_muted(room_id):
         return  # 静音房间不通知（消息本体仍可见）
+    if _is_agent_mechanism(body):
+        # D8（beta9.13）：agent 机制消息（工具调用转录）不是面向人的
+        # 提及——正文兜底判据会因转录内嵌 "@admin" 字面量误触发（实证
+        # 2 条：teamharness__message / execute_shell_command）。不写
+        # 收件箱、不进 mention 缓冲、不广播。
+        return
     # 实时缓冲（event_id 去重；sync 重放安全）。
     if event_id and event_id not in _mention_eids:
         _mention_buffer.append(
@@ -516,12 +701,14 @@ async def _resolve_approval(
         for i, item in enumerate(_approval_buffer):
             if (item.get("room_id") == room_id
                     and str(item.get("event_id") or "") in targets):
-                removed = _approval_buffer.pop(i)
+                removed = _approval_buffer[i]
+                del _approval_buffer[i]  # deque 无 pop(index)——用索引读+del
                 break
     if removed is None:
         for i, item in enumerate(_approval_buffer):
             if item.get("room_id") == room_id:
-                removed = _approval_buffer.pop(i)
+                removed = _approval_buffer[i]
+                del _approval_buffer[i]  # deque 无 pop(index)——用索引读+del
                 break
     if removed is not None:
         _approval_eids.pop(str(removed.get("event_id") or ""), None)
@@ -667,7 +854,11 @@ def build_room_list_diff(
         meta = _room_meta.get(rid_str)
         if meta is None:
             nm = ""
-            mc = 0
+            # 基线计数与列表 badge 同口径：/sync summary 的权威值优先（OBS-4：
+            # state 段只含 timeline 窗口起点前状态，末事件为 join 时少 1）。
+            hinted = ((rdata.get("summary") or {}).get("m.joined_member_count"))
+            hinted_ok = isinstance(hinted, int) and hinted >= 0
+            mc = int(hinted) if hinted_ok else 0
             for sev in state_events:
                 if not isinstance(sev, dict):
                     continue
@@ -675,7 +866,7 @@ def build_room_list_diff(
                 sc = sev.get("content") or {}
                 if st == "m.room.name":
                     nm = str(sc.get("name") or "")
-                elif st == "m.room.member" and sc.get("membership") == "join":
+                elif st == "m.room.member" and sc.get("membership") == "join" and not hinted_ok:
                     mc += 1
             _room_meta[rid_str] = {"name": nm, "member_count": mc}
             if baseline:
@@ -866,6 +1057,16 @@ async def _run() -> None:
         # 复核成功（配置被修复/换账号）→ 失效标记清零。
         _auth_invalid = False
         _consecutive_failures = 0
+        # 成员数低频审计（OBS-4 a+）：默认 600s 一轮，只读对账 + 日志。
+        # 与主循环解耦（create_task），慢房间不拖慢 /sync 事件分发。
+        _audit_every = member_audit_interval()
+        if (
+            _audit_every > 0
+            and _first_sync_done
+            and (_time.monotonic() - _last_audit_mono[0]) >= _audit_every
+        ):
+            _last_audit_mono[0] = _time.monotonic()
+            asyncio.create_task(run_member_audit())
 
         _since = str(payload.get("next_batch") or _since or "")
         # m.muted_room 增量合并（首轮=全量、增量=diff；
@@ -939,118 +1140,135 @@ async def _run() -> None:
         for room_id, room_data in rooms.items():
             events = ((room_data.get("timeline") or {}).get("events")) or []
             for ev in events:
-                if not isinstance(ev, dict):
-                    continue
-                if ev.get("type") != "m.room.message":
-                    continue
-                eid = str(ev.get("event_id") or "")
-                if eid and eid in _recent_ids:
-                    continue
-                if eid:
-                    _recent_ids.append(eid)
-                sender = str(ev.get("sender") or "")
-                content = ev.get("content") or {}
-                if not isinstance(content, dict):
-                    continue
-                # 记录该房最新消息 ts（增量扫描探针）。
-                _ts0 = int(ev.get("origin_server_ts") or 0)
-                if _ts0 and _ts0 > _room_last_ts.get(room_id, 0):
-                    _room_last_ts[room_id] = _ts0
-                # ⑤ 房间消息 SSE 触发（P6：12s 轮询 → /sync 事件驱动主路，
-                # IM 式）。载荷只带触发元数据不带正文——内容源 = 前端收到后
-                # 拉该房间最新消息（复用 pollMessages，附件/工作流/媒体渲染
-                # 路径零改动）。排除：基线轮（存量不重放）、无 sender 事件。
-                # R1（16.23）：自己的消息**也**广播——旧 `sender != me`
-                # 过滤下，自己在非活动房间发的消息（乐观回显只覆盖当前
-                # 打开房间的状态）要切房/手动刷新才进消息缓存；前端按
-                # event_id 去重，重复合并幂等无副作用。
-                # 编辑事件（m.replace 带 m.new_content）**必须**广播：否则
-                # 「处理中...」占位根被编辑成正式回复后，前端一直显示旧内容、
-                # 要手动刷新才看见（前端对带 relates_to 的消息走 600ms 合并
-                # 兜底拉取，fetchRoomMessages 已聚合 m.replace 写回原消息）。
-                _rm_ok, _rm_reason = room_message_broadcast_decision(
-                    baseline, sender
-                )
-                if not _rm_ok:
-                    if debug_enabled():
-                        logger.debug(
-                            "room_message skip: room=%s sender=%s reason=%s",
-                            room_id,
-                            sender or "(none)",
-                            _rm_reason,
-                        )
-                else:
-                    # 附最小载荷——文本消息可被前端直接
-                    # 合并渲染（活跃房零回拉）；非文本/复杂消息前端仍走兜底拉取。
-                    await _broadcast(
-                        {
-                            "type": "room_message",
-                            "room_id": str(room_id),
-                            "event_id": eid,
-                            "sender": sender,
-                            "ts": int(ev.get("origin_server_ts") or 0),
-                            "event": {
+                # 事件级护栏（12-14 live 排障教训）：单条事件处理抛异常
+                # 不得拖死整个 sync task——否则 /sync 停摆、IM 式推送
+                # 全灭（曾实证：_resolve_approval 的 deque.pop(i) TypeError
+                # 首轮 payload 即杀死 task，重启后 10min+ 零广播）。
+                try:
+                    if not isinstance(ev, dict):
+                        continue
+                    if ev.get("type") != "m.room.message":
+                        continue
+                    eid = str(ev.get("event_id") or "")
+                    if eid and eid in _recent_ids:
+                        continue
+                    if eid:
+                        _recent_ids.append(eid)
+                    sender = str(ev.get("sender") or "")
+                    content = ev.get("content") or {}
+                    if not isinstance(content, dict):
+                        continue
+                    # 协议内部投影（assistant_digest 等 agent 调度输入）不进人类聊天面。
+                    if is_agent_internal_projection(content):
+                        continue
+                    # 记录该房最新消息 ts（增量扫描探针）。
+                    _ts0 = int(ev.get("origin_server_ts") or 0)
+                    if _ts0 and _ts0 > _room_last_ts.get(room_id, 0):
+                        _room_last_ts[room_id] = _ts0
+                    # ⑤ 房间消息 SSE 触发（P6：12s 轮询 → /sync 事件驱动主路，
+                    # IM 式）。载荷只带触发元数据不带正文——内容源 = 前端收到后
+                    # 拉该房间最新消息（复用 pollMessages，附件/工作流/媒体渲染
+                    # 路径零改动）。排除：基线轮（存量不重放）、无 sender 事件。
+                    # R1（16.23）：自己的消息**也**广播——旧 `sender != me`
+                    # 过滤下，自己在非活动房间发的消息（乐观回显只覆盖当前
+                    # 打开房间的状态）要切房/手动刷新才进消息缓存；前端按
+                    # event_id 去重，重复合并幂等无副作用。
+                    # 编辑事件（m.replace 带 m.new_content）**必须**广播：否则
+                    # 「处理中...」占位根被编辑成正式回复后，前端一直显示旧内容、
+                    # 要手动刷新才看见（前端对带 relates_to 的消息走 600ms 合并
+                    # 兜底拉取，fetchRoomMessages 已聚合 m.replace 写回原消息）。
+                    _rm_ok, _rm_reason = room_message_broadcast_decision(
+                        baseline, sender
+                    )
+                    if not _rm_ok:
+                        if debug_enabled():
+                            logger.debug(
+                                "room_message skip: room=%s sender=%s reason=%s",
+                                room_id,
+                                sender or "(none)",
+                                _rm_reason,
+                            )
+                    else:
+                        # 附最小载荷——文本消息可被前端直接
+                        # 合并渲染（活跃房零回拉）；非文本/复杂消息前端仍走兜底拉取。
+                        await _broadcast(
+                            {
+                                "type": "room_message",
+                                "room_id": str(room_id),
                                 "event_id": eid,
                                 "sender": sender,
                                 "ts": int(ev.get("origin_server_ts") or 0),
-                                "body": str(content.get("body") or ""),
-                                "msgtype": str(content.get("msgtype") or ""),
-                                "relates_to": content.get("m.relates_to"),
-                                "formatted": content.get("formatted")
-                                if content.get("format")
-                                == "org.matrix.custom.html"
-                                else None,
-                            },
-                        }
-                    )
-                # ① 任务状态变化：agentteams.workflow payload（基线轮跳过）。
-                if not baseline:
-                    wf = content.get("agentteams.workflow")
-                    new_content = content.get("m.new_content")
-                    if isinstance(new_content, dict) and new_content.get(
-                        "agentteams.workflow"
-                    ):
-                        wf = new_content.get("agentteams.workflow")
-                    if isinstance(wf, dict):
-                        _track_workflow(wf, str(room_id))
-                # ③ 工具审批请求（Tool Guard HITL）/④ 审批命令（解决信号）。
-                # 编辑消息（m.replace 带 m.new_content）不算新请求/新命令。
-                body0 = str(content.get("body") or "")
-                if not content.get("m.new_content"):
-                    if sender and sender != me:
-                        _ap = parse_approval_request(body0)
-                        if _ap:
-                            await _notify_approval(
-                                _ap[0], _ap[1], _ap[2], sender, body0,
-                                str(room_id), event_id=eid,
-                                ts=int(ev.get("origin_server_ts") or 0),
+                                "event": {
+                                    "event_id": eid,
+                                    "sender": sender,
+                                    "ts": int(ev.get("origin_server_ts") or 0),
+                                    "body": str(content.get("body") or ""),
+                                    "msgtype": str(content.get("msgtype") or ""),
+                                    "relates_to": content.get("m.relates_to"),
+                                    "formatted": content.get("formatted")
+                                    if content.get("format")
+                                    == "org.matrix.custom.html"
+                                    else None,
+                                },
+                            }
+                        )
+                    # ① 任务状态变化：agentteams.workflow payload（基线轮跳过）。
+                    if not baseline:
+                        wf = content.get("agentteams.workflow")
+                        new_content = content.get("m.new_content")
+                        if isinstance(new_content, dict) and new_content.get(
+                            "agentteams.workflow"
+                        ):
+                            wf = new_content.get("agentteams.workflow")
+                        if isinstance(wf, dict):
+                            _track_workflow(wf, str(room_id))
+                    # ③ 工具审批请求（Tool Guard HITL）/④ 审批命令（解决信号）。
+                    # 编辑消息（m.replace 带 m.new_content）不算新请求/新命令。
+                    body0 = str(content.get("body") or "")
+                    if not content.get("m.new_content"):
+                        if sender and sender != me:
+                            _ap = parse_approval_request(body0)
+                            if _ap:
+                                await _notify_approval(
+                                    _ap[0], _ap[1], _ap[2], sender, body0,
+                                    str(room_id), event_id=eid,
+                                    ts=int(ev.get("origin_server_ts") or 0),
+                                )
+                                continue
+                        if _is_approval_command(body0):
+                            # 命令是审批消息的 thread reply：reply-to/线程根
+                            # = 审批 event_id → 精确匹配 + 方向传导宿主桥。
+                            _relates = content.get("m.relates_to") or {}
+                            await _resolve_approval(
+                                str(room_id),
+                                reply_to=str(
+                                    ((_relates.get("m.in_reply_to") or {})
+                                     .get("event_id")) or ""
+                                ),
+                                thread_root=str(_relates.get("event_id") or ""),
+                                approved=_approval_command_kind(body0) == "approve",
                             )
                             continue
-                    if _is_approval_command(body0):
-                        # 命令是审批消息的 thread reply：reply-to/线程根
-                        # = 审批 event_id → 精确匹配 + 方向传导宿主桥。
-                        _relates = content.get("m.relates_to") or {}
-                        await _resolve_approval(
-                            str(room_id),
-                            reply_to=str(
-                                ((_relates.get("m.in_reply_to") or {})
-                                 .get("event_id")) or ""
-                            ),
-                            thread_root=str(_relates.get("event_id") or ""),
-                            approved=_approval_command_kind(body0) == "approve",
-                        )
+                    # ② @提到我（沿用主判据 m.mentions.user_ids + 正文兜底；
+                    # 基线轮抑制——旧 @ 记录不通知，与存量邀请同语义）。
+                    if baseline or not sender or sender == me:
                         continue
-                # ② @提到我（沿用主判据 m.mentions.user_ids + 正文兜底；
-                # 基线轮抑制——旧 @ 记录不通知，与存量邀请同语义）。
-                if baseline or not sender or sender == me:
-                    continue
-                mentions = content.get("m.mentions") or {}
-                user_ids = list(mentions.get("user_ids") or [])
-                body = str(content.get("body") or "")
-                localpart = me.split(":", 1)[0].lstrip("@")
-                if me in user_ids or f"@{localpart}" in body:
-                    await _notify_mention(
-                        sender, body, str(room_id),
-                        event_id=eid, ts=int(ev.get("origin_server_ts") or 0),
+                    mentions = content.get("m.mentions") or {}
+                    user_ids = list(mentions.get("user_ids") or [])
+                    body = str(content.get("body") or "")
+                    localpart = me.split(":", 1)[0].lstrip("@")
+                    if me in user_ids or f"@{localpart}" in body:
+                        await _notify_mention(
+                            sender, body, str(room_id),
+                            event_id=eid, ts=int(ev.get("origin_server_ts") or 0),
+                        )
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning(
+                        "sync event processing failed (room=%s eid=%s): %s",
+                        room_id,
+                        str(ev.get("event_id") or "")
+                        if isinstance(ev, dict)
+                        else "?",
+                        exc,
                     )
         # 立即进入下一轮长连接（事件到达即返回，无需额外 sleep）。

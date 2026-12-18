@@ -292,6 +292,16 @@ def apply_to_router(router) -> None:
     即覆盖全部域。route.app 为普通属性（Starlette 1.9 实证可赋值）；
     每次 build_router() 新建 Route 实例，不会重复包装。SSE / 长轮询 /
     流式媒体路由按模板直通（_bypass_template）。
+
+    ⚠ fastapi ≥0.163 兼容注记（2026-11-22 QwenPaw 宿主 0.163.2 实证）：
+    include_router 改为惰性 ``_IncludedRouter`` 代理（不再把 Route 对象
+    扁平进 router.routes），且 dispatch 从 ``endpoint`` 重建 ASGI app
+    （_EffectiveRouteContext.from_api_route → get_route_handler()），
+    **route.app 不再被参考** → 本函数在新宿主上静默 no-op（实测
+    wrapped_app_calls=0）。P1 白名单端点（kb 域 5 端点）改走
+    ``conditional_endpoint()`` endpoint 级包装（0.163.2 惰性解析唯一
+    幸存的引用点）。本函数保留 = 老 fastapi（路由级 route.app 仍被
+    调度采用）/独立运行环境下的全量覆盖层。
     """
     for route in getattr(router, "routes", []):
         methods = getattr(route, "methods", None)
@@ -301,3 +311,125 @@ def apply_to_router(router) -> None:
         if _bypass_template(template):
             continue
         route.app = make_conditional_app(route.app)
+
+
+def _endpoint_body_bytes(result: Any) -> Optional[bytes]:
+    """endpoint 返回值的 body 字节（供 ETag 合成）。
+
+    Response 实例 → ``body`` 属性（已序列化）；dict/list/str/数值/
+    bool/None → 规范化 JSON 字节（ETag = 内容不透明键，无需与线上
+    wire 字节逐字节一致——前端只把 ETag 当比对令牌）；其余（
+    StreamingResponse 等无 body）→ None = 直通不合成。
+    """
+    import json as _json
+
+    from fastapi import Response as _Response
+
+    if isinstance(result, _Response):
+        body = getattr(result, "body", None)
+        return body if isinstance(body, (bytes, bytearray)) else None
+    if result is None or isinstance(result, (dict, list, str, int, float, bool)):
+        try:
+            return (
+                _json.dumps(
+                    result, ensure_ascii=False, separators=(",", ":"), default=str
+                )
+                .encode("utf-8")
+            )
+        except Exception:  # noqa: BLE001 - 不可序列化 = 直通
+            return None
+    return None
+
+
+def conditional_endpoint(orig_endpoint: Callable) -> Callable:
+    """FastAPI-0.163.2 兼容的 endpoint 级条件请求包装器（P1 白名单面）。
+
+    根因（2026-11-22 QwenPaw 宿主 fastapi 0.163.2 容器内实证）：
+    ``include_router`` 加惰性 ``_IncludedRouter`` 代理而非扁平 Route，
+    dispatch 经 ``from_api_route(original_route.endpoint, ...)`` 从
+    endpoint 重建 app——``route.app`` 永不参考，``apply_to_router()``
+    的路由级包装在宿主上整体失效（最小复现 wrapped_app_calls=0）。
+    endpoint 属性在首请求构建 effective context 时被读取（惰性），故
+    ``build_router()`` 期内替换 endpoint = 幸存的包装点。
+
+    用法（装饰器顺序：@router.get 在外、本包装在内）::
+
+        @router.get("/kb/agents")
+        @conditional_endpoint
+        async def kb_agents() -> Dict[str, Any]: ...
+
+    语义对齐路由级层：200 + body ≤ 1MB → 合成 ``W/"<sha256>"`` ETag
+    头；If-None-Match 命中 → 304（无 body，前端保旧值）；
+    ?force=true / ?refresh=1 / ?consistency=strong 直通。经
+    ``__signature__`` 保留原 handler 签名并注入 request/response
+    参数（FastAPI 按名传参，wrapper 内 pop 后按需回传给原 handler）。
+    """
+    import inspect as _inspect
+
+    from fastapi import Request as _Request
+    from fastapi import Response as _Response
+
+    orig_sig = _inspect.signature(orig_endpoint)
+    orig_param_names = set(orig_sig.parameters)
+    has_request = any(
+        "Request" in str(p.annotation) for p in orig_sig.parameters.values()
+    )
+    has_response = any(
+        "Response" in str(p.annotation) for p in orig_sig.parameters.values()
+    )
+
+    new_params = []
+    if not has_request:
+        new_params.append(
+            _inspect.Parameter(
+                "request",
+                _inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                annotation=_Request,
+            )
+        )
+    if not has_response:
+        new_params.append(
+            _inspect.Parameter(
+                "response",
+                _inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                annotation=_Response,
+            )
+        )
+    new_params.extend(orig_sig.parameters.values())
+    new_sig = orig_sig.replace(parameters=new_params)
+
+    async def wrapper(*args, **kwargs):
+        request = kwargs.pop("request", None)
+        response = kwargs.pop("response", None)
+        # 原 handler 自声明 response 参数时回传（不声明则丢弃）。
+        if "response" in orig_param_names and response is not None:
+            kwargs["response"] = response
+        result = await orig_endpoint(*args, **kwargs)
+
+        if request is None or response is None:
+            return result
+        # 查询级直通（强一致读不得被条件层满足，#1407 同款语义）。
+        # ASGI 规范原始查询串字段 = scope["query_string"]（非 "query"）。
+        if _query_bypass(request.scope.get("query_string", b"") or b""):
+            return result
+
+        body_bytes = _endpoint_body_bytes(result)
+        if body_bytes is None or len(body_bytes) > MAX_BODY:
+            return result  # 流式 / 超大 / 不可序列化 → 直通
+        etag = 'W/"%s"' % hashlib.sha256(body_bytes).hexdigest()
+        inm = request.headers.get("if-none-match")
+        if inm and etag_matches(inm, etag):
+            return _Response(status_code=304, headers={"ETag": etag})
+        # 头设在「实际被发送的对象」上：endpoint 返回 Response 实例时
+        # FastAPI 直接采用该对象（注入的 response 参数被忽略）→ 设
+        # result.headers；纯数据返回值 = 框架用注入 response 序列化 →
+        # 设 response.headers。
+        target = result if isinstance(result, _Response) else response
+        target.headers["ETag"] = etag
+        return result
+
+    wrapper.__signature__ = new_sig
+    wrapper.__name__ = getattr(orig_endpoint, "__name__", "conditional_wrapped")
+    wrapper.__qualname__ = getattr(orig_endpoint, "__qualname__", wrapper.__name__)
+    wrapper.__doc__ = getattr(orig_endpoint, "__doc__", None)
+    return wrapper

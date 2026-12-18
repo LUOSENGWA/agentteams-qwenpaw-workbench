@@ -238,7 +238,7 @@ function WorkerLlmTuningPanel({
             const err = findLlmTuningError(draft);
             return err ? (
               <div style={{ fontSize: 11, color: "#e5484d" }}>
-                {tr("{label}：{message}", { label: err.label, message: err.message })}
+                {tr("{label}：{message}", { label: tr(err.label), message: tr(err.message) })}
               </div>
             ) : null;
           })()}

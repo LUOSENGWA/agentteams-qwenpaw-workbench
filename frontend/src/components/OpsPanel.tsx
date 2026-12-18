@@ -178,12 +178,22 @@ export function OpsOverview({
   // P6：|| active——顶层「运维」tab 下线后旧门恒 false，宿主
   // （集群管理域中栏）显式传激活，轮询才续。
   const opsActive = useTabActive("ops") || active;
+  // 宿主 tab 活跃快照：OpsPanel 只挂在「管理」宿主（tab=team）内，ClusterSection
+  // 传的 active 是硬编码 true，opsActive 因此恒真——轮询门/重武装必须看宿主
+  // tab 本身，否则切走仍轮询、切回也没有上升沿可重探。
+  const manageTabActive = useTabActive("team");
 
   // 可选模块：集群负载（L1 专属）。未启用时后端 404 → sglangOff=true 不渲染卡片。
   const [sglang, setSglang] = React.useState<SglangLoads | null>(null);
   const [sglangOff, setSglangOff] = React.useState(false);
   const [sglangLoading, setSglangLoading] = React.useState(false);
   const [sglangError, setSglangError] = React.useState("");
+  // Consecutive-failure guard: keep the adaptive cadence while healthy, but
+  // park the poller after three failures in a row so a broken endpoint does
+  // not keep emitting failing requests. Re-armed when the tab is re-entered
+  // or the card is refreshed manually.
+  const sgFailRef = React.useRef(0);
+  const [sglangPaused, setSglangPaused] = React.useState(false);
 
   // silent=true：后台轮询不闪 loading（手动刷新按钮走非 silent）。
   // 刷新感知（14.34）：最后成功轮询时刻——每轮必刷（独立于
@@ -253,12 +263,18 @@ export function OpsOverview({
       setSglangLocalAt(Date.now());
       setSglangOff(false);
       setSglangError("");
+      sgFailRef.current = 0;
+      // 无条件放开暂停（同值 setState 自动 bail；refreshSglang deps=[] 内读
+      // 不到最新 sglangPaused，原 if 门会永久为假）。
+      setSglangPaused(false);
     } catch (e) {
       if (e instanceof Error && e.message.includes("HTTP 404")) {
         setSglangOff(true); // 模块未启用——不显示卡片
       } else {
         setSglangError(e instanceof Error ? e.message : "");
         setSglangOff(false);
+        sgFailRef.current += 1;
+        if (sgFailRef.current >= 3) setSglangPaused(true);
       }
     } finally {
       if (!silent) setSglangLoading(false);
@@ -271,6 +287,21 @@ export function OpsOverview({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // 停车后重新武装：rc-tabs 保活不会重跑挂载 effect，refreshTick 默认 0 也
+  // 不会触发下方重取——ops 页切回（opsActive 上升沿）时复位暂停/隐藏态并
+  // 重探一次，否则 404 后卡片本会话不再出现、3 次失败暂停后也不再恢复。
+  const manageActivePrevRef = React.useRef(manageTabActive);
+  React.useEffect(() => {
+    const wasActive = manageActivePrevRef.current;
+    manageActivePrevRef.current = manageTabActive;
+    if (!manageTabActive || wasActive) return;
+    sgFailRef.current = 0;
+    setSglangPaused(false);
+    setSglangOff(false);
+    void refreshSglang(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [manageTabActive]);
+
   // 集群负载静默轮询（v1/loads 读 SHM 快照）。
   // → usePoller（ops tab 激活；切走即停 + 可见性
   // 内置——原「rc-tabs 保活切走也续」的每 1s 常驻开销由此消除）。
@@ -282,13 +313,17 @@ export function OpsOverview({
   usePoller({
     fn: () => void refreshSglang(true),
     intervalMs: () => sgCadenceRef.current,
-    active: opsActive,
+    // 后端 404（SGLang 可选模块未启用）后停止轮询：卡片已隐藏，继续请求
+    // 只会让每次 tick 都打一条失败请求。切 Tab 回来由下方 refreshTick 重取。
+    active: manageTabActive && !sglangOff && !sglangPaused,
     minPokeMs: 800,
   });
 
-  // 切 Tab 回来时（refreshTick 变化）重取——rc-tabs 保活不会重跑挂载 effect。
+  // 显式刷新信号（refreshTick 变化）重取；管理宿主 tab 切回的自动重武装见上。
   React.useEffect(() => {
     if (!refreshTick) return;
+    sgFailRef.current = 0;
+    setSglangPaused(false);
     void refreshStatus();
     void refreshSglang(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -322,12 +357,12 @@ export function OpsOverview({
             marginBottom: 10,
           }}
         >
-          <span style={{ fontWeight: 700, fontSize: 15 }}>集群状态</span>
+          <span style={{ fontWeight: 700, fontSize: 15 }}>{tr("集群状态")}</span>
           <WbTooltip title={tr("Controller /api/v1/status（L1 视图，dashboard cluster-status 同源）")}>
             <span style={{ color: t.textSecondary, cursor: "help", fontSize: 12 }}>ⓘ</span>
           </WbTooltip>
           <div style={{ flex: 1 }} />
-          <WbTooltip title="刷新">
+          <WbTooltip title={tr("刷新")}>
             <antd.Button
               type="text"
               size="small"
@@ -431,7 +466,7 @@ export function OpsOverview({
             }}
           >
             <span style={{ fontWeight: 700, fontSize: 15 }}>
-              集群负载
+              {tr("集群负载")}
             </span>
             {/* 副标=检查节奏 + 刷新脉冲（14.34）——每收到一帧快照亮一次
   （remount key=sglangLocalAt 重放动画）：空闲数值不变时也能看出
@@ -464,7 +499,7 @@ export function OpsOverview({
               </span>
             </WbTooltip>
             <div style={{ flex: 1 }} />
-            <WbTooltip title="刷新">
+            <WbTooltip title={tr("刷新")}>
               <antd.Button
                 type="text"
                 size="small"
@@ -571,7 +606,7 @@ export function OpsOverview({
                         {r.pool_total_tokens > 0
                           ? `/${r.pool_total_tokens.toLocaleString()}`
                           : ""}{" "}
-                        tokens · 命中 {Math.round(r.cache_hit_rate * 100)}%
+                        {tr("tokens · 命中")} {Math.round(r.cache_hit_rate * 100)}%
                       </div>
                       {(r.mem_weight_gb > 0 || r.mem_kv_gb > 0) && (
                         <div style={{ fontSize: 11, color: t.textSecondary }}>
@@ -759,7 +794,7 @@ export function OpsLogPane({
             flexWrap: "wrap",
           }}
         >
-          <span style={{ fontWeight: 700, fontSize: 15 }}>组件日志</span>
+          <span style={{ fontWeight: 700, fontSize: 15 }}>{tr("组件日志")}</span>
           <WbTooltip title={tr("经 Controller Docker API 代理拉容器日志（dashboard debug-log 同源；需要管理员 token）")}>
             <span style={{ color: t.textSecondary, cursor: "help", fontSize: 12 }}>ⓘ</span>
           </WbTooltip>
@@ -796,7 +831,7 @@ export function OpsLogPane({
               setComponent(v);
               void refreshLogs(v);
             }}
-            options={COMPONENTS}
+            options={COMPONENTS.map((c) => ({ ...c, label: tr(c.label) }))}
           />
           <antd.Segmented
             size="small"

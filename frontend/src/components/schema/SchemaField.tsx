@@ -336,12 +336,14 @@ export function SchemaField({
   const masked = isMasked(field, value);
   const ph = masked ? tr("已设置，未修改时保持原值") : undefined;
 
-  // 规则 1：applies 徽标（next-turn=灰 / restart=红 / hot=无）。
+  // 规则 1：applies 徽标（next-turn=灰 / restart=红 / hot=绿）。
   const badge =
     field.applies === "next-turn" ? (
       <antd.Tag style={{ marginInlineEnd: 0, fontSize: 10 }}>{tr("下一轮生效")}</antd.Tag>
     ) : field.applies === "restart" ? (
       <antd.Tag color="red" style={{ marginInlineEnd: 0, fontSize: 10 }}>{tr("需重启")}</antd.Tag>
+    ) : field.applies === "hot" ? (
+      <antd.Tag color="green" style={{ marginInlineEnd: 0, fontSize: 10 }}>{tr("热生效")}</antd.Tag>
     ) : null;
 
   // 只读字段（双星 / 组级指定）：不渲染控件，显示值 + 只读 Tag。

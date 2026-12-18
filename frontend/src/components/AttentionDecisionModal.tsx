@@ -10,6 +10,7 @@ import type * as ReactNS from "react";
 
 import {
   answerAttention,
+  resolveAttention,
   resolveAttentionRoom,
   type AttentionItem,
 } from "../api";
@@ -152,8 +153,13 @@ export function AttentionDecisionModal({
 
   const answerText = hasOptions ? selectedOption || "" : freeText.trim();
   const locked = alreadyAnswered || expired || sending;
+  // 有 task_id = resolve（task-scope）主通道可用，不依赖房间定位；
+  // 无 task_id 的 legacy 项仍须房间（DECISION 是唯一通道）。
   const canSubmit =
-    Boolean(item) && !locked && !roomMissing && answerText.length > 0;
+    Boolean(item) &&
+    !locked &&
+    answerText.length > 0 &&
+    (Boolean(item.task_id) || !roomMissing);
 
   const labelStyle: React.CSSProperties = {
     fontSize: 12,
@@ -170,15 +176,45 @@ export function AttentionDecisionModal({
   };
 
   async function trySubmit() {
-    if (!item || submitInFlightRef.current || locked || roomMissing) return;
+    if (!item || submitInFlightRef.current || locked) return;
     const answer = hasOptions ? selectedOption : freeText.trim();
     if (!answer) return;
+    if (!item.task_id && roomMissing) return;
     submitInFlightRef.current = true;
     setSending(true);
     setError("");
     try {
+      // ① task-scope resolve（1.2.9+ 结构化留痕；审计 resolved_via=dashboard）。
+      if (item.task_id) {
+        const r = await resolveAttention(item.task_id, {
+          resolution: answer,
+          ...(basis.trim() ? { comment: basis.trim() } : {}),
+          // 自由文本须声明 freeform（否则 400 resolution_not_an_option）；
+          // 选项 = 已知 option id，无需声明。
+          ...(!hasOptions ? { evidence: { freeform: true } } : {}),
+        });
+        if (r.ok || r.status === 409) {
+          // 200 = 已落答案；409 = 已答/无待答（去重口径，置已答不重试）。
+          answeredKeys.add(itemKey(item));
+          onAnswered();
+          onClose();
+          return;
+        }
+        if (r.status !== 404 && r.status !== 403) {
+          // 400/5xx = 真错误（不静默、不伪造房间帖）。
+          setError(r.message ? tr("回答失败：{e}", { e: r.message }) : tr("回答失败（端点拒绝）"));
+          return;
+        }
+        // 404 = 旧 controller（1.2.8 系列）无 task-scope 端点；
+        // 403 = legacy 模式显式 admin token（service 拒 system actor）/ 无任务 ACL → ②。
+      }
+      // ② legacy fallback：Matrix DECISION（房间帖 = 1.2.8 时代真实答案通道）。
+      if (!roomId) {
+        setError(tr("resolve 端点不可用且无任务房间（无法回答）"));
+        return;
+      }
       await answerAttention({
-        room_id: item.room_id || resolveAttentionRoom(item),
+        room_id: roomId,
         task_id: item.task_id,
         kind: item.kind,
         attempt: item.attempt,
@@ -397,8 +433,8 @@ export function AttentionDecisionModal({
             >
               ✓ {tr("已回答")}
             </div>
-          ) : roomMissing ? (
-            <div style={errorStyle}>{tr("未定位到任务房间（无法发送）")}</div>
+          ) : roomMissing && !item.task_id ? (
+            <div style={errorStyle}>{tr("未定位到任务房间（无 task_id，无法发送）")}</div>
           ) : null}
           {error ? (
             <div style={errorStyle}>
@@ -431,7 +467,7 @@ export function AttentionDecisionModal({
             </antd.Button>
             <div style={{ flex: 1 }} />
             <span style={{ fontSize: 11, color: t.textSecondary }}>
-              {tr("答案将以当前登录身份（人类）发回任务房间")}
+              {tr("答案以当前登录身份提交：优先结构化留痕，不可用时发回任务房间")}
             </span>
             <antd.Button
               type="primary"

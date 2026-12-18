@@ -70,7 +70,7 @@ export default function ModelPicker(props: ModelPickerProps): JSX.Element {
         label: g.label,
         options: g.providers.map((p) => ({
           value: p.name,
-          label: p.label ?? p.name,
+          label: tr(p.label ?? p.name),
           disabled: p.disabled,
           // 自定义 filterOption 用：按组名搜索（Antd 默认只搜选项 label）。
           groupLabel: g.label,
@@ -78,7 +78,7 @@ export default function ModelPicker(props: ModelPickerProps): JSX.Element {
       }))
     : providerGroups[0].providers.map((p) => ({
         value: p.name,
-        label: p.label ?? p.name,
+        label: tr(p.label ?? p.name),
         disabled: p.disabled,
       }));
   // Provider 搜索：选项名 + 组名都命中即保留（平铺态无 groupLabel，
@@ -106,7 +106,7 @@ export default function ModelPicker(props: ModelPickerProps): JSX.Element {
       <div style={{ display: "grid", gap: 8 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span style={{ fontSize: 12, color: "#8c8c8c", minWidth: 64 }}>{tr("Provider")}</span>
-          <span style={{ fontSize: 14 }}>{provider || empty}</span>
+          <span style={{ fontSize: 14 }}>{tr(provider) || empty}</span>
           <antd.Tag style={{ marginInlineEnd: 0, fontSize: 11 }}>{tr("只读")}</antd.Tag>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

@@ -123,9 +123,6 @@ export const teamDict: Record<string, { en: string }> = {
   "选择左侧模板条目查看预览（只读）": {
     en: "Select a template entry on the left to preview (read-only)",
   },
-  "需要 L1 管理员（已配置 Controller token）才能打开建队表单": {
-    en: "An L1 admin (Controller token configured) is required to open the team-creation form",
-  },
   "模板来源（千锻模板 pack/id，仅记录，不执行编译器）": {
     en: "Template source (Millforge pack/id — recorded only, compiler not executed)",
   },
@@ -150,4 +147,13 @@ export const teamDict: Record<string, { en: string }> = {
   "设置": { en: "Settings" },
   "房间操作": { en: "Room actions" },
   "房间信息加载失败": { en: "Failed to load room details" },
+  // ── i18n 审计（2026-11-19）：团队概览补 en ──
+  "（我）": { en: "(me)" },
+  // ── 邀请归属过滤（用户硬规则：未归属邀请不展示）──
+  "已隐藏 {n} 条未归属房间的邀请": {
+    en: "{n} invite(s) from unattributed rooms hidden",
+  },
+  "已隐藏 {n} 条未归属房间的邀请（来源未知，不在工作台展示）": {
+    en: "{n} invite(s) from unattributed rooms hidden (source unknown; not shown in the workbench)",
+  },
 };

@@ -1,13 +1,22 @@
 // 检查点域（controller /projects/*/history、/workers/*/checkpoints/*）：项目干预时间线 + Worker 检查点。
 
-import { httpErrorStatus, requestJson } from "../shared";
+import { httpErrorStatus, requestJson, requestJsonFull } from "../shared";
 import { cachedRequest } from "../../requestCache";
 
 // ── 项目干预时间线 + Worker 检查点（端点，合并部署后生效）──────────
 
-interface ProjectHistorySnapshot {
-  /** unixNano 文件名；字符串——19 位纳秒超出 JS 安全整数。 */
-  timestamp: string;
+export interface ProjectHistorySnapshot {
+  /** legacy 快照 = unixNano 文件名；字符串——19 位纳秒超出 JS 安全整数。 */
+  timestamp?: string;
+  /** service 快照 = project_history_snapshots 行（迁移 0061 起）。 */
+  snapshotId?: number;
+  eventType?: string;
+  actorType?: string;
+  actorId?: string;
+  /** ISO-8601 created_at。 */
+  createdAt?: string;
+  /** 服务域快照的状态载荷（项目行 JSON）。 */
+  state?: Record<string, unknown>;
 }
 
 interface ProjectHistoryResponse {
@@ -66,10 +75,31 @@ export function checkpointRouteMissing(e: unknown): boolean {
   return status === 404 || status === 405;
 }
 
-/** 30s 缓存（列表类；key 含 projectId+teamId）。 */
+/** SPA catch-all 识别（pre-#1186 旧控制器）：console 静态兜底对未知
+ * /api/v1 路径返回 HTTP 200 + Content-Type text/html（而非 Go 的
+ * 404/405 纯文本）。requestJson 对 JSON 解析失败静默返回 payload=null
+ * （shared.ts），「路由缺失」与「空对象」在 payload 层不可区分——
+ * 故必须在 shape 回退之前按 content-type 识别能力缺口。 */
+export function checkpointHtmlResponse(response: Response | null): boolean {
+  if (!response || response.status !== 200) return false;
+  const ct = response.headers.get("content-type") || "";
+  return ct.toLowerCase().includes("text/html");
+}
+
+/** 30s 缓存（列表类；key 含 projectId+teamId）。
+ *
+ * 契约边界（与 Controller 实现一致）：
+ * - 端点只返回快照时间戳（后端 projectSnapshot 仅 timestamp 字段），不携带
+ *   摘要；摘要需点开单快照端点读取 meta JSON 后抽取。
+ * - 快照存放在对象存储的项目 meta 目录旁（history/{unixNano}.json），只覆盖
+ *   带对象存储元数据的旧代际项目。服务域托管的项目没有 meta，列表端点返回
+ *   404 {"message":"project not found"}（路由存在、项目不在该存储），与旧版
+ *   Controller 的纯文本 404（路由缺失）语义不同——调用方按错误消息区分
+ *   （分类纯函数见 lib/projectHistory.ts classifyProjectHistoryError）。 */
 export function fetchProjectHistory(
   projectId: string,
   teamId?: string,
+  force = false,
 ): Promise<ProjectHistoryResponse> {
   // teamId 可选：跨团队重名项目不带 = 409 ambiguous（同 /workflow 契约）。
   const teamQ = teamId ? `?team=${encodeURIComponent(teamId)}` : "";
@@ -83,16 +113,37 @@ export function fetchProjectHistory(
       const obj = (raw ?? {}) as Record<string, unknown>;
       const list = Array.isArray(obj.snapshots) ? obj.snapshots : [];
       return {
-        project_id: typeof obj.project_id === "string" ? obj.project_id : projectId,
+        project_id:
+          typeof obj.project_id === "string"
+            ? obj.project_id
+            : typeof obj.project_uid === "string"
+              ? obj.project_uid
+              : projectId,
+        // 两代契约并存：legacy 条目只带 timestamp；service 条目带
+        // snapshot_id/event_type/created_at/state（controller fixb8 起服务面优先）。
         snapshots: list
-          .map((s) => {
+          .map((s): ProjectHistorySnapshot | null => {
             const o = (s ?? {}) as Record<string, unknown>;
-            return typeof o.timestamp === "string" ? { timestamp: o.timestamp } : null;
+            if (typeof o.timestamp === "string") return { timestamp: o.timestamp };
+            const snapshotId = typeof o.snapshot_id === "number" ? o.snapshot_id : undefined;
+            const eventType = typeof o.event_type === "string" ? o.event_type : undefined;
+            if (snapshotId === undefined && eventType === undefined) return null;
+            return {
+              snapshotId,
+              eventType,
+              actorType: typeof o.actor_type === "string" ? o.actor_type : undefined,
+              actorId: typeof o.actor_id === "string" ? o.actor_id : undefined,
+              createdAt: typeof o.created_at === "string" ? o.created_at : undefined,
+              state:
+                o.state && typeof o.state === "object"
+                  ? (o.state as Record<string, unknown>)
+                  : undefined,
+            };
           })
           .filter((s): s is ProjectHistorySnapshot => s !== null),
       };
     },
-    { tags: ["checkpoints"] },
+    { tags: ["checkpoints"], force },
   );
 }
 
@@ -119,9 +170,13 @@ export function fetchWorkerCheckpointGraph(
     30_000,
     async () => {
       try {
-        const raw = (await requestJson(
+        const { payload: raw, response } = await requestJsonFull(
           `/agentteams-proxy/controller/api/v1/workers/${encodeURIComponent(workerName)}/checkpoints/graph?limit=${limit}`,
-        )) as unknown;
+        );
+        // 200 + text/html = 旧控制器 SPA catch-all（路由缺失的另一种皮）。
+        if (checkpointHtmlResponse(response)) {
+          throw new CheckpointNotSupportedError("checkpoint route missing (SPA catch-all)");
+        }
         const obj = (raw ?? {}) as Record<string, unknown>;
         const nodes = (Array.isArray(obj.nodes) ? obj.nodes : []) as Record<
           string,
@@ -182,9 +237,13 @@ export function fetchWorkerCheckpointStatus(
     30_000,
     async () => {
       try {
-        const raw = (await requestJson(
+        const { payload: raw, response } = await requestJsonFull(
           `/agentteams-proxy/controller/api/v1/workers/${encodeURIComponent(workerName)}/checkpoints/status`,
-        )) as unknown;
+        );
+        // 200 + text/html = 旧控制器 SPA catch-all（路由缺失的另一种皮）。
+        if (checkpointHtmlResponse(response)) {
+          throw new CheckpointNotSupportedError("checkpoint route missing (SPA catch-all)");
+        }
         const obj = (raw ?? {}) as Record<string, unknown>;
         return {
           auto_enabled: Boolean(obj.auto_enabled),

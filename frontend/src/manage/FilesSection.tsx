@@ -80,7 +80,7 @@
  *   取 trashId 后立即 purgeTrash；不做前端角色门（403 → hfErrorText
  *   「无权限」，不预判角色）。
  *
- * 降级：列表 404 = 「无权限或不存在」（任务书 UI 规则）→ 占位卡。
+ * 降级：列表 404 = 「无权限或不存在」（I 规则）→ 占位卡。
  *
  * #1669（动作与触控，用户实测三项）：
  *   - 上传入口唯一：全页只有一个 input[type=file] + 一个 onPickFiles（模块级
@@ -2243,13 +2243,14 @@ function SortHeader({
   onSetSort: (s: FileSort) => void;
   align?: "right";
 }) {
+  const tr = useT();
   const active = sort.key === k;
   const triangle = (dir: "asc" | "desc") => {
     const on = active && sort.dir === dir;
     return (
       <button
         type="button"
-        aria-label={`${label} ${dir === "asc" ? "升序" : "降序"}`}
+        aria-label={`${label} ${tr(dir === "asc" ? "升序" : "降序")}`}
         onClick={(e) => {
           e.stopPropagation();
           onSetSort({ key: k, dir });
@@ -5633,7 +5634,7 @@ export default function FilesSection({ nav, cols, data, variant }: ManageSection
         const is404 = e instanceof HumanFilesError && e.status === 404;
         const applied = dirGuard.applyError(tag, is404 ? 404 : 0, is404 ? "" : hfErrorText(e, tr));
         if (!applied) return; // 目录标签过期 → 新请求接管状态
-        // 404 = 无权限或不存在（任务书 UI 规则）→ 占位卡，轮询停重试；
+        // 404 = 无权限或不存在（I 规则）→ 占位卡，轮询停重试；
         // 非 404 = 清空列表（根治「列表停在上一目录」）+ 暴露错误文案。
         setFiles(applied.entries);
         setNextKey(applied.nextKey);
@@ -5962,7 +5963,7 @@ export default function FilesSection({ nav, cols, data, variant }: ManageSection
       /* 本实例仅走 requestBatch（批量模式）；单文件模式不使用。 */
     },
     onBatchDone: (r) => {
-      reportBatchResult(tr, "删除", r);
+      reportBatchResult(tr, tr("删除"), r);
       setSelected(clearSelection());
       setSelAnchor(null);
       if (nav.selectedFile && r.deleted.some((d) => d.path === nav.selectedFile)) {
@@ -6003,7 +6004,7 @@ export default function FilesSection({ nav, cols, data, variant }: ManageSection
       setBatchDl({ done: ok + failed, total: items.length });
     }
     setBatchDl(null);
-    reportBatchResult(tr, "下载", { ok, failed, firstError });
+    reportBatchResult(tr, tr("下载"), { ok, failed, firstError });
   }, [batchTargets, humanName, tr]);
 
   // F-V3-3：撤销条 8s 自动消失（新撤销覆盖旧——setUndo 换引用重启计时）。
@@ -6157,10 +6158,15 @@ export default function FilesSection({ nav, cols, data, variant }: ManageSection
   const [st, setSt] = React.useState<SyncStatus | null>(null);
   const [syncModalOpen, setSyncModalOpen] = React.useState(false);
   const loadSync = React.useCallback(() => {
-    if (!humanName) return;
+    // 先复位再判权限：L1→L2 切换（isAdmin 晚到翻转）不能残留上一轮 L1 状态。
     setSt(null);
-    void getSyncStatus(humanName).then(setSt);
-  }, [humanName]);
+    // 文件域是 L1 管理面：sync/status 对 L2 恒 403（与命令面板文件组同一
+    // 权限口径），L2 会话不发该请求——弹窗内以「需要 L1 管理员」显式降级。
+    if (!humanName || !data.hasToken) return;
+    void getSyncStatus(humanName)
+      .then(setSt)
+      .catch(() => setSt(null));
+  }, [humanName, data.hasToken]);
   React.useEffect(() => {
     loadSync();
   }, [loadSync]);
@@ -6729,6 +6735,7 @@ export default function FilesSection({ nav, cols, data, variant }: ManageSection
           open={syncModalOpen}
           st={st}
           syncOk={syncOk}
+          syncAvailable={!!data.hasToken}
           onClose={() => setSyncModalOpen(false)}
           onSynced={() => {
             loadSync();

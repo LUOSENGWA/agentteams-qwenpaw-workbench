@@ -1,4 +1,4 @@
-import { BellIcon, CheckIcon, RefreshIcon, MailIcon, ShieldIcon, WarnIcon, MessageIcon, MonitorIcon, TrashIcon, CloseIcon } from "./icons";
+import { BellIcon, CheckIcon, RefreshIcon, ShieldIcon, WarnIcon, MessageIcon, MonitorIcon, TrashIcon, CloseIcon } from "./icons";
 import type * as ReactNS from "react";
 
 import {
@@ -20,6 +20,7 @@ import {
   type TeamAttentionRow,
 } from "../api";
 import { AttentionHistoryList } from "./AttentionPanel";
+import { InviteSection } from "./TeamOverviewInvite";
 import { senderShort } from "./MessageSearch";
 import { usePendingStore } from "../pending/store";
 import type { PendingTally } from "../pending/tally";
@@ -28,7 +29,7 @@ import { useT } from "../i18n";
 import { useTabActive } from "../tabActivity";
 import { usePoller } from "../usePoller";
 import { useForceReload } from "../lib/useForceReload";
-import { formatChatTime, sevColor } from "../util";
+import { formatChatTime, humanizeInboxBody, sevColor } from "../util";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -48,12 +49,14 @@ function NotificationCenter(props: {
  * eventId 可选 → 跳房间并定位到该消息。 */
   onGotoRoom?: (roomId: string, eventId?: string) => void;
   refreshTick?: number;
-  /** ：待接受邀请（sync rooms.invite 段，
- * WorkbenchPage 已随 /teams/sync 持有）——此处只做入口卡，接受/拒绝
- * UI 留在团队概览（单一事实源，Tuwunel /join 修复不重复实现）。 */
+  /** 待接受邀请（sync rooms.invite 段，WorkbenchPage 已随 /teams/sync 持有）。
+   *  **只传有归属的邀请**（已归属项目房间 / 初始团队群）——未归属邀请由
+   *  父层 splitInvites 过滤，本组件不渲染（用户硬规则）。 */
   invites?: InviteRoom[];
-  /** 跳团队概览处理邀请（chat tab + 无激活房间 → 邀请区可见）。 */
-  onGotoInvites?: () => void;
+  /** 被过滤掉的未归属邀请条数（只披露数量，不展示房间名）。 */
+  hiddenInvitesCount?: number;
+  /** 邀请接受/拒绝后 force 重同步（接受的房间立即进入列表）。 */
+  onInviteSettled?: () => void;
   // ── 待处理子页签（10/26 原顶层「待决策」tab 并入通知页；
   // P0 人工介入闭环后由 attention 单源升级为三源统一待办池）──
   /** attention 聚合 payload（全局轮询源在 WorkbenchPageData；
@@ -81,7 +84,8 @@ function NotificationCenter(props: {
     onGotoRoom,
     refreshTick,
     invites,
-    onGotoInvites,
+    hiddenInvitesCount,
+    onInviteSettled,
     attention,
     attentionSubTab,
     onAttentionSubTabChange,
@@ -305,6 +309,36 @@ function NotificationCenter(props: {
     }
   };
 
+  /** D8（beta9.13）：清理陈旧宿主通知（>3 天）。阈值=3 天：实证存量
+   * 垃圾 = 2026-11-21 nav-e2e 残留 21 条（工具转录/协议消息裸显），
+   * 产生于装机前 2-3 天——7 天阈值下按钮对当前存量无效（点击=
+   * 「没有陈旧通知」= 半修复观感）；3 天 = 覆盖当前存量且仍属「陈旧」
+   * 语义（3 天未读宿主噪声）。写入侧已修复不再产新垃圾，存量批量
+   * 清理走既有单条 DELETE 端点（宿主无批量端点）。 */
+  const [staleCleaning, setStaleCleaning] = React.useState(false);
+  const cleanStale = async () => {
+    const cutoff = Date.now() / 1000 - 3 * 86400;
+    const stale = events.filter((e) => (e.created_at || 0) < cutoff);
+    if (stale.length === 0) {
+      antd.message.info(tr("没有陈旧通知（>3 天）"));
+      return;
+    }
+    setStaleCleaning(true);
+    let ok = 0;
+    for (const ev of stale) {
+      try {
+        await deleteInboxEvent(ev.id);
+        ok += 1;
+      } catch {
+        /* 单条失败继续 */
+      }
+    }
+    setEvents((prev) => prev.filter((e) => (e.created_at || 0) >= cutoff));
+    setStaleCleaning(false);
+    void load();
+    antd.message.success(tr("已清理 {n} 条陈旧通知", { n: ok }));
+  };
+
   return (
     <div style={{ display: "grid", gap: 12 }}>
       {/* 子页签：通知（事件流）/ 待处理 N（三源统一池；10/26 原顶层 tab 并入，
@@ -391,58 +425,18 @@ function NotificationCenter(props: {
         <div style={{ color: "#ff4d4f", fontSize: 13, display: "flex", alignItems: "center", gap: 4 }}><WarnIcon size={12} /> {error}</div>
       ) : null}
 
-      {/* ：新邀请卡片 → 跳团队概览处理。
- OS toast/铃铛由后端 sync_watcher 写宿主收件箱（本区是面板内入口，
- 防 toast 漏看——「邀请有时候收不到，要去 Element 点」）。 */}
+      {/* 邀请区（只展示有归属的邀请：已归属项目房间 / 初始团队群）。
+       * 未归属邀请不渲染，只披露数量——用户硬规则「没有归属的邀请不得
+       * 出现」。接受/拒绝就地完成：HEAD 起项目页不再渲染团队级邀请，
+       * 旧「跳团队概览处理」入口会落空。 */}
       {invites && invites.length > 0 ? (
-        <div>
-          <div
-            style={{
-              fontSize: 13,
-              fontWeight: 700,
-              color: t.text,
-              marginBottom: 8,
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-            }}
-          >
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><MailIcon size={13} /> {tr("邀请（{n}）", { n: invites.length })}</span>
-            <span style={{ fontSize: 11, color: t.textSecondary, fontWeight: 400 }}>
-              {tr("新房间邀请 · 点击到团队概览接受/拒绝")}
-            </span>
-          </div>
-          <div style={{ display: "grid", gap: 6 }}>
-            {invites.map((inv) => (
-              <div
-                key={inv.room_id}
-                onClick={() => onGotoInvites?.()}
-                title={tr("点击处理邀请")}
-                style={{
-                  border: "1px solid color-mix(in srgb, var(--app-accent, #FF7F16) 40%, transparent)",
-                  borderRadius: 10,
-                  padding: "8px 12px",
-                  background: "color-mix(in srgb, var(--app-accent, #FF7F16) 8%, transparent)",
-                  cursor: "pointer",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                  <span style={{ fontWeight: 700, fontSize: 13, color: t.text, flex: "0 1 60%" }}>
-                    {inv.name}
-                  </span>
-                  <span style={{ color: t.textSecondary, fontSize: 11.5 }}>
-                    {tr("邀请人：")}
-                    {inv.inviter ? senderShort(inv.inviter) : "—"}
-                    {inv.inviter_ts ? ` · ${formatChatTime(inv.inviter_ts)}` : ""}
-                  </span>
-                  <span style={{ flex: 1 }} />
-                  <span style={{ color: PRIMARY, fontSize: 12, fontWeight: 600 }}>
-                    {tr("去处理")} ▸
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
+        <InviteSection invites={invites} onSettled={onInviteSettled} />
+      ) : null}
+      {hiddenInvitesCount && hiddenInvitesCount > 0 ? (
+        <div style={{ fontSize: 11, color: t.textSecondary, lineHeight: 1.5 }}>
+          {tr("已隐藏 {n} 条未归属房间的邀请（来源未知，不在工作台展示）", {
+            n: hiddenInvitesCount,
+          })}
         </div>
       ) : null}
 
@@ -520,7 +514,10 @@ function NotificationCenter(props: {
                     whiteSpace: "pre-wrap",
                   }}
                 >
-                  {a.body}
+                  {/* .275：审批卡正文走 humanizeInboxBody（审批模板 →
+                      紧凑单行；非模板形态原样）。此前裸 {a.body} =
+                      用户可见字面 ** 星号与 ``` 围栏。 */}
+                  {humanizeInboxBody(a.body)}
                 </div>
                 <div style={{ display: "flex", gap: 6, marginTop: 6, alignItems: "center" }}>
                   <antd.Button
@@ -637,7 +634,7 @@ function NotificationCenter(props: {
                     whiteSpace: "pre-wrap",
                   }}
                 >
-                  {m.body}
+                  {humanizeInboxBody(m.body)}
                 </div>
               </div>
             ))}
@@ -662,6 +659,17 @@ function NotificationCenter(props: {
           <span style={{ fontSize: 11, color: t.textSecondary, fontWeight: 400 }}>
             {tr("本机 QwenPaw 事件 · 与团队房间通知不同源，多数无房间可跳")}
           </span>
+          <span style={{ flex: 1 }} />
+          <antd.Button
+            size="small"
+            type="text"
+            loading={staleCleaning}
+            onClick={() => void cleanStale()}
+            title={tr("删除 3 天前的宿主通知（含未读）")}
+            style={{ fontSize: 11, color: t.textSecondary }}
+          >
+            <TrashIcon size={12} style={{ verticalAlign: "-1px", marginRight: 3 }} /> {tr("清理陈旧（3 天）")}
+          </antd.Button>
         </div>
 
       {/* 事件列表 */}
@@ -757,7 +765,10 @@ function NotificationCenter(props: {
                         {formatChatTime(ev.created_at)}
                       </span>
                     </div>
-                    {/* 15.14：展开=全文（无 clamp 类），收起=wb-clamp-2。 */}
+                    {/* 15.14：展开=全文（无 clamp 类），收起=wb-clamp-2。
+                    D8（beta9.13）：humanizeInboxBody 渲染层人性化——
+                    工具转录块 → 紧凑标记，裸 JSON → 人面字段提取
+                    （存量垃圾覆盖；写入侧已修复）。 */}
                     <div
                       className={isExpanded ? undefined : "wb-clamp-2"}
                       style={{
@@ -767,7 +778,7 @@ function NotificationCenter(props: {
                         whiteSpace: "pre-wrap",
                       }}
                     >
-                      {ev.body}
+                      {humanizeInboxBody(ev.body)}
                     </div>
                     <div
                       style={{

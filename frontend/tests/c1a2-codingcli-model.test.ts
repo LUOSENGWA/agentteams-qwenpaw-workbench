@@ -46,6 +46,10 @@ const workerI18nSrc = readFileSync(
   new URL("../src/i18n/domains/worker.ts", import.meta.url),
   "utf8",
 );
+const manageI18nSrc = readFileSync(
+  new URL("../src/i18n/domains/manage.ts", import.meta.url),
+  "utf8",
+);
 
 let n = 0;
 function ok(name: string, fn: () => void): void {
@@ -238,12 +242,13 @@ ok("i18n：C1a-2 新键齐（chat.ts；「未配置」复用 worker.ts 既有键
     '"跟随 Worker":',
     '"跟随主模型":',
     '"独立":',
-    '"修改":',
     '"该 CLI 不支持 Provider 维度（扁平模型名）":',
     '"Provider 条目由 Coding CLI 面板维护（L1）":',
   ]) {
     assert.ok(chatI18nSrc.includes(key), `chat.ts 缺键 ${key}`);
   }
+  // 「修改」键随 P0-B 管理域迁移至 manage.ts（tr 跨域合并解析，UI 行为不变）
+  assert.ok(manageI18nSrc.includes('"修改":'), "修改键已迁移至 manage.ts，缺失或仍在 chat.ts 均为异常");
   assert.ok(!chatI18nSrc.includes('"未配置":'), "「未配置」已在 worker.ts，chat.ts 不得重复");
   assert.ok(workerI18nSrc.includes('"未配置":'));
 });

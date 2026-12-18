@@ -8,11 +8,11 @@
 |----|----------|----------|
 | **L0 本地环境** | 插件后端存活 + 宿主 QwenPaw 版本 | 插件没装好 / 宿主版本不兼容 |
 | **L1 连通性** | 全部已配置地址（Matrix / Controller）逐个探测，带错误明细 | 网络不通 / 地址填错 / 服务没起 |
-| **L2 认证与 API** | Matrix whoami + joined_rooms（+ Controller projects） | token 无效 / Human 等级不对（level 1 → 401）/ API 版本不支持 |
+| **L2 认证与 API** | Matrix whoami + joined_rooms（+ Controller projects） | token 无效 / 权限等级不足 / API 版本不支持（旧 Controller 1.2.6 无 `/api/v1/me`，L1 Matrix 账号走管理面会 401 → 改配高级区 Controller token） |
 | **L3 房间实测** | 逐房间权限 + 发 `[selfcheck] ping` 实测 | 单房间权限/消息投递问题（会真的在房间发一条 ping，慎用生产群） |
 
 - 每层可单独点跑，也可一键全跑（`/selfcheck/all`）
-- L2 的权限自检可见**当前 Matrix 账号的权限等级**（判断 L2 模式 401 是否因 level 1）
+- L2 的权限自检可见**当前 Matrix 账号的权限等级**（单入口保存时即用 `GET /api/v1/me` 判定 L1；旧 Controller 无该端点时 401 属预期）
 
 ## 运维面板
 
@@ -23,6 +23,8 @@
 - 数据源 = Controller `/api/v1/status`（与 dashboard cluster-status 同源）
 - SGLang / GPU 负载概览
 - 后端未启用时 404 → 卡片**不渲染**（静默，不报错）——L2 模式下看不到这一模块是预期行为
+
+**attention 聚合端点首调 502（0.5.2-beta9.9 修）**：attention 聚合端点（`GET /agentteams-proxy/attention`）的凭据选择此前依赖前台流量刷新的探测缓存，无前台流量时缓存恒空 → 首次调用恒 502「未配置 Controller token」。beta9.9 起首次拨号前先执行 `ensure_probe_before_dial`（一次主动探测，30s 缓存 + 单飞）保证凭据路径，与 file-sync / worker-status 等代理端点同一凭据选择逻辑；旧 Controller / 未探测场景保持旧语义（502）。
 
 ## 排障顺序建议
 

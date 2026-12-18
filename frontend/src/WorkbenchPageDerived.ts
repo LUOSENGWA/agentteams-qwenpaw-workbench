@@ -3,6 +3,7 @@
 // 壳持有的 React state 经 ctx 传入，标识符保持原名。
 
 import {
+  authoritativeRoomIds,
   roomMatchesProject,
   type AdminData,
   type TeamRoom,
@@ -24,6 +25,8 @@ export interface WorkbenchPageDerivedCtx {
   adminData: AdminData | null;
   tab: string;
   setTab: (tab: string) => void;
+  /** 顶层 tab 导航（旧 key → 4 tab 归一 + 右栏/管理域子状态，WorkbenchPage 提供）。 */
+  navigateTab: (tabKey: string) => void;
   setActiveRoom: React.Dispatch<React.SetStateAction<TeamRoom | null>>;
   openRoom: (roomId: string) => boolean;
   /** 打开/创建 DM；name = 房间显示名（发起任务入口带上下文透传）。 */
@@ -43,7 +46,7 @@ export interface WorkbenchPageDerivedCtx {
 }
 
 export function useWorkbenchDerived(ctx: WorkbenchPageDerivedCtx) {
-  const { config, rooms, workflowEvents, workflowSource, adminData, tab, setTab, setActiveRoom, openRoom, handleDm, setGlobalSearchOpen, setJumpToEventId, refreshWorkflow, setWfMem, refreshRooms, refreshConfig, configLoadState, setConfigLoadState, closeChatRoom, chatWide, chatForceWide, setChatListHiddenPersist } = ctx;
+  const { config, rooms, workflowEvents, workflowSource, adminData, tab, setTab, navigateTab, openRoom, handleDm, setGlobalSearchOpen, setJumpToEventId, refreshWorkflow, setWfMem, refreshRooms, refreshConfig, configLoadState, setConfigLoadState, closeChatRoom, chatWide, chatForceWide, setChatListHiddenPersist } = ctx;
 
   // 自己的显示名：从房间成员里找 display_name，fallback MXID localpart。
   const selfDisplayName = React.useMemo(() => {
@@ -63,7 +66,24 @@ export function useWorkbenchDerived(ctx: WorkbenchPageDerivedCtx) {
     const m: Record<string, WorkflowEvent> = {};
     for (const room of rooms) {
       for (const ev of workflowEvents) {
-        if (roomMatchesProject(room.room_id, room.name, undefined, ev)) {
+        if (
+          roomMatchesProject(
+            room.room_id,
+            room.name,
+            undefined,
+            ev,
+            // 阶段 1：写端权威房间集合（project_room_id/source_room_id/任务房）；
+            // null = 无权威数据（旧 Controller）→ 名称启发式 fallback。
+            authoritativeRoomIds({
+              projectRoomId: ev.projectRoomId,
+              sourceRoomId: ev.room_id,
+              taskRooms: (ev.taskDetails ?? []).map((td) => ({
+                taskId: td.task_id,
+                roomId: td.room_id,
+              })),
+            }),
+          )
+        ) {
           m[room.room_id] = ev;
           break;
         }
@@ -77,14 +97,14 @@ export function useWorkbenchDerived(ctx: WorkbenchPageDerivedCtx) {
   // 数据类 props（rooms/messages/config/refreshTick 等）保持原样不动。
   const handleHomeOpenRoom = React.useCallback(
     (roomId: string) => {
-      setTab("chat");
+      setTab("projects");
       void openRoom(roomId);
     },
     [setTab, openRoom],
   );
   const handleGotoTab = React.useCallback(
-    (tabKey: string) => setTab(tabKey),
-    [setTab],
+    (tabKey: string) => navigateTab(tabKey),
+    [navigateTab],
   );
   // 不再 void 吞掉 Promise——「发起任务」弹窗确认钮要等 /dm 落地
   // 才关窗（loading 期间禁用，失败 toast 可见）；其余入口不 await，
@@ -104,17 +124,13 @@ export function useWorkbenchDerived(ctx: WorkbenchPageDerivedCtx) {
   );
   const handleGlobalSearchOpenRoomOnly = React.useCallback(
     (roomId: string) => {
-      setTab("chat");
+      setTab("projects");
       openRoom(roomId);
     },
     [setTab, openRoom],
   );
   const gotoApprovals = React.useCallback(() => setTab("home"), [setTab]);
-  const gotoInvites = React.useCallback(() => {
-    setActiveRoom(null);
-    setTab("chat");
-  }, [setTab]);
-  const gotoSettings = React.useCallback(() => setTab("settings"), [setTab]);
+  const gotoSettings = React.useCallback(() => navigateTab("settings"), [navigateTab]);
   const handleWfRefresh = React.useCallback(
     () => void refreshWorkflow(),
     [refreshWorkflow],
@@ -156,7 +172,7 @@ export function useWorkbenchDerived(ctx: WorkbenchPageDerivedCtx) {
   usePoller({
     fn: () => void refreshConfig(),
     intervalMs: 5000,
-    active: tab === "settings" && configLoadState !== "ready",
+    active: tab === "team" && configLoadState !== "ready",
   });
   const handleChatBack = React.useCallback(
     () => {
@@ -191,7 +207,24 @@ export function useWorkbenchDerived(ctx: WorkbenchPageDerivedCtx) {
     const m: Record<string, string[]> = {};
     for (const room of rooms) {
       for (const ev of workflowEvents) {
-        if (roomMatchesProject(room.room_id, room.name, undefined, ev)) {
+        if (
+          roomMatchesProject(
+            room.room_id,
+            room.name,
+            undefined,
+            ev,
+            // 阶段 1：写端权威房间集合（project_room_id/source_room_id/任务房）；
+            // null = 无权威数据（旧 Controller）→ 名称启发式 fallback。
+            authoritativeRoomIds({
+              projectRoomId: ev.projectRoomId,
+              sourceRoomId: ev.room_id,
+              taskRooms: (ev.taskDetails ?? []).map((td) => ({
+                taskId: td.task_id,
+                roomId: td.room_id,
+              })),
+            }),
+          )
+        ) {
           const list = m[room.room_id] || (m[room.room_id] = []);
           const title = ev.title || ev.runId;
           if (!list.includes(title)) list.push(title);
@@ -226,7 +259,6 @@ export function useWorkbenchDerived(ctx: WorkbenchPageDerivedCtx) {
     handleGlobalSearchClose,
     handleGlobalSearchOpenRoomOnly,
     gotoApprovals,
-    gotoInvites,
     gotoSettings,
     handleWfRefresh,
     handleWfViewChange,

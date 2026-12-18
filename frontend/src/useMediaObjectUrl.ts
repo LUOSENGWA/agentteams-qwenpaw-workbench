@@ -82,12 +82,19 @@ export function useMediaObjectUrl(
     let share = 0; // 1 = 我持有一个未入缓存 URL 的引用（见 nonCachedOwners）
     void fetchMediaObjectUrl(apiPath)
       .then((url) => {
-        ownedUrl = url;
-        if (!mediaCache.has(apiPath)) {
-          share = (nonCachedOwners.get(apiPath) ?? 0) + 1;
-          nonCachedOwners.set(apiPath, share);
+        // beta9.215 修复（ref-count 泄漏）：仅 alive 时登记所有权。
+        // 旧版先无条件自增计数、后判 alive——组件在 in-flight 期间卸载
+        // 时 cleanup 已跑（s=0 无动作），.then 随后仍自增 → 计数永不归零
+        // → objectURL 永不 revoke（媒体 blob 长驻，75 房集群长会话单调
+        // 爬坡）。
+        if (alive) {
+          ownedUrl = url;
+          if (!mediaCache.has(apiPath)) {
+            share = (nonCachedOwners.get(apiPath) ?? 0) + 1;
+            nonCachedOwners.set(apiPath, share);
+          }
+          setObj(url);
         }
-        if (alive) setObj(url);
       })
       .catch(() => {
         if (alive) setObj(fallbackUrl);

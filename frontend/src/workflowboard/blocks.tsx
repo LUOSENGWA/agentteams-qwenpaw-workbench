@@ -610,10 +610,10 @@ export function LoopBlock({
         </div>
       ) : null}
       {loop.goal ? (
-        <div style={{ opacity: 0.8 }}>目标：{loop.goal}</div>
+        <div style={{ opacity: 0.8 }}>{tr("目标：")}{loop.goal}</div>
       ) : null}
       {loop.stop_condition ? (
-        <div style={{ opacity: 0.7 }}>停止条件：{loop.stop_condition}</div>
+        <div style={{ opacity: 0.7 }}>{tr("停止条件：")}{loop.stop_condition}</div>
       ) : null}
       {(loop.tasks || []).length > 0 ? (
         <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
@@ -621,7 +621,7 @@ export function LoopBlock({
             const st = statusMeta(String(t.status || ""));
             return (
               <antd.Tag key={t.task_id || i} color={st.color} style={{ margin: 0, fontSize: 11 }}>
-                {t.title || t.task_id || `步骤 ${i + 1}`}
+                {t.title || t.task_id || tr("步骤 {n}", { n: i + 1 })}
               </antd.Tag>
             );
           })}

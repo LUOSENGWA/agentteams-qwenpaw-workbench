@@ -7,8 +7,8 @@
  *          「未分组」固定置底且同等管理）；
  *          否则 → 团队拓扑（节点 = 名字+头像+状态灯，细节进右栏；
  *          头部 = 团队名+成员数+团队设置齿轮；齿轮下 = 千锻入口卡）。
- * - right: teamView==="worker" → Worker 详情（P2）；
- *          teamView==="settings" → 团队设置内联（P3）；
+ * - right: teamView==="worker" → Worker 详情；
+ * teamView==="settings" → 团队设置内联；
  *          列表态右栏留空（用户明确要求）
  * - full:  团队域不用（集群域专属覆盖栏）
  *
@@ -50,7 +50,6 @@ import { SessionDot } from "../components/WorkerSessionDot";
 import type { WorkerSessionState } from "../workerSessionState";
 import MillforgeModal from "../millforge/MillforgeModal";
 import MillforgeEntryCard from "./MillforgeEntryCard";
-import { computeStandaloneWorkers } from "../crdmanage/standalone";
 import { useCallerLevel } from "../hooks/useCallerLevel";
 import { canControlResources } from "../lib/resourceControl";
 import ManagerDetailPane from "./ManagerDetailPane";
@@ -252,7 +251,7 @@ function TeamListPane({
                         ? roomAvatars.get(row.leader.mxid)?.avatar_url
                         : undefined
                     }
-                    name={row.leader?.worker_name || row.name}
+                    name={tr(row.leader?.worker_name || row.name)}
                     icon={row.leader ? undefined : <TeamIcon size={14} />}
                     size={30}
                   />
@@ -290,7 +289,7 @@ function TeamListPane({
                             whiteSpace: "nowrap",
                           }}
                         >
-                          {row.name}
+                          {tr(row.name)}
                         </span>
                         <SessionDot state={leaderState} />
                       </span>
@@ -374,7 +373,7 @@ function TeamListPane({
   );
 }
 
-/** 列表底部：「未归属团队的 Worker（N）」可折叠行（独立 Worker 可见性；
+/** 列表底部：「未归属团队的 Worker」可折叠行（独立 Worker 可见性；
 点开列名字，点名字进 Worker 详情——复用 nav.openWorker，不做新页面）。 */
 function StandaloneWorkersRow({
   names,
@@ -530,9 +529,9 @@ function TeamTopologyPane({
     () => (data.admin?.teams ?? []).find((x) => x.name === teamName) ?? null,
     [data.admin, teamName],
   );
-  const mfDisabledReason = !data.hasToken
-    ? tr("千锻注入需 L1 管理 token")
-    : !data.admin
+  // 千锻注入 = L1 操作：L2 整卡隐藏（见下方 MillforgeEntryCard 门控），
+  // 此 reason 只服务 L1 内的目标缺失/数据瞬态。
+  const mfDisabledReason = !data.admin
       ? tr("管理数据未就绪")
       : !adminTeam
         ? tr("该团队不是 Team CR（如「未分组」），千锻注入需要团队目标")
@@ -597,47 +596,55 @@ function TeamTopologyPane({
             minWidth: 0,
           }}
         >
-          {teamName}
+          {tr(teamName)}
         </span>
         <span style={{ fontSize: 12, color: t.textSecondary, flexShrink: 0 }}>
           {tr("成员")} {team.workers.length}
         </span>
         <div style={{ flex: 1 }} />
-        <button
-          type="button"
-          onClick={() => nav.openTeamSettings()}
-          title={tr("团队设置")}
-          aria-label={tr("团队设置")}
-          style={{
-            width: 44,
-            height: 44,
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-            border: "none",
-            background: "transparent",
-            color: t.textSecondary,
-            borderRadius: 8,
-            cursor: "pointer",
-            flexShrink: 0,
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.background = t.hoverBg;
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = "transparent";
-          }}
-        >
-          <SettingsIcon size={16} />
-        </button>
+        {/* 团队设置 = L1 管理面（CrdCfgForm）：L2（!hasToken）不渲染入口
+            （0.5.1-beta1.3）——避免 L2 点入后落在「管理数据未就绪」提示。 */}
+        {data.hasToken ? (
+          <button
+            type="button"
+            onClick={() => nav.openTeamSettings()}
+            title={tr("团队设置")}
+            aria-label={tr("团队设置")}
+            style={{
+              width: 44,
+              height: 44,
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              border: "none",
+              background: "transparent",
+              color: t.textSecondary,
+              borderRadius: 8,
+              cursor: "pointer",
+              flexShrink: 0,
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = t.hoverBg;
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = "transparent";
+            }}
+          >
+            <SettingsIcon size={16} />
+          </button>
+        ) : null}
       </div>
-      {/* 千锻入口卡（整卡按钮 → 注入 / 自定义团队 / 模块更新 / 注入历史） */}
-      <MillforgeEntryCard
-        t={t}
-        tr={tr}
-        disabledReason={mfDisabledReason}
-        onClick={() => adminTeam && onOpenMillforge(adminTeam)}
-      />
+      {/* 千锻入口卡（整卡按钮 → 注入 / 自定义团队 / 模块更新 / 注入历史）。
+          千锻注入 = L1 操作：L2（!hasToken）整卡不渲染（0.5.1-beta1.3，
+          不再显「需 L1 管理 token」禁用态）。 */}
+      {data.hasToken ? (
+        <MillforgeEntryCard
+          t={t}
+          tr={tr}
+          disabledReason={mfDisabledReason}
+          onClick={() => adminTeam && onOpenMillforge(adminTeam)}
+        />
+      ) : null}
       {/* 节点列表：名字 + 头像 + 状态灯（点节点 → 右栏详情，P2） */}
       <div style={{ display: "grid", gap: 4 }}>
         {ordered.map((w) => {
@@ -824,13 +831,17 @@ export default function TeamSection({ nav, cols, data, variant }: ManageSectionP
     [nav.selectedWorker, data.admin],
   );
 
-  // 独立 Worker（未被任何 Team CR 引用）——列表底部折叠行 + 中栏上下文卡。
+  // 独立 Worker（未分组）——从团队树本身派生（team_name=未分组 的
+  // team.workers），不再依赖 data.admin：L2（adminData 走 fetchL2AdminData
+  // 且可能为空）下不再静默丢 worker。
   const standaloneWorkers = React.useMemo(
-    () =>
-      data.admin
-        ? computeStandaloneWorkers(data.admin.teams, data.admin.workers)
-        : [],
-    [data.admin],
+    () => {
+      const ungrouped = data.teams.find(
+        (tm) => (tm.team_name || UNGROUPED) === UNGROUPED,
+      );
+      return ungrouped ? ungrouped.workers.map((w) => w.worker_name) : [];
+    },
+    [data.teams],
   );
 
   const gotoCrdCreate = React.useCallback(() => {
@@ -868,7 +879,10 @@ export default function TeamSection({ nav, cols, data, variant }: ManageSectionP
   }, [nav.selectedManager, data.admin, data.onRefreshAdmin, data.hasToken, data.onDm]);
 
   // 列表态右栏留空（用户明确要求）——四栏下右栏改显引导不留空。
-  // hooks 之后才允许提前返回（mgrDetailPane useMemo 必须在早退之前）。
+  // 注意：必须在全部 hooks 之后提前返回（P0-5 四 tab 壳下 ManagePage 容器
+  // 测量由 2 栏→4 栏切换会翻转本条件；若在 useMemo 前 return 会触发
+  // React #300「Rendered more hooks than during the previous render」——旧
+  // 壳下该 bug 潜伏未显，四 tab 实测复现）。
   if (variant === "right" && nav.teamView === "list" && cols !== 4) return null;
 
   // Manager 行：和团队并列在列表里（"一个等级"）。
@@ -1002,6 +1016,7 @@ export default function TeamSection({ nav, cols, data, variant }: ManageSectionP
             worker={workerInfo}
             avatarUrl={roomAvatars.get(workerInfo.matrixUserID)?.avatar_url}
             hasToken={data.hasToken}
+            canManage={data.canManage}
             canControl={canControl}
             sessionState={data.workerSessionByName?.[workerInfo.name]}
             onRefreshAdmin={data.onRefreshAdmin}
@@ -1024,7 +1039,7 @@ export default function TeamSection({ nav, cols, data, variant }: ManageSectionP
           </div>
         )
       ) : nav.teamView === "settings" ? (
-        // 团队设置内联（P3）：真 Team CR → CrdCfgForm；未分组 → 引导+弹窗。
+        // 团队设置内联：真 Team CR → CrdCfgForm；未分组 → 引导+弹窗。
         <TeamSettingsPane
           teamName={nav.selectedTeam ?? ""}
           data={data}

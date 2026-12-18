@@ -1,12 +1,18 @@
 // Worker 管理面（/workers/*、/workers-status、/skills）：技能目录/通道/工具/会话/loops/状态 + 团队技能包上传。
 
 import { controllerRequest, requestJson, requestJsonConditional } from "../shared";
+import type { DshFieldMeta } from "../../lib/dshFieldSchema.ts";
+import { translate } from "../../i18n";
 import {
   cachedRequest,
   invalidateTags,
   NOT_MODIFIED,
   conditionalValue,
 } from "../../requestCache";
+import {
+  DSH_ENTRY_WRITE_TAGS,
+  DSH_PLUGIN_OPERATION_TAGS,
+} from "../../lib/dshSurfaceRefresh.ts";
 
 // ── 技能中心 ──────────────────────────────────────────────
 /** GET /api/v1/skills 契约（skill-catalog-api.md，已合 main）：技能目录条目。
@@ -353,11 +359,29 @@ interface WorkerChatDetail {
 }
 /** 不缓存：列表仅选中 worker + 「刷新」按钮触发（无轮询、SSE 不驱动
  * 列表）——按钮=显式新鲜度预期，TTL 会让按钮在窗口内假转。 */
+/** QwenPaw 运行时对同一 session_id 保留多条 chat 记录（每次 run 一条）：
+ * 会话列表按 session_id 去重（保留 updated_at 最新），避免同内容重复 N 份。 */
+function dedupeWorkerChatsBySession(rows: WorkerChatSpec[]): WorkerChatSpec[] {
+  const best = new Map<string, WorkerChatSpec>();
+  for (const c of rows) {
+    if (!c || typeof c !== "object") continue;
+    const key = String(c.session_id || c.id || "");
+    if (!key) continue;
+    const prev = best.get(key);
+    if (!prev || String(c.updated_at || "") > String(prev.updated_at || "")) {
+      best.set(key, c);
+    }
+  }
+  return Array.from(best.values());
+}
+
 export function fetchWorkerChats(name: string): Promise<WorkerChatSpec[]> {
-  return controllerRequest(
-    "GET",
-    `/workers/${encodeURIComponent(name)}/chats`,
-  ) as Promise<WorkerChatSpec[]>;
+  return (
+    controllerRequest(
+      "GET",
+      `/workers/${encodeURIComponent(name)}/chats`,
+    ) as Promise<WorkerChatSpec[]>
+  ).then((rows) => dedupeWorkerChatsBySession(Array.isArray(rows) ? rows : []));
 }
 /** 不缓存：SSE 事件驱动新鲜度路径（room_message → refreshTick →
  * 300ms 合并窗即刷）——TTL 会在 SSE 窗内吞掉刷新、UI 更新停摆至过期。 */
@@ -556,7 +580,7 @@ export async function uploadTeamSkill(opts: {
 }> {
   const host = window.QwenPaw?.host;
   if (!host || typeof host.fetch !== "function") {
-    throw new Error("宿主环境不可用（无 host.fetch）");
+    throw new Error(translate("宿主环境不可用（无 host.fetch）"));
   }
   const fd = new FormData();
   fd.append("scope", "team");
@@ -675,5 +699,525 @@ export function fetchWorkerPlugins(
         `/agentteams-proxy/workers/${encodeURIComponent(worker)}/plugins`,
       ) as Promise<WorkerPluginsResult>,
     { tags: ["worker-plugins"] },
+  );
+}
+
+// ── Worker 包（Pi 运行时声明式扩展包：读栈 + install/remove/update）──
+
+/** 包条目（worker 契约对象原样透传，无凭据）。字段名随契约：
+ * id / name / origin / source / enabled / version。
+ * origin = baked-in（镜像内置层）| runtime-installed（声明层）。 */
+export interface WorkerPackageEntry {
+  id?: string;
+  name?: string;
+  origin?: string;
+  source?: string;
+  enabled?: boolean | null;
+  version?: string;
+}
+
+export interface WorkerPackagesResult {
+  available: boolean;
+  worker?: string;
+  /** available=false 时的原因：controller_too_old / no_token。 */
+  reason?: string;
+  packages?: WorkerPackageEntry[];
+}
+
+/** GET /workers/{worker}/packages：Controller 端点 404 时后端返回
+ * {available:false, reason:"controller_too_old"}（HTTP 200，不抛错）。
+ * 30s 缓存（WorkerPackagesPanel 挂载拉取 + 写操作后失效）。 */
+export function fetchWorkerPackages(
+  worker: string,
+): Promise<WorkerPackagesResult> {
+  return cachedRequest(
+    `worker:packages:${worker}`,
+    30_000,
+    () =>
+      requestJson(
+        `/agentteams-proxy/workers/${encodeURIComponent(worker)}/packages`,
+      ) as Promise<WorkerPackagesResult>,
+    { tags: ["worker-packages"] },
+  );
+}
+
+/** POST /workers/{worker}/packages/install（body {source}，必填非空）。
+ * 成功返回 worker 契约对象 {ok, action, source, restarted, output}；
+ * 失败抛错（HTTP 400 source_required / 403 source_not_allowed /
+ * 502 command_failed / 503 管理面未配鉴权 / 504 超时，detail 含原因）。
+ * 660s = Controller 写面拨号超时（> worker 侧 600s 操作超时）。 */
+export async function installWorkerPackage(
+  worker: string,
+  source: string,
+): Promise<Record<string, unknown>> {
+  const r = (await requestJson(
+    `/agentteams-proxy/workers/${encodeURIComponent(worker)}/packages/install`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source }),
+    },
+    660_000,
+  )) as Record<string, unknown>;
+  invalidateTags(["worker-packages"]);
+  return r;
+}
+
+/** POST /workers/{worker}/packages/remove（body {source} = 栈中声明形）。
+ * 透传语义同 installWorkerPackage。 */
+export async function removeWorkerPackage(
+  worker: string,
+  source: string,
+): Promise<Record<string, unknown>> {
+  const r = (await requestJson(
+    `/agentteams-proxy/workers/${encodeURIComponent(worker)}/packages/remove`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source }),
+    },
+    660_000,
+  )) as Record<string, unknown>;
+  invalidateTags(["worker-packages"]);
+  return r;
+}
+
+
+/** POST /workers/{worker}/packages/enable（body {source}）。
+ *  Pi 的 enable/disable 无 CLI 动词：worker 侧改写个人 settings.json 的
+ *  包声明（文件仍在盘但不加载/加载），房间进程重启后生效。 */
+export async function enableWorkerPackage(
+  worker: string,
+  source: string,
+): Promise<Record<string, unknown>> {
+  const r = (await requestJson(
+    `/agentteams-proxy/workers/${encodeURIComponent(worker)}/packages/enable`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source }),
+    },
+    660_000,
+  )) as Record<string, unknown>;
+  invalidateTags(["worker-packages"]);
+  return r;
+}
+
+/** POST /workers/{worker}/packages/disable（body {source}）。语义同上。 */
+export async function disableWorkerPackage(
+  worker: string,
+  source: string,
+): Promise<Record<string, unknown>> {
+  const r = (await requestJson(
+    `/agentteams-proxy/workers/${encodeURIComponent(worker)}/packages/disable`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source }),
+    },
+    660_000,
+  )) as Record<string, unknown>;
+  invalidateTags(["worker-packages"]);
+  return r;
+}
+
+/** POST /workers/{worker}/packages/update（无参，worker 全量更新）。
+ * 透传语义同 installWorkerPackage。 */
+export async function updateWorkerPackages(
+  worker: string,
+): Promise<Record<string, unknown>> {
+  const r = (await requestJson(
+    `/agentteams-proxy/workers/${encodeURIComponent(worker)}/packages/update`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    },
+    660_000,
+  )) as Record<string, unknown>;
+  invalidateTags(["worker-packages"]);
+  return r;
+}
+
+// ── Worker DSH 插件（deepseek-harness 运行时 profile 插件通道：
+//    读库存 + 异步 install/remove 操作 + 任务状态轮询）──
+
+/** DSH 插件条目（Controller 字段直传）。name / source（package.json
+ * 的依赖 spec 原文，非解析后版本）/ active（是否在 dsh.profile.bundles
+ * 激活列表内）。 */
+export interface WorkerDshPluginEntry {
+  name?: string;
+  source?: string;
+  active?: boolean | null;
+}
+
+export interface WorkerDshPluginsResult {
+  available: boolean;
+  worker?: string;
+  /** available=false 时的原因：controller_too_old / no_token。 */
+  reason?: string;
+  /** profile 尚未初始化（worker 从未以 DSH profile 启动）→ false。 */
+  initialized?: boolean | null;
+  plugins?: WorkerDshPluginEntry[];
+  /** dsh.profile.bundles 激活列表（字段直传）。 */
+  bundles?: string[];
+  /** cordis.patch.yml loader patch/disable 层（解析条目，恒列表形）。 */
+  patchLayer?: unknown[];
+  /** cordis.patch.yml 原文（Controller 恒提供，可能为空串）。 */
+  patchLayerRaw?: string;
+}
+
+/** DSH profile 配置 schema 只读视图（B 阶段；raw JSON Schema + sha256，
+ *  不返回 composed config 值）。 */
+export interface WorkerDshSchemaResult {
+  available: boolean;
+  worker?: string;
+  reason?: string;
+  read_only?: boolean;
+  source?: string;
+  schema_sha256?: string;
+  entry_count?: number;
+  schema?: unknown;
+}
+
+/** GET /workers/{worker}/dsh-schema：controller 旧版本 404 时后端返回
+ *  {available:false, reason:"controller_too_old"}（HTTP 200）。 */
+export function fetchWorkerDshSchema(
+  worker: string,
+): Promise<WorkerDshSchemaResult> {
+  return cachedRequest(
+    `worker:dsh-schema:${worker}`,
+    30_000,
+    () =>
+      requestJson(
+        `/agentteams-proxy/workers/${encodeURIComponent(worker)}/dsh-schema`,
+      ) as Promise<WorkerDshSchemaResult>,
+    { tags: ["worker-dsh-schema"] },
+  );
+}
+
+/** DSH 动态 entry-config surface 条目（Controller 字段直传）：字段名/默认值/
+ *  类型来自该 entry 自己的 dump schema；凭据字段不出现。新 controller 另发
+ *  required / field_meta（schema 派生的 enum/边界/union/description 等）与
+ *  applies；旧 controller 只有 fields/defaults/types，渲染器按 types 回退。 */
+export interface WorkerDshEntrySurfaceEntry {
+  id?: string;
+  name?: string;
+  status?: string;
+  config_ref?: string;
+  writable?: boolean;
+  fields?: string[];
+  defaults?: Record<string, unknown>;
+  types?: Record<string, string>;
+  required?: string[];
+  field_meta?: Record<string, DshFieldMeta>;
+  /** Additive schema metadata from newer controllers: field name → enum /
+   *  const choices (the same values the worker's dump schema carries). */
+  enums?: Record<string, unknown[]>;
+  /** Additive schema metadata from newer controllers: field name → help. */
+  descriptions?: Record<string, string>;
+  applies?: "next-turn" | "restart";
+}
+
+/** DSH entry/plugin-config 写响应：新 controller 报 applies + restartRequired，
+ *  旧 controller 只有硬编码 restartRequired（DSH profile patch 实为下一轮生效）。 */
+export interface WorkerDshConfigWriteResult {
+  ok?: boolean;
+  entry?: string;
+  plugin?: string;
+  applies?: "next-turn" | "restart";
+  restartRequired?: boolean;
+  restart_required?: boolean;
+  [key: string]: unknown;
+}
+
+export interface WorkerDshEntrySurfaceResult {
+  available: boolean;
+  worker?: string;
+  reason?: string;
+  source?: string;
+  inventory_hash?: string;
+  schema_sha256?: string;
+  entry_count?: number;
+  schemaful_count?: number;
+  entries?: WorkerDshEntrySurfaceEntry[];
+}
+
+/** GET /workers/{worker}/dsh-config-surface：动态 entry surface（插件装/卸会
+ *  改变 inventory_hash）；30s 缓存，写成功后失效刷新。 */
+export function fetchWorkerDshEntrySurface(
+  worker: string,
+): Promise<WorkerDshEntrySurfaceResult> {
+  return cachedRequest(
+    `worker:dsh-entry-surface:${worker}`,
+    30_000,
+    () =>
+      requestJson(
+        `/agentteams-proxy/workers/${encodeURIComponent(worker)}/dsh-config-surface`,
+      ) as Promise<WorkerDshEntrySurfaceResult>,
+    { tags: ["worker-dsh-entry-surface"] },
+  );
+}
+
+/** PUT /workers/{worker}/dsh-config-surface（body {id, config}）：写 entry 的
+ *  loader patch 条目（cordis.patch.yml + OSS）；下一轮 DSH 进程启动时生效
+ *（响应 applies=next-turn / restartRequired=false）。 */
+export async function updateWorkerDshEntryConfig(
+  worker: string,
+  entryId: string,
+  config: Record<string, unknown>,
+): Promise<WorkerDshConfigWriteResult> {
+  const r = (await requestJson(
+    `/agentteams-proxy/workers/${encodeURIComponent(worker)}/dsh-config-surface`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: entryId, config }),
+    },
+    120_000,
+  )) as Record<string, unknown>;
+  invalidateTags([
+    ...DSH_ENTRY_WRITE_TAGS,
+  ]);
+  return r;
+}
+
+/** 异步操作任务视图（Controller 字段直传）。
+ * state = running（pnpm 执行中）| restarting（CLI 成功后应用重启中）|
+ * done | failed。 */
+export interface WorkerDshPluginTaskView {
+  task_id?: string;
+  worker?: string;
+  action?: string;
+  /** 用户参数（install = spec / remove = package 名）。 */
+  arg?: string;
+  state?: string;
+  exitCode?: number | null;
+  /** stdout/stderr 尾（截断后；failed 时含 "[restart]" 尾 = 重启阶段失败）。 */
+  output?: string;
+  restarted?: boolean;
+  finishedAt?: string;
+}
+
+export interface WorkerSessionRoom {
+  role?: string;
+  roomId?: string;
+  sessionId?: string;
+}
+
+export interface WorkerSessionEntry {
+  id?: string;
+  name?: string;
+  parentSession?: string;
+  origin?: string;
+  label?: string;
+  sessionVersion?: number;
+  path?: string;
+  size?: number;
+  events?: number;
+  createdAt?: number | string;
+  modifiedAt?: number;
+  model?: string;
+  provider?: string;
+  firstMessage?: string;
+  roomId?: string;
+  role?: string;
+  delegationDepth?: number;
+  subagent?: boolean;
+}
+
+export interface WorkerSessionsResult {
+  available?: boolean;
+  reason?: string;
+  worker?: string;
+  runtime?: string;
+  rooms?: WorkerSessionRoom[];
+  sessions?: WorkerSessionEntry[];
+}
+
+/** GET /workers/{worker}/sessions：headless 运行时（DSH/Pi）每 Matrix 房间
+ *  一个会话的只读库存（含 delegationDepth 子代理标记与模型信息）。 */
+export function fetchWorkerSessions(
+  worker: string,
+): Promise<WorkerSessionsResult> {
+  return requestJson(
+    `/agentteams-proxy/workers/${encodeURIComponent(worker)}/sessions`,
+  ) as Promise<WorkerSessionsResult>;
+}
+
+export interface WorkerSessionEvent {
+  seq?: number | null;
+  type?: string;
+  time?: number | string | null;
+  text?: string;
+}
+
+export interface WorkerSessionDetail {
+  id?: string;
+  found?: boolean;
+  session?: WorkerSessionEntry;
+  events?: WorkerSessionEvent[];
+  error?: string;
+}
+
+export interface WorkerSessionDeleteResult {
+  deleted?: boolean;
+  restarted?: boolean;
+  restartError?: string;
+  sessionId?: string;
+  clearedRooms?: string[];
+}
+
+/** DELETE /workers/{worker}/sessions/{sessionId}: delete the session directory,
+ *  clear the room mapping, and let the controller restart the worker. */
+export function deleteWorkerSession(
+  worker: string,
+  sessionId: string,
+): Promise<WorkerSessionDeleteResult> {
+  return requestJson(
+    "/agentteams-proxy/workers/" + encodeURIComponent(worker) +
+      "/sessions/" + encodeURIComponent(sessionId),
+    { method: "DELETE" },
+  ) as Promise<WorkerSessionDeleteResult>;
+}
+
+/** GET /workers/{worker}/sessions/{sessionId}：单个会话头 + 事件时间线尾部
+ *  （只读），供工作台会话详情模态展示。 */
+export function fetchWorkerSessionDetail(
+  worker: string,
+  sessionId: string,
+): Promise<WorkerSessionDetail> {
+  return requestJson(
+    "/agentteams-proxy/workers/" + encodeURIComponent(worker) +
+      "/sessions/" + encodeURIComponent(sessionId),
+  ) as Promise<WorkerSessionDetail>;
+}
+
+/** GET /workers/{worker}/dsh-plugins：Controller 端点 404 时后端返回
+ * {available:false, reason:"controller_too_old"}（HTTP 200，不抛错）。
+ * 30s 缓存（面板挂载拉取 + 操作完成后失效刷新）。 */
+export function fetchWorkerDshPlugins(
+  worker: string,
+): Promise<WorkerDshPluginsResult> {
+  return cachedRequest(
+    `worker:dsh-plugins:${worker}`,
+    30_000,
+    () =>
+      requestJson(
+        `/agentteams-proxy/workers/${encodeURIComponent(worker)}/dsh-plugins`,
+      ) as Promise<WorkerDshPluginsResult>,
+    { tags: ["worker-dsh-plugins"] },
+  );
+}
+
+export interface WorkerDshPluginDetail {
+  plugin?: string;
+  name?: string;
+  config?: Record<string, unknown>;
+  configSchema?: unknown;
+  [key: string]: unknown;
+}
+
+/** GET /workers/{worker}/dsh-plugins/{plugin}：单插件视图（当前 loader
+ *  补丁条目 config + 可选 configSchema）。headless profile 无管理端口，
+ *  这是控制器可见的唯一插件配置面。 */
+export function fetchWorkerDshPluginDetail(
+  worker: string,
+  plugin: string,
+): Promise<WorkerDshPluginDetail> {
+  return requestJson(
+    `/agentteams-proxy/workers/${encodeURIComponent(worker)}/dsh-plugins/${encodeURIComponent(plugin)}`,
+  ) as Promise<WorkerDshPluginDetail>;
+}
+
+/** PUT /workers/{worker}/dsh-plugins/config（body {plugin, config}）：写控制器
+ *  可见的 loader 补丁条目并持久化 profile-patch；下一轮 DSH 进程启动时生效
+ *（响应 applies=next-turn / restartRequired=false）。 */
+export async function updateWorkerDshPluginConfig(
+  worker: string,
+  plugin: string,
+  config: Record<string, unknown>,
+): Promise<WorkerDshConfigWriteResult> {
+  const r = (await requestJson(
+    `/agentteams-proxy/workers/${encodeURIComponent(worker)}/dsh-plugins/config`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ plugin, config }),
+    },
+    120_000,
+  )) as Record<string, unknown>;
+  // 写 profile patch 会改变 dsh-plugins 的 patchLayer 与 entry surface 的
+  // 当前值，一并失效；插件装/卸另见 startWorkerDshPluginOperation（还要
+  // 失效 raw schema）。
+  invalidateTags([...DSH_ENTRY_WRITE_TAGS]);
+  return r;
+}
+
+/** POST /workers/{worker}/dsh-plugins/operations（body
+ * {action:"install"|"remove", spec?|package?}）→ 202 + {task_id,...}。
+ * Controller 立即返回（异步执行，分钟级 pnpm 操作），短拨号超时足够。
+ * 失败抛错（400 参数白名单 / 403 leader 只读 / 409 忙 /
+ * 502 版本不支持或凭据缺失）。 */
+export async function startWorkerDshPluginOperation(
+  worker: string,
+  action: "install" | "remove",
+  fields: { spec?: string; package?: string },
+): Promise<Record<string, unknown>> {
+  const r = (await requestJson(
+    `/agentteams-proxy/workers/${encodeURIComponent(worker)}/dsh-plugins/operations`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, ...fields }),
+    },
+    30_000,
+  )) as Record<string, unknown>;
+  invalidateTags([...DSH_PLUGIN_OPERATION_TAGS]);
+  return r;
+}
+
+/** GET /workers/{worker}/dsh-plugins/operations/{task_id}：轮询面，
+ * 不走缓存（任务状态会变）。404（任务过期/不存在）抛错由调用方兜底。 */
+export function fetchWorkerDshPluginTask(
+  worker: string,
+  taskId: string,
+): Promise<WorkerDshPluginTaskView> {
+  return requestJson(
+    `/agentteams-proxy/workers/${encodeURIComponent(worker)}/dsh-plugins/operations/${encodeURIComponent(taskId)}`,
+  ) as Promise<WorkerDshPluginTaskView>;
+}
+
+export interface WorkerDshSkillEntry {
+  dir: string;
+  name: string;
+  description: string;
+}
+
+export interface WorkerDshSkillsResult {
+  ok: boolean;
+  worker: string;
+  available: boolean;
+  root: string;
+  count: number;
+  skills: WorkerDshSkillEntry[];
+}
+
+/** GET /workers/{worker}/dsh-skills：DSH 角色技能清单（只读，L1）。
+ *  DSH 技能不是配置面（controller surface v3 不声明 skills face），而是
+ *  TeamHarness 适配器每 turn 按角色从 plugin.yaml 投影到
+ *  <worker home>/runtime/dsh-skills 的只读技能根；本端点经 docker exec 读
+ *  SKILL.md front-matter。30s 缓存（面板挂载拉取 + 手动刷新失效）。 */
+export function fetchWorkerDshSkills(
+  worker: string,
+): Promise<WorkerDshSkillsResult> {
+  return cachedRequest(
+    `worker:dsh-skills:${worker}`,
+    30_000,
+    () =>
+      requestJson(
+        `/agentteams-proxy/workers/${encodeURIComponent(worker)}/dsh-skills`,
+      ) as Promise<WorkerDshSkillsResult>,
+    { tags: ["worker-dsh-skills"] },
   );
 }

@@ -23,18 +23,42 @@ export async function restartManager(
   )) as { name: string; phase: string };
 }
 
-/** 主模型保存成功文案（#1473 热应用）：qwenpaw worker 改主模型
- * 进程内 reload（applyActiveModelHot）→ 「立即生效」；其它 runtime
- * 仍需重启容器。纯函数，导出供测试。
- *
- * 严格相等判定（与库内 `runtime === "qwenpaw"` 口径一致，
- * ModelEditModal / WorkerRuntimeConfigSurface 同款）。 */
+/** 主模型保存后的生效语义（per-runtime apply 表，不用「非 qwenpaw 一律重启」）：
+ * - qwenpaw：worker 进程内 reload（applyActiveModelHot）→ 立即生效；
+ * - deepseek-harness：bridge 每轮重读 runtime.yaml 且每轮新起 DSH 进程 → 下一轮生效；
+ * - pi：bridge 刷新 runtime.yaml 后重渲染，并回收 idle room 进程 → 下一轮生效；
+ * - 其它没有热路径证据的 runtime：需重启 Worker。
+ * 纯函数，导出供测试。 */
+export type ModelApplyKind = "hot" | "next-turn" | "restart";
+
+export function modelApplyKind(runtime: string): ModelApplyKind {
+  if (runtime === "qwenpaw") return "hot";
+  if (runtime === "deepseek-harness") return "next-turn";
+  if (runtime === "pi") return "next-turn";
+  return "restart";
+}
+
+/** 主模型保存成功文案。 */
 export function modelSaveCopyKey(
   runtime: string,
-): "模型已保存（立即生效）" | "模型已保存（重启 Worker 后生效）" {
-  return runtime === "qwenpaw"
-    ? "模型已保存（立即生效）"
-    : "模型已保存（重启 Worker 后生效）";
+):
+  | "模型已保存（立即生效）"
+  | "模型已保存（下一轮生效）"
+  | "模型已保存（重启 Worker 后生效）" {
+  switch (modelApplyKind(runtime)) {
+    case "hot":
+      return "模型已保存（立即生效）";
+    case "next-turn":
+      return "模型已保存（下一轮生效）";
+    default:
+      return "模型已保存（重启 Worker 后生效）";
+  }
+}
+
+/** Pi 等 restart 语义 runtime 的模型保存后仍需要重启 Worker（调用方可据此
+ *  提供「立即重启」动作）；qwenpaw/DSH 不需要。 */
+export function modelSaveNeedsRestart(runtime: string): boolean {
+  return modelApplyKind(runtime) === "restart";
 }
 
 /**

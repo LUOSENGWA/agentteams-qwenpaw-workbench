@@ -48,8 +48,8 @@ ok("3xx 单跳跟随：仅 301/308 且带 Location，三路径全接入", () => 
   assert.match(hf, /resp\.headers\.get\("Location"\)/);
   // listFiles（rawJsonFetch——shared 通道 3xx 丢 Location，故自带 raw 通道）
   assert.match(hf, /followRedirectOnce\(await rawJsonFetch\(full\)\)/);
-  // readFileSync
-  assert.match(hf, /const resp = await followRedirectOnce\(resp0\);/);
+  // readFileSync（1668 预签重构后走 fetchFile 包裹：resp 直传 followRedirectOnce）
+  assert.match(hf, /fetchFile\(url, resolvePluginUrl\(url\), init\)\.then\(\(resp\) => followRedirectOnce\(resp, init\)\)/);
   // writeFileSync（带 init 透传）
   assert.match(hf, /const resp = await followRedirectOnce\(resp0, init\);/);
 });

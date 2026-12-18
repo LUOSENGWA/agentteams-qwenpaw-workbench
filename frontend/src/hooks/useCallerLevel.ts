@@ -1,6 +1,6 @@
 // useCallerLevel.ts — 调用者（当前登录账号）的权限档位（#1536 入口收敛用）。
 //
-// 数据源（任务书 B 二选一 → 选「复用 ManagePage 已有数据」，不另起请求）：
+// 数据源（ 二选一 → 选「复用 ManagePage 已有数据」，不另起请求）：
 // - data.admin = fetchAdminData（30s 轮询，cachedFetch TTL/SWR 30s）四腿之一
 //   就是 GET /humans 全量列表——比任务书「缓存 60s」更新鲜，且与页面展示
 //   的人员列表同一数据源（gating 与所见永远一致，不出现两套真相）；

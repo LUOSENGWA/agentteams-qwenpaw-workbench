@@ -95,6 +95,15 @@ export const credsDict: Record<string, { en: string; zh?: string }> = {
     en: "— Controller not upgraded to a version with the workflow API (404)",
   },
   "——Controller 正源不可用": { en: "— Controller primary source unavailable" },
+  // 降级横幅 auth 分支「token 已配置」细分（tokenConfigured 维度；
+  // 判定 = config.controller_token 非空 || controllerTokenSource==="env"）。
+  "——Controller 拒绝了当前 token（401/403）：token 可能已过期或该账号无权限。检查配置页 controller_token 与账号权限": {
+    en: "— The Controller rejected the current token (401/403): the token may have expired or this account lacks permission. Check controller_token and account permissions on the Settings page",
+  },
+  "——Controller 正源暂时不可用（上游错误 {detail}）。刷新后自动重试": {
+    en: "— The Controller primary source is temporarily unavailable (upstream error {detail}). It will retry automatically on refresh",
+  },
+  // （failDetail 缺省占位「未知」键复用 workflow 域既有「未知」条目。）
   "项目产物（Controller 正源）未接通": {
     en: "Project artifacts (Controller primary source) not connected",
   },
@@ -116,6 +125,15 @@ export const credsDict: Record<string, { en: string; zh?: string }> = {
   "跨团队入口": { en: "cross-team entry" },
   "未找到 Leader（团队结构未加载或 Controller 未接入）。请先到配置页检查 Controller 连接，再重新打开本弹窗。": {
     en: "No leaders found (team structure not loaded or Controller not connected). Check the Controller connection on the Settings page and reopen this dialog.",
+  },
+  "可多选": { en: "Multi-select" },
+  "部分 Leader 派发失败：{e}": {
+    en: "Dispatching to some leaders failed: {e}",
+  },
+  // beta9.29 ACL 级别感知：L2（RoleHuman）且 accessibleTeams 为空 = 任何团队写
+  // 操作都会被 requireSameTeam 拒（403）——向导给诚实空态，不列必然失败入口。
+  "无可访问团队——当前身份没有可写入的团队，请联系管理员为你的账号分配团队后再发起任务": {
+    en: "No accessible teams — this identity has no writable team; ask an admin to assign teams to your account before dispatching a task",
   },
   "已创建私聊，等待对方接受邀请": {
     en: "DM created, waiting for the other side to accept the invite",
@@ -166,7 +184,6 @@ export const credsDict: Record<string, { en: string; zh?: string }> = {
   "忽略宽窄判定：房间列表与聊天框始终左右分栏、各自独立滚动。窄面板下可用拖动条调宽、⟨ 可收起列表。": {
     en: "Ignore aspect-ratio heuristic: room list and chat pane always split left/right with independent scrolling. On narrow panels drag the handle to resize; ⟨ collapses the list.",
   },
-  "spec": { en: "Spec" },
   "管理数据获取失败（连续 {n} 次）": {
     en: "Admin data fetch failed ({n} consecutive)",
   },
@@ -181,7 +198,6 @@ export const credsDict: Record<string, { en: string; zh?: string }> = {
   "配置": { en: "Settings" },
   "登录": { en: "Sign in" },
   "刷新": { en: "Refresh" },
-  "加载中…": { en: "Loading…" },
   "模型网关路由": { en: "Model gateway routes" },
   "授权 consumer": { en: "Authorized consumers" },
   "频道接入 API 不可用（Controller 版本较低）": {
@@ -242,7 +258,6 @@ export const credsDict: Record<string, { en: string; zh?: string }> = {
   "模型（留空=不改；新建跟随集群默认；下拉=在服∪在用∪Higress alias）": { en: "Model (empty = unchanged; new = cluster default; dropdown = serving ∪ in-use ∪ Higress alias)" },
   "多运行时": { en: "Runtimes" },
   "Workers": { en: "Workers" },
-  "运行时": { en: "Runtime" },
   "说明": { en: "Description" },
   // ── ──
   // token 文件路径删除（保留命令形式）——
@@ -282,7 +297,6 @@ export const credsDict: Record<string, { en: string; zh?: string }> = {
   "Worker 状态（Controller CR phase）": { en: "Worker status (Controller CR phase)" },
   "Worker 运行时（Controller CR runtime）": { en: "Worker runtime (Controller CR runtime)" },
   // #1233 事件流时间线（WorkflowEventsTimeline）。
-  "事件流": { en: "Event stream" },
   // AgentActivityTrack（composer 上方任务进度+HITL 内联轨）。
   "点击打开项目工作流": { en: "Click to open the project workflow" },
   "任务 {done}/{total}": { en: "Tasks {done}/{total}" },
@@ -402,6 +416,9 @@ export const credsDict: Record<string, { en: string; zh?: string }> = {
   },
   "Matrix 身份未被 Controller 接受；可输入 Controller 管理员 token 继续。": {
     en: "The Matrix identity was not accepted by the Controller; enter a Controller admin token to continue.",
+  },
+  "当前 Matrix 账号没有 Controller 管理员权限；可输入 Controller 管理员 token 继续。": {
+    en: "This Matrix account has no Controller admin permission; enter a Controller admin token to continue.",
   },
   "管理功能需要 Controller 管理员 token": {
     en: "Admin features need a Controller admin token",

@@ -5,6 +5,7 @@
 // 写面（POST/DELETE）不包。
 
 import { isLocalHost } from "../hostEnv";
+import { translate } from "../i18n";
 import { tryLocalConfigEndpoint } from "../localConfigBackend";
 import { NOT_MODIFIED } from "../requestCache";
 import type { RoomMessage, RoomMessagesPage } from "./domains/chat";
@@ -91,7 +92,9 @@ export async function requestJsonFull(
       e instanceof DOMException && e.name === "AbortError";
     if (aborted) {
       const err = new Error(
-        `请求超时（${Math.round((timeoutMs || 0) / 1000)}s）——网络或后端冷启动中，稍后点刷新重试`,
+        translate("请求超时（{s}s）——网络或后端冷启动中，稍后点刷新重试", {
+          s: Math.round((timeoutMs || 0) / 1000),
+        }),
       );
       // 15.29 标记：超时≠失败（服务端可能仍在完成写——coding-cli settings
       // 同步写尾延迟可达分钟级），调用方可读回验证而非直接报失败。
@@ -115,7 +118,8 @@ export async function requestJsonFull(
   }
   if (!response.ok) {
     // 错误体兼容三种来源：插件后端 FastAPI（{detail}）、Controller 透传
-    // （{message}，httputil.ErrorResponse）、Matrix（{errcode}/{error}）。
+    // （{code,message}，httputil.ErrorResponse——code 前缀进 detail）、
+    // Matrix（{errcode}/{error}）。
     let detail: unknown;
     if (payload && typeof payload === "object") {
       const p = payload as Record<string, unknown>;
@@ -128,7 +132,15 @@ export async function requestJsonFull(
         } catch {
           detail = String(p.detail);
         }
-      } else if (typeof p.message === "string") detail = p.message;
+      } else if (typeof p.message === "string")
+        // Controller 透传错误体 {code,message}（httputil.ErrorResponse）——
+        // code 是机器可读分类（如 upstream_unavailable），旧版整体丢弃 →
+        // 依赖 code 的下游分类器（kbProbe not-wired）永远收不到真因。
+        // 前缀进 detail：「HTTP 503: upstream_unavailable: <message>」。
+        detail =
+          typeof p.code === "string" && p.code
+            ? `${p.code}: ${p.message}`
+            : p.message;
       else if (typeof p.error === "string") detail = p.error;
       else if (typeof p.errcode === "string")
         detail = `${p.errcode}: ${String(p.error ?? "")}`.trim();
@@ -246,17 +258,18 @@ export async function postController(
   });
 }
 
-// ── CRD 管理（L1）——走现有通用 Controller 代理（PUT/DELETE 已支持）──
+// ── CRD 管理——走现有通用 Controller 代理（PUT/DELETE 已支持）──
 
 export async function controllerRequest(
   method: "GET" | "POST" | "PUT" | "DELETE" | "PATCH",
   path: string,
   body?: Record<string, unknown>,
+  headers?: Record<string, string>,
 ): Promise<unknown> {
   const clean = path.replace(/^\/+/, "");
   return requestJson(`/agentteams-proxy/controller/api/v1/${clean}`, {
     method,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(headers || {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
 }

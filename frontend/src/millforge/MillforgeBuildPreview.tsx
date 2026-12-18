@@ -1,4 +1,4 @@
-// 千锻编译预览（任务书 B4）——SOUL tabs（role/kind、行数/预算，超支红标、
+// 千锻编译预览——SOUL tabs（role/kind、行数/预算，超支红标、
 // sha256、SOUL 全文）+ fragments/spawn-specs 清单 + provenance（SOUL 头
 // 注释 MILLFORGE-COMPILED 解析）。数据 = POST /millforge/compile 响应
 // （soul 全文仅在编译响应内，build 历史列表不含全文）。

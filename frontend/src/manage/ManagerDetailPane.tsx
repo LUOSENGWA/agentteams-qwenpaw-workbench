@@ -24,6 +24,12 @@ import {
   fetchManagerFull,
   updateManager,
   updateManagerModel,
+  probeManagerGateway,
+  probeManagerHealth,
+  fetchManagerHealth,
+  fetchManagerModelStatus,
+  httpErrorDetail,
+  type WorkerHealthReport,
   type ManagerInfo,
   type McpServerInfo,
 } from "../api";
@@ -474,6 +480,146 @@ export default function ManagerDetailPane({
     }
   }, [manager.name, cfg, onRefreshAdmin, tr, loadFull]);
 
+  // ── 模型连通性（1.2.8 #1650）：model-status 只读状态行（挂载拉一次，
+  // 不轮询——配置变化走模型配置卡保存后的强读）+ 模型网关身份探测按钮。
+  // 旧 Controller 无端点 → modelStatus=null，状态行不显（诚实降级）。──
+  const [probeBusy, setProbeBusy] = React.useState(false);
+  const [probeRes, setProbeRes] = React.useState<{
+    ok: boolean;
+    text: string;
+    sub?: string;
+  } | null>(null);
+  const [modelStatus, setModelStatus] = React.useState<{
+    configured: boolean;
+    model: string;
+  } | null>(null);
+
+  // Harness 健康报告 / 显式健康探测（PR #1721；202 入队 + 轮询 GET /health）。
+  const [healthReport, setHealthReport] = React.useState<WorkerHealthReport | null>(null);
+  const [healthBusy, setHealthBusy] = React.useState(false);
+  const [healthRes, setHealthRes] = React.useState<{
+    ok: boolean;
+    text: string;
+    sub?: string;
+  } | null>(null);
+  const healthGen = React.useRef(0);
+  React.useEffect(() => () => { healthGen.current += 1; }, []);
+
+  React.useEffect(() => {
+    if (!l1) {
+      setModelStatus(null);
+      return;
+    }
+    let live = true;
+    setModelStatus(null);
+    void fetchManagerModelStatus(manager.name).then((s) => {
+      if (live) setModelStatus(s);
+    });
+    return () => {
+      live = false;
+    };
+  }, [manager.name, l1]);
+
+  React.useEffect(() => {
+    healthGen.current += 1;
+    if (!l1) {
+      setHealthReport(null);
+      return;
+    }
+    let live = true;
+    setHealthReport(null);
+    void fetchManagerHealth(manager.name).then((r) => {
+      if (live) setHealthReport(r);
+    });
+    return () => {
+      live = false;
+    };
+  }, [manager.name, l1]);
+
+  const probeHealth = React.useCallback(async () => {
+    setHealthBusy(true);
+    setHealthRes(null);
+    const gen = ++healthGen.current;
+    try {
+      const r = await probeManagerHealth(manager.name);
+      if (r.queued === true) {
+        setHealthRes({
+          ok: true,
+          text: tr("健康检查已入队（request {id}），等待 Manager 镜像回报…", {
+            id: (r.request_id ?? "").slice(0, 8),
+          }),
+          sub: r.expires_at
+            ? tr("请求窗口至 {t}（harness 轮询周期 ≤30s）", {
+                t: r.expires_at.replace("T", " ").replace("Z", " UTC"),
+              })
+            : undefined,
+        });
+        const requestId = r.request_id ?? "";
+        const deadline = r.expires_at
+          ? new Date(r.expires_at).getTime()
+          : Date.now() + 120000;
+        const tick = async () => {
+          if (gen !== healthGen.current) return;
+          const rep = await fetchManagerHealth(manager.name);
+          if (gen !== healthGen.current) return;
+          if (rep && rep.request_id === requestId) {
+            setHealthReport(rep);
+            setHealthRes({
+              ok: rep.status === "ok",
+              text:
+                rep.status === "ok"
+                  ? tr("健康探测成功")
+                  : tr("健康探测未通过"),
+              sub: rep.reason ? tr("原因：{r}", { r: rep.reason }) : undefined,
+            });
+            return;
+          }
+          if (Date.now() >= deadline) {
+            setHealthRes({
+              ok: false,
+              text: tr("请求窗口已到期，Manager 镜像未回报健康报告（request {id}）", {
+                id: requestId.slice(0, 8),
+              }),
+            });
+            return;
+          }
+          window.setTimeout(tick, 5000);
+        };
+        window.setTimeout(tick, 5000);
+        return;
+      }
+      setHealthReport(await fetchManagerHealth(manager.name));
+      setHealthRes({
+        ok: r.success === true,
+        text: r.message || (r.success ? tr("探测成功") : tr("探测失败")),
+      });
+    } catch (e) {
+      setHealthRes({ ok: false, text: httpErrorDetail(e) || tr("探测失败") });
+    } finally {
+      setHealthBusy(false);
+    }
+  }, [manager.name, tr]);
+
+  const probeModel = React.useCallback(async () => {
+    setProbeBusy(true);
+    setProbeRes(null);
+    try {
+      const r = await probeManagerGateway(manager.name);
+      setProbeRes({
+        ok: r.success === true,
+        text: r.message || (r.success ? tr("探测成功") : tr("探测失败")),
+        sub: tr("{consumer} · {ms} ms", {
+          consumer: r.consumer || "—",
+          ms: String(r.latencyMs ?? "—"),
+        }),
+      });
+    } catch (e) {
+      setProbeRes({ ok: false, text: httpErrorDetail(e) || tr("探测失败") });
+    } finally {
+      setProbeBusy(false);
+    }
+  }, [manager.name, tr]);
+
   // 切 manager 不复用旧 spec / 草稿 / 弹窗态（置于此=所有 state 已声明）。
   React.useEffect(() => {
     setFull(null);
@@ -483,6 +629,9 @@ export default function ManagerDetailPane({
     setSkillsModal(false);
     setMcpModal(false);
     setEnvModal(false);
+    setProbeRes(null);
+    setModelStatus(null);
+    setHealthRes(null);
   }, [manager.name]);
 
   // ── 摘要派生（full 未就绪/旧版无字段 → 诚实降级）──
@@ -659,6 +808,132 @@ export default function ManagerDetailPane({
           端点需管理员 token → L1 门控，无 token 不显。 */}
       <ManagerLogsCard managerName={manager.name} enabled={l1} />
 
+      {/* 模型连通性（1.2.8 #1650）：状态行 = GET model-status（只读、不拨号）；
+          探测 = POST gateway-probe（服务端以 Manager 持久身份拨号，20s 超时）。
+          旧 Controller 无端点 → 状态行不显、探测按钮报错码照实呈现。 */}
+      <div
+        style={{
+          display: "grid",
+          gap: 6,
+          padding: "10px 14px",
+          borderRadius: 8,
+          background: t.cardBg,
+          border: `1px solid ${t.border}`,
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <BulbIcon size={14} style={{ color: t.textSecondary, flexShrink: 0 }} />
+          <span style={{ fontSize: 12, fontWeight: 600, color: t.text }}>
+            {tr("模型连通性")}
+          </span>
+          {modelStatus ? (
+            <antd.Tag
+              color={modelStatus.configured ? "green" : "orange"}
+              style={{ margin: 0 }}
+            >
+              {modelStatus.configured ? tr("已配置") : tr("未配置")}
+            </antd.Tag>
+          ) : null}
+          <div style={{ flex: 1 }} />
+          {l1 ? (
+            <antd.Button
+              size="small"
+              loading={probeBusy}
+              onClick={() => void probeModel()}
+            >
+              {tr("探测模型网关")}
+            </antd.Button>
+          ) : null}
+        </div>
+        <div style={{ fontSize: 11, color: t.textSecondary }}>
+          {manager.model || tr("未配置")}
+          {manager.modelProvider ? ` · ${manager.modelProvider}` : ""}
+        </div>
+        {probeRes ? (
+          <antd.Alert
+            type={probeRes.ok ? "success" : "error"}
+            showIcon
+            message={probeRes.text}
+            description={probeRes.sub}
+            closable
+            onClose={() => setProbeRes(null)}
+          />
+        ) : null}
+        <div style={{ fontSize: 11, color: t.textSecondary, lineHeight: 1.6 }}>
+          {tr(
+            "探测 = 以 Manager 已保存的模型/身份向网关发一次最小请求（服务端 20s 超时，不改任何配置）。探测失败/恢复由 Controller 在 Matrix 房间通告，本面板不另显。",
+          )}
+        </div>
+      </div>
+
+      {/* Harness 健康（PR #1721；1.3.0 适配）：报告只读；探测 = POST
+          /managers/{name}/health/probe（202 入队）→ 轮询 GET /health。 */}
+      {l1 ? (
+        <div
+          style={{
+            display: "grid",
+            gap: 6,
+            padding: "10px 14px",
+            borderRadius: 8,
+            background: t.cardBg,
+            border: `1px solid ${t.border}`,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <BulbIcon size={14} style={{ color: t.textSecondary, flexShrink: 0 }} />
+            <span style={{ fontSize: 12, fontWeight: 600, color: t.text }}>
+              {tr("模型健康（Harness）")}
+            </span>
+            {healthReport ? (
+              <antd.Tag
+                color={
+                  healthReport.status === "ok"
+                    ? "green"
+                    : healthReport.status === "failed"
+                      ? "red"
+                      : "default"
+                }
+                style={{ margin: 0 }}
+              >
+                {healthReport.status}
+              </antd.Tag>
+            ) : (
+              <antd.Tag style={{ margin: 0 }}>{tr("无报告")}</antd.Tag>
+            )}
+            <div style={{ flex: 1 }} />
+            <antd.Button size="small" loading={healthBusy} onClick={() => void probeHealth()}>
+              {tr("健康探测")}
+            </antd.Button>
+          </div>
+          <div style={{ fontSize: 11, color: t.textSecondary }}>
+            {healthReport
+              ? tr("最近健康报告：{status} · {reason} · {checked}", {
+                  status: healthReport.status,
+                  reason: healthReport.reason || "—",
+                  checked:
+                    healthReport.checked_at &&
+                    !String(healthReport.checked_at).startsWith("0001-")
+                      ? String(healthReport.checked_at).slice(0, 19)
+                      : "—",
+                })
+              : tr("暂无健康报告（旧 Controller / 镜像未回报）")}
+          </div>
+          {healthRes ? (
+            <antd.Alert
+              type={healthRes.ok ? "info" : "error"}
+              showIcon
+              message={healthRes.text}
+              description={healthRes.sub}
+              closable
+              onClose={() => setHealthRes(null)}
+            />
+          ) : null}
+          <div style={{ fontSize: 11, color: t.textSecondary, lineHeight: 1.6 }}>
+            {tr("健康探测 = 请求 Manager 的 Harness 重新做一次模型数据面检查（POST /managers/{name}/health/probe → 202 入队，harness 30s 内回写 GET /health）；不改配置。")}
+          </div>
+        </div>
+      ) : null}
+
       {/* 模型配置（弹窗编辑，与 Worker 详情面板共用 ModelEditModal） */}
       <ConfigCard
         icon={<BulbIcon size={14} />}
@@ -778,9 +1053,10 @@ export default function ManagerDetailPane({
         currentModel={manager.model ?? ""}
         currentProvider={baselineProv}
         runtime={manager.runtime}
-        currentSubagentModel={(manager as any).subagentModel ?? ""}
+        currentSubagentModel={manager.subagentModel ?? ""}
         union={union}
         saving={modelSaving}
+        l1={l1}
         onCancel={() => setModelModal(false)}
         onSave={handleModelSave}
       />

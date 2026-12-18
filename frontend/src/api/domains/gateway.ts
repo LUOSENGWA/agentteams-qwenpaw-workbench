@@ -8,13 +8,33 @@ import {
   conditionalValue,
 } from "../../requestCache";
 import { lruReadThrough, lruInvalidate } from "../../cache/memoryLru";
+import {
+  parseGatewayConsumerNames,
+  parseProviderTypesEnvelope,
+  stripProviderCredentialFields,
+  type ProviderTypesEnvelope,
+} from "../../lib/gatewayModel";
 
 /** 网关面（Higress Console）列表响应——
  * available=false = 无 Console 会话/不可达（前端优雅降级，非错误）。 */
-interface GatewayListResponse {
+export interface GatewayListResponse {
   available: boolean;
   data: Record<string, unknown> | unknown[] | null;
   reason?: string;
+  /** BFF 实际使用的网关管理源。旧 BFF 不返回 = unknown（调用方不得据此声称 Console 或 Controller）。 */
+  source?: string;
+}
+
+export interface GatewayConsumerSummary {
+  name: string;
+}
+
+export interface GatewayModelProbeResult {
+  success: boolean;
+  message?: string;
+  model?: string;
+  latencyMs?: number;
+  scope?: string;
 }
 
 /** 网关 AI 路由列表（模型选择 alias 层：alias→route→provider 映射）。
@@ -60,8 +80,10 @@ export async function fetchGatewayAiProviders(
           etag,
         );
         if (payload === NOT_MODIFIED) return NOT_MODIFIED;
+        // Console fallback does not guarantee redaction; never put provider
+        // tokens/apiTokens into the frontend cache (or expose them to forms).
         return conditionalValue(
-          payload as GatewayListResponse,
+          stripProviderCredentialFields(payload as GatewayListResponse),
           response?.headers.get("etag") ?? null,
         );
       },
@@ -174,6 +196,91 @@ export async function deleteGatewayAiRoute(
   invalidateTags(["gateway"]);
   lruInvalidate("gateway/");
   return r;
+}
+
+// ── 网关 Consumer 列表与模型连通性探测（Controller 管理面）─────────────
+// 路由表单的 allowedConsumers 下拉用（只读名单；Consumer 的创建/删除仍由
+// Controller 管理，不在工作台）。探测只验证上游连通性，不代表模型能力或
+// Worker 网关授权，Controller 侧的 `model-probe-policy` 仍决定允许的地址。
+
+/** 已注册 consumer 名称（GET /api/v1/gateway/consumers）。
+ * 60s 缓存（tag 同 gateway）；失败不写缓存。调用方仍可用 tags 输入名称。 */
+export async function fetchGatewayConsumers(force = false): Promise<string[]> {
+  try {
+    return await cachedRequest<string[]>(
+      "gateway/consumers",
+      60_000,
+      async () =>
+        parseGatewayConsumerNames(
+          await requestJson("/agentteams-proxy/controller/api/v1/gateway/consumers"),
+        ),
+      { force, tags: ["gateway"] },
+    );
+  } catch {
+    return [];
+  }
+}
+
+/** Feature-detect skeleton for the hypothetical GET /v1/ai/provider-types API.
+ * Positive schema cache: 15 min (frontend + BFF); negative/unavailable: 60s
+ * (frontend + BFF). On any failure the caller falls back to the local
+ * Console-enabled provider-type list. Do not treat this as a shipped API yet. */
+const PROVIDER_TYPES_CACHE_MS = 15 * 60 * 1000;
+const PROVIDER_TYPES_NEGATIVE_MS = 60 * 1000;
+let providerTypesNegativeUntil = 0;
+
+export async function fetchGatewayProviderTypes(
+  force = false,
+): Promise<ProviderTypesEnvelope> {
+  if (!force && Date.now() < providerTypesNegativeUntil) {
+    return { available: false, types: [] };
+  }
+  try {
+    const result = await cachedRequest<ProviderTypesEnvelope>(
+      "gateway/provider-types",
+      PROVIDER_TYPES_CACHE_MS,
+      async () => {
+        const payload = await requestJson(
+          `/agentteams-proxy/gateway/ai-provider-types${force ? "?force=1" : ""}`,
+        );
+        const parsed = parseProviderTypesEnvelope(payload);
+        if (!parsed.available) {
+          const err = new Error("provider types unavailable") as Error & {
+            result?: ProviderTypesEnvelope;
+          };
+          err.result = parsed;
+          throw err;
+        }
+        return parsed;
+      },
+      { force, tags: ["gateway-schema"] },
+    );
+    providerTypesNegativeUntil = 0;
+    return result;
+  } catch (e) {
+    const result = (e as { result?: ProviderTypesEnvelope } | null)?.result;
+    if (!force) providerTypesNegativeUntil = Date.now() + PROVIDER_TYPES_NEGATIVE_MS;
+    return result ?? { available: false, types: [] };
+  }
+}
+
+/** 以 Controller 已保存的 provider 凭据做一次上游连通性探测。 */
+export async function probeGatewayModel(
+  providerName: string,
+  model: string,
+): Promise<GatewayModelProbeResult> {
+  return (await requestJson(
+    "/agentteams-proxy/controller/api/v1/gateway/assets/models",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "probe",
+        input: { providerName, model },
+      }),
+    },
+    35_000,
+  )) as GatewayModelProbeResult;
 }
 
 // ── 模型网关只读路由目录（上游 #1242，Controller 端点，token 鉴权）────

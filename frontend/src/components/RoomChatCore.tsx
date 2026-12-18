@@ -67,6 +67,8 @@ export function useRoomChatCore(props: RoomChatProps) {
     onSendApproval,
     onSendEdit,
     onRedact,
+    onRetryFailed,
+    onRemoveFailed,
     onReact,
     onDm,
     onBack,
@@ -259,7 +261,7 @@ export function useRoomChatCore(props: RoomChatProps) {
   // 覆盖层，不关会「浮在别的 tab 之上」；宽屏内联面板隐藏于非激活 tab
   // 无副作用，但统一关闭更干净（重开 chat tab 点消息可再开，thread 仍在
   // localStorage，重开插件宽屏侧栏可恢复）。
-  const chatTabActive1514 = useTabActive("chat");
+  const chatTabActive1514 = useTabActive("projects");
   React.useEffect(() => {
     if (chatTabActive1514) return;
     if (activeThread) setActiveThread(null);
@@ -886,13 +888,19 @@ export function useRoomChatCore(props: RoomChatProps) {
     return memberWorkerNames?.[mxid];
   }, [workerMxids, memberWorkerNames]);
   const [roomLoop, setRoomLoop] = React.useState<WorkerLoopStatus | null>(null);
- // 旧定时器 → usePoller（15s——任务书 E 表规范值；
+ // 旧定时器 → usePoller（15s——表规范值；
   // 原码实况 10000，按任务书实施并已在报告列明）。换房时清陈旧 chip +
   // 立即拉；roomSeqRef 防旧房迟到响应（原码 dead flag 语义）。
   const roomId = room?.room_id;
   const roomSeqRef = React.useRef(0);
+  // 会话级 loop 状态的能力/退避门：非 qwenpaw runtime 返回 400（runtime-config
+  // 仅支持 qwenpaw）、旧 runtime 无该路由返回 404 → 本室内不再查询；连续 3 次
+  // 5xx/网络失败也暂停查询。换房/换 Worker（effect 重跑）时重新探测——避免对
+  // 不支持该能力的部署持续打印失败请求。
+  const loopPollOffRef = React.useRef(false);
+  const loopFailRef = React.useRef(0);
   const roomTick = React.useCallback(() => {
-    if (!roomWorkerName || !roomId) return;
+    if (!roomWorkerName || !roomId || loopPollOffRef.current) return;
     const seq = roomSeqRef.current;
     const sid = `matrix:${roomId}`;
     void fetchWorkerLoopStatusBySession(roomWorkerName, sid)
@@ -903,15 +911,30 @@ export function useRoomChatCore(props: RoomChatProps) {
  // 值未变 → 复用旧引用——
         // 15s 轮询每次拿**新对象**，直接 setRoomLoop 每 15s 击穿一次
         // RoomChat memo；state+mode 语义相等则保留 prev。
+        loopFailRef.current = 0;
         setRoomLoop((prev) => (sameLoopStatus(prev, next) ? prev : next));
       })
-      .catch(() => {
-        if (roomSeqRef.current === seq) setRoomLoop(null);
+      .catch((err: unknown) => {
+        if (roomSeqRef.current !== seq) return;
+        setRoomLoop(null);
+        const msg = err instanceof Error ? err.message : "";
+        // 400 = runtime 不支持（runtime-config 仅 qwenpaw）= 能力信号，本室立即停；
+        // 404 = 端点/会话尚未建立（旧 controller 无端点、1:1 房 session 未建），
+        // 与 5xx/网络同走失败计数（连续 3 次 ≈45s 才停），避免首次 tick 404 后
+        // 用户发起 loop 也永远不显示 chip。
+        if (/HTTP 400/.test(msg)) {
+          loopPollOffRef.current = true;
+          return;
+        }
+        loopFailRef.current += 1;
+        if (loopFailRef.current >= 3) loopPollOffRef.current = true;
       });
   }, [roomWorkerName, roomId]);
   // 换房 → 清陈旧 chip + 立即拉（原码 effect 重跑时的 tick()）。
   React.useEffect(() => {
     roomSeqRef.current += 1;
+    loopPollOffRef.current = false;
+    loopFailRef.current = 0;
     setRoomLoop(null);
     void roomTick();
   }, [roomWorkerName, roomId, roomTick]);
@@ -920,7 +943,7 @@ export function useRoomChatCore(props: RoomChatProps) {
     intervalMs: 15000,
  // 布尔快照（非 chat 互切不重渲）。
     active:
-      useTabActive("chat") && !!roomWorkerName && !!roomId,
+      useTabActive("projects") && !!roomWorkerName && !!roomId,
   });
 
   if (!room) {
@@ -1257,8 +1280,14 @@ export function useRoomChatCore(props: RoomChatProps) {
       {headerPrefix}
       {onBack ? (
         // 返回钮放大适配触屏（size large≈40px 触区，替代 small 24px 难点）。
-        <antd.Button size="large" onClick={onBack} aria-label={tr("返回")} style={{ flexShrink: 0 }}>
-          ← 返回
+        <antd.Button
+          size="large"
+          onClick={onBack}
+          aria-label={tr("返回")}
+          title={tr("返回")}
+          style={{ flexShrink: 0 }}
+        >
+          <span aria-hidden>←</span> {tr("返回")}
         </antd.Button>
       ) : null}
       <div style={{ flex: 1, minWidth: 0, overflow: "hidden", display: "flex", alignItems: "center" }}>
@@ -1328,6 +1357,8 @@ export function useRoomChatCore(props: RoomChatProps) {
     onSendApproval,
     onSendEdit,
     onRedact,
+    onRetryFailed,
+    onRemoveFailed,
     onReact,
     onDm,
     onBack,

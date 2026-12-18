@@ -282,6 +282,54 @@ function WorkerChats({
   // 阈值逻辑移除，ref 保留（hook 顺序 + 列表容器锚点）。
   const cwrapRef = React.useRef<HTMLDivElement | null>(null);
 
+  // 双 tab 模式按 spawn 标记分流（同一运行时列表，互斥，不重复展示）；
+  // showKindTabs=false（房间抽屉）= 全量走原 Active/Archived/Coding 语义。
+  const agentChats = showKindTabs ? chats.filter((c) => !isSpawnChat(c)) : chats;
+  const spawnChats = showKindTabs ? chats.filter(isSpawnChat) : [];
+  // 旧 runtime 无 parent/root 字段 → 全部落根层（扁平列表）。
+  const spawnRows = showKindTabs
+    ? buildSpawnChatRows(spawnChats, spawnCollapsed)
+    : [];
+  const active = agentChats.filter((c) => !c.archived);
+  const archived = agentChats.filter((c) => !!c.archived);
+  const list = React.useMemo(() => {
+    const arr = [...(tab === "active" ? active : archived)];
+    arr.sort((a, b) => {
+      if (sortKey === "name")
+        return String(a.name || a.id).localeCompare(String(b.name || b.id));
+      const key = sortKey === "created" ? "created_at" : "updated_at";
+      return String(b[key] || "").localeCompare(String(a[key] || ""));
+    });
+    return arr;
+  }, [tab, active, archived, sortKey]);
+  const openChatSpec = openId
+    ? chats.find((c) => c.id === openId)
+    : undefined;
+  const toggleSpawnCollapsed = React.useCallback((key: string) => {
+    setSpawnCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+
+  // （QwenPaw 化：ResponseActions 同款复制——气泡
+  // hover 显 ⧉，复制该条全部文本部分）。
+  const copyParts = React.useCallback(
+    (parts: MsgPart[]) => {
+      const txt = parts
+        .filter((p) => p.kind === "text" || p.kind === "thinking")
+        .map((p) => p.label)
+        .join("\n");
+      copyText(txt, (ok) => {
+        if (ok) antd.message.success(tr("已复制"));
+        else antd.message.error(tr("复制失败"));
+      });
+    },
+    [tr],
+  );
+
   // （13.9 从点开会话之后，经常显示无worker
   // 根因）：workers 列表来自 adminData（需要 Controller token）——
   // L1 账号密码登录只带 Higress Console 会话、不带 Controller token 时
@@ -344,54 +392,6 @@ function WorkerChats({
       />
     );
   }
-
-  // 双 tab 模式按 spawn 标记分流（同一运行时列表，互斥，不重复展示）；
-  // showKindTabs=false（房间抽屉）= 全量走原 Active/Archived/Coding 语义。
-  const agentChats = showKindTabs ? chats.filter((c) => !isSpawnChat(c)) : chats;
-  const spawnChats = showKindTabs ? chats.filter(isSpawnChat) : [];
-  // 旧 runtime 无 parent/root 字段 → 全部落根层（扁平列表）。
-  const spawnRows = showKindTabs
-    ? buildSpawnChatRows(spawnChats, spawnCollapsed)
-    : [];
-  const active = agentChats.filter((c) => !c.archived);
-  const archived = agentChats.filter((c) => !!c.archived);
-  const list = React.useMemo(() => {
-    const arr = [...(tab === "active" ? active : archived)];
-    arr.sort((a, b) => {
-      if (sortKey === "name")
-        return String(a.name || a.id).localeCompare(String(b.name || b.id));
-      const key = sortKey === "created" ? "created_at" : "updated_at";
-      return String(b[key] || "").localeCompare(String(a[key] || ""));
-    });
-    return arr;
-  }, [tab, active, archived, sortKey]);
-  const openChatSpec = openId
-    ? chats.find((c) => c.id === openId)
-    : undefined;
-  const toggleSpawnCollapsed = React.useCallback((key: string) => {
-    setSpawnCollapsed((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  }, []);
-
-  // （QwenPaw 化：ResponseActions 同款复制——气泡
-  // hover 显 ⧉，复制该条全部文本部分）。
-  const copyParts = React.useCallback(
-    (parts: MsgPart[]) => {
-      const txt = parts
-        .filter((p) => p.kind === "text" || p.kind === "thinking")
-        .map((p) => p.label)
-        .join("\n");
-      copyText(txt, (ok) => {
-        if (ok) antd.message.success(tr("已复制"));
-        else antd.message.error(tr("复制失败"));
-      });
-    },
-    [tr],
-  );
 
   // ── 详情视图（QwenPaw /chat/{id} 口径：列表让位，← 返回列表）──────
   // 高度链改容器相对（#629 家规）——抽屉 body 是定高
@@ -762,7 +762,7 @@ function WorkerChats({
                         color={CHANNEL_COLORS[c.channel] || "default"}
                         style={{ marginInlineEnd: 0, fontFamily: "inherit" }}
                       >
-                        {CHANNEL_LABELS[c.channel] || c.channel}
+                        {tr(CHANNEL_LABELS[c.channel] || c.channel)}
                       </antd.Tag>
                     ) : null}
                     {c.updated_at ? (

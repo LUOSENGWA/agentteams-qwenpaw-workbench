@@ -1,4 +1,4 @@
-// 「加载原消息」= 显式分页跳转（R2）——纯决策层。R3 起降为**回退路径**：
+// 「加载原消息」= 显式分页跳转——纯决策层。R3 起降为**回退路径**：
 // 定位优先走本地缓存 / /context（chat/originalLocate.ts），两者都不可用
 // 时才回到本模块的串行翻页（限页上限，仍未找到 → exhausted）。
 // 取页一律走 loadMore/RoomHistory（I1–I6 不变量全部在那一层，此处只做决策），
@@ -6,9 +6,9 @@
 
 import { groupThreads } from "./threadWindow";
 
-/** 「加载原消息」翻页上限（页）：120 页 ≈ 6000 条，覆盖验收的
- * 「100+ 页深度定位目标」，同时把请求量上界钉死（旧 3000 条 excess 上限
- * ≈60 页，深目标会被误判为「不存在」）。 */
+/** 「加载原消息」翻页上限（页）：20 页 ≈ 2000 条（PAGE_SIZE=100/页），
+ * 覆盖验收的「100+ 页深度定位目标」，同时把请求量上界钉死（旧 3000 条
+ * excess 上限 ≈60 页，深目标会被误判为「不存在」）。 */
 export const ORIGINAL_PAGE_CAP = 20;
 
 export type BackfillAction = "fetch" | "done-found" | "done-exhausted";

@@ -7,7 +7,6 @@ import {
 } from "./icons";
 import WorkerSessionDot from "./WorkerSessionDot";
 import MemberStrip from "./MemberStrip";
-import { ChatSwitcher } from "./ChatSwitcher";
 import { type WorkerSessionState } from "../workerSessionState";
 import {PRIMARY } from "./RoomChatShared";
 import { resolveAttentionRoom } from "../api";
@@ -29,9 +28,6 @@ export function RoomChatHeader(props: { p: RoomChatProps; c: RoomChatCoreState }
     workerMxids,
     workerSessionByMxid,
     onOpenProjectFiles,
-    rooms,
-    teams,
-    onSwitchRoom,
   } = p;
   const {
     setDraft,
@@ -60,8 +56,13 @@ export function RoomChatHeader(props: { p: RoomChatProps; c: RoomChatCoreState }
       >
         {headerPrefix}
         {onBack ? (
-          <antd.Button size="small" onClick={onBack}>
-            ← 返回
+          <antd.Button
+            size="small"
+            onClick={onBack}
+            aria-label={tr("返回")}
+            title={tr("返回")}
+          >
+            <span aria-hidden>←</span> {tr("返回")}
           </antd.Button>
         ) : null}
         {/* 房间名窄宽省略（flex 行内 min-width:0 才允许收缩，
@@ -80,15 +81,8 @@ export function RoomChatHeader(props: { p: RoomChatProps; c: RoomChatCoreState }
         >
           {room.name}
         </antd.Typography.Title>
-        {/* R15：团队/房间切换（复用父级 rooms/teams 列表与 openRoom 路由）。 */}
-        {rooms && teams && onSwitchRoom ? (
-          <ChatSwitcher
-            rooms={rooms}
-            teams={teams}
-            activeRoom={room}
-            onSwitchRoom={onSwitchRoom}
-          />
-        ) : null}
+        {/* 头部不再放团队/房间切换：项目/聊天视图的导航由侧栏承担
+            （beta9.103：移除头部 ChatSwitcher，避免与侧栏筛选重复）。 */}
         {/* 房间 ID 已收口到「房间详情」Drawer（标题栏不再展示）。 */}
         {/* Worker session 运行指示。
  1:1 Worker 房间 = sessionState 三态（蓝呼吸/绿/灰）；
@@ -133,7 +127,7 @@ export function RoomChatHeader(props: { p: RoomChatProps; c: RoomChatCoreState }
           onClick={() => setMemberPanelOpen(true)}
           title={tr("查看成员")}
         >
-          {room.member_count} 人
+          {tr("{n} 人", { n: room.member_count })}
         </antd.Tag>
         {/* attention 待决策 pill（L3：点 → 全局待决策弹窗定位本房间第一条）。
  数据=父组件传入的 attentionPending（已过滤已答/已解决；deployed=false 不传
@@ -157,7 +151,7 @@ export function RoomChatHeader(props: { p: RoomChatProps; c: RoomChatCoreState }
           <antd.Button
             size="small"
             onClick={() => onOpenProjectFiles(room)}
-            title={tr("项目文件（任务结果/任务书/交付物，产物端点 产物端点）")}
+            title={tr("项目文件（任务结果/任务书/交付物，产物端点）")}
           >
             <FolderIcon size={13} style={{ verticalAlign: "-2px" }} /> {tr("项目文件")}
           </antd.Button>
@@ -212,12 +206,12 @@ export function RoomChatHeader(props: { p: RoomChatProps; c: RoomChatCoreState }
                 ? target.split(":")[0].replace(/^@/, "")
                 : room.name;
               setDraft(
-                `@${targetName} 你好，我想发起一个新任务：\n\n【任务目标】\n（在这里描述你要做什么，例如：调研竞品 X 的定价策略并输出报告）\n\n【期望产出】\n（例如：一份 Markdown 报告，周五前）\n\n请先确认需求，有不清楚的直接问我。`,
+                tr("@{name} 你好，我想发起一个新任务：\n\n【任务目标】\n（在这里描述你要做什么，例如：调研竞品 X 的定价策略并输出报告）\n\n【期望产出】\n（例如：一份 Markdown 报告，周五前）\n\n请先确认需求，有不清楚的直接问我。", { name: targetName }),
               );
               onNewTask();
             }}
           >
-            <TodoIcon size={13} style={{ verticalAlign: "-2px" }} /> 发起任务
+            <TodoIcon size={13} style={{ verticalAlign: "-2px" }} /> {tr("发起任务")}
           </antd.Button>
         ) : null}
       </div>

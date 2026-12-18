@@ -18,7 +18,7 @@ export const EMPTY_REPLIES: RoomMessage[] = [];
 // ── UI 常量（与 WorkbenchPage 视觉一致）──────────────────────────────
 export const PRIMARY = "var(--app-accent, #FF7F16)"; // 品牌主色
 
-/** 纯触屏设备（无 hover 能力）：hover 操作条改 tap 切换（T5）。
+/** 纯触屏设备（无 hover 能力）：hover 操作条改 tap 切换。
  * 模块级一次求值——设备指针类型在会话内不变。 */
 export const TOUCH_ONLY =
   typeof window !== "undefined" &&

@@ -76,6 +76,8 @@ export default function RoomChatMessages(props: {
     onOpenWorkerChats,
     onReact,
     onRedact,
+    onRetryFailed,
+    onRemoveFailed,
     onLoadOriginal,
     insertMention,
     openDetailMxid,
@@ -318,7 +320,7 @@ minHeight: 0 是 flex 高度链必配项（教训 #615：
               type="secondary"
               style={{ display: "block", textAlign: "center", padding: 24 }}
             >
-              正在加载消息…
+              {tr("正在加载消息…")}
             </antd.Typography.Text>
           ) : (
             <antd.Empty description={tr("还没有消息，发一条打个招呼吧")} />
@@ -581,6 +583,8 @@ minHeight: 0 是 flex 高度链必配项（教训 #615：
                       onOpenProject={onOpenProject}
                       onWorkflowIntervened={onWorkflowIntervened}
                       onRedact={onRedact}
+                      onRetryFailed={onRetryFailed}
+                      onRemoveFailed={onRemoveFailed}
                       onLoadOriginal={onLoadOriginal}
                       setHoveredId={setHoveredId}
                       hoverTimerRef={hoverTimerRef}

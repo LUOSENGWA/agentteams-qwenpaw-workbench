@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import json
 
 from typing import Any, Dict, List
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
@@ -30,17 +31,62 @@ from ..router import (
 )
 
 
-class MarkReadRequest(BaseModel):
-    """已读回执请求体。
+async def _registered_leader_dm_room(cfg: Dict[str, Any], target_mxid: str) -> str:
+    """Controller-registered Leader DM room for *target_mxid* (or "").
 
-    必须定义在模块级：`from __future__ import annotations` 下，FastAPI 用
-    `get_type_hints`（模块 globals）解析注解；函数内局部类解析不到，会把
-    `req` 当成必填 query 参数 → 正常 JSON body 反被 422。"""
-
-    room_id: str = ""
-    event_id: str = ""
-    room_ids: List[str] = []
-
+    Queries GET /api/v1/teams on the controller and matches the target
+    localpart against each team leaderName. The registered
+    leaderDMRoomID is the authoritative intake room: task registration
+    from an ad-hoc DM room fails on the controller side (403 "task
+    source or Leader route unavailable"), so reusing the registered
+    room is the only DM surface where task dispatch works. Any lookup
+    failure returns "" and the caller degrades to the legacy
+    create_dm path.
+    """
+    localpart = (target_mxid or "").lstrip("@").split(":", 1)[0] or ""
+    if not localpart:
+        return ""
+    try:
+        matrix_cfg = cfg.get("matrix") or {}
+        ctl_token = _token_or_none(cfg) or ""
+        headers: Dict[str, str] = {}
+        if ctl_token:
+            headers["Authorization"] = f"Bearer {ctl_token}"
+        elif (matrix_cfg.get("access_token") or "").strip():
+            headers["Authorization"] = (
+                f"Bearer {matrix_cfg.get('access_token')}"
+            )
+        base_urls = _ordered_addresses(cfg, "controller")
+        if not base_urls:
+            return ""
+        for base in base_urls:
+            url = f"{base.rstrip('/')}/api/v1/teams"
+            try:
+                async with GatedAsyncClient(timeout=15.0, verify=False) as client:
+                    resp = await client.get(
+                        url,
+                        headers=_headers_for(cfg, "controller", base, headers),
+                    )
+            except Exception:  # noqa: BLE001 - try the next address
+                continue
+            if resp.status_code != 200:
+                continue
+            try:
+                payload = resp.json() or {}
+            except Exception:  # noqa: BLE001
+                continue
+            teams = payload.get("teams") if isinstance(payload, dict) else None
+            if not isinstance(teams, list):
+                continue
+            for t in teams:
+                if not isinstance(t, dict):
+                    continue
+                if str(t.get("leaderName") or "") == localpart:
+                    return str(t.get("leaderDMRoomID") or "")
+            return ""
+    except Exception:  # noqa: BLE001 - degrade to legacy create_dm path
+        return ""
+    return ""
 
 def build_matrix_router() -> APIRouter:
     """matrix 域子路由（build_router 原段逐字搬移）。"""
@@ -400,6 +446,23 @@ def build_matrix_router() -> APIRouter:
                     status_code=400, detail="无法确定 homeserver 域名，请填完整 MXID"
                 )
             target = f"@{target}:{server}"
+        # Registered Leader DM lookup (root-cause fix of the 403
+        # family): when the target is a team leader with a
+        # controller-registered DM room, reuse it directly
+        # (created=False) instead of spawning an ad-hoc room. Ad-hoc
+        # DM rooms cannot register tasks controller-side (403 "task
+        # source or Leader route unavailable"); the registered room
+        # is the intake surface. Lookup failure degrades to the
+        # legacy create_dm path below.
+        registered_room = await _registered_leader_dm_room(cfg, target)
+        if registered_room:
+            return {
+                "ok": True,
+                "target": target,
+                "room_id": registered_room,
+                "created": False,
+            }
+
         try:
             # to_thread（同步 httpx，最长 20s）。
             result = await asyncio.to_thread(
@@ -505,6 +568,10 @@ def build_matrix_router() -> APIRouter:
                 if str(ev.get("sender") or "") != sender:
                     continue
                 content = ev.get("content") or {}
+                # 协议内部投影（assistant_digest 等 agent 调度输入）不是聊天内容。
+                from ..sync_watcher import is_agent_internal_projection
+                if is_agent_internal_projection(content):
+                    continue
                 body = str(content.get("body") or "")
                 if not body:
                     continue
@@ -525,6 +592,109 @@ def build_matrix_router() -> APIRouter:
                 break
             from_token = end
         return {"ok": True, "messages": found}
+
+    @router.get("/matrix/rooms/{room_id}/messages")
+    async def room_messages(
+        room_id: str,
+        limit: int = 50,
+        from_: str = Query("", alias="from"),
+        direction: str = Query("b", alias="dir"),
+    ) -> Dict[str, Any]:
+        """房间消息时间线（全 sender；dir=b/f + from 游标翻页）。
+
+        raw `chunk/end/start` 供 workbench 聊天页（保留 content/formatted/
+        relates_to 与历史游标）；`messages` 是 DSH 会话视图的裁剪时间线。
+        DSH worker 的「会话」= Matrix 房间（适配器为每个房间分配稳定 DSH
+        会话并持久化到对象存储）；Controller 的 /chats 端点仅支持 qwenpaw
+        worker（DSH 恒 400），故 DSH 会话视图走 Matrix 房间历史（本路由）。
+        """
+        import json as _json
+        import urllib.parse as _urlparse_mod
+        cfg = config_mod.load_config()
+        matrix_cfg = cfg.get("matrix") or {}
+        token = (matrix_cfg.get("access_token") or "").strip()
+        homeservers = _ordered_addresses(cfg, "matrix")
+        if not homeservers:
+            raise HTTPException(status_code=502, detail="未配置 Matrix 地址")
+        if not token:
+            raise HTTPException(status_code=401, detail="未登录，请先在配置页登录")
+        limit = max(1, min(int(limit), 100))
+
+        direction = direction if direction in ("b", "f") else "b"
+        params = {
+            "dir": direction,
+            "limit": str(limit),
+            "filter": _json.dumps({"types": ["m.room.message"]}),
+        }
+        if from_:
+            # Matrix /messages 的翻页游标；缺省 = 从最新端开始。
+            params["from"] = from_
+        qs = _urlparse_mod.urlencode(params)
+        raw_path = (
+            f"/_matrix/client/v3/rooms/{_urlparse_mod.quote(room_id, safe='')}"
+            f"/messages?{qs}"
+        )
+        payload: Optional[Dict[str, Any]] = None
+        last_error = "无可用地址"
+        for hs in homeservers:
+            try:
+                async with GatedAsyncClient(timeout=12.0, verify=False) as client:
+                    resp = await client.get(
+                        hs.rstrip("/") + raw_path,
+                        headers=_headers_for(
+                            cfg, "matrix", hs,
+                            {"Authorization": f"Bearer {token}"}),
+                    )
+                if resp.status_code >= 400:
+                    raise matrix_client.MatrixError(
+                        f"Matrix GET /messages -> {resp.status_code}: "
+                        f"{resp.text[:200]}"
+                    )
+                payload = resp.json()
+                _mark_working("matrix", hs)
+                break
+            except matrix_client.MatrixError as exc:
+                raise HTTPException(
+                    status_code=502, detail=f"Matrix messages 失败：{exc}"
+                ) from exc
+            except Exception as exc:  # noqa: BLE001
+                last_error = selfcheck._classify_error(exc)
+        if payload is None:
+            raise HTTPException(
+                status_code=502,
+                detail=f"messages 请求失败：{last_error}{_pinned_note(cfg)}",
+            )
+        from ..sync_watcher import is_agent_internal_projection
+        out: List[Dict[str, Any]] = []
+        for ev in (payload.get("chunk") or []):
+            if not isinstance(ev, dict) or ev.get("type") != "m.room.message":
+                continue
+            content = ev.get("content") or {}
+            if is_agent_internal_projection(content):
+                continue
+            body = str(content.get("body") or "")
+            if not body:
+                continue
+            out.append({
+                "event_id": str(ev.get("event_id") or ""),
+                "sender": str(ev.get("sender") or ""),
+                "body": body[:2000],
+                "msgtype": str(content.get("msgtype") or ""),
+                "origin_server_ts": int(ev.get("origin_server_ts") or 0),
+            })
+        # 兼容两代客户端：
+        # · workbench 聊天页 = raw Matrix chunk/end/start（保留 content/
+        #   formatted/relates_to，编辑/线程/附件映射在前端完成；历史翻页依赖
+        #   end token）；
+        # · DSH 会话视图 = 已裁剪的 messages（仅时间线字段）。
+        return {
+            "ok": True,
+            "room_id": room_id,
+            "messages": out,
+            "chunk": payload.get("chunk") or [],
+            "end": str(payload.get("end") or ""),
+            "start": str(payload.get("start") or ""),
+        }
 
     @router.get("/matrix/rooms/{room_id}/info")
     async def room_info_endpoint(room_id: str) -> Dict[str, Any]:
@@ -651,7 +821,7 @@ def build_matrix_router() -> APIRouter:
         return {"ok": True, "event_id": str(event.get("id") or "")}
 
     @router.post("/matrix/mark-read")
-    async def matrix_mark_read(req: MarkReadRequest) -> Dict[str, Any]:
+    async def matrix_mark_read(request: Request) -> Dict[str, Any]:
         """已读回执双写（m.read + m.fully_read）。
 
  协议与 dashboard 对齐（交叉验证基准）：
@@ -663,7 +833,33 @@ def build_matrix_router() -> APIRouter:
  - 单房间：room_id（+ 可选 event_id，缺省取房间最新消息）。
  - 批量：room_ids（一键全部已读）——逐房间取最新消息后双写，
  空房间/无历史跳过。best-effort：单房间失败不拖垮其余。
+
+ 0.5.2-beta7.1 缺陷2：body 解析改为宽容模式——无论 Content-Type
+ 是什么（text/plain/缺失/非标准），只要 raw body 是 JSON 对象就按
+ JSON 解析；此前走 Pydantic 强校验，客户端少带一个
+ application/json 头即整端点 422（"Input should be a valid
+dictionary"），纯传输头问题。仅 body 完全非 JSON 才 400。
  """
+        data: Dict[str, Any] = {}
+        raw = await request.body()
+        if raw:
+            try:
+                parsed = json.loads(raw.decode("utf-8", "replace"))
+            except Exception:  # noqa: BLE001 - 非 JSON body
+                raise HTTPException(
+                    status_code=400, detail="body 必须是 JSON 对象（room_id/room_ids）"
+                )
+            if isinstance(parsed, dict):
+                data = parsed
+        room_id = str(data.get("room_id") or "").strip()
+        event_id = str(data.get("event_id") or "").strip()
+        raw_ids = data.get("room_ids")
+        room_ids = (
+            [str(x).strip() for x in raw_ids if str(x or "").strip()]
+            if isinstance(raw_ids, list)
+            else []
+        )
+
         from .. import matrix_client as _mc
 
         cfg = config_mod.load_config()
@@ -677,13 +873,12 @@ def build_matrix_router() -> APIRouter:
             raise HTTPException(status_code=401, detail="未登录，请先在配置页登录")
         hs = homeservers[0]
 
-        if req.room_ids:
+        if room_ids:
             targets = [
-                (rid, "")
-                for rid in dict.fromkeys(r for r in req.room_ids if r)
+                (rid, "") for rid in dict.fromkeys(rid for rid in room_ids if rid)
             ]
-        elif req.room_id:
-            targets = [(req.room_id, req.event_id)]
+        elif room_id:
+            targets = [(room_id, event_id)]
         else:
             raise HTTPException(status_code=400, detail="room_id 或 room_ids 必填")
 
@@ -908,6 +1103,22 @@ def build_matrix_router() -> APIRouter:
         if level == "all":
             return await selfcheck.run_all(cfg)
         raise HTTPException(status_code=400, detail="unknown level (l0-l4/all)")
+
+    @router.get("/member-audit")
+    async def member_audit(audit: bool = False) -> Dict[str, Any]:
+        """OBS-4 a+ 纵深防御：房间成员数缓存 vs /joined_members 抽样对账。
+
+        audit=1 → 立即跑一轮（只读、限流、最多 200 房）；返回 last-run 摘要
+        （checked/drift/items/runs/error）。drift>0 时见后端日志 warning。
+        """
+        from .. import sync_watcher as _sync_watcher
+
+        state = (
+            await _sync_watcher.run_member_audit()
+            if audit
+            else _sync_watcher.member_audit_state()
+        )
+        return {"ok": True, "member_audit": state}
 
     @router.get("/media/proxy")
     async def proxy_direct_url(url: str) -> Response:

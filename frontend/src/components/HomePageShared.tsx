@@ -13,6 +13,9 @@ export interface NewTaskTarget {
   mxid: string;
   /** Manager 行标「跨团队」；Leader 行空。 */
   crossTeam?: boolean;
+  /** Leader 行：注册 Leader↔Admin DM 房间 ID（team.Status.LeaderDMRoomID，
+   * teams/structure tree 行透传）= task intake 通道。Manager 行恒无。 */
+  leaderDmRoomId?: string;
 }
 
 /** 成员显示名：display_name 优先，否则 MXID localpart。 */

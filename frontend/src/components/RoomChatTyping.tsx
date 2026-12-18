@@ -21,13 +21,14 @@ export function RoomChatTyping({ typing, room, userId, color, tr }: RoomChatTypi
     .filter((mxid) => mxid !== userId)
     .map((mxid) => senderShortName(mxid, room));
   if (names.length === 0) return null;
-  // 3 档文案（1:1 typing-indicator；en 复数数走 {x}=N-1 双占位）。
+  // 3 档文案（1:1 typing-indicator）：3+ 人档 en 需 N-1（others），
+  // zh 用「其他 {x} 人」同占位——key/en 占位符一致（P0-6 修 audit §6 不一致）。
   const text =
     names.length === 1
       ? tr("{n} 正在输入", { n: names[0] })
       : names.length === 2
         ? tr("{a} 和 {b} 正在输入", { a: names[0], b: names[1] })
-        : tr("{a} 等 {n} 人正在输入", { a: names[0], n: names.length, x: names.length - 1 });
+        : tr("{a} 和其他 {x} 人正在输入", { a: names[0], x: names.length - 1 });
   const dot = (d: number) => ({
     width: 6, height: 6, borderRadius: "50%",
     background: `color-mix(in srgb, ${color} 50%, transparent)`,

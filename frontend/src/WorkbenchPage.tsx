@@ -10,14 +10,17 @@ import {
   type WorkerTreeTeam,
   type WorkflowEvent,
   type AuthStatus,
+  fetchProjectRooms,
+  type ProjectRoomsResponse,
+  acceptInvite,
+  fetchTeamsSync,
 } from "./api";
 import RoomChat from "./components/RoomChat";
 import { MobileQuickBar, useQuickBarVisible } from "./components/MobileQuickBar";
 import { WbViewportProvider } from "./WbViewportContext";
-import TeamOverview from "./components/TeamOverview";
 import { logoUrl as LOGO_URL } from "./lib/logo";
 import HomePage from "./components/HomePage";
-import WorkflowBoard, { WfView } from "./components/WorkflowBoard";
+import WorkflowBoard from "./components/WorkflowBoard";
 import Artifacts from "./components/Artifacts";
 import SettingsTab from "./components/SettingsTab";
 import MessageSearch from "./components/MessageSearch";
@@ -28,13 +31,21 @@ import ProjectFiles from "./components/ProjectFiles";
 import NotificationCenter from "./components/NotificationCenter";
 import WorkerChats from "./components/WorkerChats";
 import ManagePage from "./manage/ManagePage";
-import type { ManageSectionRequest } from "./manage/useManageNav";
+import SkillCenter from "./components/SkillCenter";
+import JoinSection from "./components/JoinSection";
+import type { ManageSection, ManageSectionRequest } from "./manage/useManageNav";
 import { AttentionDecisionModal } from "./components/AttentionDecisionModal";
 import ControllerTokenGate from "./components/ControllerTokenGate";
-import { TeamIcon, TopologyIcon, HomeIcon, MessageIcon, BellIcon, BoxIcon, NotesIcon, SearchIcon, BrainIcon, SettingsIcon, FolderIcon, TargetIcon } from "./components/icons";
+import { TeamIcon, HomeIcon, MessageIcon, BellIcon, SearchIcon, FolderIcon, TargetIcon, TopologyIcon, DoorIcon } from "./components/icons";
 import KnowledgeBase from "./components/KnowledgeBase";
 import ModelsTab from "./ModelsTab";
 import { WbTooltip } from "./components/WbTooltip";
+import MdText from "./components/MdText";
+// 0.5.2-beta7.4：构建期嵌入仓库根 CHANGELOG 原始内容（?raw = vite 构建期
+// 内联；每次构建嵌入当时的 CHANGELOG——本版本条目自身即首个被嵌入者）。
+import changelogRaw from "../../CHANGELOG.md?raw";
+import changelogEnRaw from "../../CHANGELOG-en.md?raw";
+import { useLang } from "./i18n";
 import { PRIMARY, SelfCheckTab, WB_MAIN_CSS } from "./WorkbenchPageShared";
 import { useWorkbenchTheme } from "./WorkbenchPageTheme";
 import { useWorkbenchUi } from "./WorkbenchPageUi";
@@ -43,6 +54,34 @@ import { useWorkbenchData } from "./WorkbenchPageData";
 import { useWorkbenchEvents } from "./WorkbenchPageEvents";
 import { useWorkbenchChatActions } from "./WorkbenchPageActions";
 import { useWorkbenchChatLayout } from "./WorkbenchPageLayout";
+import { ProjectWorkspace } from "./components/ProjectWorkspace";
+import { ProjectOverview } from "./components/ProjectOverview";
+import { ProjectSidebar } from "./components/ProjectSidebar";
+import { ProjectRoomsColumn } from "./components/ProjectRoomsColumn";
+import { ProjectWorkflowPanel } from "./components/ProjectWorkflowPanel";
+import { ProjectHistoryPanel } from "./components/ProjectHistoryPanel";
+import {
+  ProjectMembersModal,
+  type ProjectMembershipContext,
+} from "./components/ProjectMembersModal";
+import { WorkflowOverviewDrawer } from "./components/WorkflowOverviewDrawer";
+import { TeamRoomsPanel } from "./components/TeamRoomsPanel";
+import { resolveTabRoute, type WbManageSection } from "./lib/tabRoute";
+import {
+  gateManageSection,
+  gateTopLevelTab,
+  isManageSectionHiddenByCapabilities,
+  isTopLevelTabHiddenByCapabilities,
+} from "./lib/controllerCapabilities";
+import { normalizeRoomId } from "./lib/projectRooms";
+import { projectAclPrincipalCandidates } from "./lib/projectAcl";
+import {
+  buildProjectRoomIndex,
+  buildTeamRoomIndex,
+  extendProjectRoomIndex,
+  splitInvites,
+} from "./lib/roomAttribution";
+import { describeJoinFailure, roomServerMismatch } from "./lib/matrixRoomErrors";
 import { useWorkbenchDerived } from "./WorkbenchPageDerived";
 import {
   onPendingNav,
@@ -58,7 +97,7 @@ const antd = host.antd;
 
 /**
  * 17.6 补刀：minWindowTops 按房打标判定（与 messages 换房处理同一原则——
- * 跨房值不同房消费）。remount 首渲染（C1）时父侧 minWindowTops 还是旧房值
+ * 跨房值不同房消费）。remount 首渲染时父侧 minWindowTops 还是旧房值
  * （reset 在 C1 父 layout 才落地），而 RoomChatCore 棘轮单向（只升不降）→
  * 旧值放行会永久抬高新房渲染窗（windowLimit）。仅当 messagesRoomId
  * （所属房标）与当前房一致时传原值，否则传 0。
@@ -73,6 +112,8 @@ export function scopedMinWindowTops(
 
 export default function WorkbenchPage() {
   const { t, themeCfg, tr, pluginVersion, connectorVersion, buildVersion } = useWorkbenchTheme();
+  // beta9.85（缺陷 #19）：Changelog Modal 内容按 locale 选文档（zh = CHANGELOG.md / en = CHANGELOG-en.md）。
+  const lang = useLang();
 
   const [config, setConfig] = React.useState<WorkbenchConfig | null>(null);
  // config 稳定镜像 ref——refreshConfig（deps=[]）
@@ -85,6 +126,7 @@ export default function WorkbenchPage() {
   const [configLoadState, setConfigLoadState] = React.useState<
     "loading" | "ready" | "failed"
   >("loading");
+  const [changelogOpen, setChangelogOpen] = React.useState(false);
  // 登录态/凭据健康（30s 低频轮询；端点零外发请求，
   // 成本=一次进程内读——token 失效后 @通知静默全断，此前前端零感知）。
   const [authStatus, setAuthStatus] = React.useState<AuthStatus | null>(null);
@@ -103,9 +145,8 @@ export default function WorkbenchPage() {
       }
     });
 
-  const { activeRoom, setActiveRoom, tab, setTab, setTabState, readUiState, mergeUiState, writeUiState, initialUi, UI_STATE_KEY, wfMem, setWfMem, tabBarRef, tabFade, updateTabFade, scrollTabIntoView, paneRef, lastTeamForceAtRef } = useWorkbenchUi();
+  const { activeRoom, setActiveRoom, tab, setTab, setTabState, rightTab, setRightTab, manageSection, setManageSection, readUiState, mergeUiState, writeUiState, initialUi, UI_STATE_KEY, wfMem, setWfMem, tabBarRef, tabFade, updateTabFade, scrollTabIntoView, paneRef, lastTeamForceAtRef } = useWorkbenchUi();
 
-  // Team tab state
   const [rooms, setRooms] = React.useState<TeamRoom[]>([]);
   const [roomsLoading, setRoomsLoading] = React.useState(false);
   /** 待接受邀请（sync rooms.invite 段；接受/拒绝后 force 重同步）。 */
@@ -123,8 +164,6 @@ export default function WorkbenchPage() {
   // R2 显式跳转：渲染窗口下界——「加载原消息」命中深层目标时抬升
   // （旁路释放后仍罩住目标行）；单向棘轮在 RoomChatCore，切房归零。
   const [minWindowTops, setMinWindowTops] = React.useState(0);
-  // messages/minWindowTops 的所属房间标——remount 首渲染时父侧 state 尚是
-  // 旧房值（reset 在 C1 父 layout 才落地），prop 按房打标后跨房值不会被新房实例
   // 消费（17.6 补刀：minWindowTops 旧值会把新房渲染窗棘轮永久抬高）。
   const [messagesRoomId, setMessagesRoomId] = React.useState<string>("");
   // // 换房间时消息状态必须整体重置。此前 messagesRef/messagesEnd 残留**上
@@ -148,17 +187,16 @@ export default function WorkbenchPage() {
     setMessagesEnd(cached ? (cached.end || "") : "");
     setHasMore(Boolean(cached?.end));
     setRoomError("");
-    setMinWindowTops(0); // R2：渲染窗口下界不跨房保留
-    setMessagesRoomId(roomId || ""); // 17.6 补刀：所属房标随同 effect 落地
+    setMinWindowTops(0);
+    setMessagesRoomId(roomId || "");
     messagesRef.current = cached ? cached.messages : [];
   }, [activeRoom?.room_id]);
 
   const [messagesLoading, setMessagesLoading] = React.useState(false);
-  const [messagesEnd, setMessagesEnd] = React.useState(""); // 分页 token（I1：hist.cursor 的 React 镜像）
+  const [messagesEnd, setMessagesEnd] = React.useState("");
   const [hasMore, setHasMore] = React.useState(false);
   const [roomError, setRoomError] = React.useState("");
   const [sending, setSending] = React.useState(false);
-  // Workflow tab state
   const [workflowEvents, setWorkflowEvents] = React.useState<WorkflowEvent[]>([]);
   const [workflowLoading, setWorkflowLoading] = React.useState(false);
   // 正源状态——降级时工作流 tab 顶部横幅提示（不静默）。
@@ -170,29 +208,46 @@ export default function WorkbenchPage() {
   >("error");
   // error 分支的真实上游错误（横幅展示，不再只显示「正源不可用」）。
   const [workflowFailDetail, setWorkflowFailDetail] = React.useState("");
-  // workflow 卡片点击 → 工作流 tab 选中该项目。
   const [selectedRunId, setSelectedRunId] = React.useState("");
+  // beta9.17 UI 层级改造：项目页右栏开合态提升到本层——顶部 tab 栏右侧的
+  // 显式按钮是开合入口（ProjectWorkspace 内悬浮按钮已退役）。初值语义 =
+  // 宽屏开 / 中窄屏关（与原内部 state 一致；窄屏自动收起逻辑仍在壳内）。
+  const [railOpen, setRailOpen] = React.useState<boolean>(
+    () => window.innerWidth >= 1280,
+  );
+  // beta9.19 F2（beta9.20 定型）：任务看板独立页开合态——看板移出顶层 tab = 首页入口
+  // 「任务看板」卡/旧 board 入口 resolveTabRoute("board") → home + openTaskBoard。
+  // 非持久化（每次进工作台默认不弹看板，与顶层 tab 记忆解耦）。
+  const [taskBoardOpen, setTaskBoardOpen] = React.useState(false);
+  // beta9.41 P4：产物→MFGraph 定位（NodeDetailPanel「在产物中打开」→ 切产物 tab +
+  // Artifacts 自动选中对应工作区行）。
+  const [artifactsFocus, setArtifactsFocus] = React.useState<{
+    wsId: string;
+    path?: string;
+  } | null>(null);
+  // beta9.41 P11（TOPO-Q5 裁定）：首页「工作流」= 工作流总图面（全高 Drawer，
+  // portfolio 级 TopologyView；项目节点点击 = 跳项目页）。
+  const [wfOverviewOpen, setWfOverviewOpen] = React.useState(false);
 
-  // 项目文件面板（）：聊天室 📁 → 抽屉。
   const [projectFilesRoom, setProjectFilesRoom] = React.useState<TeamRoom | null>(null);
+  const [projectMembersOpen, setProjectMembersOpen] = React.useState(false);
   const openProjectFiles = React.useCallback(
     (room: TeamRoom) => setProjectFilesRoom(room),
     [],
   );
 
-  // Spawn tab state — Worker-dimension groups from teams/rooms (design).
-  // spawn lists stay empty until the spawn endpoint merges; adapter swaps the data source.
   const [workerTree, setWorkerTree] = React.useState<WorkerTreeTeam[]>([]);
   // 团队结构来源（"controller-workers" 正源 / "room-fallback" 房间聚合）
   // ——room-fallback 时管理页团队域出警示横幅、首页发起任务弹窗只留 Manager 入口。
   const [treeSource, setTreeSource] = React.useState<string>("");
   const [spawnLoading, setSpawnLoading] = React.useState(false);
-  // L1 admin view state.
   const [adminData, setAdminData] = React.useState<AdminData | null>(null);
   const [adminLoading, setAdminLoading] = React.useState(false);
 
-  // 一键全部已读（聊天页工具条按钮）。
-  const [markingAllRead, setMarkingAllRead] = React.useState(false);
+  // beta9.28：TeamOverview embedded 退役（未选项目不再摊开全量房间列表）——
+  // handleMarkAllRead/markingAllRead 不再在页面层消费，但 useWorkbenchMessages
+  // 的「全部已读」实现仍需 setter，故只保留 setter。
+  const [, setMarkingAllRead] = React.useState(false);
 
   // ── 分页：加载更早的消息（dir=b，from=窗口游标），前插 ──────────────
   // 收敛：I3 命中/兜底 + I4 空页走查收敛进
@@ -219,11 +274,9 @@ export default function WorkbenchPage() {
   const [pendingOriginalId, setPendingOriginalId] =
     React.useState<string | null>(null);
 
-  // 跨房间搜索：全局面板 + 跳转定位事件（传给 RoomChat）。
   const [globalSearchOpen, setGlobalSearchOpen] = React.useState(false);
   const [jumpToEventId, setJumpToEventId] = React.useState<string | null>(null);
 
-  // 通知未读计数（通知 tab badge）。
   const [inboxUnread, setInboxUnread] = React.useState(0);
 
   // // admin 取数连续失败计数——静默失败不再无感空面板，累计后在面板显 Alert+重试。
@@ -231,8 +284,8 @@ export default function WorkbenchPage() {
 
   const {
     markCurrentRead,
-    handleMarkAllRead,
     refreshMessages,
+    presetDisplayedRoom,
     loadMore,
     loadOriginal,
     finishPendingOriginalJump,
@@ -283,6 +336,7 @@ export default function WorkbenchPage() {
     controllerAuth,
     refreshControllerAuth,
     isAdmin,
+    controllerCapabilities,
     refreshAdmin,
     attention,
     refreshAttention,
@@ -322,6 +376,94 @@ export default function WorkbenchPage() {
     tr,
   });
 
+  // beta9.28：项目房间「未加入」行的显式加入动作 = Matrix join → 强制同步
+  // 房间列表 → 打开聊天。项目 /rooms 数据是写入端权威结果，可能出现
+  // 「项目已登记、当前账号尚未加入」的房间（项目群由 Controller 创建、
+  // 管理员未受邀等）；旧 UI 这类行只有一行灰字、无任何动作。失败原因
+  // 原样抛给行组件显式展示（不吞错、不谎报已加入）。
+  const handleJoinRoom = React.useCallback(
+    async (roomId: string): Promise<void> => {
+      // beta9.33：预检 = 房间 ID 服务器名 vs 自身 MXID 服务器名。regtest 时代
+      // 旧数据的房间 ID 携带旧服务器名（homeserver 无法路由 → 500
+      // M_UNKNOWN "error sending request"）——本地直接拒绝，不发无谓请求。
+      const remoteServer = roomServerMismatch(
+        roomId,
+        configRef.current?.matrix?.user_id || "",
+      );
+      if (remoteServer) {
+        throw new Error(
+          tr("该房间属于服务器 {s}（非本环境），无法加入", { s: remoteServer }),
+        );
+      }
+      try {
+        await acceptInvite(roomId);
+      } catch (e) {
+        // 403 私有房未邀请 / 401 token 失效等 → 语义化文案（见 lib 头注）。
+        throw new Error(describeJoinFailure(e));
+      }
+      const payload = await fetchTeamsSync(true);
+      setRooms(payload.rooms || []);
+      setInvites(payload.invites || []);
+      const fresh = (payload.rooms || []).find((r) => r.room_id === roomId);
+      if (!fresh) {
+        throw new Error(tr("已加入，但房间列表尚未同步——请稍后刷新重试"));
+      }
+      setActiveRoom(fresh);
+      writeUiState("projects", roomId);
+      setTab("projects");
+      presetDisplayedRoom(roomId);
+      void refreshMessages(fresh);
+    },
+    [refreshMessages, presetDisplayedRoom, setActiveRoom, setInvites, setRooms, setTab, tr, writeUiState],
+  );
+
+  // beta9.33：任务看板唯一入口 = 首页快捷操作行 / 命令面板 board key
+  // （navigateToTab route.openTaskBoard 分支）；项目页右栏不再提供看板入口
+  // （beta9.30 T1/T2 的 openTaskBoardPage 已无消费点，删除）。
+
+  // 阶段 1「项目→房间」导航：项目页主区选中项目（概览）——持久化（"" = 未选中）；
+  // 项目树展开态为会话级（不持久，刷新回收起默认态）。
+  const [selectedProjectId, setSelectedProjectIdState] = React.useState<string>(
+    () => initialUi.current?.selectedProject || "",
+  );
+  const setSelProject = React.useCallback(
+    (runId: string) => {
+      setSelectedProjectIdState(runId);
+      mergeUiState({ selectedProject: runId });
+    },
+    [mergeUiState],
+  );
+  // beta9.43 P8：团队 scope（「群」级作用域）= 左栏 col1 过滤到该团队项目 +
+  // B 面未选项目态渲染该团队「项目群」子图（"" = 全部团队）。与 selectedProject
+  // 同一 ui-state-v2 持久化路径。
+  const [selectedTeamId, setSelectedTeamIdState] = React.useState<string>(
+    () => initialUi.current?.selectedTeam || "",
+  );
+  const setSelectedTeam = React.useCallback(
+    (teamId: string) => {
+      setSelectedTeamIdState(teamId);
+      mergeUiState({ selectedTeam: teamId });
+    },
+    [mergeUiState],
+  );
+  const [expandedProjects, setExpandedProjects] = React.useState<
+    Record<string, boolean>
+  >({});
+  const toggleExpandProject = React.useCallback((runId: string) => {
+    setExpandedProjects((prev) => ({ ...prev, [runId]: !prev[runId] }));
+  }, []);
+
+  const openProject = React.useCallback(
+    (runId: string) => {
+      setRightTab("workflow");
+      handleOpenProject(runId);
+      // 阶段 1：同时选中该项目（主区概览）——深链 /projects/:uid 与房间内项目
+      // pill 同路径；已开房间不受影响（中栏 chatRoomEl 优先于概览）。
+      setSelProject(runId);
+    },
+    [setRightTab, handleOpenProject, setSelProject],
+  );
+
   // attention 决策面（NMH §8）——顶栏 badge / 全局弹窗 / 通知页「待决策」
   // 子页签（10/26 原顶层聚合页并入通知页）共用一份数据（30s 轮询在
   // WorkbenchPageData，hasControllerAuth 门控）；本处只管弹窗开合 + 定位 +
@@ -336,7 +478,7 @@ export default function WorkbenchPage() {
       ),
     [attention],
   );
-  // 房间卡徽章（L2）：room_id → 待决策条数（resolveAttentionRoom 解析，
+  // 房间卡徽章：room_id → 待决策条数（resolveAttentionRoom 解析，
   // payload 自带 room_id 优先；解析不到的项不进任何卡片）。
   const attentionPendingByRoom = React.useMemo(() => {
     const m: Record<string, number> = {};
@@ -361,7 +503,6 @@ export default function WorkbenchPage() {
     },
     [attentionPending, openAttention],
   );
-  // 房间页 pill（L3）点击：定位该房间第一条待决策 → 复用全局待决策弹窗。
   const handleOpenRoomAttention = React.useCallback(
     (room: TeamRoom) => {
       const first = attentionPending.find(
@@ -414,18 +555,38 @@ export default function WorkbenchPage() {
     }
     if (ids.length > 0) pending.expire(ids);
   }, [rooms, pending]);
-  // 系统通知点击深链（notifyPending 写 nav key 后 emitPendingNav）：
-  // 原子取出并消费——room 项跳房间，project 项开项目详情。
   React.useEffect(
     () =>
       onPendingNav(() => {
         const rid = takePendingChatRoomId();
         if (rid) handleGotoRoom(rid);
         const pk = takePendingProjectKey();
-        if (pk) handleOpenProject(pk);
+        if (pk) openProject(pk);
       }),
-    [handleGotoRoom, handleOpenProject],
+    [handleGotoRoom, openProject],
   );
+
+  // 看板页房间深链回跳（cards.gotoRoom 写 sessionStorage 一次性键 + 内存
+  // 指针双通道）：内存指针覆盖宿主 SPA 导航，sessionStorage 覆盖整页重载
+  // 的跳转路径。房间列表就绪（roomsLoading=false 且非空）后消费——空列表
+  // 时不消费，等列表装载完再跳，防 handleGotoRoom 落空。
+  React.useEffect(() => {
+    if (roomsLoading) return;
+    if (rooms.length === 0) return;
+    let rid: string | null = null;
+    try {
+      rid = sessionStorage.getItem("agentteams-wb-room-handoff");
+    } catch {
+      return; // 隐私模式 sessionStorage 不可读——内存指针路径已处理。
+    }
+    if (!rid) return;
+    try {
+      sessionStorage.removeItem("agentteams-wb-room-handoff");
+    } catch {
+      // 忽略删除失败（下次挂载再清）。
+    }
+    handleGotoRoom(rid);
+  }, [roomsLoading, rooms, handleGotoRoom]);
 
   // 管理页 section 深链（一次性通道）：首页 SGLang 卡「去集群」等入口
   // 落管理页指定域。setTab("team") 后 ManagePage 消费 sectionRequest 并回执
@@ -435,15 +596,32 @@ export default function WorkbenchPage() {
     React.useState<ManageSectionRequest | null>(null);
   const requestManageSection = React.useCallback(
     (s: ManageSectionRequest) => {
-      setManageSectionReq(s);
+      // 新功能域在旧 Controller 上不可用：深链请求直接落到兼容的团队域，
+      // 既不下发隐藏域，也不回退任何旧通道（如旧 /kb/*）。
+      const gated: ManageSectionRequest =
+        typeof s === "string"
+          ? (gateManageSection(s, controllerCapabilities) as ManageSection)
+          : {
+              ...s,
+              section: gateManageSection(
+                s.section,
+                controllerCapabilities,
+              ) as ManageSection,
+            };
+      setManageSectionReq(gated);
+      setManageSection(typeof gated === "string" ? gated : gated.section);
       setTab("team");
       scrollTabIntoView("team");
     },
-    [setTab, scrollTabIntoView],
+    [controllerCapabilities, setManageSection, setTab, scrollTabIntoView],
+  );
+  // P0-B item4：ManagePage 域变更上抛（稳定引用，不击穿 React.memo）。
+  const handleManageSectionChange = React.useCallback(
+    (s: WbManageSection) => setManageSection(s),
+    [],
   );
   const clearManageSectionReq = React.useCallback(() => setManageSectionReq(null), []);
 
-  // 全局命令面板（⌘K）：顶栏搜索框点击或快捷键打开（顶层挂载一次）。
   const [paletteOpen, setPaletteOpen] = React.useState(false);
   const openPalette = React.useCallback(() => setPaletteOpen(true), []);
   const closePalette = React.useCallback(() => setPaletteOpen(false), []);
@@ -474,6 +652,8 @@ export default function WorkbenchPage() {
 
   const {
     handleSend,
+    handleRetryFailed,
+    handleRemoveFailed,
     handleSendApproval,
     handleReact,
     handleSendFiles,
@@ -508,12 +688,17 @@ export default function WorkbenchPage() {
     onThreadPanelLayout,
     shellH,
     chatWide,
-    chatSplitW,
     chatListHidden,
     setChatListHiddenPersist,
     closeChatRoom,
-    startChatSplitDrag,
     chatListToggleBtn,
+    projSplitW,
+    startProjSplitDrag,
+    leftColRef,
+    railW,
+    setRailWPersist,
+    startRailSplitDrag,
+    railColRef,
   } = useWorkbenchChatLayout({
     t,
     tr,
@@ -526,6 +711,46 @@ export default function WorkbenchPage() {
     writeUiState,
   });
 
+  // P0-5：顶层 tab 导航统一收口——旧入口（HomePage onGotoTab / 命令面板 /
+  // 设置跳转）传旧 key 也能正确落到新 tab，并顺带选右栏子 tab / 管理域。
+  const navigateToTab = React.useCallback(
+    (rawKey: string) => {
+      const route = resolveTabRoute(rawKey);
+      if (route.rightTab) setRightTab(route.rightTab);
+      // 管理域深链走 sectionRequest 通道：ManagePage 已挂载时只改 state 不会
+      // 切换域（useManageNav 仅在挂载时消费 initialSection），首页快捷卡
+      // 连点「知识库→技能中心→快速配置」曾因此停留在上一个域。
+      if (route.manageSection) requestManageSection(route.manageSection);
+      // beta9.19 F2：旧顶层 board key = 首页 + 任务看板独立页（openTaskBoard）。
+      if (route.openTaskBoard) {
+        void refreshWorkflow(true);
+        setTaskBoardOpen(true);
+      }
+      const targetTab = gateTopLevelTab(route.tab, controllerCapabilities);
+      setTab(targetTab);
+      scrollTabIntoView(targetTab);
+    },
+    [
+      controllerCapabilities,
+      setRightTab,
+      requestManageSection,
+      setTab,
+      scrollTabIntoView,
+      refreshWorkflow,
+    ],
+  );
+  const openManageSection = React.useCallback(
+    // 与 navigateToTab 同一条 sectionRequest 深链通道：ManagePage 被 rc-tabs
+    // 保活时只改 manageSection state 不会切换域（useManageNav 仅挂载时消费
+    // initialSection）。全局页头「重新登录/重新验证」等入口依赖本函数。
+    (section: WbManageSection) => requestManageSection(section),
+    [requestManageSection],
+  );
+  const openSettings = React.useCallback(
+    () => openManageSection("settings"),
+    [openManageSection],
+  );
+
   const {
     selfDisplayName,
     roomProjectByRoom,
@@ -536,7 +761,6 @@ export default function WorkbenchPage() {
     handleGlobalSearchClose,
     handleGlobalSearchOpenRoomOnly,
     gotoApprovals,
-    gotoInvites,
     gotoSettings,
     handleWfRefresh,
     handleWfViewChange,
@@ -552,8 +776,6 @@ export default function WorkbenchPage() {
     liveWorkflows,
     adminWorkers,
     selfCheckLayout,
-    roomProjectNames,
-    workerRoleByMxid,
   } = useWorkbenchDerived({
     config,
     rooms,
@@ -562,6 +784,7 @@ export default function WorkbenchPage() {
     adminData,
     tab,
     setTab,
+    navigateTab: navigateToTab,
     setActiveRoom,
     openRoom,
     handleDm,
@@ -579,14 +802,62 @@ export default function WorkbenchPage() {
     setChatListHiddenPersist,
   });
 
-  // R2：移动端快捷条（≤600px 才显示；桌面不渲染）。
+  // 阶段 1 / beta1.5：项目被选中或展开时取权威 rooms 端点（fetchProjectRooms
+  // 内置 15s 缓存）；null = 端点未部署（UI 从快照派生并标注），undefined = 尚未取（Spin）。
+  const [roomsByProject, setRoomsByProject] = React.useState<
+    Record<string, ProjectRoomsResponse | null | undefined>
+  >({});
+  React.useEffect(() => {
+    // beta1.5：选中项目（col2 过滤）也触发取数——不再只依赖展开态。
+    const missing = workflowEvents.filter(
+      (ev) =>
+        (expandedProjects[ev.runId] || ev.runId === selectedProjectId) &&
+        !(ev.runId in roomsByProject),
+    );
+    if (missing.length === 0) return;
+    let cancelled = false;
+    for (const ev of missing) {
+      void (async () => {
+        try {
+          const data = await fetchProjectRooms(ev.runId, ev.team_id);
+          if (!cancelled)
+            setRoomsByProject((prev) =>
+              ev.runId in prev ? prev : { ...prev, [ev.runId]: data },
+            );
+        } catch {
+          if (!cancelled)
+            setRoomsByProject((prev) =>
+              ev.runId in prev ? prev : { ...prev, [ev.runId]: null },
+            );
+        }
+      })();
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [expandedProjects, workflowEvents, roomsByProject, selectedProjectId]);
+
+  // beta9.111（TOPO 要求「按左栏打开的项目/子项目/群区分内容与范围」）：
+  // 打开项目群/任务房时按 room→project 归属自动选中所属项目，右栏拓扑
+  // 随房间切换作用域；此前切房间不更新 selectedProjectId → 不同项目群
+  // 显示同一张图。
+  const openRoomScoped = React.useCallback(
+    (rid: string): boolean => {
+      const owner = roomProjectByRoom[rid];
+      if (owner?.runId) setSelProject(owner.runId);
+      return openRoom(rid);
+    },
+    [roomProjectByRoom, setSelProject, openRoom],
+  );
+
   const quickBarVisible = useQuickBarVisible();
   const handleQuickBarSelect = React.useCallback(
     (key: string) => {
-      setTab(key);
-      scrollTabIntoView(key);
+      const target = gateTopLevelTab(key, controllerCapabilities);
+      setTab(target);
+      scrollTabIntoView(target);
     },
-    [setTab, scrollTabIntoView],
+    [controllerCapabilities, setTab, scrollTabIntoView],
   );
 
   // R2 显式跳转：跳转完成（定位高亮 / /context 兜底）→ 先释放 pending
@@ -629,20 +900,17 @@ export default function WorkbenchPage() {
         void refreshWorkflow(true);
         void refreshTree(true);
         break;
-      case "chat":
+      case "projects":
+        // 项目页 = 会话 + 工作流/产物三栏（原 chat/workflow/artifacts 三 tab 合并）。
         void refreshRooms(true);
         if (activeRoom) void refreshMessages(activeRoom, true);
+        void refreshWorkflow(true);
         break;
       case "inbox":
         setNotifyTick((n) => n + 1);
         break;
-      case "workflow":
-        void refreshWorkflow(true);
-        break;
-      case "artifacts":
-        void refreshRooms(true);
-        break;
       case "team": {
+        // 管理页（原 team/knowledge/selfcheck/models/settings 五 tab 合并）。
         // force 改 stale-first——30s 内免 force
         // （前端 15s TTL + 后端 60s 缓存已足够新），避免每次切 tab 全量
         // 回源；超过 30s 才强制取最新。
@@ -652,18 +920,44 @@ export default function WorkbenchPage() {
         void refreshAdmin(true);
         break;
       }
-      case "knowledge":
-        setKnowledgeTick((n) => n + 1);
-        break;
-      case "selfcheck":
-        void refreshConfig();
-        break;
-      case "settings":
-        void refreshConfig();
-        break;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
+
+  // P0-5：管理页临时入口行切域 → 各域各自刷新（原各 tab 激活刷新语义保留）。
+  React.useEffect(() => {
+    if (tab !== "team") return;
+    if (manageSection === "knowledge") setKnowledgeTick((n) => n + 1);
+    else void refreshConfig();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [manageSection, tab]);
+
+  // 记忆的管理域=models 但当前非管理员（config/能力已就绪）→ 回团队域。
+  // config ready 前不判——管理员配置异步窗口内 isAdmin 短暂为 false，不能误踢。
+  React.useEffect(() => {
+    if (manageSection === "models" && !isAdmin && configLoadState === "ready") {
+      setManageSection("team");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [manageSection, isAdmin, configLoadState]);
+
+  // 能力门控的持久化域：知识库 / 外部 Agent 在旧 Controller 上不存在。
+  // 深层只改 state 不够（rc-tabs 保活），同时把持久化记忆改回兼容的团队域。
+  React.useEffect(() => {
+    if (
+      isManageSectionHiddenByCapabilities(manageSection, controllerCapabilities)
+    ) {
+      setManageSection("team");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [manageSection, controllerCapabilities, setManageSection]);
+
+  // 「接入/纳管」是 .290 新入口：Controller 无外部 Agent 路由时 tab 隐藏，
+  // 持久化的 join tab / 深链自动落回首页（不出现空内容区）。
+  React.useEffect(() => {
+    const target = gateTopLevelTab(tab, controllerCapabilities);
+    if (target !== tab) setTab(target);
+  }, [tab, controllerCapabilities, setTab]);
 
   // P6：聊天双元素提取（宽/窄屏两分支共用一份 JSX——props 长，禁止复制）。
   // 17.6：key=room_id——per-room 隔离锚：换房即整树 remount，房内状态
@@ -671,7 +965,7 @@ export default function WorkbenchPage() {
   // 不跨房残留）；draft 已有 per-room localStorage 持久化
   // （room-draft:${room_id}），无回归。
   // 17.6 补刀：minWindowTops 按房打标（同 messages 原则——跨房值不同房消费）：
-  // remount 首渲染（C1）父侧 state 尚是旧房值（reset 在 C1 父 layout 才落地），
+  // remount 首渲染父侧 state 尚是旧房值（reset 在 C1 父 layout 才落地），
   // 子侧棘轮单向（只升不降）→ 不打标会永久抬高新房渲染窗（windowLimit）。
   const chatMinWindowTops = scopedMinWindowTops(
     messagesRoomId,
@@ -705,6 +999,8 @@ export default function WorkbenchPage() {
       onSendFiles={handleSendFiles}
       onSendEdit={handleSendEdit}
       onRedact={handleRedact}
+      onRetryFailed={handleRetryFailed}
+      onRemoveFailed={handleRemoveFailed}
       onLeaveRoom={handleLeaveRoom}
       onRenameRoom={handleRenameRoom}
       muted={activeRoom ? mutedRooms.includes(activeRoom.room_id) : false}
@@ -735,126 +1031,433 @@ export default function WorkbenchPage() {
       activityProject={
         activeRoom ? roomProjectByRoom[activeRoom.room_id] ?? null : null
       }
-      onOpenProject={handleOpenProject}
+      onOpenProject={openProject}
       onWorkflowIntervened={handleWfIntervened}
       onOpenProjectFiles={openProjectFiles}
       attentionPending={attention?.deployed ? attentionPending : undefined}
       onOpenRoomAttention={handleOpenRoomAttention}
       rooms={rooms}
       teams={workerTree}
-      onSwitchRoom={openRoom}
+      onSwitchRoom={openRoomScoped}
     />
   ) : null;
 
-  const chatListEl = (
-    <TeamOverview
+  // beta9.28：未选中项目时 col2 = 团队级房间（TeamRoomsPanel）——按团队
+  // 归属过滤 + 群/DM 分类，不再把 agentteams-matrix 全量房间直接摊开
+  //（用户：不选择项目就看到所有房间 = 归属关系错）。
+  // 项目存在时，未选项目不再渲染团队级房间/全局邀请：项目页必须先选项目。
+  // 只有在完全没有项目的工作区才保留团队级房间作为入口。
+  // 邀请归属（用户硬规则：未归属邀请不得出现）：可见 = 已归属项目房间
+  // 或初始团队群（team.room_id）；其余隐藏并只上报计数。索引与
+  // TeamRoomsPanel / 房间列表同一套写入端权威源，不做名称推断。
+  const inviteAttribution = React.useMemo(() => {
+    // 回填后的 res.project_rooms 绑定只出现在权威 /rooms 读面，workflow
+    // 快照不会跟着变——把已取到的 /rooms 响应叠加进索引，避免刚回填的
+    // 项目房间邀请被误判未归属。
+    const extraRooms: Array<{
+      runId: string;
+      title: string;
+      teamId?: string;
+      kind: string;
+      roomId: string;
+    }> = [];
+    for (const ev of workflowEvents) {
+      const data = roomsByProject[ev.runId];
+      if (!data) continue;
+      for (const rm of data.rooms) {
+        extraRooms.push({
+          runId: ev.runId,
+          title: ev.title || ev.runId,
+          ...(ev.team_id ? { teamId: ev.team_id } : {}),
+          kind: rm.kind,
+          roomId: rm.room_id,
+        });
+      }
+    }
+    const pidx = extendProjectRoomIndex(
+      buildProjectRoomIndex(workflowEvents),
+      extraRooms,
+    );
+    const tidx = buildTeamRoomIndex(workerTree);
+    return splitInvites(invites, pidx, tidx);
+  }, [invites, workflowEvents, workerTree, roomsByProject]);
+  const teamRoomsEl = workflowEvents.length === 0 ? (
+    <TeamRoomsPanel
       rooms={rooms}
+      projects={workflowEvents}
+      teams={workerTree}
       invites={invites}
       loading={roomsLoading}
-      user_id={config?.matrix?.user_id}
-      workerSessionByRoom={workerSessionStates.byRoom}
-      workerMxids={workerSessionStates.workerMxids}
-      roomProjectNames={roomProjectNames}
-      attentionPendingByRoom={
-        attention?.deployed ? attentionPendingByRoom : undefined
-      }
-      workerRoleByMxid={workerRoleByMxid}
- // 回调 prop 稳定化（同 RoomChat）。
-      onOpenRoom={openRoom}
-      onRefresh={handleRoomsRefresh}
+      onOpenRoom={openRoomScoped}
+      onJoinRoom={handleJoinRoom}
       onInviteSettled={handleInviteSettled}
-      onDm={handleDmStable}
-      onGlobalSearch={openGlobalSearch}
-      onMarkAllRead={handleMarkAllRead}
-      markingAllRead={markingAllRead}
+      onRefresh={handleRoomsRefresh}
     />
+  ) : (
+    <div style={{ padding: 24, fontSize: 13, color: t.textSecondary }}>
+      {tr("未选择项目——先选择左侧项目查看该项目房间（项目群 / 任务房 / 源房 / DM）")}
+    </div>
   );
-  const chatTabChildren = chatWide ? (
-    <div style={{ display: "flex", height: "100%", minHeight: 0 }}>
-      {!chatListHidden ? (
-        <>
-          <div
-            style={{
-              position: "relative",
-              width: chatSplitW,
-              flexShrink: 0,
-              minWidth: 0,
- // （P8a）：房间列表独立滚动（原先 overflow:hidden
-              // 直接裁掉底部房间，列表无法滚动）；overscroll-contain 防
-              // 滚动链传播到页面。
-              overflowY: "auto",
-              overscrollBehavior: "contain",
-              borderRight: `1px solid ${t.border}`,
-            }}
-          >
-            {chatListEl}
-            <button
-              type="button"
-              onClick={() => setChatListHiddenPersist(true)}
-              title={tr("隐藏房间列表")}
-              style={{
-                position: "absolute",
-                top: 8,
-                right: 8,
-                zIndex: 10,
-                border: `1px solid ${t.border}`,
-                background: t.bg,
-                color: t.textSecondary,
-                borderRadius: 6,
-                cursor: "pointer",
-                padding: "2px 7px",
-                fontSize: 12,
-                lineHeight: "18px",
-              }}
-            >
-              ⟨
-            </button>
-          </div>
-          <div
-            onMouseDown={startChatSplitDrag}
-            title={tr("拖动调整房间列表宽度")}
-            style={{
-              width: 5,
-              flexShrink: 0,
-              cursor: "col-resize",
-              background: "transparent",
-            }}
-          />
-        </>
-      ) : null}
-      <div style={{ flex: 1, minWidth: 0, position: "relative", minHeight: 0 }}>
-        {chatListHidden && !chatRoomEl ? (
-          // 无房间选中（占位页）：顶栏不存在，按钮仍浮左上角。
-          <div style={{ position: "absolute", top: 10, left: 10, zIndex: 10 }}>
-            {chatListToggleBtn}
-          </div>
-        ) : null}
-        {chatRoomEl || (
-          <div
-            style={{
-              height: "100%",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 10,
-              color: t.textSecondary,
-            }}
-          >
-            <span style={{ display: "inline-flex" }}><MessageIcon size={34} /></span>
-            <div style={{ fontSize: 13 }}>
-              {chatListHidden
-                ? tr("房间列表已隐藏——点左上角 ☰ 显示")
-                : tr("选择左侧房间开始聊天")}
-            </div>
-          </div>
-        )}
+  // P0-5 / beta1.5：项目页窗口壳——左=两列（col1 项目列表 / col2 选中项目的
+  // 群列表；未选中项目时 col2 = 团队级房间——beta9.28 起不复用全量会话
+  // 列表）、中=聊天、右=工作流/产物。
+  // 窄屏 <768 = 单窗 back-stack（项目列表 → 项目群 → 聊天）。
+  // 未选房间的中栏占位（原 chat tab 占位页原样搬入）。
+  const chatPlaceholderEl = (
+    <div
+      style={{
+        height: "100%",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 10,
+        color: t.textSecondary,
+      }}
+    >
+      <span style={{ display: "inline-flex" }}><MessageIcon size={34} /></span>
+      <div style={{ fontSize: 13 }}>
+        {chatListHidden
+          ? tr("项目/群列表已隐藏——点左上角 ☰ 显示")
+          : tr("选择左侧房间开始聊天")}
       </div>
     </div>
-  ) : activeRoom ? (
-    chatRoomEl
+  );
+  // 阶段 1：项目概览（主区）——选中项目才渲染；未选中 → null（中栏落回聊天/占位）。
+  const selectedProjectEv = React.useMemo(
+    () =>
+      workflowEvents.find((ev) => ev.runId === selectedProjectId) ?? null,
+    [workflowEvents, selectedProjectId],
+  );
+  // 项目成员弹窗上下文：身份候选（Controller 名称 / Matrix 账号 / 同账号
+  // Human CR 名）与可选的人员/团队候选。人员列表在 L2 下为空（L1-only），
+  // 弹窗会退化为自由输入 principal；后端始终是权限权威。
+  const projectMembersContext = React.useMemo<ProjectMembershipContext>(
+    () => ({
+      isAdmin,
+      principalCandidates: projectAclPrincipalCandidates({
+        controllerAuthName: controllerAuth?.name,
+        matrixUserId: config?.matrix?.user_id,
+        humans: adminData?.humans,
+      }),
+      humans: (adminData?.humans ?? []).map((human) => ({
+        name: human.name,
+        ...(human.displayName ? { displayName: human.displayName } : {}),
+      })),
+      teams: (adminData?.teams ?? []).map((team) => ({
+        name: team.name,
+        ...(team.teamName ? { displayName: team.teamName } : {}),
+      })),
+    }),
+    [isAdmin, controllerAuth?.name, config?.matrix?.user_id, adminData],
+  );
+  // beta9.19 F4：房间作用域 = 「点开哪个项目/子项目/群就显示哪部分的工作流」。
+  // 自动作用域：项目页打开属于当前项目的房间（activeRoom ∈ 项目房间集）→
+  // 工作流右栏自动切到该房间的工作流部分。房间集 = 权威 /rooms 列表
+  // （kind=project/source/task）∪ 快照字段（projectRoomId=项目群房 /
+  // room_id=发起房）；非项目房间（普通团队会话等）→ scope undefined =
+  // 项目作用域行为不变（不装作用域，避免误裁）。
+  const scopeRoom = React.useMemo(() => {
+    if (!activeRoom || !selectedProjectEv) return undefined;
+    const aid = normalizeRoomId(activeRoom.room_id);
+    if (!aid) return undefined;
+    const ev = selectedProjectEv;
+    const name = activeRoom.name || activeRoom.room_id;
+    const projN = normalizeRoomId(ev.projectRoomId || "");
+    const srcN = normalizeRoomId(ev.room_id || "");
+    if (projN === aid) return { id: ev.projectRoomId || aid, name };
+    if (srcN === aid) return { id: ev.room_id || aid, name };
+    const auth = roomsByProject[ev.runId]?.rooms ?? [];
+    const hit = auth.find((r) => normalizeRoomId(r.room_id) === aid);
+    if (hit) return { id: hit.room_id, name };
+    return undefined;
+  }, [activeRoom, selectedProjectEv, roomsByProject]);
+  // beta9.17 UI 层级改造：项目页右栏「工作流」= **当前项目**的工作流（项目作用域；
+  // 数据来自全局快照 workflowEvents[runId]，零额外请求）。beta9.21：全局看板
+  // 与工作流彻底分离（用户指令 2026-11-24：「看板的单独一个，和工作流不是一回事，
+  // 不该放一起」）——右栏不再提供任何看板入口（beta9.20 残留的「打开全局看板」
+  // 按钮移除）；任务看板唯一入口 = 首页快捷操作行「任务看板」按钮（独立页）。
+  // beta9.33：右栏「工作流」= TopologyView 承载面（项目级图默认）——
+  // 点顶级项目节点 = onOpenProject 下钻切左栏选中项目；任务看板入口
+  // 不在此面板（beta9.21 语义恢复：唯一入口 = 首页快捷操作行）。
+  const workflowRailEl = (
+    <ProjectWorkflowPanel
+      project={selectedProjectEv}
+      events={workflowEvents}
+      scopeRoomId={scopeRoom?.id}
+      scopeRoomName={scopeRoom?.name}
+      teamScopeId={selectedTeamId || undefined}
+      projectRooms={
+        selectedProjectEv ? roomsByProject[selectedProjectEv.runId] : undefined
+      }
+      onOpenProject={openProject}
+      onGotoRoom={handleGotoRoom}
+      onOpenArtifacts={(locator) => {
+        setArtifactsFocus({ wsId: locator.wsId, path: locator.path });
+        setRightTab("artifacts");
+        setRailOpen(true);
+      }}
+    />
+  );
+  // beta9.33：右栏「产物」= 左栏选中项目作用域（全项目+MFGraph 总面 =
+  // 管理页「产物管理」域；未选项目 = 诚实空态，不再把全局面板塞进窄右栏）。
+  // beta9.35 F-R1（v2）：projectRooms = 权威 /rooms 端点响应（选中即取，15s
+  // 缓存）→ Artifacts 房间组 = 项目权威房间 ∩ 账号已加入房间。
+  const artifactsRailEl = selectedProjectEv ? (
+    <Artifacts
+      rooms={rooms}
+      project={selectedProjectEv}
+      focus={artifactsFocus}
+      projectRooms={
+        roomsByProject[selectedProjectEv.runId] !== undefined
+          ? roomsByProject[selectedProjectEv.runId]
+          : undefined
+      }
+    />
   ) : (
-    chatListEl
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        height: "100%",
+        minHeight: 160,
+        padding: 16,
+        textAlign: "center",
+        gap: 10,
+      }}
+    >
+      <div style={{ fontSize: 26, opacity: 0.45 }}>📦</div>
+      <antd.Typography.Text style={{ fontSize: 12.5, color: t.textSecondary }}>
+        {tr("选中左侧项目后，这里显示该项目的产物")}
+      </antd.Typography.Text>
+    </div>
+  );
+  // 右栏「历史」= 当前项目的快照历史（对象存储干预快照，旧代际项目）与
+  // 任务转换事件（服务域项目）。面板只在切到「历史」tab 时挂载，打开即回源，
+  // 未选中项目 = 诚实空态（面板内处理）。
+  const historyRailEl = <ProjectHistoryPanel project={selectedProjectEv} />;
+  // beta9.17：看板 = 独立顶层视图（所有项目与任务 = 全局 WorkflowBoard 全宽渲染，
+  // 看板/拓扑双视图 + 项目轨；此前塞在项目页右栏的全局板移到这里）。
+  const boardTabChildren = (
+    <div style={{ height: "100%", minHeight: 0, padding: 8, boxSizing: "border-box" }}>
+      <WorkflowBoard
+        events={workflowEvents}
+        loading={workflowLoading}
+        onRefresh={handleWfRefresh}
+        highlightRunId={selectedRunId}
+        source={workflowSource}
+        failReason={workflowFailReason}
+        failDetail={workflowFailDetail}
+        view="board"
+        onViewChange={handleWfViewChange}
+        topoRun={wfMem.topoRun}
+        onTopoRunChange={handleWfTopoRunChange}
+        onGotoRoom={handleGotoRoom}
+        l2Scoped={controllerAuth?.state === "matrix_scoped"}
+      />
+    </div>
+  );
+  const projectOverviewEl = selectedProjectEv ? (
+    <ProjectOverview
+      project={selectedProjectEv}
+      rooms={rooms}
+      roomsData={
+        selectedProjectId in roomsByProject
+          ? roomsByProject[selectedProjectId]
+          : undefined
+      }
+      onBack={() => setSelProject("")}
+      onOpenRoom={(rid) => {
+        void openRoomScoped(rid);
+      }}
+      onOpenMembers={() => setProjectMembersOpen(true)}
+      onOpenHistory={() => {
+        setRightTab("history");
+        setRailOpen(true);
+      }}
+      onJoinRoom={handleJoinRoom}
+    />
+  ) : null;
+  // 阶段 1：项目页左栏——上=项目树（一级=项目，展开见该项目 rooms），
+  // 下=项目房间/团队级房间（beta9.28：未选择项目时不再展示全量会话列表）。
+  const projectSidebarEl = (
+    <ProjectSidebar
+      projects={workflowEvents}
+      loading={workflowLoading}
+      rooms={rooms}
+      selectedProjectId={selectedProjectId}
+      expanded={expandedProjects}
+      onToggleExpand={toggleExpandProject}
+      onSelectProject={(rid) => {
+        setSelProject(rid);
+      }}
+      onClearSelection={() => setSelProject("")}
+      selectedTeamId={selectedTeamId}
+      onSelectTeam={setSelectedTeam}
+      onOpenRoom={(rid) => {
+        void openRoomScoped(rid);
+      }}
+      onJoinRoom={handleJoinRoom}
+      roomsByProject={roomsByProject}
+      managers={adminData?.managers}
+      onDm={handleDmStable}
+    >
+      {teamRoomsEl}
+    </ProjectSidebar>
+  );
+  const projectTabChildren = (
+    <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
+      {/* beta9.19 F1：L2 身份（controllerAuth.state === "matrix_scoped"）=
+          权限契约的设计内结果（ACL-CROSS-VALIDATION.md L157/L238：L1/L2/L3
+          是身份/能力属性；L2 在 accessibleTeams 内可用团队面，项目/任务面
+          属 L1 平台身份契约）→ 中性 info 提示，非故障，不劝操作（配 admin
+          token = 换身份，不是 L2 用法）。其他 state（invalid/unreachable/
+          legacy 无 token/none）= 真故障，保留红 error；controllerAuth 未加载
+          （null）= 临时态，保留红 Alert，加载后自纠正。 */}
+      {workflowFailReason === "auth" ? (
+        controllerAuth?.state === "matrix_scoped" ? (
+          <antd.Alert
+            type="info"
+            showIcon
+            style={{ margin: "8px 8px 0", flexShrink: 0 }}
+            message={tr("当前身份为团队级（L2）")}
+            description={tr("项目/任务面属于 L1 平台身份的权限契约，本身份下不可用（设计内行为，非故障）。团队级身份可使用团队面：团队 / Worker / 团队技能。")}
+          />
+        ) : (
+          <antd.Alert
+            type="error"
+            showIcon
+            style={{ margin: "8px 8px 0", flexShrink: 0 }}
+            message={tr("项目列表获取失败（401/403 权限不足）")}
+            description={tr("当前身份的 Matrix 账号没有项目/任务面读取权限。可在工作台「管理 → 配置」中配置 Controller 管理员 token（L1 身份），或更换有权限的身份后重试。")}
+          />
+        )
+      ) : null}
+      <div style={{ flex: "1 1 auto", minHeight: 0 }}>
+    <ProjectWorkspace
+      left={projectSidebarEl}
+      center={chatRoomEl ?? projectOverviewEl}
+      placeholder={chatPlaceholderEl}
+      workflow={workflowRailEl}
+      artifacts={artifactsRailEl}
+      history={historyRailEl}
+      onOpenMembers={
+        selectedProjectEv ? () => setProjectMembersOpen(true) : undefined
+      }
+      rightTab={rightTab}
+      onRightTabChange={setRightTab}
+      railOpen={railOpen}
+      onRailOpenChange={setRailOpen}
+      selectedProjectNode={
+        selectedProjectEv ? (
+          <ProjectRoomsColumn
+            project={selectedProjectEv}
+            rooms={rooms}
+            data={
+              selectedProjectId in roomsByProject
+                ? roomsByProject[selectedProjectId]
+                : undefined
+            }
+            onOpenRoom={(rid) => {
+              void openRoom(rid);
+            }}
+            onJoinRoom={handleJoinRoom}
+            onBackToAll={() => setSelProject("")}
+          />
+        ) : null
+      }
+      leftHidden={chatListHidden}
+      leftWidth={projSplitW}
+      onStartLeftDrag={startProjSplitDrag}
+      leftColRef={leftColRef}
+      railWidth={railW}
+      onStartRailDrag={startRailSplitDrag}
+      railColRef={railColRef}
+      onRailWidthChange={setRailWPersist}
+      leftToggle={chatListToggleBtn}
+      onHideLeft={() => setChatListHiddenPersist(true)}
+    />
+      </div>
+    </div>
+  );
+
+  // P0-B item4：管理页正式并入 ManageRail（九域：团队/CRD/人员/文件/集群
+  // + 知识库/模型/自检/配置全页域）——原「临时入口行」删除，恒 ManagePage。
+  // 模型域仅管理员（ManageRail 行级门控 + ManagePage/WorkbenchPage 双守卫
+  // 回退团队域）；知识库域切域刷新走上方 knowledgeTick 副作用。
+  const teamTabChildren = (
+    <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
+      <div style={{ flex: "1 1 auto", minHeight: 0 }}>
+        <ManagePage
+          teams={workerTree}
+          admin={adminData}
+          treeLoading={spawnLoading}
+          adminLoading={adminLoading}
+          adminFailCount={adminFailCount}
+          onRefreshTree={refreshTree}
+          onRefreshAdmin={refreshAdmin}
+          onDm={handleDmStable}
+          onOpenSettings={gotoSettings}
+          hasToken={isAdmin}
+          activeRef={teamActiveRef}
+          treeSource={treeSource}
+          workerSessionByName={workerSessionStates.byName}
+          myUserId={config?.matrix?.user_id || ""}
+          l1TokenMode={isAdmin && !config?.admin_username}
+          rooms={rooms}
+          attentionPendingByRoom={
+            attention?.deployed ? attentionPendingByRoom : undefined
+          }
+          dashboardUrl={config?.dashboard_url || ""}
+          sectionRequest={manageSectionReq}
+          onSectionRequestConsumed={clearManageSectionReq}
+          initialSection={manageSection}
+          onSectionChange={handleManageSectionChange}
+          isAdmin={isAdmin}
+          controllerAuth={controllerAuth}
+          controllerCapabilities={controllerCapabilities}
+          renderKnowledge={() => (
+            <KnowledgeBase refreshTick={knowledgeTick} l2={!isAdmin} />
+          )}
+          renderSkills={() => <SkillCenter l2={!isAdmin} />}
+          renderModels={() => <ModelsTab />}
+          renderSelfCheck={() => (
+            <SelfCheckTab config={config} layout={selfCheckLayout} />
+          )}
+          renderSettings={() => (
+            <SettingsTab
+              onLoginSuccess={onLoginSuccess}
+              config={config}
+              configLoadState={configLoadState}
+              onRetryConfig={handleConfigRetry}
+              onConfigChange={handleConfigChange}
+              chatForceWide={chatForceWide}
+              onChatForceWideChange={setChatForceWidePersist}
+              sseState={sseState}
+            />
+          )}
+        />
+      </div>
+    </div>
+  );
+
+  // 顶栏 5 tab 标签（首页/项目/管理/接入纳管/通知）；接入/纳管面向本机
+  // QwenPaw 助手，不是人类 L1/L2 登录入口。窄屏下 tab 栏可横向滚动。
+  const tabLabel = (
+    Icon: React.ComponentType<{ size?: number }>,
+    label: string,
+  ) => (
+    <span
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: narrow ? 4 : 6,
+      }}
+    >
+      <Icon size={narrow ? 14 : 15} /> {label}
+    </span>
   );
 
   return (
@@ -933,12 +1536,31 @@ export default function WorkbenchPage() {
                   : tr("插件版本 {v}", { v: pluginVersion })
               }
             >
-              <antd.Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                v{pluginVersion} —— 多团队工作台（聊天/工作流/产物/管理）
+              {/* 0.5.2-beta7.4：版本行可点击 → 更新日志 Modal（用户裁决
+        「workbench beta 可见 CHANGELOG」；此前 UI 零引用 CHANGELOG） */}
+              <antd.Typography.Text
+                type="secondary"
+                style={{ fontSize: 12, cursor: "pointer" }}
+                onClick={() => setChangelogOpen(true)}
+              >
+                v{pluginVersion} —— {tr("多团队工作台（首页/项目/管理/通知）")}
               </antd.Typography.Text>
             </WbTooltip>
           )}
         </div>
+        {/* 0.5.2-beta7.4：更新日志 Modal——内容 = 构建期嵌入的仓库根
+    CHANGELOG.md 原文（MdText 零依赖渲染，maxLength 放开禁折叠）。 */}
+        <antd.Modal
+          open={changelogOpen}
+          title={tr("更新日志")}
+          footer={null}
+          width={760}
+          onCancel={() => setChangelogOpen(false)}
+        >
+          <div style={{ maxHeight: "62vh", overflowY: "auto", paddingRight: 8 }}>
+            <MdText text={lang === "en" ? changelogEnRaw : changelogRaw} maxLength={700000} />
+          </div>
+        </antd.Modal>
         <div style={{ flex: 1 }} />
         {/* 全局命令面板入口（反向对齐 dashboard R1：顶栏搜索框 + ⌘K）。
     CommandPalette 挂在页面尾部（顶层一次），此处只做打开触发器。 */}
@@ -979,9 +1601,6 @@ export default function WorkbenchPage() {
             )}
           </button>
         </WbTooltip>
-        {/* attention 待决策 badge——deployed 且有未答项才显示（点击跳
-    通知页「待决策」子页；答题走面板内「回答」开全局弹窗）；
-    旧 controller（404 降级）不显示，诚实降级。 */}
         {attention?.deployed && attentionPending.length > 0 ? (
           <WbTooltip title={`${tr("待决策")} · ${tr("点击直达")}`}>
             <button
@@ -1037,7 +1656,7 @@ export default function WorkbenchPage() {
                 borderRadius: 20,
  background: "color-mix(in srgb, var(--app-accent, #FF7F16) 6%, transparent)",
               }}
-              onClick={() => setTab("settings")}
+              onClick={openSettings}
             >
               <antd.Avatar
                 size="small"
@@ -1052,16 +1671,12 @@ export default function WorkbenchPage() {
             </div>
           </WbTooltip>
         ) : (
-          <antd.Button size="small" onClick={() => setTab("settings")}>
+          <antd.Button size="small" onClick={openSettings}>
             {tr("登录")}
           </antd.Button>
         )}
       </header>
 
- {/* P0 人工介入闭环——统一「待处理」顶栏 banner。三处（本 banner /
- 顶栏待决策 badge / 通知中心角标）共用 pendingTally 单一口径，数字
- 必相等。total=0 不渲染；点击「去处理」→ 通知页待处理子页（复用
- attentionSubTab 通道）。 */}
       {pendingTally.total > 0 ? (
         <div
           style={{
@@ -1081,7 +1696,12 @@ export default function WorkbenchPage() {
           <span style={{ fontSize: 13, color: t.text, fontWeight: 600 }}>
             {pendingTally.total} {tr("条待你处理")}
             <span style={{ color: t.textSecondary, fontWeight: 400 }}>
-              {`（${pendingTally.interventions} 待干预 · ${pendingTally.approvals} 待审批 · ${pendingTally.interrupts} 待介入 · ${pendingTally.mentionRooms} 个房间 @你）`}
+              {tr("（{i} 待干预 · {a} 待审批 · {c} 待介入 · {r} 个房间 @你）", {
+                i: pendingTally.interventions,
+                a: pendingTally.approvals,
+                c: pendingTally.interrupts,
+                r: pendingTally.mentionRooms,
+              })}
             </span>
           </span>
           <div style={{ flex: 1 }} />
@@ -1112,7 +1732,7 @@ export default function WorkbenchPage() {
             "你的 Matrix 访问令牌已被服务器拒绝（通常是密码修改、设备被移除或管理员重置）。@提到我、通知与任务状态更新不可用——请重新登录后恢复。",
           )}
           action={
-            <antd.Button size="small" danger onClick={() => setTab("settings")}>
+            <antd.Button size="small" danger onClick={openSettings}>
               {tr("重新登录")}
             </antd.Button>
           }
@@ -1128,7 +1748,7 @@ export default function WorkbenchPage() {
             "模型 alias 层的 Console 管理会话已失效——设置页用管理员账号密码重新验证后恢复。",
           )}
           action={
-            <antd.Button size="small" onClick={() => setTab("settings")}>
+            <antd.Button size="small" onClick={openSettings}>
               {tr("重新验证")}
             </antd.Button>
           }
@@ -1151,7 +1771,7 @@ export default function WorkbenchPage() {
             "团队 / 工作流等数据来自 Controller，显示正常；但聊天、通知、@提醒与任务状态同步需要 Matrix 账号。在「配置」页完成 Matrix 登录后功能即补齐。",
           )}
           action={
-            <antd.Button size="small" onClick={() => setTab("settings")}>
+            <antd.Button size="small" onClick={openSettings}>
               {tr("登录")}
             </antd.Button>
           }
@@ -1184,28 +1804,18 @@ export default function WorkbenchPage() {
         }}
       >
         {[
-          { key: "home", label: <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><HomeIcon size={15} /> {tr("首页")}</span> },
-          { key: "chat", label: <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><MessageIcon size={15} /> {tr("聊天")}</span> },
-          { key: "inbox", label: <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BellIcon size={15} /> {tr("通知")}</span> },
-          { key: "workflow", label: <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><TopologyIcon size={15} /> {tr("工作流")}</span> },
-          { key: "artifacts", label: <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BoxIcon size={15} /> {tr("产物")}</span> },
-          {
-            key: "team",
-            // 👷 双人重叠图标（表团队/协作）。
-            label: (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <TeamIcon size={15} /> {tr("管理")}
-              </span>
-            ),
-          },
-          { key: "knowledge", label: <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><NotesIcon size={15} /> {tr("知识库")}</span> },
-          { key: "selfcheck", label: <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><SearchIcon size={15} /> {tr("自检")}</span> },
-          { key: "models", label: <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BrainIcon size={15} /> {tr("模型")}</span> },
-
-          { key: "settings", label: <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><SettingsIcon size={15} /> {tr("配置")}</span> },
+          // beta9.19 F2：任务看板移出顶层 = 首页入口独立页（beta9.20）；
+          // .290 新增「接入/纳管」用户入口（本机 QwenPaw 助手绑定）。
+          { key: "home", label: tabLabel(HomeIcon, tr("首页")) },
+          { key: "projects", label: tabLabel(FolderIcon, tr("项目")) },
+          { key: "team", label: tabLabel(TeamIcon, tr("管理")) },
+          { key: "join", label: tabLabel(DoorIcon, tr("接入/纳管")) },
+          { key: "inbox", label: tabLabel(BellIcon, tr("通知")) },
         ]
-          // 非管理员（Matrix L2/L3 且无 Controller token）隐藏「模型」入口。
-          .filter((item) => item.key !== "models" || isAdmin)
+          .filter(
+            (item) =>
+              !isTopLevelTabHiddenByCapabilities(item.key, controllerCapabilities),
+          )
           .map((item) => {
           const active = tab === item.key;
           return (
@@ -1220,8 +1830,8 @@ export default function WorkbenchPage() {
                 border: "none",
                 background: "transparent",
                 cursor: "pointer",
-                padding: narrow ? "5px 9px" : "9px 14px",
-                fontSize: narrow ? 13 : 13.5,
+                padding: narrow ? "5px 6px" : "9px 14px",
+                fontSize: narrow ? 12.5 : 13.5,
                 whiteSpace: "nowrap",
                 color: active ? PRIMARY : t.textSecondary,
                 fontWeight: active ? 700 : 400,
@@ -1229,7 +1839,7 @@ export default function WorkbenchPage() {
                 transition: "color 0.15s, border-color 0.15s",
                 display: "inline-flex",
                 alignItems: "center",
-                gap: 6,
+                gap: narrow ? 4 : 6,
               }}
               onMouseEnter={(e) => {
                 if (!active)
@@ -1260,8 +1870,38 @@ export default function WorkbenchPage() {
             </button>
           );
         })}
+        {/* beta9.17：顶部显式按钮 = 项目页右栏（工作流/产物/历史）开合入口——
+            替代已退役的右下角悬浮钮（用户指令「顶部加按钮」）。仅项目 tab
+            显示：右栏只存在于项目页。 */}
+        {tab === "projects" ? (
+          <button
+            type="button"
+            data-rail-toggle="1"
+            aria-label={
+              railOpen ? tr("隐藏项目右栏（工作流/产物/历史）") : tr("显示项目右栏（工作流/产物/历史）")
+            }
+            onClick={() => setRailOpen(!railOpen)}
+            style={{
+              marginLeft: "auto",
+              flexShrink: 0,
+              border: `1px solid ${railOpen ? PRIMARY : t.border}`,
+              background: railOpen ? "transparent" : t.bg,
+              color: railOpen ? PRIMARY : t.textSecondary,
+              borderRadius: 12,
+              cursor: "pointer",
+              padding: "3px 10px",
+              fontSize: 12,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+              transition: "color 0.15s, border-color 0.15s",
+            }}
+          >
+            <TopologyIcon size={12} />
+            {railOpen ? tr("收起项目右栏") : tr("展开项目右栏")}
+          </button>
+        ) : null}
       </div>
-      {/* tab 栏底边线（独立于渐隐容器，全宽不断边） */}
       <div style={{ flex: "0 0 auto", height: 1, background: t.border }} />
 
       {/* 内容区：flex 1 + 内部滚动——头部与 tab 栏固定，只有这里滚 */}
@@ -1297,32 +1937,62 @@ export default function WorkbenchPage() {
           {
             key: "home",
             label: <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><HomeIcon size={15} /> {tr("首页")}</span>,
-            children: (
+            // beta9.20 refactor：任务看板 = 独立页（非覆盖层）——openTaskBoard 激活时
+            // 首页 tab 内容区独占渲染看板页（HomePage 卸载，不是「盖在首页上」=
+            // 全局看板是单独的）。入口 = 首页快捷操作行「任务看板」按钮（用户指令
+            // 2026-11-24：首页加个任务看板按钮；PROJECT-BOARD-NAV-REDESIGN-20261118
+            // §B.3 路由表：home = 概览卡 + 「看板」按钮；看板 = 独立页）。
+            // beta9.113：任务看板改为「从下往上的抽屉」（bottom Drawer，88vh）；
+            // 看板页不再独占首页内容区——看板 UI 仍复用 dashboard 口径的
+            // WorkflowBoard（BoardView 卡片）。
+            children: taskBoardOpen ? null : (
               <HomePage
                 rooms={rooms}
+                accessibleTeams={controllerAuth?.accessibleTeams}
+                // beta9.29：ACL 级别感知——L1（admin / Matrix-L1）在
+                // authorizer.go L132-134 被设计内绕过团队 ACL，向导须展示全量；
+                // L2 只展示 accessibleTeams 内团队（空 = 诚实空态）。
+                isL1={
+                  controllerAuth
+                    ? controllerAuth.admin ||
+                      controllerAuth.state === "matrix_l1"
+                    : false
+                }
                 config={config}
                 workflowEvents={workflowEvents}
                 workerTree={workerTree}
-                // 首页是 chat tab 之外：点房间必须 setTab("chat")+openRoom
+                // 首页是项目页之外：点房间必须切「项目」tab+openRoom
                 //（与通知中心 handleGotoRoom 同模式，跳转修复）。
                 // 回调 prop 稳定化引用。
                 onOpenRoom={handleHomeOpenRoom}
                 onGotoTab={handleGotoTab}
-                // 首页 SGLang 卡「去集群」→ 管理页集群管理域（一次性 section 深链）。
+                onWorkflowOverview={() => setWfOverviewOpen(true)}
                 onGotoCluster={() => requestManageSection("cluster")}
                 managers={adminData?.managers}
                 onDm={handleDmStable}
                 treeSource={treeSource}
                 inboxUnread={inboxUnread}
+                knowledgeAvailable={
+                  !isManageSectionHiddenByCapabilities(
+                    "knowledge",
+                    controllerCapabilities,
+                  )
+                }
                 onGlobalSearch={openGlobalSearch}
               />
             ),
           },
-          {
-            key: "chat",
-            label: <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><MessageIcon size={15} /> {tr("聊天")}</span>,
-            children: chatTabChildren,
-          },
+          { key: "projects", label: tr("项目"), children: projectTabChildren },
+          { key: "team", label: tr("管理"), children: teamTabChildren },
+          ...(isTopLevelTabHiddenByCapabilities("join", controllerCapabilities)
+            ? []
+            : [
+                {
+                  key: "join",
+                  label: tr("接入/纳管"),
+                  children: <JoinSection />,
+                },
+              ]),
           {
             key: "inbox",
             label: (
@@ -1341,164 +2011,75 @@ export default function WorkbenchPage() {
             children: (
               <NotificationCenter
                 onUnreadCount={setInboxUnread}
-                // 回调 prop 稳定化引用。
                 onGotoApprovals={gotoApprovals}
                 onGotoRoom={handleGotoRoom}
                 refreshTick={notifyTick}
-                // 邀请区数据 + 跳团队概览（邀请接受/拒绝
-                // UI 在那里；chat tab 需无激活房间才显示 TeamOverview）。
-                invites={invites}
-                onGotoInvites={gotoInvites}
-                // 待处理子页签（10/26 原顶层「待决策」tab 并入；P0 人工介入
-                // 闭环后三源统一池）——数据/弹窗/刷新链路仍在本层（全局弹窗），
+                // 邀请：只传有归属的（已归属项目房间 / 初始团队群），
+                // 未归属邀请不渲染、只上报计数（用户硬规则）。
+                invites={inviteAttribution.visible}
+                hiddenInvitesCount={inviteAttribution.hidden.length}
+                onInviteSettled={handleInviteSettled}
                 // 子页签状态持久化刷新后保持。
                 attention={attention}
                 attentionSubTab={attentionSubTab}
                 onAttentionSubTabChange={setAttentionSubTab}
                 onOpenAttentionItem={openAttentionByItem}
                 onRefreshAttention={() => void refreshAttention(true)}
-                // 三源统一口径（与顶栏 banner 同一 selector——数字必相等）。
                 tally={pendingTally}
-                // interrupt 项「去项目」→ 工作流 tab 打开对应项目。
-                onOpenProject={handleOpenProject}
+                onOpenProject={openProject}
               />
             ),
           },
-          {
-            key: "workflow",
-            label: <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><TopologyIcon size={15} /> {tr("工作流")}</span>,
-            children: (
-              <WorkflowBoard
-                events={workflowEvents}
-                loading={workflowLoading}
-                // 回调 prop 稳定化引用。
-                onRefresh={handleWfRefresh}
-                highlightRunId={selectedRunId}
-                source={workflowSource}
-                failReason={workflowFailReason}
-                failDetail={workflowFailDetail}
-                view={wfMem.view as WfView}
-                onViewChange={handleWfViewChange}
-                topoRun={wfMem.topoRun}
-                onTopoRunChange={handleWfTopoRunChange}
-                onGotoRoom={handleGotoRoom}
-              />
-            ),
-          },
-          {
-            key: "artifacts",
-            label: <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BoxIcon size={15} /> {tr("产物")}</span>,
-            children: <Artifacts rooms={rooms} />,
-          },
-          {
-            key: "team",
-            // 👷 → 双人重叠图标（与横排 tab 同源）。
-            label: (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <TeamIcon size={15} /> {tr("管理")}
-              </span>
-            ),
-            children: (
-              <ManagePage
-                teams={workerTree}
-                admin={adminData}
-                treeLoading={spawnLoading}
-                adminLoading={adminLoading}
-                adminFailCount={adminFailCount}
-                /* 参数透传：` =>` 会吃掉 30s 自动刷新的 silent；
- 直接透传稳定 useCallback 原引用
- （签名含 silent，等价于原内联箭头）。 */
-                onRefreshTree={refreshTree}
-                onRefreshAdmin={refreshAdmin}
-                onDm={handleDmStable}
-                /* L1 只读 Alert「去设置」跳配置页 */
-                onOpenSettings={gotoSettings}
-                hasToken={isAdmin}
-                activeRef={teamActiveRef}
-                treeSource={treeSource}
-                workerSessionByName={workerSessionStates.byName}
-                myUserId={config?.matrix?.user_id || ""}
-                /* L1 走 Controller token（config 或 env）且未配 admin 账号密码 = 无 Higress Console 会话 */
-                l1TokenMode={isAdmin && !config?.admin_username}
-                /* 成员头像源（team.room_id → 房间成员 mxc 头像）+ 待决策徽章（room 维度） */
-                rooms={rooms}
-                attentionPendingByRoom={
-                  attention?.deployed ? attentionPendingByRoom : undefined
-                }
-                /* Dashboard 地址 → Worker 详情「打开 Tracing」跳转（空=隐藏） */
-                dashboardUrl={config?.dashboard_url || ""}
-                /* 一次性 section 深链（首页「去集群」等入口） */
-                sectionRequest={manageSectionReq}
-                onSectionRequestConsumed={clearManageSectionReq}
-              />
-            ),
-          },
-          {
-            key: "knowledge",
-            label: <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><NotesIcon size={15} /> {tr("知识库")}</span>,
-            children: <KnowledgeBase refreshTick={knowledgeTick} />,
-          },
-          {
-            key: "selfcheck",
-            label: <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><SearchIcon size={15} /> {tr("自检")}</span>,
-            children: (
-              <SelfCheckTab
-                config={config}
-                // 内联对象字面量 → useMemo 稳定引用。
-                layout={selfCheckLayout}
-              />
-            ),
-          },
-          {
-            key: "models",
-            label: <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BrainIcon size={15} /> {tr("模型")}</span>,
-            children: <ModelsTab />,
-          },
-          {
-            key: "settings",
-            label: <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><SettingsIcon size={15} /> {tr("配置")}</span>,
-            children: (
-              <SettingsTab
-                onLoginSuccess={onLoginSuccess}
-                config={config}
-                configLoadState={configLoadState}
-                onRetryConfig={handleConfigRetry}
-                // 回调 prop 稳定化引用。
-                onConfigChange={handleConfigChange}
-                chatForceWide={chatForceWide}
-                onChatForceWideChange={setChatForceWidePersist}
-                sseState={sseState}
-              />
-            ),
-          },
-        ]
-          // 与侧栏同门控——非管理员无「模型」页。
-          .filter((it) => it.key !== "models" || isAdmin)}
+        ]}
       />
+
       </div>
       {/* 跨房间消息搜索：点击结果 → 打开房间 + 定位事件；
- ：群名搜索（微信式）→ 点击直达房间 */}
+：群名搜索（微信式）→ 点击直达房间 */}
       <MessageSearch
         open={globalSearchOpen}
-        // props 全稳定引用（memo bail out）。
         onClose={handleGlobalSearchClose}
         onOpenRoom={handleGlobalSearchOpenRoom}
         rooms={rooms}
         onOpenRoomOnly={handleGlobalSearchOpenRoomOnly}
       />
-      {/* 全局命令面板（⌘K / 顶栏搜索框）：人员 / 团队 / Worker / 项目 /
-          文件跨资源跳转；数据首次打开才取（60s 缓存、失败静默）。 */}
       <CommandPalette
         open={paletteOpen}
         onClose={closePalette}
         myUserId={config?.matrix?.user_id || ""}
+        l2Scoped={controllerAuth?.state === "matrix_scoped"}
         onGotoTab={handleGotoTab}
         onOpenManage={requestManageSection}
-        onOpenProject={handleOpenProject}
+        onOpenProject={openProject}
       />
-      {/* 项目文件面板（产物端点 版：任务结果/任务书/交付物） */}
- {/* 项目文件 Drawer 标题带文件夹 SVG；
- 面板内不再重复「项目文件」标题行。 */}
+      <WorkflowOverviewDrawer
+        open={wfOverviewOpen}
+        onClose={() => setWfOverviewOpen(false)}
+        events={workflowEvents}
+        onOpenProject={(runId) => openProject(runId)}
+        onOpenRoom={(roomId) => handleGotoRoom(roomId)}
+      />
+      {/* beta9.113：任务看板 = 底部上拉抽屉（dashboard 口径看板卡 UI）。 */}
+      <antd.Drawer
+        placement="bottom"
+        height="88vh"
+        open={taskBoardOpen}
+        onClose={() => setTaskBoardOpen(false)}
+        title={
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <TargetIcon size={14} /> {tr("任务看板")}
+          </span>
+        }
+        styles={{ body: { padding: 0, display: "flex", flexDirection: "column" } }}
+        extra={
+          <antd.Button size="small" onClick={() => setTaskBoardOpen(false)}>
+            {tr("关闭")}
+          </antd.Button>
+        }
+        destroyOnClose
+      >
+        {boardTabChildren}
+      </antd.Drawer>
       <antd.Drawer
         title={
           <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
@@ -1520,7 +2101,7 @@ export default function WorkbenchPage() {
           → agent 上下文完整 session）。兄弟视图：SSE tick 只刷新此抽屉，
           不重渲聊天整树；切离 chat tab 即随门控消失（与挂载于聊天区时
           的卸载语义一致）。 */}
-      {tab === "chat" && chatsWorker ? (
+      {tab === "projects" && chatsWorker ? (
         // QwenPaw 会话口径五列表需要更宽（560→620）。
         <antd.Drawer
           open
@@ -1536,8 +2117,6 @@ export default function WorkbenchPage() {
           />
         </antd.Drawer>
       ) : null}
-      {/* attention 决策弹窗（全局：通知页「待决策」子页面板「回答」打开；
-          一次一条、可上/下条；成功提交 → 静默刷新聚合 + 关闭） */}
       <AttentionDecisionModal
         open={attentionOpen}
         items={attentionPending}
@@ -1546,10 +2125,28 @@ export default function WorkbenchPage() {
         onClose={() => setAttentionOpen(false)}
         onAnswered={() => void refreshAttention(false)}
       />
-      {/* R2：≤600px 底部固定快捷条（文件/工作流/消息/设置），桌面不渲染。 */}
+      {selectedProjectEv ? (
+        <ProjectMembersModal
+          open={projectMembersOpen}
+          projectId={selectedProjectEv.runId}
+          projectTitle={selectedProjectEv.title || selectedProjectEv.runId}
+          onClose={() => setProjectMembersOpen(false)}
+          onProjectLeft={() => {
+            setSelProject("");
+            setProjectMembersOpen(false);
+            void refreshWorkflow(true);
+          }}
+          {...projectMembersContext}
+        />
+      ) : null}
       <MobileQuickBar
         visible={quickBarVisible}
         tab={tab}
+        hiddenKeys={
+          isTopLevelTabHiddenByCapabilities("join", controllerCapabilities)
+            ? ["join"]
+            : undefined
+        }
         onSelect={handleQuickBarSelect}
       />
     </main>

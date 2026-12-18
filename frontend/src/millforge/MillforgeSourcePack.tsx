@@ -1,4 +1,4 @@
-// 千锻源切换 + pack 选择（任务书 A + B2）——内嵌建队表单/「千锻注入」
+// 千锻源切换 + pack 选择（ + B2）——内嵌建队表单/「千锻注入」
 // 对话框共用。Segmented（GitHub/GitCode/自定义，自定义才显 URL 输入）+
 // 派生 resolved_url + 「导入 / 更新」（POST /millforge/import，ref 默认
 // main）；切换即 PUT /millforge/source 持久化；无 pack → 就地引导导入。

@@ -79,7 +79,7 @@ t,
                     model <CloseIcon size={10} style={{ color: "#f5222d" }} /> {tr("期望")} {r.sentModel}，CRD={r.crdModel}
                   </span>
                 ) : (
-                  `model … 已提交 ${r.sentModel}（CRD 尚未回读）`
+                  tr("model … 已提交 {m}（CRD 尚未回读）", { m: r.sentModel })
                 )
               ) : (
                 <>
@@ -99,9 +99,9 @@ t,
         ))}
       </div>
       <div style={{ marginTop: 8, fontSize: 11, color: t.textSecondary, lineHeight: 1.8 }}>
-        ◌ LLM 冒烟（网关实弹）：{tr("当前版本暂不支持（插件无网关 key 通道，待上游 API）")}
+        {tr("◌ LLM 冒烟（网关实弹）：")}{tr("当前版本暂不支持（插件无网关 key 通道，待上游 API）")}
         <br />
-        ◌ SOUL stub 检查（容器内行数）：{tr("当前版本暂不支持（无容器通道；创建后请到团队房间发一条消息验证 Worker 应答）")}
+        {tr("◌ SOUL stub 检查（容器内行数）：")}{tr("当前版本暂不支持（无容器通道；创建后请到团队房间发一条消息验证 Worker 应答）")}
       </div>
     </div>
   ) : null;

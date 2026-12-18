@@ -76,6 +76,10 @@ export interface RoomChatMessageRowProps {
   onOpenProject?: (runId: string) => void;
   onWorkflowIntervened?: () => void;
   onRedact?: (eventId: string) => Promise<void> | void;
+  /** OPT-4（.271）：失败消息出口——按原 body 重发。 */
+  onRetryFailed?: (msg: RoomMessage) => Promise<void> | void;
+  /** OPT-4（.271）：失败消息出口——移除（屏幕 + 模块级缓存）。 */
+  onRemoveFailed?: (msg: RoomMessage) => Promise<void> | void;
   onLoadOriginal?: (eventId: string) => Promise<"found" | "exhausted" | "cancelled">;
   setHoveredId: ReactNS.Dispatch<ReactNS.SetStateAction<string | null>>;
   hoverTimerRef: ReactNS.MutableRefObject<number | null>;
@@ -129,6 +133,8 @@ function RoomChatMessageRow(props: RoomChatMessageRowProps) {
     onOpenProject,
     onWorkflowIntervened,
     onRedact,
+    onRetryFailed,
+    onRemoveFailed,
     onLoadOriginal,
     setHoveredId,
     hoverTimerRef,
@@ -322,6 +328,60 @@ function RoomChatMessageRow(props: RoomChatMessageRowProps) {
                   setDraft={setDraft}
                   composerRef={composerRef}
                 />
+              ) : hovered && msg.failed && onRetryFailed && onRemoveFailed ? (
+                // OPT-4（.271）：失败消息出口——旧行为 failed 行被操作条
+                // 显式排除且全链路无 retry handler（红「!」纯展示，失败
+                // 消息永久滞留）。重发 = 移除 failed 条目后按原 body 走
+                // handleSend 乐观路径；移除 = 屏幕 + 模块级缓存清掉。
+                <div
+                  style={{
+                    position: "absolute",
+                    top: -14,
+                    [mine ? "right" : "left"]: 6,
+                    zIndex: 5,
+                    display: "grid",
+                    gap: 2,
+                    background: t.popoverBg,
+                    border: `1px solid ${t.border}`,
+                    borderRadius: 8,
+                    boxShadow: "0 2px 8px rgba(0,0,0,0.12)",
+                    padding: "3px 4px",
+                  }}
+                >
+                  <button
+                    type="button"
+                    aria-label={tr("重发失败消息")}
+                    onClick={() => void onRetryFailed(msg)}
+                    style={{
+                      border: "none",
+                      background: "transparent",
+                      color: "var(--app-accent, #FF7F16)",
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: "pointer",
+                      padding: "2px 6px",
+                      borderRadius: 4,
+                    }}
+                  >
+                    {tr("重发")}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={tr("移除失败消息")}
+                    onClick={() => void onRemoveFailed(msg)}
+                    style={{
+                      border: "none",
+                      background: "transparent",
+                      color: t.textSecondary,
+                      fontSize: 12,
+                      cursor: "pointer",
+                      padding: "2px 6px",
+                      borderRadius: 4,
+                    }}
+                  >
+                    {tr("移除")}
+                  </button>
+                </div>
               ) : null}
             </div>
           </div>

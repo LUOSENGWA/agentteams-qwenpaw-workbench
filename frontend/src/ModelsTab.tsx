@@ -1,16 +1,10 @@
-// （P7，「插件要加上和 dashboard 一样的模型
-// 配置页面」）：模型网关配置页（插件版，只读 v1）。
+// 模型网关配置页：读取/编辑 Higress LLM Provider 与 AI Route。
 //
-// 数据面双源（与 dashboard 「controller-first 只读降级」同语义）：
-// ① Higress Console 会话可用 → fetchGatewayAiRoutes/AiProviders 透传读
-// （alias 层完整：路由 predicate + 上游 modelMapping + providers）
-// ② 无会话 → fetchGatewayRouteCatalog（controller #1242 只读路由目录，
-// controller token 鉴权，L1-only）
-// ③ 旧 controller（404）→ 目录节隐藏 + 原因说明（版本门控，零报错）
-//
-// v1 只读：路由/提供商编辑（Console 写面透传）不在本版——写面依赖后端代理
-// 白名单扩展，另排（P7b 待）。页面价值 = 无 dashboard 时看模型网关
-// 实况 + Console 会话失效时的只读兜底（与 dashboard models-section 同）。
+// 读面：BFF 优先走 Controller 网关管理 API（`/api/v1/gateway/ai/*`，旧版
+// 回退 Higress Console 会话）；两者都不可用时降级到 Controller 的只读路由
+// 目录（#1242，L1）。未展示的字段在编辑时由 GatewayCreateModals 合并保留。
+// `fallbackConfigWritable=false` 时 Controller 会剥离 fallbackConfig，页面
+// 明确提示而不是假装可写。
 
 import type * as ReactNS from "react";
 
@@ -24,8 +18,12 @@ import {
 } from "./api";
 import { extractGatewayLists } from "./modelUnion";
 import type { AiRouteLite, LlmProviderLite } from "./modelCatalog";
+import {
+  providerEndpointSummary,
+  sanitizeProviderForDisplay,
+} from "./lib/gatewayModel";
 import { useThemeColors } from "./theme";
-import { useT } from "./i18n";
+import { useT, translate, getLang } from "./i18n";
 import {
   ProviderCreateModal,
   RouteCreateModal,
@@ -39,40 +37,74 @@ const React: typeof ReactNS = host.React;
 const antd = host.antd;
 
 type Source = "console" | "controller" | "none";
+type Backend = "controller" | "console" | "unknown";
 
 interface RouteRow {
   name: string;
   upstreams: string;
   aliases: string;
- /** P7b（全套抄 dashboard）：授权 consumer 与请求模型 alias 分列
- * （原先 controller 源把 allowedConsumers 填进 alias 列，语义错位）。 */
+  /** 授权 consumer 与请求模型 alias 分列。 */
   consumers: string;
-  /** console 源的 Console 原始记录（编辑预填全字段用；controller 源无）。 */
+  path: string;
+  modelPredicates: string;
+  fallback: string;
+  /** 网关原始记录（编辑预填全字段 + 只读详情用；只读目录源无）。 */
   rec?: RouteEditSource;
 }
 
+// alias 列的「按路由匹配」标记：生成（routeRowOf）与过滤（可请求模型全集）
+// 必须同串——抽常量防止两端漂移。展示走 tr() 翻译（见列 render）。
+const ROUTE_MATCH_MARK = "（按路由匹配）";
+
+// Upstream provider weight line: EN face uses halfwidth parens + space, zh face uses fullwidth parens
+// (defect #26: hardcoded fullwidth parens inside JSX/data strings leaking onto the EN face).
+const fmtUpstream = (u: { provider: string; weight?: number | null }): string =>
+  u.weight != null
+    ? getLang() === "en"
+      ? `${u.provider} (${u.weight}%)`
+      : `${u.provider}（${u.weight}%）`
+    : u.provider;
+
 function routeRowOf(r: AiRouteLite): RouteRow {
   const ups = (r.upstreams || [])
-    .map((u) => (u.weight != null ? `${u.provider}（${u.weight}%）` : u.provider))
+    .map((u) => fmtUpstream(u))
     .join("、");
- // （P7）：preds 原先是 join("、") 后的字符串，下面
+ //：preds 原先是 join("、") 后的字符串，下面
   // [...preds] spread 字符串 = 逐字符拆开（"d、e、p、s、k、-"）。
   // 拆成 predsArr（数组）+ 显示串两段，spread 用数组。
   const predsArr = (r.modelPredicates || []).map(
-    (p) => `${p.matchType === "PRE" ? "前缀:" : ""}${String(p.matchValue)}`,
+    (p) => `${p.matchType === "PRE" ? translate("前缀:") : ""}${String(p.matchValue)}`,
   );
   const preds = predsArr.join("、");
   const mappingKeys = (r.upstreams || [])
     .flatMap((u) => Object.keys(u.modelMapping ?? {}))
     .filter((k) => k && !k.includes("*"));
   const aliasSet = [...new Set([...mappingKeys, ...predsArr])];
+  const consumers = [
+    ...new Set([
+      ...(r.allowedConsumers || []),
+      ...(r.authConfig?.allowedConsumers || []),
+    ]),
+  ]
+    .map((c) => c.replace(/^@/, ""))
+    .join("、");
+  const fallback = r.fallbackConfig?.enabled
+    ? (r.fallbackConfig.upstreams || [])
+        .map((u) => u.provider || "")
+        .filter(Boolean)
+        .join(" → ") || translate("已启用")
+    : "—";
+  const path = r.pathPredicate
+    ? `${r.pathPredicate.matchType || "PRE"} ｜ ${String(r.pathPredicate.matchValue ?? "—")}`
+    : "—";
   return {
     name: r.name,
     upstreams: ups || "—",
-    aliases: aliasSet.join("、") || (preds ? "（按路由匹配）" : "—"),
-    consumers: (r.allowedConsumers || [])
-      .map((c) => c.replace(/^@/, ""))
-      .join("、") || "—",
+    aliases: aliasSet.join("、") || (preds ? ROUTE_MATCH_MARK : "—"),
+    consumers: consumers || "—",
+    path,
+    modelPredicates: preds || "—",
+    fallback,
   };
 }
 
@@ -81,14 +113,31 @@ function providerRowName(p: LlmProviderLite): string {
     | Record<string, string>
     | undefined;
   const keys = mapping ? Object.keys(mapping).filter((k) => !k.includes("*")) : [];
-  return keys.length ? `${p.name}（${keys.length} 映射）` : p.name;
+  return keys.length
+    ? translate("{n}（{m} 映射）", { n: p.name, m: keys.length })
+    : p.name;
 }
+
+const DETAIL_PRE: ReactNS.CSSProperties = {
+  margin: 0,
+  fontSize: 11,
+  lineHeight: 1.5,
+  maxHeight: 260,
+  overflow: "auto",
+  whiteSpace: "pre-wrap",
+  wordBreak: "break-all",
+  fontFamily: "monospace",
+};
 
 function ModelsTab() {
   const t = useThemeColors();
   const tr = useT();
   const [loading, setLoading] = React.useState(false);
   const [source, setSource] = React.useState<Source>("none");
+  const [backend, setBackend] = React.useState<Backend>("unknown");
+  const [fallbackConfigWritable, setFallbackConfigWritable] = React.useState<
+    boolean | undefined
+  >(undefined);
   const [consoleRoutes, setConsoleRoutes] = React.useState<AiRouteLite[]>([]);
   const [consoleProviders, setConsoleProviders] = React.useState<
     LlmProviderLite[]
@@ -97,8 +146,7 @@ function ModelsTab() {
   const [note, setNote] = React.useState("");
   const [providerOpen, setProviderOpen] = React.useState(false);
   const [routeOpen, setRouteOpen] = React.useState(false);
-  // 编辑入口（Console 源才有写面）——initial=Console 原始
-  // 记录（全字段预填）；null=创建模式。
+  // 编辑入口（有写面时）——initial=网关原始记录（全字段预填）；null=创建模式。
   const [editingProvider, setEditingProvider] = React.useState<
     ProviderEditSource | null
   >(null);
@@ -157,20 +205,26 @@ function ModelsTab() {
         fetchGatewayAiProviders(force),
       ]);
       if (routes.available && providers.available) {
-        const { routesList, providersList } = extractGatewayLists(
-          routes.data,
-          providers.data,
-        );
+        const { routesList, providersList, fallbackConfigWritable: fallbackWritable } =
+          extractGatewayLists(routes.data, providers.data);
         setConsoleRoutes(routesList);
         setConsoleProviders(providersList);
         setSource("console");
+        setBackend(
+          routes.source === "controller" || routes.source === "console"
+            ? routes.source
+            : "unknown",
+        );
+        setFallbackConfigWritable(fallbackWritable);
         setCatalog(null);
         return;
       }
-      // Console 会话不可用（token 模式 / 会话失效）→ controller 只读目录降级。
+      // 网关管理面不可用（无 controller 管理权限且无 Console 会话）→ controller 只读目录降级。
       const cat = await fetchGatewayRouteCatalog();
       setCatalog(cat);
       setSource("controller");
+      setBackend("unknown");
+      setFallbackConfigWritable(undefined);
       setConsoleRoutes([]);
       setConsoleProviders([]);
       if (!cat.routes || cat.routes.length === 0) {
@@ -179,24 +233,34 @@ function ModelsTab() {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (msg.includes("403")) {
-        // L2 会话：#1242 只读目录仅 L1 可读。
+        // #1242 只读目录仅 L1 可读：模型域对 L2 已整体隐藏（ManageRail
+        // adminOnly + ManagePage 域守卫），此分支只兜底竞态/深链——
+        // 显中性空态（复用既有「数据不可用」键），不再显 L1 提示（0.5.1-beta1.3）。
         setSource("none");
-        setNote(tr("仅 L1 管理员可查看只读路由目录（当前会话无权限）"));
+        setBackend("unknown");
+        setFallbackConfigWritable(undefined);
+        setNote(tr("数据不可用"));
       } else if (msg.includes("404")) {
         // 旧 controller（#1242 未部署）/ Console 均不可用。
         setSource("none");
+        setBackend("unknown");
+        setFallbackConfigWritable(undefined);
         setNote(
-          tr("模型网关数据不可用——Console 会话未配置且 Controller 版本过旧（需含 #1242 路由目录端点）"),
+          tr("模型网关数据不可用——网关管理凭据未配置且 Controller 版本过旧（需含 #1242 路由目录端点）"),
         );
       } else if (/HTTP 5\d{2}/.test(msg)) {
         // 5xx（如 501=controller 网关后端未配置 / 502=Console 不可达）——
         // 服务端问题，给可操作提示，不显原始错误噪音。
         setSource("none");
+        setBackend("unknown");
+        setFallbackConfigWritable(undefined);
         setNote(
           tr("模型网关数据暂不可用（Controller 返回 5xx）——请检查 Controller 的网关后端配置（Higress Console 可达性与凭据），稍后重试"),
         );
       } else {
         setSource("none");
+        setBackend("unknown");
+        setFallbackConfigWritable(undefined);
         setNote(msg);
       }
     } finally {
@@ -212,25 +276,28 @@ function ModelsTab() {
     source === "console"
       ? consoleRoutes.map((rec) => ({
           ...routeRowOf(rec),
-          // console 源=Console 原始记录（runtime 全字段；lite 类型是其子集）。
-          rec: rec as unknown as RouteEditSource,
+          // 网关管理面原始记录（全字段；编辑与只读详情均用此记录）。
+          rec,
         }))
       : (catalog?.routes || []).map((r) => ({
           name: r.name,
           upstreams: (r.upstreams || [])
-            .map((u) =>
-              u.weight != null ? `${u.provider}（${u.weight}%）` : u.provider,
-            )
+            .map((u) => fmtUpstream(u))
             .join("、") || "—",
           // controller 源（#1242 目录）无 predicate/modelMapping → alias 不可知。
           aliases: "—（目录源无 alias 数据）",
           consumers: (r.allowedConsumers || [])
             .map((c) => c.replace(/^@/, ""))
             .join("、") || "—",
+          path: "—",
+          modelPredicates: "—",
+          fallback: "—",
         }));
 
   const routeColumns = [
     { title: tr("路由"), dataIndex: "name", key: "name" },
+    { title: tr("路径匹配"), dataIndex: "path", key: "path" },
+    { title: tr("模型匹配"), dataIndex: "modelPredicates", key: "modelPredicates" },
     {
       title:
         source === "controller" ? tr("上游提供商") : tr("上游提供商（权重）"),
@@ -238,14 +305,16 @@ function ModelsTab() {
       key: "upstreams",
     },
     {
- // P7a：alias 逐字拆开 bug 修后，本列正常显示请求模型别名。
+      // P7a：alias 逐字拆开 bug 修后，本列正常显示请求模型别名。
+      // 展示位 tr()：标记串/目录源兜底串命中词典，普通 alias 名原样回退。
       title: tr("请求模型（alias）"),
       dataIndex: "aliases",
       key: "aliases",
+      render: (v: string) => tr(v),
     },
     { title: tr("授权 Consumer"), dataIndex: "consumers", key: "consumers" },
-    // 编辑/删除（仅 Console 源=有写面；controller 只读目录
-    // 无原始记录，不显入口）。
+    { title: tr("降级策略"), dataIndex: "fallback", key: "fallback" },
+    // 编辑/删除（有网关写面时；controller 只读目录无原始记录，不显入口）。
     ...(source === "console"
       ? [
           {
@@ -275,7 +344,7 @@ function ModelsTab() {
   ];
 
   return (
-    <div style={{ padding: 16, maxWidth: 1000 }}>
+    <div style={{ padding: 16, maxWidth: 1180 }}>
       <div
         style={{
           display: "flex",
@@ -290,12 +359,21 @@ function ModelsTab() {
         </antd.Typography.Title>
         <antd.Tag color={source === "console" ? "blue" : "orange"}>
           {source === "console"
-            ? tr("Higress Console（透传）")
+            ? backend === "controller"
+              ? tr("Controller 网关管理 API（读写）")
+              : backend === "console"
+                ? tr("Higress Console（透传）")
+                : tr("网关管理（读写）")
             : source === "controller"
               ? tr("Controller 只读目录（#1242）")
               : tr("数据不可用")}
         </antd.Tag>
         <antd.Tag>{source === "console" ? tr("读写") : tr("只读")}</antd.Tag>
+        {source === "console" && typeof fallbackConfigWritable === "boolean" ? (
+          <antd.Tag color={fallbackConfigWritable ? "green" : "orange"}>
+            {fallbackConfigWritable ? tr("降级配置可写") : tr("降级配置只读")}
+          </antd.Tag>
+        ) : null}
         <antd.Button size="small" onClick={() => void load(true)} loading={loading}>
           {tr("刷新")}
         </antd.Button>
@@ -315,21 +393,31 @@ function ModelsTab() {
         ) : null}
       </div>
 
-      {/* 写面提示按数据源区分（console=全功能透传；
- controller=只读，编辑/删除需 Console 会话）。 */}
+      {/* 写面提示按真实数据源区分（Controller 网关管理 API 或 Console 会话；
+ controller 只读路由目录无写面）。 */}
       {source === "console" ? (
         <antd.Alert
           type="info"
           showIcon
           style={{ marginBottom: 14 }}
-          message={tr("添加/编辑/删除经 Console 会话透传到 Higress Console（与 dashboard 模型管理面同款端点）")}
+          message={tr("添加/编辑/删除经网关管理面透传到 Higress（Controller 网关管理 API 优先，旧版回退 Higress Console 会话）")}
         />
       ) : source === "controller" ? (
         <antd.Alert
           type="warning"
           showIcon
           style={{ marginBottom: 14 }}
-          message={tr("当前为只读——编辑/删除需管理员账号密码验证（Console 会话）后开放")}
+          message={tr("当前数据来自 Controller 只读路由目录；编辑/删除需要可用的 Controller 网关管理权限或 Higress Console 会话")}
+        />
+      ) : null}
+      {source === "console" &&
+      fallbackConfigWritable === false &&
+      consoleRoutes.some((r) => r.fallbackConfig?.enabled) ? (
+        <antd.Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 14 }}
+          message={tr("Controller 未开放降级配置写入（AGENTTEAMS_HIGRESS_FALLBACK_CONFIG_WRITE_ENABLED）；编辑并保存路由会移除现有 fallbackConfig。")}
         />
       ) : null}
 
@@ -359,9 +447,16 @@ function ModelsTab() {
             columns={routeColumns}
             dataSource={routeRows}
             pagination={routeRows.length > 10 ? { pageSize: 10 } : false}
-            // 5 列自然宽 > 窄容器 → 表内横滚（设计内，同 .wb-table-fade-r 档）。
-            scroll={{ x: 640 }}
+            // 列多 → 表内横滚（设计内，同 .wb-table-fade-r 档）。
+            scroll={{ x: 1000 }}
             locale={{ emptyText: tr("暂无 AI 路由") }}
+            expandable={{
+              rowExpandable: (row: RouteRow) => !!row.rec,
+              expandedRowRender: (row: RouteRow) =>
+                row.rec ? (
+                  <pre style={DETAIL_PRE}>{JSON.stringify(row.rec, null, 2)}</pre>
+                ) : null,
+            }}
           />
           {source === "console" ? (
             <>
@@ -373,7 +468,7 @@ function ModelsTab() {
                   r.aliases
                     .split("、")
                     .map((a) => a.trim())
-                    .filter((a) => a && a !== "（按路由匹配）"),
+                    .filter((a) => a && a !== ROUTE_MATCH_MARK),
                 ))].sort();
                 if (all.length === 0) return null;
                 return (
@@ -410,7 +505,29 @@ function ModelsTab() {
                     render: (_: unknown, p: LlmProviderLite) => providerRowName(p),
                   },
                   {
-                    // 编辑/删除（console 源=有写面）。
+                    title: tr("类型"),
+                    key: "type",
+                    render: (_: unknown, p: LlmProviderLite) => p.type || "—",
+                  },
+                  {
+                    title: tr("协议"),
+                    key: "protocol",
+                    render: (_: unknown, p: LlmProviderLite) => p.protocol || "—",
+                  },
+                  {
+                    title: tr("端点"),
+                    key: "endpoint",
+                    render: (_: unknown, p: LlmProviderLite) =>
+                      providerEndpointSummary(p.type || "", p.rawConfigs) || "—",
+                  },
+                  {
+                    title: tr("凭据"),
+                    key: "credentials",
+                    render: (_: unknown, p: LlmProviderLite) =>
+                      typeof p.tokenCount === "number" ? String(p.tokenCount) : "—",
+                  },
+                  {
+                    // 编辑/删除（有网关写面时）。
                     title: tr("操作"),
                     key: "ops",
                     width: 140,
@@ -438,6 +555,14 @@ function ModelsTab() {
                 ]}
                 dataSource={consoleProviders}
                 pagination={consoleProviders.length > 10 ? { pageSize: 10 } : false}
+                scroll={{ x: 900 }}
+                expandable={{
+                  expandedRowRender: (p: LlmProviderLite) => (
+                    <pre style={DETAIL_PRE}>
+                      {JSON.stringify(sanitizeProviderForDisplay(p), null, 2)}
+                    </pre>
+                  ),
+                }}
                 locale={{ emptyText: tr("暂无 Provider") }}
               />
             </>
@@ -464,6 +589,7 @@ function ModelsTab() {
         }}
         providerNames={consoleProviders.map((p) => p.name)}
         initial={editingRoute}
+        fallbackConfigWritable={fallbackConfigWritable}
       />
       {/* 主题引用保留（表格外框与页面底色一致）——防 t 未用告警。 */}
       <div style={{ display: "none", background: t.bg }} />

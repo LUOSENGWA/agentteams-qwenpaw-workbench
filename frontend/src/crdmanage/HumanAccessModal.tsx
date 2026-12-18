@@ -18,6 +18,7 @@ import {
 import type { ThemeColors } from "../theme";
 import { copyText } from "../util";
 import type { TrFn } from "./types";
+import { translate } from "../i18n";
 import LevelHelp from "./LevelHelp";
 
 const host = window.QwenPaw.host;
@@ -56,8 +57,8 @@ function buildMergePatchCmd(name: string, d: AccessDraft): string {
     },
   });
   return [
-    "# 在运行 agentteams-controller 的宿主机执行",
-    "# 生效：reconcile 周期（约 5 分钟）内把此人拉入/移出团队房间",
+    translate("# 在运行 agentteams-controller 的宿主机执行"),
+    translate("# 生效：reconcile 周期（约 5 分钟）内把此人拉入/移出团队房间"),
     "docker exec agentteams-controller sh -c '",
     "TOKEN=$(cut -d, -f1 /data/agentteams-controller/pki/token.csv)",
     `curl -sk -X PATCH "https://127.0.0.1:6443/apis/agentteams.io/v1beta1/namespaces/default/humans/${name}" \\`,

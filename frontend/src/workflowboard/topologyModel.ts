@@ -1,0 +1,365 @@
+// 拓扑派生模型：三级图（项目总图 / 子项目图 / 项目群）的纯数据装配 + 分层布局。
+// 输入 = 现有 API 形状（WorkflowEvent / TaskDetail / WorkflowNode），不新增端点；
+// 真实 nodes/edges 存在时由调用方走 DagTopo，本模型只服务派生面。
+import type { WorkflowEvent } from "../api/domains/workflow";
+import { translate } from "../i18n";
+
+export type TopoLevel = "portfolio" | "project" | "group";
+export type TopoNodeKind = "team" | "project" | "task" | "executor" | "room";
+
+export type TopoStatusCounts = {
+  running: number;
+  blocked: number;
+  done: number;
+  planned: number;
+  total: number;
+};
+
+export type TopoNode = {
+  id: string;
+  kind: TopoNodeKind;
+  label: string;
+  sub?: string;
+  status: string;
+  counts?: TopoStatusCounts;
+  teamId?: string;
+  projectId?: string;
+  taskId?: string;
+  /** beta9.48 T3（D2，LangGraph runtime-aware 最小对应）：执行中任务
+   * （assigned/running/active/executing）= 激活态描边「执行当前在哪」。 */
+  active?: boolean;
+  /** beta9.48 T3（D2，dashboard 卡住节点原义）：blocked/failed 或
+   * assigned + 租约已过期 = 红点徽标。 */
+  stuck?: boolean;
+  /** beta9.49（指令②房间归属上图面）：任务房 Matrix 房间 id（TaskDetail.room_id
+   * 正源 = 权威 /rooms 端点绑定 > metadata_json 三源 fallback；无 = 不渲染）。 */
+  roomId?: string;
+  /** beta9.49：任务房显示名（权威端点 title；缺 = 用房间 id 本地部分）。 */
+  roomTitle?: string;
+};
+
+export type TopoEdge = {
+  id: string;
+  from: string;
+  to: string;
+  kind: "belongs" | "depends" | "executes";
+};
+
+export type TopoGraph = {
+  level: TopoLevel;
+  nodes: TopoNode[];
+  edges: TopoEdge[];
+};
+
+/** 状态归类（与看板 9 态口径对齐；未知归 planned）。 */
+export function classifyStatus(status?: string): keyof Omit<TopoStatusCounts, "total"> {
+  const s = (status || "").toLowerCase();
+  if (s.indexOf("block") >= 0 || s.indexOf("paused") >= 0 || s.indexOf("fail") >= 0 || s.indexOf("cancel") >= 0) return "blocked";
+  if (s.indexOf("complet") >= 0 || s.indexOf("done") >= 0 || s.indexOf("merged") >= 0 || s.indexOf("success") >= 0) return "done";
+  if (s.indexOf("run") >= 0 || s.indexOf("progress") >= 0 || s.indexOf("active") >= 0 || s.indexOf("execut") >= 0 || s.indexOf("assign") >= 0) return "running";
+  return "planned";
+}
+
+function emptyCounts(): TopoStatusCounts {
+  return { running: 0, blocked: 0, done: 0, planned: 0, total: 0 };
+}
+
+/** beta9.48 T3：卡住判定 = blocked/failed 关键词，或 assigned/running
+ * + 租约已过期。Go zero time（0001-01-01T00:00:00Z = lease_until 未设）
+ * 按「无租约」处理——2000-01-01 之前的时间戳视为未设，防误判全栈过期。 */
+const EPOCH_2000_MS = 946684800000;
+export function isStuckTask(
+  tk: { status?: string; lease_until?: string },
+): boolean {
+  const s = (tk.status || "").toLowerCase();
+  if (s.indexOf("block") >= 0 || s.indexOf("fail") >= 0) return true;
+  const lu = tk.lease_until || "";
+  const ts = Date.parse(lu);
+  if (
+    Number.isFinite(ts) &&
+    ts > EPOCH_2000_MS &&
+    ts < Date.now() &&
+    (s === "assigned" || s === "running" || s === "in_progress")
+  )
+    return true;
+  return false;
+}
+
+export function countsOfTasks(tasks: Array<{ status?: string }> | undefined): TopoStatusCounts {
+  const c = emptyCounts();
+  (tasks || []).forEach((tk) => {
+    const k = classifyStatus(tk.status);
+    c[k] += 1;
+    c.total += 1;
+  });
+  return c;
+}
+
+function mergeCounts(into: TopoStatusCounts, add: TopoStatusCounts): void {
+  into.running += add.running;
+  into.blocked += add.blocked;
+  into.done += add.done;
+  into.planned += add.planned;
+  into.total += add.total;
+}
+
+function teamLabel(teamId?: string): string {
+  return teamId || translate("未分团队");
+}
+
+/** 项目总图：团队分组 + 项目节点（counts = 该项目任务状态计数）。 */
+export function buildPortfolioGraph(events: WorkflowEvent[]): TopoGraph {
+  const nodes: TopoNode[] = [];
+  const edges: TopoEdge[] = [];
+  const teams = new Map<string, TopoNode>();
+  events.forEach((ev) => {
+    const tid = ev.team_id || "";
+    if (!teams.has(tid)) {
+      const tn: TopoNode = {
+        id: "team:" + tid,
+        kind: "team",
+        label: teamLabel(ev.team_id),
+        status: "active",
+        counts: emptyCounts(),
+      };
+      teams.set(tid, tn);
+      nodes.push(tn);
+    }
+    const counts = countsOfTasks(ev.taskDetails);
+    mergeCounts(teams.get(tid)!.counts!, counts);
+    const pid = "project:" + ev.runId;
+    nodes.push({
+      id: pid,
+      kind: "project",
+      label: ev.title || ev.runId,
+      sub: ev.room_name || ev.runId,
+      status: ev.status,
+      counts,
+      teamId: ev.team_id,
+      projectId: ev.runId,
+    });
+    edges.push({ id: tid + "->" + pid, from: "team:" + tid, to: pid, kind: "belongs" });
+  });
+  return { level: "portfolio", nodes, edges };
+}
+
+/** 项目房间图（Project room 聚合）：项目 → 房间（项目房/来源房/任务房）→ 任务。
+ * 与项目总图（团队→项目）和子项目图（项目→任务→执行者）三种聚合互补：
+ * 房间维度聚合任务房归属（TaskDetail.room_id/room_title），未绑定 = 未绑定房间。 */
+export function buildGroupGraph(events: WorkflowEvent[]): TopoGraph {
+  const nodes: TopoNode[] = [];
+  const edges: TopoEdge[] = [];
+  const seenRooms = new Set<string>();
+  events.forEach((ev) => {
+    const pid = "project:" + ev.runId;
+    nodes.push({
+      id: pid,
+      kind: "project",
+      label: ev.title || ev.runId,
+      sub: ev.room_name || ev.runId,
+      status: ev.status,
+      counts: countsOfTasks(ev.taskDetails),
+      teamId: ev.team_id,
+      projectId: ev.runId,
+    });
+    const addRoom = (rid: string, title?: string): string => {
+      const key = ev.runId + "|" + rid;
+      const nodeId = "room:" + key;
+      if (!seenRooms.has(key)) {
+        seenRooms.add(key);
+        nodes.push({
+          id: nodeId,
+          kind: "room",
+          label: title || rid,
+          sub: rid,
+          status: "active",
+          counts: emptyCounts(),
+          teamId: ev.team_id,
+          projectId: ev.runId,
+          roomId: rid === "unassigned" ? undefined : rid,
+        });
+        edges.push({ id: pid + "->" + nodeId, from: pid, to: nodeId, kind: "belongs" });
+      }
+      return nodeId;
+    };
+    if (ev.projectRoomId) addRoom(ev.projectRoomId, ev.title);
+    else if (ev.room_id) addRoom(ev.room_id, ev.room_name || ev.title);
+    (ev.taskDetails || []).forEach((tk) => {
+      const rid = tk.room_id || "unassigned";
+      const roomNode = addRoom(rid, rid === "unassigned" ? undefined : tk.room_title);
+      const taskNode = "task:" + tk.task_id;
+      nodes.push({
+        id: taskNode,
+        kind: "task",
+        label: tk.title || tk.task_id,
+        sub: tk.task_id,
+        status: tk.status || "planned",
+        taskId: tk.task_id,
+        projectId: ev.runId,
+        active: classifyStatus(tk.status) === "running",
+        stuck: isStuckTask(tk),
+        roomId: tk.room_id || undefined,
+        roomTitle: tk.room_title || undefined,
+      });
+      edges.push({ id: roomNode + "->" + taskNode, from: roomNode, to: taskNode, kind: "belongs" });
+    });
+  });
+  return { level: "group", nodes, edges };
+}
+
+/** 子项目图：项目 → 任务（状态着色）→ 执行者；有 depends_on 时叠加依赖边。 */
+export function buildProjectGraph(ev: WorkflowEvent): TopoGraph {
+  const nodes: TopoNode[] = [];
+  const edges: TopoEdge[] = [];
+  const rootId = "project:" + ev.runId;
+  nodes.push({
+    id: rootId,
+    kind: "project",
+    label: ev.title || ev.runId,
+    sub: ev.room_name || ev.runId,
+    status: ev.status,
+    counts: countsOfTasks(ev.taskDetails),
+    teamId: ev.team_id,
+    projectId: ev.runId,
+  });
+  const tasks = ev.taskDetails || [];
+  const executors = new Map<string, TopoNode>();
+  tasks.forEach((tk) => {
+    const taskNodeId = "task:" + tk.task_id;
+    nodes.push({
+      id: taskNodeId,
+      kind: "task",
+      label: tk.title || tk.task_id,
+      sub: tk.task_id,
+      status: tk.status || "planned",
+      taskId: tk.task_id,
+      projectId: ev.runId,
+      // beta9.48 T3：执行高亮 + 卡住标记（纯数据面，渲染在 TopologyView）。
+      active: classifyStatus(tk.status) === "running",
+      stuck: isStuckTask(tk),
+      // beta9.49（指令②房间归属上图面）：任务房归属（mergeServiceTaskRows
+      // 注入的 TaskDetail.room_id/room_title；无 = undefined = 渲染零变化）。
+      roomId: tk.room_id || undefined,
+      roomTitle: tk.room_title || undefined,
+    });
+    edges.push({ id: rootId + "->" + taskNodeId, from: rootId, to: taskNodeId, kind: "belongs" });
+    const who = tk.assigned_to || "";
+    if (who) {
+      const eid = "executor:" + who;
+      if (!executors.has(who)) {
+        const en: TopoNode = { id: eid, kind: "executor", label: who, status: "active", teamId: ev.team_id };
+        executors.set(who, en);
+        nodes.push(en);
+      }
+      edges.push({ id: taskNodeId + "->" + eid, from: taskNodeId, to: eid, kind: "executes" });
+    }
+  });
+  // beta9.48 T3：任务→任务依赖边 = execution→main 任务正源（服务域
+  // main_task_id；exec 节点依赖 main 节点，方向与 DAG 语义一致）。孤儿边
+  // 直接丢弃（与上方 depends_on 分支同一纪律：两端节点都在图内才留边）。
+  const taskNodeIds = new Set(tasks.map((tk) => "task:" + tk.task_id));
+  tasks.forEach((tk) => {
+    const parentId = typeof tk.main_task_id === "string" ? tk.main_task_id.trim() : "";
+    if (parentId && parentId !== tk.task_id) {
+      const fromId = "task:" + parentId;
+      const toId = "task:" + tk.task_id;
+      if (taskNodeIds.has(fromId) && taskNodeIds.has(toId)) {
+        edges.push({ id: fromId + "=>" + toId, from: fromId, to: toId, kind: "depends" });
+      }
+    }
+  });
+  (ev.nodes || []).forEach((n) => {
+    const deps = Array.isArray((n as { depends_on?: unknown }).depends_on)
+      ? ((n as { depends_on?: string[] }).depends_on || [])
+      : [];
+    const targetId = (n as { id?: string; task?: string }).id || (n as { task?: string }).task;
+    if (!targetId) return;
+    deps.forEach((dep) => {
+      const fromId = "task:" + dep;
+      const toId = "task:" + targetId;
+      if (nodes.some((x) => x.id === fromId) && nodes.some((x) => x.id === toId)) {
+        edges.push({ id: fromId + "=>" + toId, from: fromId, to: toId, kind: "depends" });
+      }
+    });
+  });
+  return { level: "project", nodes, edges };
+}
+
+export type LayoutMetrics = { nodeW: number; nodeH: number; gapX: number; gapY: number };
+
+/** P3（TOPO-Q5 用户确认）：布局朝向，以用户语义命名，避开 workflowDagLayout 的命名陷阱
+ *（该函数的 "horizontal" = 层→y = 视觉自上而下，与直觉相反）：
+ * "vertical-flow" = 层→y、自上而下（窄屏语义；缺省 = 现状行为，零影响既有调用方）；
+ * "horizontal-flow" = 层→x、自左而右（宽屏语义）。 */
+export type TopoOrientation = "vertical-flow" | "horizontal-flow";
+export type PositionedNode = TopoNode & { x: number; y: number; layer: number };
+export type TopoLayout = { nodes: PositionedNode[]; edges: TopoEdge[]; width: number; height: number };
+
+/** 分层布局：BFS 深度定层，层内按出现序均分。vertical-flow = 根在顶部向下
+ * 展开（现状）；horizontal-flow = 层自左而右流动（P3 宽屏语义）。 */
+export function layoutGraph(
+  graph: TopoGraph,
+  m: LayoutMetrics,
+  orientation: TopoOrientation = "vertical-flow",
+): TopoLayout {
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const incoming = new Map<string, number>();
+  graph.nodes.forEach((n) => incoming.set(n.id, 0));
+  graph.edges.forEach((e) => { if (incoming.has(e.to)) incoming.set(e.to, (incoming.get(e.to) || 0) + 1); });
+  const layer = new Map<string, number>();
+  const roots = graph.nodes.filter((n) => (incoming.get(n.id) || 0) === 0).map((n) => n.id);
+  const queue: Array<{ id: string; depth: number }> = roots.map((id) => ({ id, depth: 0 }));
+  if (!queue.length && graph.nodes.length) queue.push({ id: graph.nodes[0].id, depth: 0 });
+  while (queue.length) {
+    const item = queue.shift()!;
+    const prev = layer.get(item.id);
+    if (prev !== undefined && prev <= item.depth) continue;
+    layer.set(item.id, item.depth);
+    graph.edges.filter((e) => e.from === item.id).forEach((e) => {
+      if (byId.has(e.to)) queue.push({ id: e.to, depth: item.depth + 1 });
+    });
+  }
+  const layers = new Map<number, TopoNode[]>();
+  graph.nodes.forEach((n) => {
+    const d = layer.get(n.id) ?? 0;
+    if (!layers.has(d)) layers.set(d, []);
+    layers.get(d)!.push(n);
+  });
+  const depths = [...layers.keys()].sort((a, b) => a - b);
+  const widest = Math.max(1, ...depths.map((d) => (layers.get(d) || []).length));
+  // 主轴 = 层轴（horizontal-flow → x / vertical-flow → y）；副轴 = 层内轴
+  // （horizontal-flow → y / vertical-flow → x）。vertical-flow 下 width =
+  // widest*nodeW+(widest-1)*gapX、height = 层数*nodeH+…，与改动前逐式一致。
+  const horizontal = orientation === "horizontal-flow";
+  const mainExtent =
+    depths.length * (horizontal ? m.nodeW : m.nodeH) +
+    Math.max(0, depths.length - 1) * (horizontal ? m.gapX : m.gapY);
+  const crossExtent =
+    widest * (horizontal ? m.nodeH : m.nodeW) +
+    (widest - 1) * (horizontal ? m.gapY : m.gapX);
+  const mainStep = horizontal ? m.nodeW + m.gapX : m.nodeH + m.gapY;
+  const crossStep = horizontal ? m.nodeH + m.gapY : m.nodeW + m.gapX;
+  const nodes: PositionedNode[] = [];
+  depths.forEach((d, layerIdx) => {
+    const row = layers.get(d) || [];
+    const rowLen =
+      row.length * (horizontal ? m.nodeH : m.nodeW) +
+      Math.max(0, row.length - 1) * (horizontal ? m.gapY : m.gapX);
+    const startCross = (crossExtent - rowLen) / 2;
+    row.forEach((n, i) => {
+      const mainPos = layerIdx * mainStep;
+      const crossPos = startCross + i * crossStep;
+      nodes.push(
+        horizontal
+          ? { ...n, layer: layerIdx, x: mainPos, y: crossPos }
+          : { ...n, layer: layerIdx, x: crossPos, y: mainPos },
+      );
+    });
+  });
+  return {
+    nodes,
+    edges: graph.edges,
+    width: horizontal ? mainExtent : crossExtent,
+    height: horizontal ? crossExtent : mainExtent,
+  };
+}

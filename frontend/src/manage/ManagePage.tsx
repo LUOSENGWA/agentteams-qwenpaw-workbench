@@ -34,6 +34,7 @@ import { MenuIcon } from "../components/icons";
 import { ReloadIcon } from "../components/WorkerManageShared";
 import ManageRail from "./ManageRail";
 import {
+  FULL_PAGE_SECTIONS,
   useManageNav,
   type ManageSection,
   type ManageSectionRequest,
@@ -42,8 +43,16 @@ import type { ManageData, ManageVariant } from "./types";
 import TeamSection from "./TeamSection";
 import CrdSection from "./CrdSection";
 import PeopleSection from "./PeopleSection";
+import ExternalSection from "./ExternalSection";
+import CodingRunsPanel from "../components/CodingRunsPanel";
 import FilesSection from "./FilesSection";
 import ClusterSection from "./ClusterSection";
+import Artifacts from "../components/Artifacts";
+import type { ControllerAuthStatus } from "../api/domains/settings";
+import {
+  gateManageSection,
+  type ControllerCapabilities,
+} from "../lib/controllerCapabilities";
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
@@ -57,6 +66,26 @@ export interface ManagePageProps extends ManageData {
    * 域 + 实体）。裸 section 字符串 = 只落域（旧行为），对象额外选中实体。 */
   sectionRequest?: ManageSectionRequest | null;
   onSectionRequestConsumed?: () => void;
+  /** P0-B item4：初始域（WorkbenchPage 记忆/深链；挂载时生效）。 */
+  initialSection?: ManageSection;
+  /** P0-B item4：域变更上抛（WorkbenchPage 持久化/刷新副作用/admin 守门）。 */
+  onSectionChange?: (s: ManageSection) => void;
+  /** L1 门控（P0-B item4 起；0.5.1-beta1.3 扩展）：ManageRail 隐藏全部
+   *  adminOnly 行（模型/CRD/人员/集群；beta9.38 知识库行解除、beta9.46 产物
+   *  管理行解除）+ 域守卫（深链/记忆域误入重定向）。 */
+  isAdmin?: boolean;
+  /** beta9.46 TOPO-Q4：controller 双认证态（L2 团队 scope 数据源 =
+   *  accessibleTeams，controller /me 语义；只被产物管理全页域消费）。 */
+  controllerAuth?: ControllerAuthStatus | null;
+  /** Controller 路由能力探测：旧 Controller 隐藏知识库 / 外部 Agent 新域，
+   *  深链/记忆域自动重定向回团队域（不渲染隐藏域、不回退旧 /kb 通道）。 */
+  controllerCapabilities?: ControllerCapabilities;
+  /** P0-B item4：全页域渲染（原独立 tab 组件，WorkbenchPage 注入）。 */
+  renderKnowledge?: () => ReactNS.ReactNode;
+  renderModels?: () => ReactNS.ReactNode;
+  renderSelfCheck?: () => ReactNS.ReactNode;
+  renderSettings?: () => ReactNS.ReactNode;
+  renderSkills?: () => ReactNS.ReactNode;
 }
 
 /** 左栏展开态持久化 key（任务书指定 manage.railOpen）。 */
@@ -92,12 +121,43 @@ const SECTION_TITLE: Record<ManageSection, string> = {
   people: "人员管理",
   files: "文件管理",
   cluster: "集群管理",
+  // P0-B item4：正式并入 ManageRail 的 4 个全页域。
+  knowledge: "知识库",
+  models: "模型",
+  selfcheck: "自检",
+  settings: "配置",
+  // 产物管理全页域（Artifacts 全局模式：全项目列表 + 团队筛选 + 逐项目树）。
+  artifacts: "产物管理",
+  external: "外部 Agent",
+  skills: "技能中心",
+  codingruns: "编码执行",
 };
 
 function ManagePage(props: ManagePageProps) {
   const t = useThemeColors();
   const tr = useT();
-  const nav = useManageNav();
+  const {
+    initialSection,
+    onSectionChange,
+    isAdmin,
+    controllerAuth,
+    controllerCapabilities,
+  } = props;
+  const canManage = !!isAdmin || (controllerAuth?.state === "matrix_scoped" && (controllerAuth.permissionLevel ?? 3) <= 2);
+  const nav = useManageNav(initialSection);
+  // 域变更统一走 tracked（内部 state + 上抛 WorkbenchPage 持久化）。
+  const { setSection: navSetSection } = nav;
+  const setSection = React.useCallback(
+    (s: ManageSection) => {
+      const next = gateManageSection(
+        s,
+        controllerCapabilities,
+      ) as ManageSection;
+      navSetSection(next);
+      onSectionChange?.(next);
+    },
+    [controllerCapabilities, navSetSection, onSectionChange],
+  );
   // #1407 强一致读标记：最近一次「写后强读」经上游 ETag 复核（响应带
   // X-Consistency: strong）时页头显「已同步（强一致）」；无头（端点不
   // 支持/复核失败）不显示——诚实降级，不做全局切换开关。
@@ -122,6 +182,11 @@ function ManagePage(props: ManagePageProps) {
     l1TokenMode,
     workerSessionByName,
     onOpenSettings,
+    renderKnowledge,
+    renderSkills,
+    renderModels,
+    renderSelfCheck,
+    renderSettings,
     rooms,
     attentionPendingByRoom,
     dashboardUrl,
@@ -139,6 +204,7 @@ function ManagePage(props: ManagePageProps) {
     onRefreshAdmin,
     onDm,
     hasToken,
+    canManage,
     treeSource,
     myUserId,
     l1TokenMode,
@@ -149,15 +215,6 @@ function ManagePage(props: ManagePageProps) {
     dashboardUrl,
     activeRef,
   };
-
-  // L1 管理员门：L2/L3（Matrix scoped / 未知）不展示 CRD/人员/集群（日志）等
-  // L1 专属域——直接隐藏入口；深链落到这些域时退回团队管理。
-  const isAdmin = !!(data.hasToken && data.admin);
-  const adminOnlySection =
-    nav.section === "crd" || nav.section === "people" || nav.section === "cluster";
-  React.useEffect(() => {
-    if (!isAdmin && adminOnlySection) nav.setSection("team");
-  }, [isAdmin, adminOnlySection, nav.setSection]);
 
   // ── 30s 静默刷新（旧 WorkerManage 同款：activeRef 门控 + refreshRef）──
   const refreshRef = React.useRef({ tree: onRefreshTree, admin: onRefreshAdmin });
@@ -210,8 +267,7 @@ function ManagePage(props: ManagePageProps) {
   }, []);
 
   // ── section 深链消费（首页 SGLang 卡 → 集群管理；命令面板 → 实体；
-  // 一次性）──
-  const { setSection } = nav;
+  // 一次性；P0-B item4：深链可落 9 域任意一个（setSection 已 tracked 上抛）──
   React.useEffect(() => {
     if (!sectionRequest) return;
     if (typeof sectionRequest === "string") {
@@ -235,7 +291,7 @@ function ManagePage(props: ManagePageProps) {
   }, [sectionRequest]);
 
   const {
-    section,
+    section: requestedSection,
     teamView,
     selectedTeam,
     selectedWorker,
@@ -248,6 +304,57 @@ function ManagePage(props: ManagePageProps) {
     setPeopleView,
     setClusterView,
   } = nav;
+  // 能力门控后的有效域：旧 Controller 上隐藏域一律按团队域渲染（深链、命令
+  // 面板、持久化记忆（initialSection）多入口共用同一门，绝不先渲染一帧）。
+  const section = gateManageSection(
+    requestedSection,
+    controllerCapabilities,
+  ) as ManageSection;
+
+  // 隐藏域被记忆/深链请求时，同步导航内部状态 + 上抛持久化层（回到团队域）。
+  React.useEffect(() => {
+    if (section !== requestedSection) setSection(section);
+  }, [section, requestedSection, setSection]);
+
+  // P0-B item4：全页域判定（知识库/模型/自检/配置/产物管理绕过栏 grid 单栏铺满）。
+  const isFullPage = (FULL_PAGE_SECTIONS as readonly string[]).includes(section);
+  // L1 域守卫（rail 行对 L2 已隐藏；此处守深链/记忆域误入）：
+  // 模型/CRD/人员/集群 = 整域 L1 管理面，L2 一律回团队域。
+  // beta9.38：知识库对 L2 开放（团队作用域 workspace-files 只读通道），不再守卫。
+  // 产物管理对 L1+L2 开放；项目清单由项目 ACL 过滤，不再叠加团队 scope
+  // 预过滤（直接 human 授权与非 accessibleTeams 团队项目也必须可见）。
+  const L1_SECTIONS = ["models", "crd", "people", "cluster"] as const;
+  React.useEffect(() => {
+    if (!isAdmin && (L1_SECTIONS as readonly string[]).includes(section)) {
+      setSection("team");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section, isAdmin]);
+
+  const renderFullPage = () =>
+    section === "codingruns" ? (
+      // 全局编码执行记录（dashboard coding-runs 页对齐；只读；L1 路径）。
+      <div style={{ padding: 12, height: "100%", minHeight: 0, overflowY: "auto" }}>
+        <CodingRunsPanel />
+      </div>
+    ) : section === "external" ? (
+      // #1681 Phase 1 管理面：外部纳管 Agent / 接入码（L1-only，
+      // 复用通用 Controller 代理；组件自取数，不依赖 ManageData）。
+      <ExternalSection isAdmin={!!isAdmin} />
+    ) : section === "artifacts" ? (
+      // 产物管理 = Artifacts 全局模式（不传 project prop；项目清单已由
+      // controller/service 项目 ACL 过滤，旧的 accessibleTeams/team_id 预过滤
+      // 会误伤直接 human 授权与非 accessibleTeams 团队的项目，已移除）。
+      <Artifacts />
+    ) : section === "knowledge"
+      ? renderKnowledge?.()
+      : section === "skills"
+        ? renderSkills?.()
+      : section === "models"
+        ? renderModels?.()
+        : section === "selfcheck"
+          ? renderSelfCheck?.()
+          : renderSettings?.();
 
   // ── 栏内容：variant 驱动各 section（mid / right / full）──
   const renderSection = (v: ManageVariant) =>
@@ -598,6 +705,31 @@ function ManagePage(props: ManagePageProps) {
             {renderSection(l2Variant)}
           </div>
         </div>
+      ) : isFullPage ? (
+        // ── P0-B item4：全页域（知识库/模型/自检/配置/产物管理）单栏铺满；
+        // 域导航 rail 保留（≥3 栏展开时内联成第一列；窄屏走抽屉）──
+        <div
+          style={{
+            flex: "1 1 auto",
+            minHeight: 0,
+            display: "grid",
+            gap: 12,
+            gridTemplateColumns:
+              cols >= 2 && railOpen ? "200px minmax(400px, 1fr)" : "minmax(400px, 1fr)",
+          }}
+        >
+          {cols >= 2 && railOpen ? (
+            <div style={paneStyle}>
+              <ManageRail
+                section={section}
+                onSelect={setSection}
+                isAdmin={isAdmin}
+                capabilities={controllerCapabilities}
+              />
+            </div>
+          ) : null}
+          <div style={paneStyle}>{renderFullPage()}</div>
+        </div>
       ) : cols >= 2 ? (
         // ── 2/3/4 栏：中栏 + 右栏（3 栏 wide 且展开时左栏内联成第三列；
         // 4 栏域导航恒内联成第一列（收起 56 icon-only），L1 列表列常显；
@@ -618,7 +750,8 @@ function ManagePage(props: ManagePageProps) {
                 section={section}
                 onSelect={setSection}
                 collapsed={cols === 4 && !railOpen}
-                admin={isAdmin}
+                isAdmin={isAdmin}
+                capabilities={controllerCapabilities}
               />
             </div>
           ) : null}
@@ -644,12 +777,13 @@ function ManagePage(props: ManagePageProps) {
           styles={{ body: { padding: "12px 8px", background: t.bg } }}
         >
           <ManageRail
-            admin={isAdmin}
             section={section}
             onSelect={(s) => {
               setSection(s);
               setRailPersist(false);
             }}
+            isAdmin={isAdmin}
+            capabilities={controllerCapabilities}
           />
         </antd.Drawer>
       ) : null}

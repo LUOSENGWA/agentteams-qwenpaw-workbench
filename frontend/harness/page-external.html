@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ui-harness-external</title>
+<link rel="stylesheet" href="/node_modules/antd/dist/antd.min.css" />
+</head>
+<body>
+<div id="root"></div>
+<script src="/node_modules/react/umd/react.development.js"></script>
+<script src="/node_modules/react-dom/umd/react-dom.development.js"></script>
+<script src="/node_modules/dayjs/dayjs.min.js"></script>
+<script src="/node_modules/antd/dist/antd.min.js"></script>
+<script>
+// #1681 Phase-1 ExternalSection harness page.
+// mode=empty (default) = all fetches 404 (empty roster + loading join-status path).
+// mode=fixed   = offline fixtures: roster [qwlocalassist, e2e-ui-join],
+//               join status bound/unbound (?join=unbound variant),
+//               agent detail, join-code list (ISSUED/CONSUMED/EXPIRED),
+//               code issue (one-time plaintext), unbind.
+const params = new URLSearchParams(location.search);
+const MODE = params.get("mode") || "empty";
+const JOIN_MODE = params.get("join") || "bound";
+if (MODE === "fixed") {
+  try { window.localStorage.setItem("wb.externalAgents.v1", JSON.stringify(["qwlocalassist", "e2e-ui-join"])); } catch (e) {}
+}
+window.QwenPaw = {
+  host: {
+    React: window.React,
+    antd: window.antd,
+    getApiUrl: (p) => p,
+    getApiToken: () => "",
+    useLocale: () => (params.get("lang") === "en" ? "en" : "zh"),
+    useTheme: () => (params.get("theme") === "dark" ? "dark" : "light"),
+  },
+};
+function jsonResp(obj, status) {
+  return { ok: (status || 200) < 400, status: status || 200, json: async () => obj, text: async () => JSON.stringify(obj) };
+}
+window.fetch = async (url, opts) => {
+  const u = String(url);
+  const method = (opts && opts.method) || "GET";
+  if (MODE === "fixed") {
+    if (u.indexOf("/agentteams-proxy/join/status") !== -1) {
+      if (JOIN_MODE === "unbound") return jsonResp({ bound: false, reason: "no local binding credential" }, 200);
+      return jsonResp({ bound: true, agent: { id: "qwlocalassist", name: "qwlocalassist", status: "bound" }, team: "d41", role: "worker", expiresAt: "2026-12-03T08:00:00Z" }, 200);
+    }
+    var mCodes = u.match(/\/agents\/([a-z0-9-]+)\/join-codes/);
+    if (mCodes) {
+      if (method === "POST") return jsonResp({ code: "bt-harness-demo-code-1234", codeId: "jc-new01", agentId: mCodes[1], state: "ISSUED" }, 200);
+      return jsonResp({ items: [ { codeId: "jc-8f3a", state: "ISSUED", createdAt: "2026-12-02T08:00:00Z", expiresAt: "2026-12-03T10:00:00Z" }, { codeId: "jc-9d4e", state: "CONSUMED", consumedBy: "@harness-user:matrix.local" }, { codeId: "jc-1b2c", state: "EXPIRED", expiresAt: "2026-12-01T10:00:00Z" } ] }, 200);
+    }
+    var mUnbind = u.match(/\/agents\/([a-z0-9-]+)\/unbind/);
+    if (mUnbind) return jsonResp({ id: mUnbind[1], status: "unbound" }, 200);
+    var mAgent = u.match(/\/agents\/([a-z0-9-]+)$/);
+    if (mAgent && method === "GET") {
+      var FIXTURE_AGENTS = {
+        "qwlocalassist": { id: "qwlocalassist", name: "qwlocalassist", type: "external", runtime: "qwenpaw", team: "d41", role: "worker", status: "bound", matrixUserId: "@qwlocalassist:matrix.local" },
+        "e2e-ui-join": { id: "e2e-ui-join", name: "e2e-ui-join", type: "external", runtime: "qwenpaw", team: "d41", role: "worker", status: "unbound" }
+      };
+      var a = FIXTURE_AGENTS[mAgent[1]];
+      if (a) return jsonResp(a, 200);
+      return jsonResp({ detail: "agent not found" }, 404);
+    }
+    if (u.indexOf("/agentteams-proxy/controller/api/v1/agents") === 0 && method === "POST") {
+      var body = JSON.parse((opts && opts.body) || "{}");
+      return jsonResp({ id: body.name, name: body.name, team: body.team, role: body.role, status: "unbound" }, 200);
+    }
+  }
+  return jsonResp({ detail: "not found" }, 404);
+};
+</script>
+<script src="/harness/bundle-external.js"></script>
+</body>
+</html>
+

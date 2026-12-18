@@ -39,6 +39,14 @@
 - **官方版本 1.2.8（v1.2.8）/ Dashboard v1.4.3**：统一入口为新部署默认形态，Dashboard 位于 `<入口>/dashboard`（可选路由）；验证入口成功后插件自动探测并在 Dashboard 地址为空时预填建议值，自检 L1 附「Dashboard (/dashboard)」信息行（不参与门控）。
 - **旧版 Controller 1.2.6** 没有 `/api/v1/me`：单入口下聊天/房间侧功能可用，但管理面需要在「高级 / 兼容配置」里填 Controller token（兼容路径）。新版 Controller（#1573+）的 L1 Matrix 账号直接可管理，不需要 token。
 
+## 入口管理员与 HTTPS（Controller 1.3.0+）
+
+单入口模式下设置页会显示「入口管理员与 HTTPS / Entry administrator & HTTPS」卡：
+
+- **管理员密码轮换**（Controller `/api/v1/admin/password`）：输入当前密码、新密码、确认新密码；新密码 8–128 位且不能与当前相同。修改成功后，如果本地入口登录账号就是被轮换的管理员账号，本地保存的 `admin_password` 会自动同步并重新登录（旧 token 可能随轮换失效）；否则只提示 Controller 已改密。管理员账号显示在卡片上（来自 Controller 返回的 `username`）。
+- **入口 LAN HTTPS 证书**（Controller `/api/v1/admin/entry-tls`，仅 Controller 配置了 `AGENTTEAMS_PORT_HTTPS` 时可用）：显示当前 IP、端口、到期时间、证书指纹、来源（本地 CA 自动生成 / 上传）；可填 IP 后「自动生成（本地 CA）」或「上传证书」粘贴 PEM 证书/私钥，点「应用证书」。未启用时卡片显示原因（`not_enabled`）。
+- 旧版 Controller 无这些端点时显示「不支持或未启用」，不报错。
+
 ## 高级 / 兼容配置（默认收起）
 
 单入口部署一般**不需要**改这些字段；仅老部署、旧 Controller 或特殊网络拓扑（未收敛单一入口）时才用。
@@ -84,10 +92,3 @@
 - 单入口部署（D41）：只需入口地址；插件不感知 Controller/Matrix 的宿主端口。
 - 旧多地址部署常见端口（部署时自选，仅示意）：Controller API `6866`、Higress Console `6868`、数据面 `6867`、Element/console `6869`；embedded all-in-one 形态 Controller 可能不映射宿主端口（用容器桥网 IP:8090）。具体以部署安装脚本输出为准。
 
-## 多账号与服务器（对齐鸿蒙 App A2）
-
-- 「账号与服务器」卡保存当前入口与账号为一条档案；支持 **切换账号**、**添加账号与服务器**（独立对话框）、改名、改密（验证后生效）与移除（当前账号不可移除）。
-- 每条档案保存：内网/外网入口地址、每槽认证方式、地址模式、Matrix 管理员账号与密码（`GET /accounts` 脱敏）。
-- 切换前先验证目标账号（沿用缓存会话或登录）；失败不切换并回滚；成功后配置页自动预填当前账号与服务器信息（入口双槽、地址模式、每槽认证、Matrix 账号、密码占位符），「账号与服务器」卡头同步。
-- 每个账号缓存最近一次成功登录的 Matrix 会话（`matrix_user_id` / `matrix_access_token` / `matrix_device_id`，GET 脱敏）：会话仍匹配用户名时切换**免密码登录**（`sessionReused:true`）；否则只登录一次；连续密码登录会触发 Matrix 429（约 2 分钟），错误会带 `retry_after`。
-- 登录失败分类：网关认证失败（网关门 401/403）、每槽认证覆盖 Authorization（`/api/v1/me` 401）、Matrix 凭据错误、Matrix 限流（429）。单入口模式下旧的 Controller token / Higress Console 凭据被忽略；`verify-entry` 会复用仍有效的会话。

@@ -47,7 +47,9 @@ import {
 import { QuickBtn } from "./HomePageQuick";
 import { ApprovalsCard } from "./HomePageApprovals";
 import { SglangCard } from "./HomePageSglang";
-import { NewTaskModal } from "./HomePageNewTask";
+import { NewTaskWizard } from "./HomePageNewTask";
+import { TeamAssistantModal } from "./TeamAssistantModal";
+import { ensureAgentTeamsChatGroup } from "../lib/agentTeamsChatGroup";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -62,6 +64,9 @@ interface HomePageProps {
   managers?: ManagerInfo[];
   onOpenRoom: (roomId: string) => void;
   onGotoTab: (tabKey: string) => void;
+  /** beta9.41 P11（TOPO-Q5 裁定）：首页「工作流」= 工作流总图面（全高
+   * Drawer，portfolio 级 TopologyView）；未传 = 回落旧导航（项目页右栏）。 */
+  onWorkflowOverview?: () => void;
   /** SGLang 卡「去集群」入口 → 管理页集群管理域（10/29 运维 tab 下线后
    * 深链改走管理页 section 通道；未传时兜底落管理页团队域）。 */
   onGotoCluster?: () => void;
@@ -75,10 +80,21 @@ interface HomePageProps {
   ) => Promise<void> | void;
   /** 团队结构来源（）："room-fallback"=Controller 未接入——房间聚合不可当团队，Leader 列表只留 Manager 入口。 */
   treeSource?: string;
+  /** beta9.27 发起任务向导 ACL 收窄：可选项只保留用户实际拥有的团队
+   *（跨团队 Manager 入口恒保留）。beta9.28 补声明——运行时 beta9.27 已透传，
+   * 类型漏写导致 tsc 报错。 */
+  accessibleTeams?: string[];
+  /** beta9.29：是否 L1（controllerAuth.admin || state==="matrix_l1"）。
+   * L1 绕过团队 ACL（authorizer.go RoleAdmin/RoleManager → full access）→
+   * 向导展示全量；L2 只展示 accessibleTeams 内团队。 */
+  isL1?: boolean;
   /** ：通知中心未读数（快捷入口角标）。 */
   inboxUnread?: number;
   /** ：全局搜索快捷入口（搜消息和群聊）。 */
   onGlobalSearch?: () => void;
+  /** Controller 具备 knowledge service 路由时才显示知识库快捷入口；
+   *  默认 true（旧调用/测试无需改动）。 */
+  knowledgeAvailable?: boolean;
 }
 
 /** 首页 = 全局总览（进门先看卡片，团队/群聊才是第二个 tab）。 */
@@ -89,13 +105,17 @@ function HomePage(props: HomePageProps) {
     workflowEvents,
     workerTree,
     managers,
+    accessibleTeams,
+    isL1 = false,
     onOpenRoom,
     onGotoTab,
+    onWorkflowOverview,
     onGotoCluster,
     onDm,
     treeSource = "",
     inboxUnread = 0,
     onGlobalSearch,
+    knowledgeAvailable = true,
   } = props;
   const t = useThemeColors();
   const tr = useT();
@@ -103,9 +123,10 @@ function HomePage(props: HomePageProps) {
   // 插件版本与页头同源：/health 实时版本（60s 轮询），取不到回退构建期版本。
   const liveVersion = useConnectorVersion();
 
-  // 发起任务弹窗（选 Leader 入口——入口 B 默认 / Manager 跨团队 A）。
+  // 新建任务向导（P0-B item3：三步 项目/房间选择→描述→确认；
+  // 新群↔项目 room_id 强关联，见 lib/newTaskWizard.ts）。
   const [newTaskOpen, setNewTaskOpen] = React.useState(false);
-  const [newTaskSel, setNewTaskSel] = React.useState<string>("");
+  const [assistantOpen, setAssistantOpen] = React.useState(false);
   const newTaskTargets = React.useMemo<NewTaskTarget[]>(() => {
     const out: NewTaskTarget[] = [];
     // room-fallback（Controller 未接入）时房间聚合不是真团队——
@@ -120,12 +141,17 @@ function HomePage(props: HomePageProps) {
             label: w.worker_name,
             team: team.team_name,
             mxid,
+            // 注册 intake 房间（controller 契约 = task-create source
+            // room 正源）；room-fallback 源无此字段（向导回落 openDm）。
+            leaderDmRoomId: team.leader_dm_room_id || undefined,
           });
         }
       }
     }
-    const mgr = (managers || [])[0];
-    if (mgr && mgr.name) {
+    // Every registered Manager is an assistant target (admin sees the same
+    // list the dashboard exposes as the top-level assistants).
+    for (const mgr of managers || []) {
+      if (!mgr || !mgr.name) continue;
       out.push({
         key: `manager:${mgr.name}`,
         label: mgr.name,
@@ -138,7 +164,6 @@ function HomePage(props: HomePageProps) {
     return out;
   }, [workerTree, managers, tr, treeSource]);
   const openNewTask = React.useCallback(() => {
-    setNewTaskSel("");
     setNewTaskOpen(true);
   }, []);
 
@@ -261,6 +286,32 @@ function HomePage(props: HomePageProps) {
       sglangAliveRef.current = false;
     };
   }, []);
+  // Backend-missing guard: when the optional load module is configured but the
+  // gateway does not expose it (404), polling forever only repeats failing
+  // requests. Stop on the first missing-endpoint response, or after three
+  // consecutive failures; re-arm when the config flips.
+  const sgFailRef = React.useRef(0);
+  const sgStoppedRef = React.useRef(false);
+  const [sglangStopped, setSglangStopped] = React.useState(false);
+  React.useEffect(() => {
+    sgFailRef.current = 0;
+    sgStoppedRef.current = false;
+    setSglangStopped(false);
+  }, [sglangEnabled]);
+  // 停车后重新武装：HomePage 被 Tabs 保活，切回本 tab（homeActive 上升沿）
+  // 时重探一次——模块可能在此后启用，不能整个会话永久冻结；仍失败则再次
+  // 停车。首次激活跳过（挂载 effect 已首拉）。
+  const homeActivePrevRef = React.useRef(false);
+  React.useEffect(() => {
+    const wasActive = homeActivePrevRef.current;
+    homeActivePrevRef.current = homeActive;
+    if (!homeActive || wasActive) return;
+    sgFailRef.current = 0;
+    sgStoppedRef.current = false;
+    setSglangStopped(false);
+    void pullSglang();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [homeActive]);
   // 自适应节奏（与 OpsPanel 同名卡对齐，14.26 修复）：负载在变=1s 快档
   // （实时感），连续 2 周期不变（空闲）=5s 慢档。15s 慢档是「15s 一帧」
   // 被感知为「刷新慢几乎不刷」的真凶（14.26 在 OpsPanel 侧实证 15s→5s；
@@ -272,11 +323,13 @@ function HomePage(props: HomePageProps) {
   const sgRanksRef = React.useRef<SglangRank[] | null>(null);
   const pullSglang = React.useCallback(async () => {
     // 关闭后在飞请求不写状态（原 cancelled flag 语义）。
-    if (!sglangEnabledRef.current || !sglangAliveRef.current) return;
+    if (!sglangEnabledRef.current || !sglangAliveRef.current || sgStoppedRef.current) return;
     try {
       const d = await fetchSglangLoads();
       if (!sglangAliveRef.current) return;
       const ranks = d.ranks || [];
+      // 成功即清零失败计数——阈值语义是「连续失败」，不是累计。
+      sgFailRef.current = 0;
       // 脉冲点每轮必刷（独立于下方 diff 门——空闲数值不变时
       // 也 ping，刷新可感知）。
       setSgLocalAt(Date.now());
@@ -292,8 +345,17 @@ function HomePage(props: HomePageProps) {
         sgStableRef.current += 1;
         if (sgStableRef.current >= 2) sgCadenceRef.current = SG_SLOW_MS;
       }
-    } catch {
-      /* 404/网络失败 → 保持未加载 */
+    } catch (e) {
+      // 关闭/卸载后的迟到失败不写状态（与成功分支同款门）。
+      if (!sglangEnabledRef.current || !sglangAliveRef.current) return;
+      // 404 = the optional module is not deployed behind this gateway: stop
+      // polling. Other failures retry, but three in a row also park polling.
+      sgFailRef.current += 1;
+      const msg = e instanceof Error ? e.message : "";
+      if (msg.includes("HTTP 404") || sgFailRef.current >= 3) {
+        sgStoppedRef.current = true;
+        setSglangStopped(true);
+      }
     }
   }, []);
   // 首拉（enabled 门走 ref 不进 deps——假→真切换由 usePoller 的 poke 覆盖，
@@ -307,7 +369,7 @@ function HomePage(props: HomePageProps) {
     // 自适应节奏（getter 档；sgCadenceRef 在
     // pullSglang 内按 ranks 指纹切 1s/5s）。
     intervalMs: () => sgCadenceRef.current,
-    active: homeActive && sglangEnabled,
+    active: homeActive && sglangEnabled && !sglangStopped,
     minPokeMs: 800,
   });
 
@@ -401,7 +463,7 @@ function HomePage(props: HomePageProps) {
         <div style={{ fontSize: 12, color: t.textSecondary, marginTop: 2 }}>
           {tr("团队协作总览")}
         </div>
-        {/* 7 快捷卡：窄屏 2 列 grid（等宽不拉伸，末行不满也整齐）；宽屏 flex-wrap。 */}
+        {/* 9 快捷卡（beta9.20 起含「任务看板」）：窄屏 2 列 grid（等宽不拉伸，末行不满也整齐）；宽屏 flex-wrap。 */}
         <div
           style={{
             display: narrow ? "grid" : "flex",
@@ -427,7 +489,22 @@ function HomePage(props: HomePageProps) {
             icon={<TopologyIcon size={20} />}
             label={tr("工作流")}
             desc={tr("项目进展与任务拓扑")}
-            onClick={() => onGotoTab("workflow")}
+            testId="home-quick-workflows"
+            onClick={() => {
+              if (onWorkflowOverview) onWorkflowOverview();
+              else onGotoTab("workflow");
+            }}
+          />
+          {/* beta9.20 重构：任务看板 = 首页按钮入口（用户指令 2026-11-24「首页加个
+  任务看板按钮」；PROJECT-BOARD-NAV-REDESIGN-20261118 §B.3 路由表：home =
+  概览卡 + 「看板」按钮）。点击 → 首页 + 任务看板独立页（全局任务板，
+  所有项目和任务；与工作流右栏 = 两个东西，互不混同）。 */}
+          <QuickBtn
+            icon={<TodoIcon size={20} />}
+            label={tr("任务看板")}
+            desc={tr("全局任务板（所有项目和任务）")}
+            testId="home-quick-board"
+            onClick={() => onGotoTab("board")}
           />
           <QuickBtn
             icon={<SearchIcon size={20} />}
@@ -441,23 +518,53 @@ function HomePage(props: HomePageProps) {
             desc={inboxUnread > 0 ? tr("有 {n} 条通知", { n: inboxUnread }) : tr("审批与房间 @你")}
             onClick={() => onGotoTab("inbox")}
           />
-          <QuickBtn
-            icon={<NotesIcon size={20} />}
-            label={tr("知识库")}
-            desc={tr("团队知识一屏览")}
-            onClick={() => onGotoTab("knowledge")}
-          />
+          {knowledgeAvailable ? (
+            <QuickBtn
+              icon={<NotesIcon size={20} />}
+              label={tr("知识库")}
+              desc={tr("团队知识一屏览")}
+              onClick={() => onGotoTab("knowledge")}
+            />
+          ) : null}
           <QuickBtn
             icon={<BoltIcon size={20} />}
             label={tr("技能中心")}
             desc={tr("团队技能与 MCP 矩阵")}
-            onClick={() => onGotoTab("team")}
+            onClick={() => onGotoTab("skills")}
           />
           <QuickBtn
             icon={<SettingsIcon size={20} />}
             label={tr("快速配置")}
             desc={tr("检查连接与自检")}
             onClick={() => onGotoTab("settings")}
+          />
+          <QuickBtn
+            icon={<BotIcon size={20} />}
+            label={tr("问本机助手")}
+            desc={tr("QwenPaw 宿主联动：调用本机 Agent 查询团队/项目/任务状态")}
+            testId="home-quick-assistant"
+            onClick={() => setAssistantOpen(true)}
+          />
+          <QuickBtn
+            icon={<MessageIcon size={20} />}
+            label={tr("AgentTeams 会话")}
+            desc={tr("创建 AgentTeams 分组并打开秘书会话")}
+            testId="home-quick-agentteams-chat"
+            onClick={() => {
+              void (async () => {
+                try {
+                  const result = await ensureAgentTeamsChatGroup();
+                  antd.message.success(tr("已准备 AgentTeams 会话分组"));
+                  window.location.assign(`/chat/${encodeURIComponent(result.chatId)}`);
+                } catch (e) {
+                  antd.message.error(
+                    `${tr("创建 AgentTeams 会话失败")}: ${
+                      e instanceof Error ? e.message : String(e)
+                    }`,
+                  );
+                }
+              })();
+            }}
           />
         </div>
       </div>
@@ -532,7 +639,13 @@ function HomePage(props: HomePageProps) {
           <antd.Card style={cardStyle} styles={{ body: cardBody }}>
             <div
               style={{ cursor: "pointer" }}
-              onClick={() => onGotoTab("workflow")}
+              onClick={() => {
+                // P11：首页「任务进展」卡 = 工作流总图入口（与快捷操作同一
+                // Drawer）；旧行为跳到未选项目的项目页 = 诚实空态（用户
+                // 「首页打开什么都没有」）。
+                if (onWorkflowOverview) onWorkflowOverview();
+                else onGotoTab("workflow");
+              }}
             >
               <div style={{ fontSize: 13, fontWeight: 700, color: t.text }}>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><TodoIcon size={14} /> {tr("任务进展")}</span>
@@ -771,20 +884,21 @@ function HomePage(props: HomePageProps) {
 
       
 
-      <NewTaskModal
+      <TeamAssistantModal
+        open={assistantOpen}
+        onClose={() => setAssistantOpen(false)}
+      />
+
+      <NewTaskWizard
         open={newTaskOpen}
         targets={newTaskTargets}
-        sel={newTaskSel}
+        accessibleTeams={accessibleTeams}
+        isL1={isL1}
         treeSource={treeSource}
-        onSel={setNewTaskSel}
+        config={config}
+        onDm={onDm}
+        onOpenRoom={onOpenRoom}
         onClose={() => setNewTaskOpen(false)}
-        onConfirm={async (tgt, dmName) => {
-          // 等 /dm 落地（建房+房间列表同步）才关窗——此前点确认立即
-          // 关窗、后台异步建房，用户视角「反应慢 + 无名空房间」。
-          // 失败由 handleDm toast 可见（不静默）。
-          await onDm?.(tgt.mxid, undefined, dmName);
-          setNewTaskOpen(false);
-        }}
       />
     </div>
   );

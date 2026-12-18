@@ -117,7 +117,14 @@ export default function WorkerRuntimeConfigSurface(props: {
         else setLoadErr(e.detail);
         return;
       }
-      setSurface(sRes.value);
+      const nextSurface =
+        runtime === "deepseek-harness" || runtime === "pi"
+          ? {
+              ...sRes.value,
+              faces: sRes.value.faces.filter((f) => f.id !== "model"),
+            }
+          : sRes.value;
+      setSurface(nextSurface);
       if (cRes.status === "rejected") {
         const supported = supportedRuntimeList(cRes.reason);
         if (supported) {
@@ -135,6 +142,10 @@ export default function WorkerRuntimeConfigSurface(props: {
       }
       setConfig(cRes.value);
       setDraft(buildDraft(sRes.value, cRes.value.values));
+      // A reopen must surface an already-pending restart: the write result is
+      // gone but GET /config still reports it. Without this the key list and
+      // the "Restart now" affordance disappear until the next write.
+      setPendingKeys(cRes.value.pendingRestart ?? []);
     } finally {
       setLoading(false);
     }
@@ -309,6 +320,25 @@ export default function WorkerRuntimeConfigSurface(props: {
 
   if (gone) return null;
 
+  // 只读绑定摘要：即使 surface 没有可编辑字段（Pi），也让卡片给出模型/网关/审批
+  // 的实际绑定，避免出现一张纯空面板。
+  const summaryRows = React.useMemo(() => {
+    const values = (config?.values ?? {}) as Record<string, unknown>;
+    const model = (values.model as Record<string, unknown> | undefined)?.model;
+    const baseUrl = (values.model as Record<string, unknown> | undefined)?.baseUrl;
+    const rows = [
+      { label: tr("模型"), value: typeof model === "string" ? model : "—" },
+      { label: tr("网关"), value: typeof baseUrl === "string" ? baseUrl : "—" },
+    ];
+    if (runtime === "pi") {
+      rows.push({ label: tr("审批"), value: tr("固定 --no-approve（RPC 模式）") });
+      rows.push({ label: tr("插件/包"), value: tr("使用 Worker Plugins 卡管理") });
+    } else if (runtime === "deepseek-harness") {
+      rows.push({ label: tr("审批"), value: tr("DSH_PERMISSION_MODE（Approval mode 卡）") });
+    }
+    return rows;
+  }, [config, runtime, tr]);
+
   return (
     <WorkerCollapseCard
       open={open}
@@ -316,6 +346,7 @@ export default function WorkerRuntimeConfigSurface(props: {
       icon={runtime === "openclaw" ? <OpenClawIcon size={13} /> : <SettingsIcon size={13} />}
       title={tr(titleKey)}
       headerExtra={
+        fields.length === 0 ? null : (
         <>
           <div style={{ flex: 1 }} />
           <antd.Button
@@ -336,6 +367,7 @@ export default function WorkerRuntimeConfigSurface(props: {
             {tr("保存")}
           </antd.Button>
         </>
+        )
       }
       onExpand={() => setOpen(true)}
       onCollapse={() => setOpen(false)}
@@ -405,6 +437,7 @@ export default function WorkerRuntimeConfigSurface(props: {
                 errors={fieldErrors}
                 values={config?.values}
                 tr={tr}
+                summaryRows={summaryRows}
               />
             ) : null}
             {config ? (

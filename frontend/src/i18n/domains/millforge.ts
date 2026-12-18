@@ -1,5 +1,5 @@
-// 千锻（Millforge）域 i18n 字典：建队表单折叠区（B）/ 团队管理「千锻注入」
-// 对话框（C）/ 自定义团队 LLM 二次生成（D）。
+// 千锻（Millforge）域 i18n 字典：建队表单折叠区/ 团队管理「千锻注入」
+// 对话框/ 自定义团队 LLM 二次生成。
 
 export const millforgeDict: Record<string, { en: string }> = {
   // ── A 源切换 + pack ──
@@ -187,4 +187,12 @@ export const millforgeDict: Record<string, { en: string }> = {
   "控制器不支持插件列表（无法检测已装版本）": {
     en: "The controller does not expose the plugin list (installed version unknown)",
   },
+  // ── i18n 审计（2026-11-19）：core 技能 / 语言切换 / 导入结果补 en ──
+  "core 技能": { en: "Core skill" },
+  "core 技能：": { en: "Core skill:" },
+  "中文": { en: "Chinese" },
+  "导入成功：{pack}（{n} 个文件，commit {sha}）": {
+    en: "Imported: {pack} ({n} files, commit {sha})",
+  },
+  "，未含编译器": { en: ", without compiler" },
 };

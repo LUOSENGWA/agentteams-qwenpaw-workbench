@@ -630,3 +630,76 @@ export async function importFullConfig(
 }
 
 
+
+/** Controller 管理员密码轮换能力（GET /admin/password）。 */
+export interface AdminPasswordInfo {
+  available: boolean;
+  username?: string;
+  pending?: boolean;
+  managerRestartRequired?: boolean;
+  reason?: string;
+  error?: string;
+}
+
+export async function getAdminPassword(): Promise<AdminPasswordInfo> {
+  return (await requestJson("/agentteams-proxy/admin/password")) as AdminPasswordInfo;
+}
+
+/** 轮换管理员密码；成功且本地入口账号同一账号时后端会同步本地密码并重登。 */
+export async function changeAdminPassword(body: {
+  currentPassword: string;
+  newPassword: string;
+}): Promise<{
+  ok?: boolean;
+  changed?: boolean;
+  username?: string;
+  localCredentialUpdated?: boolean;
+  warning?: string;
+}> {
+  invalidateTags(["auth-status"]);
+  return (await requestJson("/agentteams-proxy/admin/password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })) as {
+    ok?: boolean;
+    changed?: boolean;
+    username?: string;
+    localCredentialUpdated?: boolean;
+    warning?: string;
+  };
+}
+
+/** 入口 LAN HTTPS 证书状态（GET /admin/entry-tls；未启用 → available=false）。 */
+export interface EntryTlsInfo {
+  available: boolean;
+  reason?: string;
+  error?: string;
+  port?: string;
+  ip?: string;
+  generated?: boolean;
+  ips?: string[];
+  expires?: string;
+  fingerprint?: string;
+  certificate?: string;
+  rootCertificate?: string;
+  rootFingerprint?: string;
+}
+
+export async function getEntryTls(): Promise<EntryTlsInfo> {
+  return (await requestJson("/agentteams-proxy/admin/entry-tls")) as EntryTlsInfo;
+}
+
+/** 生成/上传入口 LAN HTTPS 证书（POST /admin/entry-tls）。 */
+export async function setEntryTls(body: {
+  ip: string;
+  generate: boolean;
+  certificate?: string;
+  privateKey?: string;
+}): Promise<EntryTlsInfo> {
+  return (await requestJson("/agentteams-proxy/admin/entry-tls", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })) as EntryTlsInfo;
+}

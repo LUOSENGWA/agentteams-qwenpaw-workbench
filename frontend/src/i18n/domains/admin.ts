@@ -48,8 +48,7 @@ export const adminDict: Record<string, { en: string; zh?: string }> = {
   "条未读": { en: "unread" },
   "提到我": { en: "mentions" },
   "任务进展": { en: "Tasks" },
-  "阻塞": { en: "Blocked" },
-  // ── CRD 管理（L1）+ L2 room-fallback 警示 ──
+  // ── CRD 管理+ L2 room-fallback 警示 ──
   "CRD 管理（L1 管理员）": { en: "CRD management (L1 admin)" },
   "员工入职（Human CRD）": { en: "Onboard human (Human CRD)" },
   "创建团队（Team CRD）": { en: "Create team (Team CRD)" },
@@ -124,9 +123,7 @@ export const adminDict: Record<string, { en: string; zh?: string }> = {
   "已删除": { en: "Deleted" },
   "人员列表": { en: "People" },
   "团队列表": { en: "Teams list" },
-  "阶段": { en: "Phase" },
   "Leader": { en: "Leader" },
-  "就绪": { en: "Ready" },
   "心跳": { en: "Heartbeat" },
   "配置团队": { en: "Configure team" },
   "确认删除该团队？（不可恢复）": {
@@ -180,4 +177,33 @@ export const adminDict: Record<string, { en: string; zh?: string }> = {
   "不指定团队创建的 Worker 是独立 Worker：它能运行、能被私聊，但不参与任何团队任务。建好后可在团队设置里把它加进团队。": {
     en: "A worker created without a team is a standalone worker: it can run and receive DMs, but takes no part in any team’s tasks. You can add it to a team from team settings afterwards.",
   },
+  // ── i18n 审计（2026-11-19）：CRD 管理 / 级别说明 / 集群运维补 en ──
+  "引用的 Worker CR 不存在：{names}（请先创建）": {
+    en: "Referenced Worker CRs not found: {names} (create them first)",
+  },
+  "model … 已提交 {m}（CRD 尚未回读）": {
+    en: "model {m} submitted (CRD not yet read back)",
+  },
+  "◌ LLM 冒烟（网关实弹）：": { en: "◌ LLM smoke (live gateway):" },
+  "◌ SOUL stub 检查（容器内行数）：": { en: "◌ SOUL stub check (lines in container):" },
+  "# 在运行 agentteams-controller 的宿主机执行": {
+    en: "# Run on the host running agentteams-controller",
+  },
+  "# 生效：reconcile 周期（约 5 分钟）内把此人拉入/移出团队房间": {
+    en: "# Takes effect within the reconcile cycle (~5 min): adds/removes this person from team rooms",
+  },
+  "管理员（L1）。Matrix 登录拿不到 L1，需用管理员 token。": {
+    en: "Admin (L1). Matrix sign-in can't get L1 — use the admin token.",
+  },
+  "团队成员（L2）。Matrix 登录即 L2，可看本团队。": {
+    en: "Team member (L2). Matrix sign-in is L2; sees own team.",
+  },
+  "Worker 级。": { en: "Worker level." },
+  "管理员 (L1)": { en: "Admin (L1)" },
+  "团队 (L2)": { en: "Team (L2)" },
+  "无 Provider（在服 + 在用）": { en: "No provider (in service + in use)" },
+  "Matrix（控制器内）": { en: "Matrix (in controller)" },
+  "Higress（控制器内）": { en: "Higress (in controller)" },
+  "MinIO（控制器内）": { en: "MinIO (in controller)" },
+  "tokens · 命中": { en: "tokens · hits" },
 };

@@ -5,6 +5,13 @@
 import { type TeamRoom } from "./api";
 import { readStartupPref } from "./components/SettingsTab";
 import { setActiveTab as setActiveTabState } from "./tabActivity";
+import {
+  normalizeManageSection,
+  normalizeRightTab,
+  resolveTabRoute,
+  type WbManageSection,
+  type WbRightTab,
+} from "./lib/tabRoute";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -17,25 +24,13 @@ export function useWorkbenchUi() {
   // 旧迁移表误判成 "chat"（房间）。旧 key 只读一次做迁移，迁完即删。
   const UI_STATE_KEY = "agentteams-qwenpaw-workbench:ui-state-v2";
   const UI_STATE_KEY_LEGACY = "agentteams-qwenpaw-workbench:ui-state";
-  /** 旧 tab key 迁移：管理 admin→spawn；spawn→team（管理）、team（旧=房间）→chat。 */
+  /** 旧 v1 storage tab key 迁移：admin→team、spawn→team（管理）、team（旧=房间）→chat。
+      之后再统一过 lib/tabRoute.resolveTabRoute（10 tab → 4 tab 收编），本表只处理
+      v1 里与现行 key 同名的历史语义差异（legacy "team"=房间，v2 "team"=管理）。 */
   const UI_TAB_MIGRATION: Record<string, string> = {
     admin: "team",
     spawn: "team",
     team: "chat",
-  };
-  // v2 已存 key 的收编迁移（与 legacy 表不同——legacy 里
-  // "team"=旧房间语义，v2 里 "team"=团队管理现行 key，不能共表）。
-  const UI_TAB_MIGRATION_V2: Record<string, string> = {
-    "skill-center": "team",
-    // skills 区块已从配置页移除 → 旧持久化 tab
-    // 落地首页（不再落设置页——该页已无技能区，落家最自然）。
-    skills: "home",
-    // 10/26：「待决策」顶层 tab 并入通知页 → 旧持久化值落通知页。
-    attention: "inbox",
-    // 10/29：「运维」「审计」顶层 tab 下线（并入管理页集群管理域）
-    // → 旧持久化值落管理页，避免 activeKey 无匹配项 = 空白内容区。
-    ops: "team",
-    audit: "team",
   };
   const readUiState = (
     key: string,
@@ -52,6 +47,13 @@ export function useWorkbenchUi() {
     // 10/26：通知页子页签（"events" 事件流 / "attention" 待决策；
     // 「待决策」原顶层 tab 并入通知页后持久化子页签选择）。
     inboxSubTab?: string;
+    // P0-5：项目页右栏子 tab（workflow / artifacts）+ 管理页域（team/…/settings）。
+    rightTab?: string;
+    manageSection?: string;
+    // 阶段 1：项目页选中项目（概览）——"" = 未选中。
+    selectedProject?: string;
+    // beta9.43 P8：项目页团队 scope（"群"级）——"" = 全部团队。
+    selectedTeam?: string;
   } => {
     try {
       const raw = window.localStorage.getItem(key);
@@ -94,28 +96,44 @@ export function useWorkbenchUi() {
       chatListHidden?: string;
       chatForceWide?: string;
       inboxSubTab?: string;
+      rightTab?: string;
+      manageSection?: string;
+      selectedProject?: string;
+      selectedTeam?: string;
     } | null
   >(null);
   if (initialUi.current === null) {
     initialUi.current = readUiState(UI_STATE_KEY);
-    // v2 已存的被收编 tab key 迁移（否则 activeKey 无
-    // 匹配项 = 空白内容区）。
+    // P0-5 四 tab 收编迁移：旧 10 tab 持久化值一次性落到 4 tab
+    // （chat/workflow/artifacts→projects 并记忆右栏子 tab；
+    //  knowledge/selfcheck/models/settings→team 并记忆管理域；
+    //  attention→inbox 并定位待决策子页；未知→home）。
+    // 写回后 tab 已是新 key → 幂等，下次启动不再迁移。
     const staleTab = initialUi.current.tab;
-    if (staleTab && UI_TAB_MIGRATION_V2[staleTab]) {
-      initialUi.current = {
+    if (staleTab) {
+      const route = resolveTabRoute(staleTab);
+      const next = {
         ...initialUi.current,
-        tab: UI_TAB_MIGRATION_V2[staleTab],
+        tab: route.tab,
+        rightTab:
+          route.rightTab ?? normalizeRightTab(initialUi.current.rightTab),
+        manageSection:
+          route.manageSection ??
+          normalizeManageSection(initialUi.current.manageSection),
         // 「待决策」并入通知页——旧 tab 持久化值落通知页并定位待决策
         // 子页（与顶栏 badge 点击进入同落点）。
-        ...(staleTab === "attention" ? { inboxSubTab: "attention" } : null),
+        ...(route.attentionSubTab ? { inboxSubTab: "attention" } : null),
       };
-      try {
-        window.localStorage.setItem(
-          UI_STATE_KEY,
-          JSON.stringify(initialUi.current),
-        );
-      } catch {
-        /* storage 不可用则忽略 */
+      if (JSON.stringify(next) !== JSON.stringify(initialUi.current)) {
+        initialUi.current = next;
+        try {
+          window.localStorage.setItem(
+            UI_STATE_KEY,
+            JSON.stringify(initialUi.current),
+          );
+        } catch {
+          /* storage 不可用则忽略 */
+        }
       }
     }
     if (!initialUi.current.tab) {
@@ -123,9 +141,13 @@ export function useWorkbenchUi() {
       // 立即写回 v2 再删旧 key，防下次启动回退首页。
       const legacy = readUiState(UI_STATE_KEY_LEGACY);
       if (legacy.tab) {
+        const route = resolveTabRoute(UI_TAB_MIGRATION[legacy.tab] ?? legacy.tab);
         const migrated = {
           ...legacy,
-          tab: UI_TAB_MIGRATION[legacy.tab] ?? legacy.tab,
+          tab: route.tab,
+          ...(route.rightTab ? { rightTab: route.rightTab } : null),
+          ...(route.manageSection ? { manageSection: route.manageSection } : null),
+          ...(route.attentionSubTab ? { inboxSubTab: "attention" } : null),
         };
         initialUi.current = migrated;
         try {
@@ -142,18 +164,43 @@ export function useWorkbenchUi() {
   const [tab, setTabState] = React.useState(
     readStartupPref() === "home" ? "home" : initialUi.current.tab || "home",
   );
+  // P0-5：项目页右栏子 tab / 管理页域——持久化到同一 ui-state 对象
+  // （旧 tab 迁移时由上方 initialUi 一并带出记忆）。
+  const [rightTab, setRightTabState] = React.useState<WbRightTab>(
+    () => normalizeRightTab(initialUi.current?.rightTab) ?? "workflow",
+  );
+  const setRightTab = React.useCallback(
+    (next: WbRightTab) => {
+      setRightTabState(next);
+      mergeUiState({ rightTab: next });
+    },
+    [mergeUiState],
+  );
+  const [manageSection, setManageSectionState] = React.useState<WbManageSection>(
+    () => normalizeManageSection(initialUi.current?.manageSection) ?? "team",
+  );
+  const setManageSection = React.useCallback(
+    (next: WbManageSection) => {
+      setManageSectionState(next);
+      mergeUiState({ manageSection: next });
+    },
+    [mergeUiState],
+  );
   const setTab = React.useCallback(
     (next: string) => {
  // 切换=非紧急更新——重渲染不阻塞
       // 点击反馈与输入（React 18 concurrent；memo 后渲染本身也变快）。
-      React.startTransition(() => setTabState(next));
-      writeUiState(next, activeRoom?.room_id || null);
+      // P0-5：入口统一收口到 4 tab——旧 key（chat/workflow/settings…）经
+      // resolveTabRoute 归一，防任何调用方漏改导致 activeKey 无匹配白屏。
+      const tabKey = resolveTabRoute(next).tab;
+      React.startTransition(() => setTabState(tabKey));
+      writeUiState(tabKey, activeRoom?.room_id || null);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [activeRoom, writeUiState],
   );
 
-  // ══ tab 栏窄屏横滚渐隐（P1）══
+  // ══ tab 栏窄屏横滚渐隐══
   // 11 个 tab 在 390px 竖屏只装 ~4 个——overflowX 横滚本已有但无任何
   // 视觉提示（scrollbar 隐藏）→ 用户不知道后面还有。业界做法
   // （shadcn scroll-fade / 各 tab 库）= 边缘渐隐；scroll-driven
@@ -219,9 +266,9 @@ export function useWorkbenchUi() {
   }, [tab]);
   // team tab 强制刷新的节流时间戳。
   const lastTeamForceAtRef = React.useRef(0);
-  // 工作流页 tab 记忆（用户「点开过的 tab 加上记忆，参考大
-  // tab」）——与大 tab 同一 ui-state 对象（wfView/wfTopo 字段，合并写），
-  // 不新造 storage key。WorkflowBoard 改受控（view/topoRun 由此下发）。
+  // 工作流页 tab 记忆（与大 tab 同一 ui-state 对象 wfView/wfTopo，合并不新造
+  // key）。beta9.30 起：任务看板页恒 board（拓扑面移至项目页右栏），wfView
+  // 旧持久化值仅兼容读、不再下发渲染；wfTopo 保留字段以兼容既有 props。
   // 「mermaid」视图退役并入拓扑——旧持久化值
   // wfView="mermaid"（13.21 装过 13.21 的用户）迁移到 "topo"（拓扑内可切
   // Mermaid 样式，体验不丢）。
@@ -260,6 +307,10 @@ export function useWorkbenchUi() {
     tab,
     setTab,
     setTabState,
+    rightTab,
+    setRightTab,
+    manageSection,
+    setManageSection,
     readUiState,
     mergeUiState,
     writeUiState,

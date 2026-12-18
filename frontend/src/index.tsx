@@ -19,6 +19,7 @@
  */
 import type * as ReactNS from "react";
 import { logoUrl as LOGO_URL } from "./lib/logo";
+import { translate } from "./i18n";
 import { logCacheStatsOnce } from "./cache/memoryLru";
 
 // ——
@@ -36,7 +37,6 @@ const LOGO_ICON: ReactNS.ReactNode = hostReact
     })
   : "🏢";
 
-// 批次 4：启动时打印一次本地 LRU 统计（console.debug，开发观测面）。
 logCacheStatsOnce();
 
 // 侧栏 logo 待审批徽标——
@@ -100,7 +100,7 @@ function SidebarApprovalIcon() {
             style: {
               position: "absolute",
               top: -5,
- left: -7, // 未读气泡左上角
+              left: -7,
               minWidth: 13,
               height: 13,
               lineHeight: "13px",
@@ -125,6 +125,7 @@ const SIDEBAR_ICON: ReactNS.ReactNode = hostReact
   : LOGO_ICON;
 
 import WorkbenchPage from "./WorkbenchPage";
+import KanbanPage from "./kanban/KanbanPage";
 import StandaloneConfigPage from "./StandaloneConfigPage";
 import { PendingProvider } from "./pending/store";
 import { isLocalHost } from "./hostEnv";
@@ -194,8 +195,6 @@ if (typeof document !== "undefined" && !document.getElementById(WB_STYLE_ID)) {
 .wb-session-dot.running {
   animation: wbSessionPulse 1.2s ease-in-out infinite;
 }
-/* ：聊天工作流卡 LIVE 徽标脉冲点（绿，节奏同
- wbSessionPulse 1.2s）。 */
 @keyframes wbLivePulse {
   0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(16,185,129,0.5); }
   50% { opacity: 0.4; box-shadow: 0 0 0 4px rgba(16,185,129,0); }
@@ -245,8 +244,6 @@ if (typeof document !== "undefined" && !document.getElementById(WB_STYLE_ID)) {
   0%, 100% { opacity: 0.3; }
   50% { opacity: 1; }
 }
-/* ：有待审批时侧栏 logo
- 晃一次（bell shake，1.2s）；持续待批挂红点计数（静态，不循环晃）。 */
 @keyframes wbTabShake {
   0%, 100% { transform: rotate(0); }
   15% { transform: rotate(-14deg); }
@@ -289,7 +286,6 @@ html[data-wb-fx="off"] [class*="ambientLight"] {
  对比深色（x-markdown 调试层 #000 75–85%、floatingCapsule #000 50%
  白字），去模糊后可读性不受损，无需回退色。排除：antd 通知堆叠
  内联 blur(10px)（仅多条通知叠加时出现，非常驻）。 */
-/* off 档：玻璃模糊全停。 */
 html[data-wb-fx="off"] [class*="stickyGroupHeader"],
 html[data-wb-fx="off"] [class*="dockableSidebar"][class*="floating"],
 html[data-wb-fx="off"] [class*="layout-right-header"],
@@ -480,10 +476,6 @@ if (typeof document !== "undefined") {
   document.documentElement.dataset.wbFx = "light";
 }
 
-// 触屏检测（44px 目标档）：纯触屏 / 粗指针设备（平板、笔记本触屏）→
-// html.wb-touch；全局样式表 .wb-touch 作用域规则把主控件（非 sm 按钮、
-// tab、分段、输入/选择器、开关）放大到 44px 触控目标。桌面（fine +
-// hover）不加类 → 全部规则零生效，桌面路径零改动。
 if (
   typeof document !== "undefined" &&
   window.matchMedia("(hover: none), (pointer: coarse)").matches
@@ -554,7 +546,7 @@ if (typeof document !== "undefined") {
   document.addEventListener(
     "wheel",
     (e: WheelEvent) => {
-      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return; // 已横滚输入不劫持
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
       const target = e.target as HTMLElement | null;
       if (!target || !target.closest(".wb-main, .wb-offline-page")) return;
       let el: HTMLElement | null = target;
@@ -608,7 +600,7 @@ try {
 
 // 入口分流（两轴模型，hostEnv.ts）：轴 A 独立宿主（kind='local'，旧 shell
 // 回退 isOffline）挂独立配置页（数据域不挂载，配置域走 localStorage 模拟
-// 层）；caps.net 端侧桥落地后 local+数据面可达改挂完整工作台（P2）。
+// 层）；caps.net 端侧桥落地后 local+数据面可达改挂完整工作台。
 // console/远端宿主（server）照旧挂全量工作台。分流在渲染时读 host 标志——
 // 同一份产物两端通用，console 路径零改动。
 function WorkbenchEntry() {
@@ -624,7 +616,8 @@ window.QwenPaw.registerRoutes?.("agentteams-qwenpaw-workbench", [
   {
     path: "/apps/agentteams-qwenpaw-workbench",
     component: WorkbenchEntry,
-    label: "团队工作台",
+    // P0-6 i18n：模块级注册（无 hook）→ 非 hook translate()；en 模式不再中文。
+    label: translate("团队工作台"),
     // /apps/ 路由的 icon 是死代码（宿主 shim 对 PawApp 路由只注册 route，
     // 不渲染 sidebar；类型也只收 string）——App Center 卡片 logo 走
     // plugin.json meta.pawapp.icon_url（data URI，desktop 模式生效）。
@@ -633,25 +626,44 @@ window.QwenPaw.registerRoutes?.("agentteams-qwenpaw-workbench", [
   },
 ]);
 
-// Plain route for the sidebar (no menu synthesis, no plugins-group).
 window.QwenPaw.route?.add("agentteams-qwenpaw-workbench", {
   id: "agentteams-qwenpaw-workbench.main",
   path: "/plugin/agentteams-qwenpaw-workbench",
   component: WorkbenchEntry,
 });
 
+// 任务看板第二路由（beta9.9 既有 KanbanPage）：beta9.22 起**不再注册侧边栏
+// 菜单项**（用户指令 2026-11-24：侧边栏出现第二个「任务看板」条目 = 被误认
+// 为新插件，看板入口收口 = 工作台内首页「任务看板」按钮独立页）。路由保留
+// 仅为深链兼容（/plugin/agentteams-qwenpaw-workbench/board 直开仍可达），
+// 宿主侧边栏从此只有一个「团队工作台」条目。
+window.QwenPaw.route?.add("agentteams-qwenpaw-workbench", {
+  id: "agentteams-qwenpaw-workbench.board",
+  path: "/plugin/agentteams-qwenpaw-workbench/board",
+  component: () =>
+    React.createElement(
+      PendingProvider,
+      null,
+      React.createElement(KanbanPage),
+    ),
+});
+
 // Clean up the empty group header synthesized by v0.1.2/0.1.3/0.1.4.
 window.QwenPaw.menu?.remove("plugins-group");
 window.QwenPaw.menu?.remove("legacy:agentteams-qwenpaw-workbench:plugin/agentteams-qwenpaw-workbench");
 
-// Sidebar entry in the agentScoped bucket (Inbox下方, order 12).
 window.QwenPaw.menu?.add("agentteams-qwenpaw-workbench", {
   id: "agentteams-qwenpaw-workbench.sidebar",
   location: "primary.agentScoped",
-  label: "团队工作台",
+  label: translate("团队工作台"),
   icon: SIDEBAR_ICON,
   route: "agentteams-qwenpaw-workbench.main",
   order: 12, // right after core.inbox (10), before core.app-center (15)
 });
+
+// beta9.22：「任务看板」侧边栏菜单项移除（原 L662-672 menu.add
+// "agentteams-qwenpaw-workbench.board-entry"）——侧边栏只留「团队工作台」；
+// 任务看板唯一入口 = 工作台首页快捷操作行「任务看板」按钮（独立页）。
+// KanbanPage 路由保留 = 深链兼容（见上方 route.add 注释）。
 
 export { React };

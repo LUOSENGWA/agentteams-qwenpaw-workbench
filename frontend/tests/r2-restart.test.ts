@@ -32,11 +32,13 @@ try {
   });
 
   const mod = (await import(path.join(tmp, "lifecycle.mjs"))) as {
+    modelApplyKind: (runtime: string) => string;
     modelSaveCopyKey: (runtime: string) => string;
+    modelSaveNeedsRestart: (runtime: string) => boolean;
     restartWorker: (name: string) => Promise<{ name: string; phase: string }>;
     restartManager: (name: string) => Promise<{ name: string; phase: string }>;
   };
-  const { modelSaveCopyKey } = mod;
+  const { modelApplyKind, modelSaveCopyKey, modelSaveNeedsRestart } = mod;
 
   let n = 0;
   function ok(name: string, fn: () => void): void {
@@ -55,11 +57,26 @@ try {
   ok("hermes → 模型已保存（重启 Worker 后生效）", () => {
     assert.equal(modelSaveCopyKey("hermes"), "模型已保存（重启 Worker 后生效）");
   });
-  ok("deepseek-harness → 模型已保存（重启 Worker 后生效）", () => {
+  ok("deepseek-harness → 模型已保存（下一轮生效）", () => {
     assert.equal(
       modelSaveCopyKey("deepseek-harness"),
-      "模型已保存（重启 Worker 后生效）",
+      "模型已保存（下一轮生效）",
     );
+  });
+  ok("pi → 模型已保存（下一轮生效）", () => {
+    assert.equal(modelSaveCopyKey("pi"), "模型已保存（下一轮生效）");
+  });
+  ok("modelApplyKind：qwenpaw=hot / deepseek-harness=next-turn / pi=next-turn", () => {
+    assert.equal(modelApplyKind("qwenpaw"), "hot");
+    assert.equal(modelApplyKind("deepseek-harness"), "next-turn");
+    assert.equal(modelApplyKind("pi"), "next-turn");
+    assert.equal(modelApplyKind("openclaw"), "restart");
+  });
+  ok("modelSaveNeedsRestart：仅 restart 语义 runtime 为 true", () => {
+    assert.equal(modelSaveNeedsRestart("qwenpaw"), false);
+    assert.equal(modelSaveNeedsRestart("deepseek-harness"), false);
+    assert.equal(modelSaveNeedsRestart("pi"), false);
+    assert.equal(modelSaveNeedsRestart("openclaw"), true);
   });
   ok("copaw → 模型已保存（重启 Worker 后生效）", () => {
     assert.equal(modelSaveCopyKey("copaw"), "模型已保存（重启 Worker 后生效）");

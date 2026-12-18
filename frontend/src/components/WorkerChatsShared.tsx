@@ -1,6 +1,7 @@
 /** WorkerChats 子模块——自 WorkerChats.tsx 纯搬移拆出
  * （行为零变化）。 */
 import type { WorkerChatMessage, WorkerChatSpec } from "../api";
+import { translate } from "../i18n";
 
 /** 通道短名（13.8「会话列表拥挤依旧」：agentteams_matrix 全名 Tag 挤爆 64px
  * 列——短名 + Tooltip 全名；未知值原样回退）。 */
@@ -188,7 +189,7 @@ export function extractMsg(m: WorkerChatMessage): Extracted {
     } else if (bt === "image" || typeof b.image_url === "string") {
       parts.push({
         kind: "media",
-        label: "一张图片",
+        label: translate("一张图片"),
         image: typeof b.image_url === "string" ? b.image_url : undefined,
       });
     } else if (bt === "refusal" && typeof b.refusal === "string") {
@@ -196,7 +197,7 @@ export function extractMsg(m: WorkerChatMessage): Extracted {
     } else if (bt === "file" || b.file_url) {
       parts.push({
         kind: "media",
-        label: String(b.file_name || b.filename || "一个文件"),
+        label: String(b.file_name || b.filename || translate("一个文件")),
       });
     } else {
       // 未知块：压单行（绝不整段 RAW JSON——13.6 教训）。
@@ -251,6 +252,12 @@ export function groupTurns(msgs: WorkerChatMessage[]): DetailItem[] {
   };
   for (let i = 0; i < msgs.length; i++) {
     const e = extractMsg(msgs[i]);
+    // controller assistant_digest 投影（agent 调度输入）不是人类消息：
+    // 房间面已按 Matrix api_projection 过滤，会话转录同口径跳过。
+    const promptText = e.parts
+      .map((p) => (p.kind === "text" ? p.label : ""))
+      .join("\n");
+    if (promptText.trimStart().startsWith("ASSISTANT_DIGEST_DUE")) continue;
     const k = msgKind(e);
     if (k === "skip") continue;
     // 旧版每轮

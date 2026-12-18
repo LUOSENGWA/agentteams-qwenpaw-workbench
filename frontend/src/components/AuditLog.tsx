@@ -1,4 +1,4 @@
-// 审计（A7）——Controller 持久审计事件只读面板。
+// 审计——Controller 持久审计事件只读面板。
 //
 // 数据面 = 上游 #1270 `GET /api/v1/audit`（Controller MinIO JSONL 追加式
 // 持久存储读侧，覆盖全部入口：dashboard / CLI / API；keyset 分页，

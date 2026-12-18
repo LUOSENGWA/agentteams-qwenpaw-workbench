@@ -1,13 +1,4 @@
 # -*- coding: utf-8 -*-
-"""D41 单一入口管理员会话（entry_auth）回归。
-
-覆盖：
-- verify_entry：登录 + /api/v1/me → L1 判定（admin/state/permissionLevel）；
-- 账密错误 403 → 明确可读错误（不抛）；
-- 无协议入口草稿 → http/https 候选自动识别；
-- ensure_admin_session：登录成功落盘 matrix.*；同账号 token 可用时零重复登录；
-- 缺入口/缺账密 → skipped（不拨号）。
-"""
 from __future__ import annotations
 
 import asyncio
@@ -134,7 +125,9 @@ def test_verify_entry_scoped_account_not_admin(monkeypatch):
     assert out["ok"] is True
     assert out["admin"] is False
     assert out["state"] == "matrix_scoped"
-    assert "L1" in out.get("note", "")
+    # ad7c023（beta8.0）已把非 L1 账号的 note 从「需要 L1」误导性措辞改为 L2/L3 只读语义；
+    # 旧断言 "L1" in note = 措辞修复前的陈旧期望（11-22 全量回归发现并修复）
+    assert "L2/L3 只读账号" in out.get("note", "")
 
 
 def _write_cfg(monkeypatch, tmp_path, data):

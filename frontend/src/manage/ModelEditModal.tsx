@@ -20,6 +20,12 @@ import type {
   SettingsObject,
 } from "../api/domains/codingcli";
 import { fetchModelAccess } from "../api/domains/modelAccess";
+import { probeGatewayModel } from "../api/domains/gateway";
+import {
+  fetchMemberConfig,
+  fetchRuntimeSurface,
+  type SurfaceField,
+} from "../api/domains/memberConfig";
 import type {
   ModelAccessCapability,
   ModelAccessPair,
@@ -45,18 +51,25 @@ import {
 import { modelGrantErrorText } from "../lib/modelGrantErrors";
 import ModelPicker, { type ModelPickerProvider } from "../components/ModelPicker";
 import { useThemeColors } from "../theme";
+import { fieldLabel } from "../lib/runtimeLabels";
 import { useT } from "../i18n";
 import {
   providerForModel,
   providerModelMismatch,
   useModelUnionOptions,
 } from "../modelUnion";
+import { resolveModelGateway } from "../lib/modelGatewayResolution";
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
 const antd = host.antd;
 
 type UnionState = ReturnType<typeof useModelUnionOptions>;
+
+export interface ModelAdvancedSave {
+  patch: Record<string, unknown>;
+  ifRev: string;
+}
 
 export interface ModelEditModalProps {
   open: boolean;
@@ -74,7 +87,12 @@ export interface ModelEditModalProps {
   /** L1（有 controller token）——Coding CLI 数据面仅 L1 可用。 */
   l1?: boolean;
   onCancel: () => void;
-  onSave: (model: string, provider: string, subagentModel: string | null) => Promise<boolean>;
+  onSave: (
+    model: string,
+    provider: string,
+    subagentModel: string | null,
+    advanced?: ModelAdvancedSave,
+  ) => Promise<boolean>;
 }
 
 export default function ModelEditModal({
@@ -99,8 +117,15 @@ export default function ModelEditModal({
   const [subagentModel, setSubagentModel] = React.useState("");
   /** 子代理 Provider：只用于过滤候选/回填，提交仍是子代理 model 名。 */
   const [subagentProvider, setSubagentProvider] = React.useState("");
+  const [advFields, setAdvFields] = React.useState<SurfaceField[]>([]);
+  const [advDraft, setAdvDraft] = React.useState<Record<string, unknown>>({});
+  const [advInitial, setAdvInitial] = React.useState<Record<string, unknown>>({});
+  const [advRev, setAdvRev] = React.useState("");
+  const [advLoading, setAdvLoading] = React.useState(false);
+  const [advError, setAdvError] = React.useState("");
 
   const showSubagent = runtime === "qwenpaw";
+  const showRuntimeModel = runtime === "deepseek-harness" || runtime === "pi";
 
   React.useEffect(() => {
     if (open) {
@@ -130,6 +155,13 @@ export default function ModelEditModal({
   // 404（旧版 controller）/ 其它错误 → access 保持 null =「无授权信息」
   //（行为与现状完全一致，不显示授权 UI；不炸弹窗）。
   const [access, setAccess] = React.useState<ModelAccessPayload | null>(null);
+  const [probeBusy, setProbeBusy] = React.useState(false);
+  const [probeResult, setProbeResult] = React.useState<{
+    ok: boolean;
+    message: string;
+    latencyMs?: number;
+  } | null>(null);
+  const [probeError, setProbeError] = React.useState("");
 
   React.useEffect(() => {
     if (!open || !workerName) {
@@ -150,15 +182,75 @@ export default function ModelEditModal({
     };
   }, [open, workerName]);
 
+  // Runtime model routing (gateway base URL / wire / budgets) belongs to the
+  // same unified model configuration, not to a second Model tab in Runtime
+  // Config. It is fetched only for DSH/Pi Worker details; Managers have no
+  // Worker member config.
+  React.useEffect(() => {
+    if (!open || !workerName || !showRuntimeModel) {
+      setAdvFields([]);
+      setAdvDraft({});
+      setAdvInitial({});
+      setAdvRev("");
+      setAdvError("");
+      return;
+    }
+    let alive = true;
+    setAdvLoading(true);
+    setAdvError("");
+    Promise.all([fetchRuntimeSurface(runtime || ""), fetchMemberConfig(workerName)])
+      .then(([surface, cfg]) => {
+        if (!alive) return;
+        const modelFace = surface.faces.find((f) => f.id === "model");
+        const fields = (modelFace?.fields ?? []).filter(
+          (f) =>
+            f.key.startsWith("model.") &&
+            f.key !== "model.model" &&
+            f.key !== "model.provider",
+        );
+        const modelValue =
+          cfg.values.model && typeof cfg.values.model === "object"
+            ? (cfg.values.model as Record<string, unknown>)
+            : {};
+        const initial: Record<string, unknown> = {};
+        for (const f of fields) {
+          const rel = f.key.slice("model.".length);
+          initial[f.key] = modelValue[rel];
+        }
+        setAdvFields(fields);
+        setAdvInitial(initial);
+        setAdvDraft(initial);
+        setAdvRev(cfg.rev);
+      })
+      .catch((e) => {
+        if (alive) setAdvError(e instanceof Error ? e.message : String(e));
+      })
+      .finally(() => {
+        if (alive) setAdvLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open, workerName, runtime, showRuntimeModel]);
+
   // C2：fail-closed（locked 整个弹窗只读）+ main/spawn surface 授予集
   //（空 = 无授予集 → 候选/校验均按现状，兼容旧控制器）。
-  // 管理员（L1）不受人员授权表约束：控制器对 SA/管理员返回的是 locked
+  // 管理员不受人员授权表约束：控制器对 SA/管理员返回的是 locked
   // 占位（stub），不能据此把管理员挡在「未授予任何模型」后面——L1 一律
   // 空授予集（候选/校验无限制），与控制器写路径跳过 admin/manager grant
   // 校验对齐。
   const locked = lockedAll(access) && !l1;
   const mainPairs = !l1 && access ? grantedPairs(access.surfaces, "main") : [];
   const spawnPairs = !l1 && access ? grantedPairs(access.surfaces, "spawn") : [];
+  // Worker/Manager spec catalog from the controller: when the Higress/SGLang
+  // catalog is unavailable, the unified selector still offers the models this
+  // deployment actually uses instead of only the current value.
+  const knownModelIds = React.useMemo(() => {
+    const seen = new Set<string>();
+    for (const m of union.candidates ?? []) if (m) seen.add(m);
+    for (const m of access?.catalog ?? []) if (m) seen.add(m);
+    return [...seen];
+  }, [union.candidates, access]);
   // 子代理候选：有授予集 → 只列授予对；否则列目录。Provider 只做过滤。
   const subagentProviderOptions = React.useMemo(() => {
     if (spawnPairs.length > 0) {
@@ -212,10 +304,65 @@ export default function ModelEditModal({
     if (mainPairs.length > 0) {
       for (const p of mainPairs) push(p.provider, p.model);
     } else {
-      for (const m of union.candidates ?? []) push(providerForModel(union.gatewayOptions, m), m);
+      for (const m of knownModelIds) push(providerForModel(union.gatewayOptions, m), m);
     }
     return [...map].map(([name, models]) => ({ name, models }));
-  }, [mainPairs, union]);
+  }, [mainPairs, union, knownModelIds]);
+
+  const inUseModels = React.useMemo(() => {
+    const seen = new Set<string>();
+    for (const m of access?.catalog ?? []) if (m) seen.add(m);
+    if (access?.current?.model) seen.add(access.current.model);
+    if (access?.current?.subagentModel) seen.add(access.current.subagentModel);
+    if (currentModel) seen.add(currentModel);
+    if (currentSubagentModel) seen.add(currentSubagentModel);
+    return [...seen];
+  }, [access, currentModel, currentSubagentModel]);
+
+  const normalizedModel = (model || "").trim();
+  const gatewayResolution = React.useMemo(
+    () =>
+      resolveModelGateway({
+        model: normalizedModel,
+        provider,
+        gatewayOptions: union.gatewayOptions,
+        providers: union.providers,
+        inUseModels,
+      }),
+    [normalizedModel, provider, union.gatewayOptions, union.providers, inUseModels],
+  );
+  const gatewayProbeProvider = (
+    provider ||
+    gatewayResolution.providerName ||
+    (normalizedModel ? providerForModel(union.gatewayOptions, normalizedModel) : "")
+  ).trim();
+  const probeTargetReady = !!normalizedModel && !!gatewayProbeProvider;
+  const modelInCandidates = !!normalizedModel && union.candidates.includes(normalizedModel);
+
+  React.useEffect(() => {
+    if (!open) return;
+    setProbeResult(null);
+    setProbeError("");
+  }, [open, normalizedModel, provider]);
+
+  const runProbe = React.useCallback(async () => {
+    if (!probeTargetReady) return;
+    setProbeBusy(true);
+    setProbeResult(null);
+    setProbeError("");
+    try {
+      const r = await probeGatewayModel(gatewayProbeProvider, normalizedModel);
+      setProbeResult({
+        ok: r.success === true,
+        message: r.message || (r.success ? tr("探测成功") : tr("探测失败")),
+        latencyMs: typeof r.latencyMs === "number" ? r.latencyMs : undefined,
+      });
+    } catch (e) {
+      setProbeError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setProbeBusy(false);
+    }
+  }, [probeTargetReady, gatewayProbeProvider, normalizedModel, tr]);
 
   const isNarrow = typeof window !== "undefined" && window.innerWidth < 640;
   const fieldsLayout = { display: "grid", gap: 14 } as const;
@@ -227,10 +374,15 @@ export default function ModelEditModal({
   };
 
   const subagentEffective = subagentSame ? "" : subagentModel;
+  const advancedDirty = advFields.some(
+    (f) =>
+      JSON.stringify(advDraft[f.key]) !== JSON.stringify(advInitial[f.key]),
+  );
   const dirty =
     model !== currentModel ||
     provider !== currentProvider ||
-    subagentEffective !== currentSubagentModel;
+    subagentEffective !== currentSubagentModel ||
+    advancedDirty;
 
   // C2：若要保存的值不在授予集合（例如历史值）→ 允许显示但保存按钮禁用
   //（提示「该组合不在授权范围」）。授予集为空 = 无限制（现状）。
@@ -252,7 +404,25 @@ export default function ModelEditModal({
     // subagentSame=false → 选中的模型名（或 null 保持）
     // 非 qwenpaw → null（不传=不影响）
     const sub = showSubagent ? (subagentSame ? "" : (subagentModel || null)) : null;
-    await onSave(model, provider, sub);
+    let advanced: ModelAdvancedSave | undefined;
+    if (advancedDirty) {
+      const modelPatch: Record<string, unknown> = {};
+      for (const f of advFields) {
+        if (JSON.stringify(advDraft[f.key]) === JSON.stringify(advInitial[f.key])) continue;
+        const rel = f.key.slice("model.".length);
+        const v = advDraft[f.key];
+        if (v === undefined || v === null) continue;
+        modelPatch[rel] = v;
+      }
+      if (Object.keys(modelPatch).length > 0) {
+        if (!advRev) {
+          antd.message.error(tr("运行时模型设置版本缺失，请关闭后重试"));
+          return;
+        }
+        advanced = { patch: { model: modelPatch }, ifRev: advRev };
+      }
+    }
+    await onSave(model, provider, sub, advanced);
   };
 
   return (
@@ -263,8 +433,10 @@ export default function ModelEditModal({
       onOk={handleOk}
       okText={tr("保存")}
       cancelText={tr("取消")}
-      confirmLoading={saving}
-      okButtonProps={{ disabled: !dirty || locked || !mainPairOk || !subagentPairOk }}
+      confirmLoading={saving || advLoading}
+      okButtonProps={{
+        disabled: !dirty || locked || !mainPairOk || !subagentPairOk || advLoading,
+      }}
       width={Math.min(560, window.innerWidth - 48)}
       destroyOnClose
     >
@@ -343,6 +515,178 @@ export default function ModelEditModal({
             ) : null}
           </div>
         </div>
+
+        <div
+          style={{
+            display: "grid",
+            gap: 6,
+            padding: "10px 12px",
+            borderRadius: 8,
+            border: `1px solid ${t.border}`,
+            background: t.cardBg,
+            fontSize: 11,
+            color: t.textSecondary,
+            lineHeight: 1.6,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: t.text }}>
+              {tr("网关解析")}
+            </span>
+            {gatewayResolution.status !== "none" && gatewayResolution.inUse ? (
+              <antd.Tag color="blue" style={{ margin: 0 }}>
+                {tr("在用")}
+              </antd.Tag>
+            ) : null}
+          </div>
+          {gatewayResolution.status === "none" ? (
+            <span>{tr("未选择模型")}</span>
+          ) : gatewayResolution.status === "binding" ? (
+            <>
+              <span>
+                {tr("Higress 路由：{route} → {provider} / {target}", {
+                  route: gatewayResolution.routeName || "—",
+                  provider: gatewayResolution.providerName || "—",
+                  target: gatewayResolution.targetModel || "—",
+                })}
+              </span>
+              {gatewayResolution.providerType ? (
+                <span>
+                  {tr("Provider 类型：{type} · 协议：{protocol}", {
+                    type: gatewayResolution.providerType,
+                    protocol: gatewayResolution.providerProtocol || "—",
+                  })}
+                </span>
+              ) : null}
+              {gatewayResolution.available === false ? (
+                <span style={{ color: "#faad14" }}>
+                  {tr("该 alias 的路由绑定不可解析（provider 缺失或模型映射无效）")}
+                </span>
+              ) : null}
+              {gatewayResolution.conflict ? (
+                <span style={{ color: "#faad14" }}>
+                  {tr("同一 alias 命中多条路由，实际转发可能不确定")}
+                </span>
+              ) : null}
+            </>
+          ) : gatewayResolution.status === "builtin" ? (
+            <span>{tr("Higress 内置 alias（尚未配置匹配路由）")}</span>
+          ) : (
+            <span>
+              {!union.gatewayLoaded
+                ? tr("正在加载网关路由…")
+                : modelInCandidates
+                  ? tr("未在网关路由中解析（可能是本地/在服或在用模型）")
+                  : tr("当前模型不在候选/网关路由中（需人工确认）")}
+            </span>
+          )}
+          {l1 && normalizedModel ? (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                flexWrap: "wrap",
+                marginTop: 2,
+              }}
+            >
+              <antd.Button
+                size="small"
+                loading={probeBusy}
+                disabled={!probeTargetReady}
+                onClick={() => void runProbe()}
+              >
+                {tr("探测上游连通性")}
+              </antd.Button>
+              {!probeTargetReady ? <span>{tr("需选择 Provider 才能探测")}</span> : null}
+            </div>
+          ) : null}
+          {probeError ? (
+            <span style={{ color: "#cf1322" }}>{tr("探测失败：{m}", { m: probeError })}</span>
+          ) : null}
+          {probeResult ? (
+            <span style={{ color: probeResult.ok ? "#3f8600" : "#cf1322" }}>
+              {probeResult.ok
+                ? tr("探测成功：{m}", { m: probeResult.message })
+                : tr("探测失败：{m}", { m: probeResult.message })}
+              {probeResult.latencyMs != null ? ` · ${probeResult.latencyMs} ms` : ""}
+            </span>
+          ) : null}
+          {l1 ? (
+            <span>{tr("探测仅验证上游连通性，不代表 Worker 网关授权或模型能力")}</span>
+          ) : null}
+        </div>
+
+        {showRuntimeModel && workerName ? (
+          <div
+            style={{
+              display: "grid",
+              gap: 10,
+              padding: "12px 14px",
+              borderRadius: 8,
+              border: `1px solid ${t.border}`,
+              background: t.cardBg,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 13, fontWeight: 600, color: t.text }}>
+                {tr("模型路由设置（运行时）")}
+              </span>
+              <span style={{ fontSize: 11, color: t.textSecondary }}>
+                {tr("与模型选择器同一处保存；wire/baseUrl 属于模型配置")}
+              </span>
+            </div>
+            {advLoading ? (
+              <antd.Spin size="small" />
+            ) : advError ? (
+              <span style={{ fontSize: 11, color: "#faad14" }}>
+                {tr("运行时模型设置暂不可用：{e}", { e: advError })}
+              </span>
+            ) : advFields.length === 0 ? (
+              <span style={{ fontSize: 11, color: t.textSecondary }}>
+                {tr("此运行时没有额外的模型路由设置")}
+              </span>
+            ) : (
+              <div style={{ display: "grid", gap: 8 }}>
+                {advFields.map((f: SurfaceField) => {
+                  const value = advDraft[f.key];
+                  const label = tr(fieldLabel(runtime || "", f.key, f.label));
+                  const set = (v: unknown) =>
+                    setAdvDraft((prev) => ({ ...prev, [f.key]: v }));
+                  return (
+                    <div key={f.key} style={{ display: "grid", gap: 4 }}>
+                      <div style={labelStyle}>{label}</div>
+                      {Array.isArray(f.enum) && f.enum.length > 0 ? (
+                        <antd.Select
+                          style={{ width: "100%" }}
+                          value={typeof value === "string" ? value : undefined}
+                          options={(f.enum ?? []).map((x) => ({ value: x, label: x }))}
+                          onChange={set}
+                        />
+                      ) : f.type === "int" || f.type === "number" ? (
+                        <antd.InputNumber
+                          style={{ width: "100%" }}
+                          value={typeof value === "number" ? value : undefined}
+                          onChange={set}
+                        />
+                      ) : f.type === "bool" || f.type === "boolean" ? (
+                        <antd.Switch
+                          checked={value === true}
+                          onChange={set}
+                        />
+                      ) : (
+                        <antd.Input
+                          value={typeof value === "string" ? value : ""}
+                          onChange={(e: { target: { value: string } }) => set(e.target.value)}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : null}
 
         {showSubagent ? (
           <div
@@ -496,7 +840,7 @@ function accessBadge(
 // 多 provider 同模型名时 baseUrl 是消歧键，见 lib/codingCliModel 头注）。
 // 数据：listCodingCli（探针，只列 installed）→ 逐个 getCliSettings；
 // 保存 = putCliSettings(buildCliModelPatch(...)) + 重拉该 CLI 设置。
-// provider 定义键（新增 modelProviders 条目）不在本单 → Coding CLI 面板维护（L1）。
+// provider 定义键（新增 modelProviders 条目）不在本单 → Coding CLI 面板维护。
 
 function CodingCliModelSection({
   workerName,
@@ -768,7 +1112,7 @@ function CliModelEditDialog({
   /** C2（#1513）：该 CLI surface 的授予 (provider, model) 对（空 = 无授予集 → 现状）。 */
   pairs: ModelAccessPair[];
   /** Worker 主模型 Provider 目录（可选；缺省 = 不列 Worker 目录候选）。
-   * 有授予集（L2）时不列——授予对是唯一候选源（语义不变）。 */
+   * 有授予集时不列——授予对是唯一候选源（语义不变）。 */
   workerProviders?: ModelPickerProvider[];
   onClose: () => void;
   onSaved: () => void;

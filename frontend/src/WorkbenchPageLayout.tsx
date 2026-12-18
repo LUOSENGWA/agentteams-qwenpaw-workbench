@@ -9,6 +9,7 @@ import { useThemeColors } from "./theme";
 import { useT } from "./i18n";
 import { MenuIcon } from "./components/icons";
 import { CHAT_SPLIT_MIN_CONTAINER_W, isWideLayout } from "./WorkbenchPageShared";
+import { clampRailWidth } from "./lib/railWidth";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -17,7 +18,7 @@ export interface WorkbenchPageLayoutCtx {
   t: ReturnType<typeof useThemeColors>;
   tr: ReturnType<typeof useT>;
   tab: string;
-  readUiState: (key: string) => { tab?: string; roomId?: string; wfView?: string; wfTopo?: string; chatSplitW?: string; chatListHidden?: string; chatForceWide?: string };
+  readUiState: (key: string) => { tab?: string; roomId?: string; wfView?: string; wfTopo?: string; chatSplitW?: string; chatListHidden?: string; chatForceWide?: string; projSplitW?: string; railW?: string };
   mergeUiState: (patch: Record<string, string>) => void;
   UI_STATE_KEY: string;
   setActiveRoom: React.Dispatch<React.SetStateAction<TeamRoom | null>>;
@@ -261,7 +262,91 @@ export function useWorkbenchChatLayout(ctx: WorkbenchPageLayoutCtx) {
     [chatSplitW, mergeUiState],
   );
 
- // // 「☰ 房间列表」按钮不再 absolute 浮在聊天区左上角（与 RoomChat 顶栏
+   // 项目 tab 左栏宽（0.5.1-beta1.5 两列结构：col1 项目 + col2 项目群，
+  // 比聊天 tab 单列宽——独立持久化，默认 500，拖拽 380–680）。
+  const [projSplitW, setProjSplitW] = React.useState<number>(() => {
+    const v = Number(readUiState(UI_STATE_KEY).projSplitW);
+    return Number.isFinite(v) && v >= 380 && v <= 680 ? v : 500;
+  });
+  // 拖拽期直接改 DOM + 松手提交 state（与 Artifacts useTreeColWidth 同款）：
+  // 旧实现每个 mousemove 事件一次 setProjSplitW = 整工作台子树每指针事件
+  // 全量 re-render（60–125Hz）= 左栏拖拽卡（用户报告 2026-11-25）。
+  // leftColRef = col1 元素 ref（ProjectWorkspace 挂）；拖拽期并发 re-render
+  // 不会重置 DOM 宽度（width prop 值未变 = React style diff 跳过写回）。
+  const leftColRef = React.useRef<HTMLDivElement | null>(null);
+  const startProjSplitDrag = React.useCallback(
+    (e: ReactNS.MouseEvent) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startW = projSplitW;
+      const clamp = (w: number) => Math.min(680, Math.max(380, w));
+      const onMove = (ev: globalThis.MouseEvent) => {
+        const c = leftColRef.current;
+        if (c) c.style.width = `${clamp(startW + (ev.clientX - startX))}px`;
+      };
+      const onUp = (ev: globalThis.MouseEvent) => {
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+        setProjSplitW(clamp(startW + (ev.clientX - startX)));
+        mergeUiState({
+          projSplitW: String(clamp(startW + (ev.clientX - startX))),
+        });
+      };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    },
+    [projSplitW, mergeUiState],
+  );
+
+  // beta9.30 T6：项目页右栏（工作流/产物）宽度——默认 320，280–640，
+  // 与 projSplitW 同一 ui-state 持久化；拖拽期直接改 DOM，松手提交 state
+  // + 写盘一次（2026-11-25 修复：旧版拖拽中每帧 setState = 整页 re-render
+  // = 「产物管理栏宽度拖动很卡」根因）。
+  // beta9.33：右栏 = 右锚定列，拖柄在栏左缘——鼠标左移（clientX 减小）
+  // 必须加宽（startW - dx）；此前「startW + dx」方向反了（左拖变窄，
+  // 分栏线反向移动，用户实锤 repro-project-drag.js）。projSplitW 的
+  // 拖柄在左栏右缘 = 右移加宽，「startW + dx」正确，不动。
+  const [railW, setRailW] = React.useState<number>(() =>
+    clampRailWidth(Number(readUiState(UI_STATE_KEY).railW)),
+  );
+  const railWRef = React.useRef(railW);
+  railWRef.current = railW;
+  const setRailWPersist = React.useCallback(
+    (next: number) => {
+      const w = clampRailWidth(next);
+      setRailW(w);
+      mergeUiState({ railW: String(w) });
+    },
+    [mergeUiState],
+  );
+  // railColRef = 右栏 <aside> 元素 ref（ProjectWorkspace 挂）；拖拽期
+  // onMove 直改 DOM width（零 re-render），onUp 一次性 setRailW + 写盘。
+  const railColRef = React.useRef<HTMLElement | null>(null);
+  const startRailSplitDrag = React.useCallback(
+    (e: ReactNS.MouseEvent) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startW = railWRef.current;
+      let last = startW;
+      const onMove = (ev: globalThis.MouseEvent) => {
+        // 右锚定列符号：左移加宽（见上方 beta9.33 注释）。
+        last = clampRailWidth(startW - (ev.clientX - startX));
+        const c = railColRef.current;
+        if (c) c.style.width = `${last}px`;
+      };
+      const onUp = () => {
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+        setRailW(last);
+        mergeUiState({ railW: String(last) });
+      };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    },
+    [mergeUiState],
+  );
+
+// // 「☰ 房间列表」按钮不再 absolute 浮在聊天区左上角（与 RoomChat 顶栏
   // ← 返回 键重叠）——有房间时经 headerPrefix 进 RoomChat 顶栏最左
   // （Element 汉堡位）；无房间时（占位页）仍浮在左上角（无顶栏可挂）。
  // useMemo 钉住引用（headerPrefix 传给
@@ -271,7 +356,7 @@ export function useWorkbenchChatLayout(ctx: WorkbenchPageLayoutCtx) {
     <button
       type="button"
       onClick={() => setChatListHiddenPersist(false)}
-      title={tr("显示房间列表")}
+      title={tr("显示项目/群列表")}
       style={{
         border: `1px solid ${t.border}`,
         background: t.bg,
@@ -283,7 +368,7 @@ export function useWorkbenchChatLayout(ctx: WorkbenchPageLayoutCtx) {
         lineHeight: "20px",
       }}
     >
-      <MenuIcon size={14} style={{ verticalAlign: "-2px" }} /> {tr("房间列表")}
+      <MenuIcon size={14} style={{ verticalAlign: "-2px" }} /> {tr("项目/群列表")}
     </button>
   ) : null),
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -303,5 +388,12 @@ export function useWorkbenchChatLayout(ctx: WorkbenchPageLayoutCtx) {
     closeChatRoom,
     startChatSplitDrag,
     chatListToggleBtn,
+    projSplitW,
+    startProjSplitDrag,
+    leftColRef,
+    railW,
+    setRailWPersist,
+    startRailSplitDrag,
+    railColRef,
   };
 }

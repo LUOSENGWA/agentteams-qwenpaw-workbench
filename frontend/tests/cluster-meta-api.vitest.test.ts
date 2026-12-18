@@ -3,13 +3,23 @@
  * - 载荷映射（缺失/脏数据降级为空串/0；卡片显 "—" 而非 undefined）；
  * - 60s 内存缓存（同刻两次只拨一次；过期后重新拨号）；
  * - 失败不写缓存（原样抛，下次仍回源）；
- * - 两个端点都走现有 proxy（路径固定，卡片不直连 Controller）。
+ * - 两个端点都走现有 proxy（路径固定，卡片不直连 Controller）；
+ * - /version 走条件请求通道（批次 4 etag 再验证：If-None-Match →
+ *   304 保旧值 / 200 带新 etag 回写）。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { jsonMock } = vi.hoisted(() => ({ jsonMock: vi.fn() }));
+const { jsonMock, condMock } = vi.hoisted(() => (
+  { jsonMock: vi.fn(), condMock: vi.fn() }
+));
 
-vi.mock("../src/api/shared", () => ({ requestJson: jsonMock }));
+// 批次 4（P1 etagMiddleware「version」白名单）后 fetchControllerVersion
+// 改走 requestJsonConditional（If-None-Match 条件再验证）——mock 需同时
+// 导出两个函数，否则条件通道调用 undefined → 套件炸。
+vi.mock("../src/api/shared", () => ({
+  requestJson: jsonMock,
+  requestJsonConditional: condMock,
+}));
 
 import {
   CLUSTER_META_TTL_MS,
@@ -18,13 +28,14 @@ import {
   mapClusterStatus,
   mapControllerVersion,
 } from "../src/api/domains/cluster";
-import { __clearCacheForTest } from "../src/requestCache";
+import { NOT_MODIFIED, __clearCacheForTest } from "../src/requestCache";
 
 const STATUS_PATH = "/agentteams-proxy/controller/api/v1/status";
 const VERSION_PATH = "/agentteams-proxy/controller/api/v1/version";
 
 beforeEach(() => {
   jsonMock.mockReset();
+  condMock.mockReset();
   __clearCacheForTest();
 });
 
@@ -99,17 +110,41 @@ describe("60s 缓存", () => {
     });
   });
 
-  it("TTL 内复用、过期后回源（60s 边界）", async () => {
+  it("TTL 内复用、过期后回源（60s 边界；version 走条件请求通道）", async () => {
     vi.useFakeTimers();
-    jsonMock.mockResolvedValue({ controller: "1.2.5", kubeMode: "kube" });
+    condMock.mockResolvedValue({
+      payload: { controller: "1.2.5", kubeMode: "kube" },
+      response: undefined,
+    });
     await fetchControllerVersion();
     vi.advanceTimersByTime(CLUSTER_META_TTL_MS - 1);
     await fetchControllerVersion();
-    expect(jsonMock).toHaveBeenCalledTimes(1);
+    expect(condMock).toHaveBeenCalledTimes(1);
+    expect(condMock).toHaveBeenCalledWith(VERSION_PATH, undefined, 30000);
     vi.advanceTimersByTime(2);
     await fetchControllerVersion();
-    expect(jsonMock).toHaveBeenCalledTimes(2);
-    expect(jsonMock).toHaveBeenLastCalledWith(VERSION_PATH, undefined, 30000);
+    expect(condMock).toHaveBeenCalledTimes(2);
+    expect(condMock).toHaveBeenLastCalledWith(VERSION_PATH, undefined, 30000);
+  });
+
+  it("etag 回传：过期回源带 If-None-Match，304 保旧值不覆盖", async () => {
+    vi.useFakeTimers();
+    condMock
+      .mockResolvedValueOnce({
+        payload: { controller: "1.2.5", kubeMode: "kube" },
+        response: {
+          headers: { get: (k: string) => (k === "etag" ? '"v1"' : null) },
+        },
+      })
+      .mockResolvedValueOnce({ payload: NOT_MODIFIED, response: undefined });
+    const first = await fetchControllerVersion();
+    expect(first).toEqual({ controller: "1.2.5", kubeMode: "kube" });
+    vi.advanceTimersByTime(CLUSTER_META_TTL_MS + 1);
+    const second = await fetchControllerVersion();
+    // 第二次拨号带上首次响应写入缓存的 etag
+    expect(condMock).toHaveBeenLastCalledWith(VERSION_PATH, '"v1"', 30000);
+    // 304 → 不覆盖本地缓存，返回旧值
+    expect(second).toEqual(first);
   });
 
   it("失败原样抛且不写缓存（下次重新拨号）", async () => {

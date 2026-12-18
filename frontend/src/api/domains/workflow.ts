@@ -1,6 +1,7 @@
 // 工作流域（/projects-workflow、/workflow/events、controller /api/v1/projects/*）：DAG/事件/摘要/项目控制。
 
 import { getCachedRooms, httpErrorDetail, httpErrorStatus, recordConsistencyRead, requestJson, requestJsonConditional, requestJsonFull } from "../shared";
+import { translate } from "../../i18n";
 import {
   cachedRequest,
   invalidateTags,
@@ -8,7 +9,6 @@ import {
   conditionalValue,
 } from "../../requestCache";
 
-/** 工作流 DAG 节点（树状拓扑数据源，workerflow nodes 字段）。 */
 export interface WorkflowNode {
   id?: string;
   subagent?: string;
@@ -51,9 +51,14 @@ interface TaskTransition {
 export interface TaskDetail {
   task_id: string;
   project_id?: string;
+  /** 任务房（TaskMeta room_id；controller taskDetail.room_id，omitempty）。 */
+  room_id?: string;
   status?: string;
   spec_path?: string;
   assigned_to?: string;
+  /** 任务标题（WorkflowTaskDetail.title 同字段——task/v1 面携带；
+   * beta9.10 起声明：planning 态 tasks_detail 回退合成看板行取标题用）。 */
+  title?: string;
   summary?: string;
   result_status?: string;
   deliverables?: unknown[];
@@ -61,6 +66,20 @@ export interface TaskDetail {
   cancel_reason?: string;
   submission_id?: string;
   history?: TaskTransition[];
+  /** ===== beta9.48 T1：服务域任务行合并字段（mergeServiceTaskRows 注入，全可选） ===== */
+  /** 父任务 id（execution→main 任务；任务→任务依赖边正源）。 */
+  main_task_id?: string;
+  /** 任务类型（main | execution，服务域行字段）。 */
+  task_kind?: string;
+  /** 创建者（服务域 creator_id；责任 Agent 来源之一）。 */
+  creator_id?: string;
+  /** 任务规格正文（服务域 metadata_json.spec；节点详情区）。 */
+  spec?: string;
+  /** 租约截止（服务域 lease_until；assigned + 已过期 = 卡住标记）。 */
+  lease_until?: string;
+  /** beta9.49：任务房显示名（权威 /rooms 端点 title；join 命中才有）。
+   * room_id 仍存 Matrix 原始房间 id（寻址/比较正源），title 仅展示。 */
+  room_title?: string;
 }
 
 export interface WorkflowEvent {
@@ -71,14 +90,12 @@ export interface WorkflowEvent {
   coordinator?: string;
   subagents?: unknown[];
   steps?: unknown[];
-  /** 树状拓扑：DAG nodes（id/subagent/task/dependsOn）。 */
   nodes?: WorkflowNode[];
   /** 计划类型（workflowResponse.plan_type：dag/loop/""；replan 仅 dag）。
  * 声明（此前运行时已透传、类型未写——replan 门控需要）。 */
   plan_type?: string;
   /** 人工干预中断（paused 项目在此暴露 resume 动作）。 */
   interrupts?: WorkflowInterrupt[];
-  /** 干预审计字段。 */
   pause_reason?: string;
   /** loop 计划（plan_type=loop 项目的迭代进度/停止条件/任务图）。 */
   loop?: {
@@ -97,6 +114,9 @@ export interface WorkflowEvent {
     }>;
     history?: unknown[];
   };
+  /** 项目群房间（controller workflowResponse.project_room_id = meta room_id；
+   * 旧 Controller 不透出 → 缺。注意 room_id 字段是 source_room_id=发起房，两者不同）。 */
+  projectRoomId?: string;
   room_id: string;
   room_name: string;
   sender: string;
@@ -104,6 +124,11 @@ export interface WorkflowEvent {
   /** 团队 id（正源列表条目 team_id；跨团队重名项目寻址 /events /history
  * 等裸 id 端点时 ?team= 的必填键——不带 = 409 ambiguous，同 workflow 契约）。 */
   team_id?: string;
+  /** 项目来源（controller workflowResponse.source = meta.json source，omitempty；
+  * 创建入口自由文本：Manager / matrix / qq / cron / subagent…）。：
+  * 项目分组用它派生固定来源分组（QwenPaw 会话 cron/subagents 分组等价物）。
+  * 缺省 = 来源未知——不猜，手动分组权威。 */
+  source?: string;
   /** 任务级明细（正源 tasks_detail，#1230 巡检数据面；steps 的强类型副本——
  * steps 保留 unknown[] 兼容既有消费方（卡片降级轨），新代码用 taskDetails）。 */
   taskDetails?: TaskDetail[];
@@ -122,12 +147,6 @@ export interface ProjectTransitionEvent {
   seq?: number;
 }
 
-/** 信号事件（#1405 S2 契约，11 字段）。事件对象由 Controller/TeamHarness
- * 写到 OSS `teams/{team}/shared/events/{teamID}/{event_id}.json`；**#1405 只写
- * 不读**（明确未改 GetProjectEvents），因此本前端消费的
- * `GET /api/v1/projects/{id}/signal-events` 是待补的 Controller 只读端点。
- * 契约与 transition events 一致：游标分页、404 = 未部署（返回 null，UI 诚实
- * 降级，不当错误）。 */
 export interface ProjectSignalEvent {
   event_id: string;
   task_id: string;
@@ -142,7 +161,6 @@ export interface ProjectSignalEvent {
   occurred_at: string;
 }
 
-/** 信号事件列表（端点未部署 → null）。 */
 export async function fetchProjectSignalEvents(
   projectId: string,
   teamId?: string,
@@ -152,19 +170,24 @@ export async function fetchProjectSignalEvents(
   nextCursor?: string;
   cursorExpired: boolean;
 } | null> {
+  const want = opts?.limit && opts.limit > 0 ? opts.limit : 10;
+  const pageSize = opts?.cursor ? want : 199;
   const params: string[] = [];
   if (teamId) params.push(`team=${encodeURIComponent(teamId)}`);
-  if (opts?.limit) params.push(`limit=${opts.limit}`);
+  params.push(`limit=${pageSize}`);
   if (opts?.cursor) params.push(`cursor=${encodeURIComponent(opts.cursor)}`);
   const q = params.length ? `?${params.join("&")}` : "";
   try {
     const raw = (await requestJson(
       `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/signal-events${q}`,
     )) as Record<string, unknown>;
+    const all = (Array.isArray(raw.events) ? raw.events : []) as ProjectSignalEvent[];
+    const meaningful = all.filter(
+      (e) => !(e.event_type === "SIG-TASK" && (e.payload as Record<string, unknown> | undefined)?.action === "meta_commit"),
+    );
+    const events = opts?.cursor ? meaningful : meaningful.slice(-want).reverse();
     return {
-      events: (Array.isArray(raw.events)
-        ? raw.events
-        : []) as ProjectSignalEvent[],
+      events,
       nextCursor:
         typeof raw.next_cursor === "string" && raw.next_cursor
           ? raw.next_cursor
@@ -192,23 +215,29 @@ export async function fetchProjectTransitionEvents(
   nextCursor?: string;
   cursorExpired: boolean;
 } | null> {
+  const want = opts?.limit && opts.limit > 0 ? opts.limit : 20;
+  // The feed is ascending; one large page then keep the newest `want` events
+  // so the drawer timeline shows recent transitions instead of the oldest page.
+  const pageSize = opts?.cursor ? want : Math.min(Math.max(want, 199), 199);
   const params: string[] = [];
   if (teamId) params.push(`team=${encodeURIComponent(teamId)}`);
-  if (opts?.limit) params.push(`limit=${opts.limit}`);
+  params.push(`limit=${pageSize}`);
   if (opts?.cursor) params.push(`cursor=${encodeURIComponent(opts.cursor)}`);
   const q = params.length ? `?${params.join("&")}` : "";
   try {
     const raw = (await requestJson(
       `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/events${q}`,
     )) as Record<string, unknown>;
+    const all = (Array.isArray(raw.events) ? raw.events : []) as ProjectTransitionEvent[];
+    const events = opts?.cursor ? all : all.slice(-want).reverse();
     return {
-      events: (Array.isArray(raw.events)
-        ? raw.events
-        : []) as ProjectTransitionEvent[],
+      events,
       nextCursor:
-        typeof raw.next_cursor === "string" && raw.next_cursor
-          ? raw.next_cursor
-          : undefined,
+        !opts?.cursor && typeof raw.next_cursor === "string" && raw.next_cursor
+          ? undefined
+          : typeof raw.next_cursor === "string" && raw.next_cursor
+            ? raw.next_cursor
+            : undefined,
       cursorExpired: raw.cursor_expired === true,
     };
   } catch (e) {
@@ -233,13 +262,23 @@ export async function fetchWorkflowEvents(
   );
 }
 
-/** 正源项目列表（Controller /api/v1/projects，上游已合并）。
- * 响应是**信封** `{projects: [...], total}`（Controller project_handler.go
- * ListProjects L593 源码实锤），兼容裸数组。
- * 统一入口：此前 Artifacts.tsx 内联请求且**只认裸数组**→信封对象
- * 被误判空列表（项目产物树恒空、且 o19Fail=null 连降级横幅都没有）；本文件
- * fetchWorkflowProjects/fetchWorkerSpawns 两份内联解包虽对，但三处副本
- * 迟早漂移——从此所有消费者走此函数，信封解包单一真相源。 */
+/** task/v1 代际项目摘要归一化：新代际条目补旧契约键
+ * （project_id ← project_uid / team_id ← owner_team_id / title ← name），
+ * 旧代际条目原样透传。规则与连接器 projects_workflow._normalize_project
+ * 逐条同构——连接器聚合 payload 与直连 /projects 两路必须同键，否则
+ * 下游 workflows 查表键与 ?team= 寻址键漂移（两路各归各的 = 双真源）。 */
+export function normalizeProjectSummary(
+  p: Record<string, unknown>,
+): Record<string, unknown> {
+  if (!p || typeof p !== "object" || typeof p.project_uid !== "string" || !p.project_uid)
+    return p;
+  const out: Record<string, unknown> = { ...p };
+  if (!out.project_id) out.project_id = p.project_uid;
+  if (!out.team_id && p.owner_team_id) out.team_id = p.owner_team_id;
+  if (!out.title && p.name) out.title = p.name;
+  return out;
+}
+
 /** cachedRequest 包裹（projects/list，30s）——已有
  * force 参数透传；fetchWorkflowProjects/fetchWorkerSpawns 内部无参调用命中
  * 同一 key，多消费者合并为一次回源。 */
@@ -263,50 +302,58 @@ export async function fetchProjectSummaries(
     // workflow/artifact 端点只能裸 id 寻址 → 重复 id 裸调 = 409 ambiguous，
     // 两行指向同一可寻址对象。前端每 id 留一条：优先带 team_id 的记录
     // （它是 ?team= 寻址的有效键）。根因在数据侧重复注册（环境清理 + 上游
-    // 候选 PR，见 memory 2026-08-22 笔记）。
+    // 候选 PR；本函数只做前端去重兜底）。
+    // 新代际（project_uid 面）条目先归一化——去重键与下游寻址键同源
+    // （normalizeProjectSummary；旧代际条目不受影响）。
     const byId = new Map<string, Record<string, unknown>>();
     for (const p of list) {
-      const pid = String(p.project_id || "");
+      const np = normalizeProjectSummary(p);
+      const pid = String(np.project_id || "");
       if (!pid) continue;
       const cur = byId.get(pid);
       if (!cur) {
-        byId.set(pid, p);
+        byId.set(pid, np);
         continue;
       }
-      if (!String(cur.team_id || "") && String(p.team_id || "")) {
-        byId.set(pid, p);
+      if (!String(cur.team_id || "") && String(np.team_id || "")) {
+        byId.set(pid, np);
       }
     }
     return Array.from(byId.values());
   }, { tags: ["projects"] });
 }
 
-/** 项目 workflow 正源（Controller API，双轨 adapter 的正源侧）。
- *
- * GET /api/v1/projects → 每项目 GET /{id}/workflow?includeTasks=true →
- * 映射为 WorkflowEvent[]（UI 接口不变）。Controller 未升级（404/网络失败）
- * 时返回 apiOk=false，调用方降级到 Matrix 事件聚合。
- * 附带 failReason（auth=token 未配置/无效，not_deployed=404，
- * error=其他）——降级横幅按原因给出可操作提示（此前静默降级，用户
- * 「只有 Manager 的」= 正源 401 静默回退、只剩自己已加入房间的扫描）。
- * 附带 failDetail（error 分支的真实上游错误，如 Controller 500 的
- * mc 报错）——此前真实原因被通用横幅「Controller 不可用」掩盖。
- * 外层 cachedRequest 包裹（workflow/projects，30s）
- * ——整包聚合（projects/list + 逐项目 workflow）是重接口，多调用点（workflow
- * tab 15s 轮询、聊天 📁 面板）合并为一次回源；内部 fetchProjectSummaries()
- * 无参调用命中 projects/list 缓存。
- * force=true → 绕过 30s 读缓存（cachedRequest
- * opts.force）+ 端点带 ?refresh=1（连接器无视 TTL 触发后台补扫，）——
- * 手动刷新必穿透；无参调用行为不变（既有调用者兼容）。 */
 interface WorkflowProjectsResult {
   events: WorkflowEvent[];
   apiOk: boolean;
   failReason?: "auth" | "not_deployed" | "error";
   failDetail?: string;
+  // L1 数据面「token 已配置」与否（调用方从 settings domain 的 config 判定，
+  // 见 controllerTokenConfigured）——只挂 auth 失败分支：UI 据此区分
+  // 「token 被 Controller 拒绝（401/403）」与「token 未配置」，
+  // 不再把上游 5xx 故障误报成「token 未配置或无效」。
+  tokenConfigured?: boolean;
+}
+
+/** L1 数据面「token 已配置」判定——自 WorkbenchPageData 的 hasExplicitCtlToken
+ * 提升为共享 helper（单一口径）：config.controller_token 非空 ||
+ * controllerTokenSource==="env"（env 变量不落盘，config.controller_token 可为
+ * 空但 L1 数据面同样可用）。结构化类型——任何持有 config 的上下文都能用，
+ * 不引入 WorkbenchConfig 类型依赖。 */
+export function controllerTokenConfigured(
+  cfg: {
+    controller_token?: string;
+    controllerTokenSource?: string;
+  } | null | undefined,
+): boolean {
+  return Boolean(cfg?.controller_token || cfg?.controllerTokenSource === "env");
 }
 
 async function loadWorkflowProjectsRaw(
   force = false,
+  // 调用方传入「L1 token 已配置」判定（settings domain config）——auth 失败
+  // 分支挂上，UI 区分「token 被拒绝」与「token 未配置」。
+  tokenConfigured?: boolean,
 ): Promise<WorkflowProjectsResult> {
   // 改走连接器聚合（1 请求）；装配仍在本地。
   // 聚合端点异常（网络/未部署）→ 回退旧直连路径（loadWorkflowProjectsLegacy）。
@@ -314,10 +361,14 @@ async function loadWorkflowProjectsRaw(
   // 后台补扫，）；仅手动刷新路径使用。
   try {
     const snap = await fetchProjectsWorkflow(force);
-    // 上游 /projects 的非 200（401/403/404/5xx）→ 与前版本一致的横幅分类。
     if (snap.projectsStatus && snap.projectsStatus !== 200) {
       if (snap.projectsStatus === 401 || snap.projectsStatus === 403)
-        return { events: [], apiOk: false, failReason: "auth" };
+        return {
+          events: [],
+          apiOk: false,
+          failReason: "auth",
+          tokenConfigured,
+        };
       if (snap.projectsStatus === 404)
         return { events: [], apiOk: false, failReason: "not_deployed" };
       return {
@@ -331,7 +382,9 @@ async function loadWorkflowProjectsRaw(
     if (!Array.isArray(list) || list.length === 0)
       return { events: [], apiOk: true };
     const mapped = list.slice(0, 100).map((proj) => {
-      const pid = String(proj.project_id || "");
+      // 防御：连接器 payload 已归一化（project_id 恒在）；uid 兜底覆盖
+      // 未来直连回退路径未归一化的情形（键域不重叠，两参恒一非空）。
+      const pid = String(proj.project_id || proj.project_uid || "");
       if (!pid) return null;
       const wf = snap.workflows[pid];
       if (!wf || typeof wf !== "object") return null; // 单项目失败不拖垮
@@ -342,13 +395,15 @@ async function loadWorkflowProjectsRaw(
       apiOk: true,
     };
   } catch {
-    return loadWorkflowProjectsLegacy();
+    return loadWorkflowProjectsLegacy(tokenConfigured);
   }
 }
 
 /** 旧逐项目直连实现原样保留，仅作兜底
  * （聚合端点异常——网络/未部署——时走这里）。 */
-async function loadWorkflowProjectsLegacy(): Promise<WorkflowProjectsResult> {
+async function loadWorkflowProjectsLegacy(
+  tokenConfigured?: boolean,
+): Promise<WorkflowProjectsResult> {
   try {
     const list = await fetchProjectSummaries();
     if (list.length === 0) return { events: [], apiOk: true };
@@ -358,7 +413,7 @@ async function loadWorkflowProjectsLegacy(): Promise<WorkflowProjectsResult> {
     // 控制器端点本地可达、单项目 JSON 小 → 全量拉（100 为安全上限）。
     const mapped = await Promise.all(
       list.slice(0, 100).map(async (proj) => {
-        const pid = String(proj.project_id || "");
+        const pid = String(proj.project_id || proj.project_uid || "");
         if (!pid) return null;
         try {
           // 带上 ?team= 限定——同一 project_id 可能跨团队重名，
@@ -374,7 +429,7 @@ async function loadWorkflowProjectsLegacy(): Promise<WorkflowProjectsResult> {
           )) as Record<string, unknown>;
           return mapProjectWorkflow(proj, wf);
         } catch {
-          return null; // 单项目失败不拖垮全列表
+          return null;
         }
       }),
     );
@@ -389,14 +444,19 @@ async function loadWorkflowProjectsLegacy(): Promise<WorkflowProjectsResult> {
     const status = httpErrorStatus(e);
     const detail = httpErrorDetail(e);
     if (status === 401 || status === 403)
-      return { events: [], apiOk: false, failReason: "auth" };
+      return {
+        events: [],
+        apiOk: false,
+        failReason: "auth",
+        tokenConfigured,
+      };
     if (status === 404)
       return { events: [], apiOk: false, failReason: "not_deployed" };
     return {
       events: [],
       apiOk: false,
       failReason: "error",
-      failDetail: detail || undefined, // 端点未部署/网络失败/5xx → 调用方降级 + 横幅暴露原因
+      failDetail: detail || undefined,
     };
   }
 }
@@ -414,6 +474,14 @@ export interface WorkflowTaskDetail {
   deliverables?: string[];
   result_path?: string;
   spec_path?: string;
+  /** 以下为真面字段（旧 /workflow tasks_detail 本就携带、task/v1 面
+   * 全量携带，此前接口未声明）：取消原因 / 任务标题 / 所属项目。 */
+  cancel_reason?: string;
+  title?: string;
+  project_id?: string;
+  room_id?: string;
+  main_task_id?: string;
+  task_kind?: string;
 }
 
 /** 单项目 workflow 明细响应（tasks_detail + 时间多源元数据；
@@ -432,6 +500,30 @@ interface WorkflowDetailResponse {
  * 统一走本函数后 30s TTL 内两面板零重复回源，手动刷新走
  * invalidateTags 显式失效。team 参数同 fetchWorkflowProjects 契约
  * （跨团队重名 project_id 防 409）。 */
+function mapServiceTaskDetails(tasks: unknown[] | undefined): WorkflowTaskDetail[] {
+  return (Array.isArray(tasks) ? tasks : []).map((t) => {
+    const o = (t && typeof t === "object" ? t : {}) as Record<string, unknown>;
+    const d: WorkflowTaskDetail = { task_id: String(o.id || "") };
+    if (typeof o.status === "string") d.status = o.status;
+    if (typeof o.assignee_id === "string") d.assigned_to = o.assignee_id;
+    if (typeof o.description === "string") d.summary = o.description;
+    if (typeof o.cancel_reason === "string") d.cancel_reason = o.cancel_reason;
+    if (typeof o.title === "string") d.title = o.title;
+    if (typeof o.project_uid === "string" && o.project_uid) d.project_id = o.project_uid;
+    if (typeof o.main_task_id === "string" && o.main_task_id) d.main_task_id = o.main_task_id;
+    if (typeof o.task_kind === "string") d.task_kind = o.task_kind;
+    let meta: Record<string, unknown> = {};
+    if (typeof o.metadata_json === "string") {
+      try { meta = JSON.parse(o.metadata_json) as Record<string, unknown>; } catch { meta = {}; }
+    } else if (o.metadata_json && typeof o.metadata_json === "object") {
+      meta = o.metadata_json as Record<string, unknown>;
+    }
+    const roomId = typeof meta.room_id === "string" ? meta.room_id : typeof o.room_id === "string" ? o.room_id : "";
+    if (roomId) d.room_id = roomId;
+    return d;
+  });
+}
+
 export async function fetchProjectWorkflow(
   projectId: string,
   teamId?: string,
@@ -446,11 +538,41 @@ export async function fetchProjectWorkflow(
     `project/wf:${projectId}`,
     30000,
     async () => {
-      const { payload, response } = await requestJsonFull(
-        `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/workflow?includeTasks=true${strongQ}${teamQ}`,
-      );
-      recordConsistencyRead(!!opts?.strong, response);
-      return payload as WorkflowDetailResponse;
+      try {
+        const { payload, response } = await requestJsonFull(
+          `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/workflow?includeTasks=true${strongQ}${teamQ}`,
+        );
+        recordConsistencyRead(!!opts?.strong, response);
+        const detail = payload as WorkflowDetailResponse;
+        if (!Array.isArray(detail.tasks_detail) || detail.tasks_detail.length === 0) {
+          // The legacy project workflow view predates task/v1 and can return an
+          // empty tasks list for a project whose service tasks exist; hydrate
+          // from the authoritative task surface instead of showing an empty DAG.
+          try {
+            const raw = (await requestJson(
+              `/agentteams-proxy/controller/api/v1/tasks?project_uid=${encodeURIComponent(projectId)}`,
+            )) as { tasks?: unknown[] };
+            const rows = mapServiceTaskDetails(raw.tasks);
+            if (rows.length) return { ...detail, tasks_detail: rows };
+          } catch {
+            // Keep the workflow payload; the project may genuinely have no tasks.
+          }
+        }
+        return detail;
+      } catch (e) {
+        // task/v1 代际切流：逐项目 /workflow 子端点不存在（实测 404，
+        // 新 Controller 只暴露 /api/v1/tasks 任务面）→ 切任务列表面
+        // 本地装配 tasks_detail（与连接器 _build_task_v1_workflow 同构：
+        // 新面无 DAG/中断/历史 → 缺省；非 404 错误照常抛出）。
+        if (httpErrorStatus(e) !== 404) throw e;
+        // WB-REGRESSION D2：/api/v1/tasks 只认 project_uid 过滤参数
+        // （?project= 被后端忽略 → 返回全栈 tasks → 项目面板泄漏他项目
+        // 任务）；此处 projectId = 项目 id = 新代际即 project_uid。
+        const raw = (await requestJson(
+          `/agentteams-proxy/controller/api/v1/tasks?project_uid=${encodeURIComponent(projectId)}`,
+        )) as { tasks?: unknown[] };
+        return { tasks_detail: mapServiceTaskDetails(raw.tasks) };
+      }
     },
     {
       tags: ["workflow", `project:${projectId}`],
@@ -459,17 +581,231 @@ export async function fetchProjectWorkflow(
   );
 }
 
+/** 服务域任务行原始形状（GET /api/v1/tasks?project_uid=P 的 tasks[] 条目；
+ * 字段集以 LIVE 探针 2026-11-27 实测为准，全部防御性读取）。 */
+export interface ServiceTaskRow {
+  id: string;
+  project_uid?: string;
+  team_id?: string;
+  task_kind?: string;
+  title?: string;
+  status?: string;
+  creator_type?: string;
+  creator_id?: string;
+  assignee_id?: string;
+  description?: string;
+  cancel_reason?: string;
+  /** execution→main 任务指向（任务→任务依赖边正源）。 */
+  main_task_id?: string;
+  lease_until?: string;
+  version?: number;
+  created_at?: string;
+  updated_at?: string;
+  /** metadata_json = JSON 字符串或对象（两代际兼容，防御解析）。 */
+  metadata_json?: unknown;
+}
+
+/** 项目服务域任务行（30s 缓存；仅选中项目面板级调用——未选项目零请求，
+ * beta9.48 T1 双源合并的取数面；与 fetchProjectWorkflow 的 task/v1 回落
+ * 同源同端点，此处独立函数 = 面板合并与 404 回落互不干扰）。 */
+export async function fetchProjectServiceTasks(
+  projectUid: string,
+): Promise<ServiceTaskRow[]> {
+  const raw = (await requestJson(
+    `/agentteams-proxy/controller/api/v1/tasks?project_uid=${encodeURIComponent(projectUid)}`,
+  )) as { tasks?: unknown[] };
+  const list = Array.isArray(raw.tasks) ? raw.tasks : [];
+  return list
+    .filter((t): t is Record<string, unknown> => !!t && typeof t === "object")
+    .map((o) => ({
+      id: String(o.id || ""),
+      ...(typeof o.project_uid === "string" && o.project_uid
+        ? { project_uid: o.project_uid }
+        : {}),
+      ...(typeof o.team_id === "string" && o.team_id ? { team_id: o.team_id } : {}),
+      ...(typeof o.task_kind === "string" && o.task_kind ? { task_kind: o.task_kind } : {}),
+      ...(typeof o.title === "string" && o.title ? { title: o.title } : {}),
+      ...(typeof o.status === "string" && o.status ? { status: o.status } : {}),
+      ...(typeof o.creator_type === "string" && o.creator_type
+        ? { creator_type: o.creator_type }
+        : {}),
+      ...(typeof o.creator_id === "string" && o.creator_id
+        ? { creator_id: o.creator_id }
+        : {}),
+      ...(typeof o.assignee_id === "string" && o.assignee_id
+        ? { assignee_id: o.assignee_id }
+        : {}),
+      ...(typeof o.description === "string" && o.description
+        ? { description: o.description }
+        : {}),
+      ...(typeof o.cancel_reason === "string" && o.cancel_reason
+        ? { cancel_reason: o.cancel_reason }
+        : {}),
+      ...(typeof o.main_task_id === "string" && o.main_task_id
+        ? { main_task_id: o.main_task_id }
+        : {}),
+      ...(typeof o.lease_until === "string" && o.lease_until
+        ? { lease_until: o.lease_until }
+        : {}),
+      ...(typeof o.version === "number" ? { version: o.version } : {}),
+      ...(typeof o.created_at === "string" ? { created_at: o.created_at } : {}),
+      ...(typeof o.updated_at === "string" ? { updated_at: o.updated_at } : {}),
+      ...(o.metadata_json !== undefined ? { metadata_json: o.metadata_json } : {}),
+    }))
+    .filter((r) => r.id !== "");
+}
+
+/** beta9.49：权威任务房绑定（/api/v1/projects/{id}/rooms 响应 kind="task"
+ * 条目；task_id = 服务域任务行 id = 服务行 id 同空间，LIVE 交叉验证通过）。
+ * room_id = 服务域 tasks.origin_room_id 列（创建路径一次性写入，origin-family
+ * 不可变）——唯一透出该列的读路径就是本端点（公开任务行序列化器不含该字段，
+ * 见 ROOM-ROOT-CAUSE-20261127.md §1.3）。 */
+export interface TaskRoomBinding {
+  room_id: string;
+  title?: string;
+}
+
+/** beta9.49：从服务行 metadata_json 提取任务房（S4 残留文档 fallback 形态），
+ * 三源优先级镜像服务域 resolveTaskOriginRoom（handler_projects.go @ 9de5add）：
+ * ① meta.room_id（legacy task meta 直接键，16-数据模型 §1.3 形态）
+ * ② meta.source_room_id（controller handoff meta document）
+ * ③ meta.task_origin.room_id（同文档嵌套形态）。
+ * 均缺 = undefined（诚实无标注；权威 origin_room_id 列走 TaskRoomBinding 通道）。 */
+function extractTaskRoomFromMeta(meta: Record<string, unknown>): string | undefined {
+  const direct = meta.room_id;
+  if (typeof direct === "string" && direct.trim()) return direct.trim();
+  const src = meta.source_room_id;
+  if (typeof src === "string" && src.trim()) return src.trim();
+  const origin = meta.task_origin;
+  if (origin && typeof origin === "object") {
+    const nested = (origin as Record<string, unknown>).room_id;
+    if (typeof nested === "string" && nested.trim()) return nested.trim();
+  }
+  return undefined;
+}
+
+/** Matrix handle 归一化（MXID → 纯名）："@d41-w2:matrix-local.agentteams.io:18080" → "d41-w2"；
+ * 纯名（无 @ 前缀 / 无 domain 段）幂等不变。domain 可带端口（matrix-local.agentteams.io:18080）
+ * = 恒按 @ 后**第一个**冒号截断（非最后一个）。LIVE 服务行 metadata_json.assigned_to 两形态并存
+ *（主行 = MXID、execution/子任务行 = 纯名，2026-11-27 实测）= 展示层统一纯名。 */
+export function normalizeMatrixHandle(value: string): string {
+  let v = (value || "").trim();
+  if (v.startsWith("@")) v = v.slice(1);
+  const idx = v.indexOf(":");
+  if (idx > 0) v = v.slice(0, idx);
+  return v;
+}
+
+/** metadata_json 防御解析（JSON 字符串或对象；非法 = 空对象）。 */
+function parseTaskMetadata(meta: unknown): Record<string, unknown> {
+  if (meta && typeof meta === "object") return meta as Record<string, unknown>;
+  if (typeof meta === "string" && meta.trim()) {
+    try {
+      const o = JSON.parse(meta) as unknown;
+      return o && typeof o === "object" ? (o as Record<string, unknown>) : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
+/** beta9.48 T1 双源合并（纯函数，node --test / vitest 直接加载）：
+ * 服务域任务行（LIVE 正源）× legacy tasks_detail（/workflow 投影 / task/v1
+ * 回落装配）= 服务域优先（Issue A service-first 原则一致）：
+ * - 服务行命中既有 TaskDetail（按 task_id）→ 服务行字段覆盖同名冲突字段，
+ *   legacy 独有字段（result_status/deliverables/spec_path 等）保留；
+ * - 服务行未命中 → 新增条目（d41 旧代际场景 = 全部新增）。
+ * 无服务行（空/未取）= 原样返回 legacy（零行为变化）。
+ * beta9.49：第三参 taskRooms = 权威任务房绑定（/rooms 端点 kind="task" 条目，
+ * 服务域 tasks.origin_room_id 列的唯一透出读路径）。room_id 优先级 =
+ * 权威端点绑定 > metadata_json 三源 fallback（extractTaskRoomFromMeta）；
+ * 两者皆缺 = 不注入（诚实无标注）。room_title 仅权威绑定携带（端点 title）。 */
+export function mergeServiceTaskRows(
+  legacy: TaskDetail[] | undefined,
+  rows: ServiceTaskRow[] | undefined,
+  taskRooms?: Map<string, TaskRoomBinding>,
+): TaskDetail[] {
+  const base: TaskDetail[] = (legacy || []).map((td) => ({ ...td }));
+  const list = rows || [];
+  if (list.length === 0) return base;
+  const byId = new Map<string, TaskDetail>();
+  base.forEach((td) => {
+    if (td.task_id) byId.set(td.task_id, td);
+  });
+  for (const row of list) {
+    const meta = parseTaskMetadata(row.metadata_json);
+    const histRaw = meta.history;
+    const history: TaskDetail["history"] = Array.isArray(histRaw)
+      ? (histRaw as TaskDetail["history"])
+      : undefined;
+    // beta9.49：权威绑定优先；缺权威时退回 metadata_json 三源 fallback。
+    const authRoom = taskRooms ? taskRooms.get(row.id) : undefined;
+    const roomId = authRoom
+      ? authRoom.room_id
+      : extractTaskRoomFromMeta(meta);
+    const roomTitle =
+      authRoom && typeof authRoom.title === "string" && authRoom.title.trim()
+        ? authRoom.title.trim()
+        : undefined;
+    const specText = typeof meta.spec === "string" ? meta.spec : undefined;
+    // 执行人身份回退（契约缺口 G1，LIVE 2026-11-27 实测）：服务行顶层 assignee_id 不存在，
+    // 真实指派在 metadata_json.assigned_to（主行 = MXID 形态、execution/子任务行 = 纯名形态）
+    // → 顶层缺时回退 metadata_json + MXID→纯名归一（展示层统一纯名）。
+    // 顶层值存在（legacy 形态）= 原样保留，零行为变化。
+    const metaAssigned =
+      typeof meta.assigned_to === "string" && meta.assigned_to.trim()
+        ? meta.assigned_to
+        : undefined;
+    const assignedTo =
+      row.assignee_id ||
+      (metaAssigned ? normalizeMatrixHandle(metaAssigned) : undefined);
+    const merged: TaskDetail = {
+      task_id: row.id,
+      ...(row.project_uid ? { project_id: row.project_uid } : {}),
+      ...(row.title ? { title: row.title } : {}),
+      ...(row.status ? { status: row.status } : {}),
+      ...(assignedTo ? { assigned_to: assignedTo } : {}),
+      ...(row.creator_id ? { creator_id: row.creator_id } : {}),
+      ...(row.description ? { summary: row.description } : {}),
+      ...(row.cancel_reason ? { cancel_reason: row.cancel_reason } : {}),
+      ...(row.task_kind ? { task_kind: row.task_kind } : {}),
+      ...(row.main_task_id ? { main_task_id: row.main_task_id } : {}),
+      ...(row.lease_until ? { lease_until: row.lease_until } : {}),
+      ...(roomId ? { room_id: roomId } : {}),
+      ...(roomTitle ? { room_title: roomTitle } : {}),
+      ...(specText ? { spec: specText } : {}),
+      ...(history ? { history } : {}),
+    };
+    const existing = byId.get(row.id);
+    if (existing) {
+      // 服务域优先：服务行实有字段覆盖；legacy 独有字段保留（Object.assign
+      // 前以 legacy 为底再写入服务值 = 冲突取服务域）。缺失字段不抹除。
+      for (const [k, v] of Object.entries(merged)) {
+        if (v !== undefined) (existing as unknown as Record<string, unknown>)[k] = v;
+      }
+    } else {
+      base.push(merged);
+      byId.set(row.id, merged);
+    }
+  }
+  return base;
+}
+
 /** 对外缓存包装（workflow/projects，30s）。
  * force=true → opts.force 绕过 30s 读缓存
  * （手动刷新必穿透）+ fetcher 带 ?refresh=1 触发连接器后台补扫；
  * 无参调用 = 原行为（30s 缓存 + 在飞去重，调用者不变）。 */
 export async function fetchWorkflowProjects(
   force = false,
+  // opts.tokenConfigured = 调用方「L1 token 已配置」判定——仅挂 auth 失败
+  // 分支（loadWorkflowProjectsRaw 内使用）；无参调用 = 原行为。
+  opts?: { tokenConfigured?: boolean },
 ): Promise<WorkflowProjectsResult> {
   return cachedRequest(
     "workflow/projects",
     30000,
-    () => loadWorkflowProjectsRaw(force),
+    () => loadWorkflowProjectsRaw(force, opts?.tokenConfigured),
     { force, tags: ["projects"] },
   );
 }
@@ -524,56 +860,23 @@ function isoToMs(v: unknown): number {
   return Number.isNaN(t) ? 0 : t;
 }
 
-/** /13.16（B3 关联判定——两轮根因）：项目↔房间。
- * 实盘根因（源码 + 部署真值双证）：
- * ① 项目群真 ID 写在 meta.json 的 `project_room_id`，Controller 的 Go
- * projectMeta 结构体只挑 source_room_id 透传 → API 从不暴露项目群 ID；
- * ② workflow.room_id（= meta.source_room_id）只是「发起房间」——QQ 发起
- * 为 `qq:...`、DM 发起为 DM 房间 → 与项目群 room_id 严格相等恒 miss；
- * ③ 13.15 只补了 `Project: <title>` 名称源，但**新项目（按 create_task_room 约定建的）根本
- * 没有 `Project:` 房**——teamharness MCP create_task_room 建的**任务房
- * 命名 `TASK：<projectId>`**（server.py L245/L249 契约；实盘 76 房间
- * 对表：6 个 TASK 房全部漏配）→ 13.16 补第三源。
- * 三源判定（任一命中即关联）：
- * ① source_room_id 严格匹配（`matrix:` 前缀归一后比较）；
- * ② 旧约定项目房：房间名/话题 = `Project: <项目名>`（create-project.sh，
- * 引号容错——兼容手工改名/带引号变体）；
- * ③ 新约定任务房：房间名 = `TASK：<projectId>`（全/半角冒号容错）→ 与
- * `ev.runId`（= project_id）精确相等——房间名内嵌项目 ID，直连正源。
- * 上游若日后暴露 project_room_id（待提 PR），本函数优先其为准源。 */
-export function roomMatchesProject(
-  roomId: string,
-  roomName: string | undefined,
-  roomTopic: string | undefined,
-  ev: WorkflowEvent,
-): boolean {
-  if (!roomId) return false;
-  const stripQ = (s: string) => s.trim().replace(/^['"“”‘’\s]+|['"“”‘’\s]+$/g, "");
-  const norm = (s: string) => s.trim().replace(/^matrix:/i, "");
-  // ① 源房间（Controller 轨 = wf.source_room_id；连接器轨 = 物理房间）。
-  const src = typeof ev.room_id === "string" ? ev.room_id.trim() : "";
-  if (src && norm(src) === norm(roomId)) return true;
-  const title = typeof ev.title === "string" ? ev.title.trim() : "";
-  const runId = typeof ev.runId === "string" ? ev.runId.trim() : "";
-  for (const v of [roomName, roomTopic]) {
-    const s = typeof v === "string" ? stripQ(v) : "";
-    if (!s) continue;
-    // ② 旧约定：项目房命名 `Project: <标题>`（create-project.sh 建）。
-    if (title && s === `Project: ${title}`.trim()) return true;
-    // ③ 新约定：任务房命名 `TASK：<projectId>`（teamharness create_task_room，
-    // server.py「Project task rooms are named TASK：<projectId>」；全角/半角
-    // 冒号容错）——房间名内嵌项目 ID = 直连正源（13.15 实盘
-    // 证明新项目只有任务房、无 `Project:` 房）。
-    const m = /^TASK[:：]\s*(.+)$/.exec(s);
-    if (m) {
-      const pid = stripQ(m[1]);
-      if (pid && runId && pid === runId) return true;
-    }
-  }
-  return false;
-}
+// 项目↔房间关联判定（B3 关联判定，13.16 三源 → 阶段 1 权威化）：
+// 判定实现搬至 lib/projectRooms.ts（纯函数，node --test 可单测）。
+// 阶段 1 重构：第 5 参 authoritativeIds = 写端房间 id 集合（project_room_id /
+// source_room_id / tasks_detail[].room_id，见 lib）→ 严格匹配；无权威数据
+// （null）→ 跑旧三源名称启发式（fallback 轨，非权威判定）。
+// 此处再导出——既有消费方（./api barrel）导入路径不变。
+export {
+  roomMatchesProject,
+  authoritativeRoomIds,
+  deriveProjectRooms,
+  normalizeRoomId,
+  sameRoomId,
+  type ProjectRoomRef,
+  type ProjectRoomSource,
+} from "../../lib/projectRooms";
 
-/** project + workflow → WorkflowEvent（UI 契约映射）。edges 反推 dependsOn。 */function mapProjectWorkflow(
+function mapProjectWorkflow(
   proj: Record<string, unknown>,
   wf: Record<string, unknown>,
 ): WorkflowEvent {
@@ -634,9 +937,15 @@ export function roomMatchesProject(
   });
   const wfTitle = typeof wf.title === "string" ? wf.title : "";
   const rawLoop = (wf.loop ?? {}) as Record<string, unknown>;
+  // 项目来源（meta.json source 自由文本；旧代际 workflowResponse.source，
+  // omitempty）。列表条目 proj 兜底（个别聚合形态把 source 放项目行）。
+  const wfSource = typeof wf.source === "string" ? wf.source.trim() : "";
+  const projSource = typeof proj.source === "string" ? proj.source.trim() : "";
+  const projectSource = wfSource || projSource;
   return {
     runId: String(proj.project_id || ""),
-    title: wfTitle || String(proj.title || "未命名任务"),
+    title: wfTitle || String(proj.title || translate("未命名任务")),
+
     status: String(wf.status || proj.status || "unknown"),
     summary: typeof wf.summary === "string" ? wf.summary : "",
     steps: (Array.isArray(wf.tasks_detail) ? wf.tasks_detail : []) as unknown[],
@@ -692,16 +1001,26 @@ export function roomMatchesProject(
         }
       : {}),
     room_id: typeof wf.source_room_id === "string" ? wf.source_room_id : "",
+    // 阶段 1：权威项目群房间（写端字段；旧 Controller 无此键 → undefined）。
+    projectRoomId:
+      typeof wf.project_room_id === "string" && wf.project_room_id
+        ? wf.project_room_id
+        : undefined,
     room_name: "",
     sender: "",
     team_id:
       typeof proj.team_id === "string" && proj.team_id ? proj.team_id : undefined,
+    // 项目来源（缺省不落键 = 来源未知；固定来源分组据此分类）。
+    ...(projectSource ? { source: projectSource } : {}),
     // 正源映射补全（）：此前 coordinator/ts 从未映射，
     // 协调者/时间列恒空（即使 CreateProject API 建的项目 meta 里有值）。
     // 老项目 meta 无 requester/updated_at（v1.2.2 脚本模板不写）→ 仍为空，
     // 属数据缺字段，非映射 bug。
     coordinator: typeof wf.requester === "string" && wf.requester ? wf.requester : undefined,
-    ts: isoToMs(wf.updated_at),
+    // Recent ordering: workflow meta.updated_at is often absent (only the
+    // lifecycle API writes it); fall back to the project row updated_at so
+    // the sort key is not zero for every project.
+    ts: Math.max(isoToMs(wf.updated_at), isoToMs(proj.updated_at)),
   };
 }
 
@@ -771,7 +1090,6 @@ export function enrichWorkflowRoomNames(events: WorkflowEvent[]): WorkflowEvent[
 function strongRefreshAfterWrite(projectId: string): void {
   void fetchProjectWorkflow(projectId, undefined, { strong: true }).catch(
     () => {
-      /* 强读失败自吞：轮询自愈 */
     },
   );
 }
@@ -809,23 +1127,26 @@ export async function resumeProject(
   return r;
 }
 
-/** 任务级取消（接按钮）：reason 必填（400），
- * 终态任务 409（completed/revision/blocked/cancelled；重复 cancel 幂等收敛）。
+/** 任务级取消（接按钮）：X-1 task-scope cancel（无 legacy project-scope 两路由、无降级）。
+ * POST /api/v1/tasks/{taskId}/cancel —— ROUTES_CUTOVER 下 gateway 透明转发到
+ * service R1 cancel action；reason 必填（400），终态任务 409
+ *（completed/revision/blocked/cancelled；重复 cancel 幂等收敛）。
  * 成功后 Controller 返回刷新后的 workflow JSON。 */
 export async function cancelTask(
-  projectId: string,
   taskId: string,
   reason: string,
 ): Promise<Record<string, unknown>> {
   const r = (await requestJson(
-    `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/cancel`,
+    `/agentteams-proxy/controller/api/v1/tasks/${encodeURIComponent(taskId)}/cancel`,
     {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ reason }),
     },
   )) as Record<string, unknown>;
-  invalidateTags(["workflow", "projects", `project:${projectId}`]);
+  // X-1：task-scope cancel 不携带 projectId → 失效到 workflow/projects 全局 tag
+  //（跨项目 over-invalidation 安全，下轮常规轮询/强刷新自愈）。
+  invalidateTags(["workflow", "projects"]);
   return r;
 }
 
@@ -868,4 +1189,363 @@ export async function replanProject(
   invalidateTags(["workflow", "projects", `project:${projectId}`]);
   strongRefreshAfterWrite(projectId);
   return r;
+}
+
+/** 创建项目（P0-B item3 向导）。请求体为双契约 body（见
+ * lib/newTaskWizard.ts buildProjectBody）：controller 时代字段
+ * （title/source/requester/team_id）+ service 数据面字段
+ * （name/owner_scope/owner_team_id）并存，两代栈各取所需：
+ *   POST /api/v1/projects
+ *   - 旧栈（本地 CreateProject）：读 title/team_id，201 →
+ *     {project_id, title, status:"active", team_id, plan_type:"dag"}
+ *   - cutover 栈（gateway 透传 service /internal/v1/projects）：读
+ *     name/owner_team_id/project_key，201 → {project_uid, project_key,
+ *     owner_scope, owner_team_id, name, status, version, ...}
+ *   400 = 校验（两代字段名不同，缺对应代必填字段即 400）；
+ *   409 = 已存在；404 = 团队不可访问。
+ * source_room_id = 两代契约共有的新群↔项目唯一 create 阶段强关联字段
+ * （room_id 由 taskflow 任务分配后写，前端不预填、不猜；service 侧落
+ * projects.origin_room_id，provenance-only）。向导不消费 201 响应体。
+ * 错误原样抛出——调用方按 httpErrorStatus 分类展示
+ * （classifyProjectCreateError）。 */
+export async function createProject(
+  body: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const r = (await requestJson("/agentteams-proxy/controller/api/v1/projects", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  })) as Record<string, unknown>;
+  invalidateTags(["workflow", "projects"]);
+  return r;
+}
+
+/** Create a project and its project-owned Matrix room in the designed order:
+ * the plugin backend creates the room (room.meta roomKind=project_room) and
+ * then calls the controller/service create API with project_room_id, so the
+ * binding is written by the service create transaction. Never pass a DM or a
+ * runtime team/worker room as the project room. */
+export interface CreateProjectWithRoomInput {
+  name: string;
+  team?: string;
+  project_key?: string;
+  source_room_id?: string;
+  invite?: string[];
+  topic?: string;
+}
+
+export interface CreateProjectWithRoomResult {
+  project: Record<string, unknown>;
+  room_id: string;
+  project_key: string;
+}
+
+export async function createProjectWithRoom(
+  body: CreateProjectWithRoomInput,
+): Promise<CreateProjectWithRoomResult> {
+  const r = (await requestJson("/agentteams-proxy/projects/create", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  })) as CreateProjectWithRoomResult;
+  invalidateTags(["workflow", "projects"]);
+  return r;
+}
+
+// --- 阶段 1「项目→房间」导航：权威房间列表端点（controller ≥ rooms 分支）---
+
+/** 项目的一个权威关联房间（controller GET /api/v1/projects/{id}/rooms）。
+ * kind：project=项目群房（meta room_id）/ source=发起房（meta source_room_id）/
+ * task=任务房（TaskMeta room_id；task_id + title 仅任务房携带）。
+ * room_id 为原始 Matrix room id（寻址用，勿归一）。 */
+export interface ProjectRoomInfo {
+  room_id: string;
+  kind: "project" | "source" | "task" | "legacy_room" | "legacy_project_room" | "task_origin" | string;
+  task_id?: string;
+  title?: string;
+}
+
+export interface ProjectRoomsResponse {
+  project_id: string;
+  team_id?: string;
+  rooms: ProjectRoomInfo[];
+  /** Provenance-only rooms (legacy meta / origin / task origin); explicitly
+   * not project rooms. The UI must label them as "来源房". */
+  provenance?: ProjectRoomInfo[];
+}
+
+/** 项目权威房间列表（只读）。404 = 端点未部署（旧 Controller）→ 返回 null，
+ * 调用方用 deriveProjectRooms 从 workflow 快照派生诚实展示（不当错误）；
+ * 跨团队重名项目必带 teamId（裸 id = 409 ambiguous，同 /events 契约）。
+ * 15s 缓存（tags: projects——projects 刷新时整体失效）。 */
+export async function fetchProjectRooms(
+  projectId: string,
+  teamId?: string,
+): Promise<ProjectRoomsResponse | null> {
+  const q = teamId ? `?team=${encodeURIComponent(teamId)}` : "";
+  return cachedRequest(
+    `projectRooms/${encodeURIComponent(projectId)}/${teamId || ""}`,
+    15_000,
+    async () => {
+      try {
+        const raw = (await requestJson(
+          `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/rooms${q}`,
+        )) as Record<string, unknown>;
+        const rooms = (Array.isArray(raw.rooms) ? raw.rooms : [])
+          .map((r) => {
+            const o = (typeof r === "object" && r !== null ? r : {}) as Record<
+              string,
+              unknown
+            >;
+            return {
+              room_id: typeof o.room_id === "string" ? o.room_id : "",
+              kind:
+                o.kind === "source"
+                  ? ("source" as const)
+                  : o.kind === "task"
+                    ? ("task" as const)
+                    : ("project" as const),
+              ...(typeof o.task_id === "string" && o.task_id
+                ? { task_id: o.task_id }
+                : {}),
+              ...(typeof o.title === "string" && o.title
+                ? { title: o.title }
+                : {}),
+            };
+          })
+          .filter((r: { room_id: string }) => r.room_id);
+        return {
+          project_id:
+            typeof raw.project_id === "string" ? raw.project_id : projectId,
+          ...(typeof raw.team_id === "string" && raw.team_id
+            ? { team_id: raw.team_id }
+            : {}),
+          rooms,
+        } as ProjectRoomsResponse;
+      } catch (e) {
+        if (httpErrorStatus(e) === 404) return null;
+        throw e;
+      }
+    },
+    { tags: ["projects"] },
+  );
+}
+
+
+/** 把房间绑定为项目的权威房间（controller PUT /api/v1/projects/{id}/rooms）。
+ * 新任务向导在建项目后调用：source_room_id 只是 provenance，project_rooms 才是
+ * 项目→房间的事实源；不绑定则项目页为空、任务归属也反查不到项目。
+ * 201 = 新建绑定；409 = 房间已绑到别的项目（调用方按警告处理，不阻塞项目创建）。 */
+export async function bindProjectRoom(
+  projectId: string,
+  roomId: string,
+  role: "project" | "task" | "review" | "handoff" | "notification" = "project",
+  isPrimary = true,
+): Promise<void> {
+  await requestJson(
+    `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/rooms`,
+    {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        room_id: roomId,
+        role,
+        is_primary: isPrimary,
+        room_kind: role === "project" ? "project_room" : role === "task" ? "task_room" : undefined,
+      }),
+    },
+  );
+  invalidateTags(["workflow", "projects", `project:${projectId}`]);
+}
+
+/** 任务执行时间线（controller GET /api/v1/tasks/{id}/timeline；work.task_events 读面）。 */
+export interface TaskTimelineEvent {
+  EventID: string;
+  Seq: number;
+  Kind: string;
+  FromStatus: string;
+  ToStatus: string;
+  ActorType: string;
+  ActorID: string;
+  Action: string;
+  CreatedAt: string;
+}
+
+export async function fetchTaskTimeline(
+  taskId: string,
+  opts?: { limit?: number },
+): Promise<{ events: TaskTimelineEvent[] } | null> {
+  const limit = opts?.limit ?? 20;
+  try {
+    const raw = (await requestJson(
+      "\/agentteams-proxy\/controller\/api\/v1\/tasks\/" + encodeURIComponent(taskId) + "\/timeline?limit=" + limit,
+    )) as Record<string, unknown>;
+    return { events: (Array.isArray(raw.events) ? raw.events : []) as TaskTimelineEvent[] };
+  } catch {
+    return null;
+  }
+}
+
+/** 0.5.2-beta9.152：项目子项目树（work.project_nodes，D141 work 权威；
+ * controller 代理 GET /api/v1/projects/{id}/nodes）。404 = 端点未部署 → null，
+ * 调用方按诚实空态展示；其他错误上抛。节点按 path 有序（父在前）。 */
+export interface ProjectNodeInfo {
+  node_id: string;
+  project_uid: string;
+  parent_node_id?: string;
+  node_kind: string;
+  name: string;
+  path: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export async function fetchProjectNodes(
+  projectId: string,
+): Promise<ProjectNodeInfo[] | null> {
+  try {
+    const raw = (await requestJson(
+      `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/nodes`,
+    )) as Record<string, unknown>;
+    const nodes = (Array.isArray(raw.nodes) ? raw.nodes : [])
+      .map((n) => {
+        const o = (typeof n === "object" && n !== null ? n : {}) as Record<
+          string,
+          unknown
+        >;
+        return {
+          node_id: typeof o.node_id === "string" ? o.node_id : "",
+          project_uid: typeof o.project_uid === "string" ? o.project_uid : "",
+          ...(typeof o.parent_node_id === "string" && o.parent_node_id
+            ? { parent_node_id: o.parent_node_id }
+            : {}),
+          node_kind: typeof o.node_kind === "string" ? o.node_kind : "subproject",
+          name: typeof o.name === "string" ? o.name : "",
+          path: typeof o.path === "string" ? o.path : "",
+          ...(typeof o.created_at === "string" ? { created_at: o.created_at } : {}),
+          ...(typeof o.updated_at === "string" ? { updated_at: o.updated_at } : {}),
+        } as ProjectNodeInfo;
+      })
+      .filter((n) => n.node_id);
+    return nodes;
+  } catch (e) {
+    if (httpErrorStatus(e) === 404) return null;
+    throw e;
+  }
+}
+
+function mapProjectNode(n: unknown): ProjectNodeInfo {
+  const o = (typeof n === "object" && n !== null ? n : {}) as Record<string, unknown>;
+  return {
+    node_id: typeof o.node_id === "string" ? o.node_id : "",
+    project_uid: typeof o.project_uid === "string" ? o.project_uid : "",
+    ...(typeof o.parent_node_id === "string" && o.parent_node_id
+      ? { parent_node_id: o.parent_node_id }
+      : {}),
+    node_kind: typeof o.node_kind === "string" ? o.node_kind : "subproject",
+    name: typeof o.name === "string" ? o.name : "",
+    path: typeof o.path === "string" ? o.path : "",
+    ...(typeof o.created_at === "string" ? { created_at: o.created_at } : {}),
+    ...(typeof o.updated_at === "string" ? { updated_at: o.updated_at } : {}),
+  };
+}
+
+/** 创建子项目节点（POST /api/v1/projects/{id}/nodes；parent 省略 = 项目根）。 */
+export async function createProjectNode(
+  projectId: string,
+  body: { name: string; node_kind?: string; parent_node_id?: string },
+): Promise<ProjectNodeInfo> {
+  const raw = (await requestJson(
+    `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/nodes`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+  )) as Record<string, unknown>;
+  const node = mapProjectNode(raw?.node);
+  if (!node.node_id) throw new Error("project node create returned no node id");
+  return node;
+}
+
+/** 删除叶子子项目节点（DELETE /api/v1/projects/{id}/nodes/{nodeId}）。
+ * 有子节点时 controller 返回 400（调用方展示错误、不静默成功）。 */
+export async function deleteProjectNode(
+  projectId: string,
+  nodeId: string,
+  recursive = false,
+): Promise<void> {
+  const q = recursive ? "?recursive=1" : "";
+  await requestJson(
+    `/agentteams-proxy/controller/api/v1/projects/${encodeURIComponent(projectId)}/nodes/${encodeURIComponent(nodeId)}${q}`,
+    { method: "DELETE" },
+  );
+}
+
+/** 任务文件清单（GET /api/v1/tasks/{id}/files；Controller 1.2.9+）。
+ * 失败/旧 Controller → null（调用方显示「暂无任务文件」）。 */
+export interface TaskFileEntry {
+  name: string;
+  kind?: string;
+  version?: string;
+  size?: number;
+  sha256?: string;
+  sensitive?: boolean;
+  artifactId?: string;
+}
+
+export async function fetchTaskFiles(
+  runId: string,
+): Promise<TaskFileEntry[] | null> {
+  // ?team= 是团队 CR 名（如 deepteam），不是工作流事件里的 team_id（ULID）；
+  // 传错会 404 task not found。任务 id 唯一时省略即可（跨团队重名才会 409）。
+  try {
+    const r = (await requestJson(
+      `/agentteams-proxy/controller/api/v1/tasks/${encodeURIComponent(runId)}/files`,
+    )) as { files?: TaskFileEntry[] };
+    return Array.isArray(r?.files) ? r.files : [];
+  } catch {
+    return null;
+  }
+}
+
+/** 任务链路 Trace 摘要（GET /api/v1/tasks/{id}/traces；主任务才有）。
+ * 不可用（503 未配置 Langfuse / 400 非主任务 / 旧 Controller）→ null。 */
+export interface TaskTracesSummary {
+  taskId: string;
+  teamId?: string;
+  complete?: boolean;
+  traces: number;
+  evidence: number;
+  links: number;
+  gaps: string[];
+}
+
+export async function fetchTaskTraces(
+  runId: string,
+): Promise<TaskTracesSummary | null> {
+  try {
+    const r = (await requestJson(
+      `/agentteams-proxy/controller/api/v1/tasks/${encodeURIComponent(runId)}/traces`,
+    )) as {
+      task_id?: string;
+      team_id?: string;
+      retrieval_complete?: boolean;
+      traces?: unknown[];
+      evidence?: unknown[];
+      causal_links?: unknown[];
+      gaps?: unknown[];
+    };
+    return {
+      taskId: String(r?.task_id || runId),
+      teamId: r?.team_id,
+      complete: Boolean(r?.retrieval_complete),
+      traces: Array.isArray(r?.traces) ? r.traces.length : 0,
+      evidence: Array.isArray(r?.evidence) ? r.evidence.length : 0,
+      links: Array.isArray(r?.causal_links) ? r.causal_links.length : 0,
+      gaps: Array.isArray(r?.gaps) ? r.gaps.map((g) => String(g)) : [],
+    };
+  } catch {
+    return null;
+  }
 }

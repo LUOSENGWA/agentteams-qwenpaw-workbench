@@ -6,8 +6,10 @@
  * - team:    list → topology → worker | settings
  * - crd:     list → human | team | worker
  * - people:  list → (selectedHuman + access | perm)
- * - cluster: overview → logs | audit | upgrade（15.36 C 加批量升级）
+ * - cluster: overview → logs | audit | diagnostics | upgrade（15.36 C 加批量升级；0.5.2-beta4 加运行时诊断）
  * - files:   扁平（#1426 Human Files；仅 selectedFile 跨列选中，无详情层）
+ * - artifacts: 全页域（MFGraph 产物，无详情层——ManagePage 绕过栏 grid
+ *              单栏铺满；全局模式由 Artifacts 组件自取全项目列表）
  * 各域选择互不影响 section 切换（切走再切回保留状态）；back 只降本域。
  *
  * 深链（首页 SGLang 卡 → 集群管理）经 ManagePage 的 sectionRequest
@@ -18,11 +20,29 @@ import type * as ReactNS from "react";
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
 
-export type ManageSection = "team" | "crd" | "people" | "cluster" | "files";
+/** P0-B item4：5→9 域正式并入 ManageRail（知识库/模型/自检/配置 = 原独立
+ * tab 的全页组件）。
+ * 0.5.1-beta1.3 L2 分权：models/crd/people/cluster/knowledge 整域 = L1
+ * 管理面，L2 账号在 ManageRail 整行隐藏（深链/记忆域误入由 ManagePage
+ * 域守卫重定向回团队域）。 */
+export type ManageSection =
+  | "team"
+  | "crd"
+  | "people"
+  | "cluster"
+  | "files"
+  | "knowledge"
+  | "models"
+  | "selfcheck"
+  | "settings"
+  | "artifacts"
+  | "external"
+  | "codingruns"
+  | "skills";
 export type TeamView = "list" | "topology" | "worker" | "settings";
 export type CrdView = "list" | "human" | "team" | "worker";
 export type PeopleView = "list" | "access" | "perm";
-export type ClusterView = "overview" | "logs" | "audit" | "upgrade";
+export type ClusterView = "overview" | "logs" | "audit" | "diagnostics" | "upgrade";
 
 /** 一次性深链：域 + 实体（全局命令面板跳人员/团队/Worker/文件）。
  * 只有 section 的旧形态仍是裸 ManageSection（首页「去集群」等入口零改动）。 */
@@ -51,7 +71,7 @@ export interface ManageNav {
   selectedHuman: string | null;
   clusterView: ClusterView;
   /** 当前 section 是否处于详情层（竖屏 L2 二级页判定；各域详情态
-   * 恒 true——cluster 的 logs/audit/upgrade 含内）。 */
+   * 恒 true——cluster 的 logs/audit/diagnostics/upgrade 含内）。 */
   inDetail: boolean;
   setSection: (s: ManageSection) => void;
   /** 中栏点团队行 → 拓扑（清 Worker 选中，右栏回到空态）。 */
@@ -78,8 +98,21 @@ export interface ManageNav {
   selectFile: (name: string | null) => void;
 }
 
-export function useManageNav(): ManageNav {
-  const [section, setSection] = React.useState<ManageSection>("team");
+/** 全页域（知识库/模型/自检/配置/产物管理）——ManagePage 渲染时绕过栏
+ * grid 单栏铺满。 */
+export const FULL_PAGE_SECTIONS: readonly ManageSection[] = [
+  "knowledge",
+  "models",
+  "selfcheck",
+  "settings",
+  "artifacts",
+  "external",
+  "codingruns",
+  "skills",
+];
+
+export function useManageNav(initial?: ManageSection): ManageNav {
+  const [section, setSection] = React.useState<ManageSection>(initial ?? "team");
   const [teamView, setTeamView] = React.useState<TeamView>("list");
   const [selectedTeam, setSelectedTeam] = React.useState<string | null>(null);
   const [selectedWorker, setSelectedWorker] = React.useState<string | null>(null);

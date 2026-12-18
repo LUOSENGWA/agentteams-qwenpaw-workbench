@@ -20,6 +20,7 @@ import {
   type AdminData,
   type TeamInfo,
 } from "../api";
+import { translate } from "../i18n";
 import {
   modelVerdictText,
   providerForModel,
@@ -318,7 +319,7 @@ export function useTeamCrd({ teams, workers, onRefresh, tr, catalog, registerHan
       antd.message.warning(tr("团队 ID 不能为空"));
       return;
     }
-    // 千锻前置（B6）：启用时编译（若未编译）→ 注入；返回值覆盖成员行
+    // 千锻前置：启用时编译（若未编译）→ 注入；返回值覆盖成员行
     // （workerMembers = 选中/新建的 worker 名）；抛错 = 中止（已 toast）。
     let mfRows: WorkerRow[] | null = null;
     if (millforgePreCreate) {
@@ -400,7 +401,7 @@ export function useTeamCrd({ teams, workers, onRefresh, tr, catalog, registerHan
           list: badPairs
             .map(
               (x) =>
-                `${x.r.name.trim()}=${x.m}（归属 ${providerForModel(catalog.gatewayOpts ?? [], x.m)}，所选 ${x.p}）`,
+                `${x.r.name.trim()}=${x.m}${translate("（归属 {owner}，所选 {sel}）", { owner: providerForModel(catalog.gatewayOpts ?? [], x.m), sel: x.p })}`,
             )
             .join("、"),
         }),
@@ -461,7 +462,7 @@ export function useTeamCrd({ teams, workers, onRefresh, tr, catalog, registerHan
           heartbeatEvery: tForm.heartbeatEvery.trim() || undefined,
           peerMentions: tForm.peerMentions,
         });
-        // 千锻后置（B6）：复位千锻段（清 build/注入结果/自定义；源保留）；
+        // 千锻后置：复位千锻段（清 build/注入结果/自定义；源保留）；
         // 返回 core 技能结果摘要——成功消息带出（C 建队流程结果可见）。
         const mfNote = millforgePostCreate?.() ?? null;
         antd.message.success(
@@ -691,7 +692,7 @@ export function useTeamCrd({ teams, workers, onRefresh, tr, catalog, registerHan
       }
       const missing = names.filter((n) => !workerNames.includes(n));
       if (missing.length) {
-        antd.message.error(tr(`引用的 Worker CR 不存在：${missing.join("、")}（请先创建）`));
+        antd.message.error(tr("引用的 Worker CR 不存在：{names}（请先创建）", { names: missing.join("、") }));
         return;
       }
       body.workerMembers = rows.map((r) => ({
@@ -737,7 +738,7 @@ export function useTeamCrd({ teams, workers, onRefresh, tr, catalog, registerHan
             .map((r) => {
               const m = (r.model || "").trim();
               const p = (r.provider || "").trim();
-              return `${r.name.trim()}=${m}（归属 ${providerForModel(catalog.gatewayOpts ?? [], m)}，所选 ${p}）`;
+              return `${r.name.trim()}=${m}${translate("（归属 {owner}，所选 {sel}）", { owner: providerForModel(catalog.gatewayOpts ?? [], m), sel: p })}`;
             })
             .join("、"),
         }),

@@ -151,7 +151,7 @@ export function buildArtifactsTree({
       for (const f of inKind) srcCounts.set(f.source, (srcCounts.get(f.source) || 0) + 1);
       return {
         key: `kind:${k}`,
-        title: <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>{KIND_META[k].icon} {KIND_META[k].label}（{inKind.length}）</span>,
+        title: <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>{KIND_META[k].icon} {tr(KIND_META[k].label)}（{inKind.length}）</span>,
         children: Array.from(srcCounts.entries()).map(([src, cnt]) => ({
           key: `asrc:${k}:${src}`,
           // 两行排版 + antd Tooltip——

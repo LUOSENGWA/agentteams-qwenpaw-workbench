@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import Any, Dict, List, Optional
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request, Response
 
-from .. import config as config_mod, matrix_client, selfcheck
+from .. import config as config_mod, matrix_client, selfcheck, sync_watcher
 from ..dial_gate import GatedAsyncClient, should_failover_status
 from ..router import (
     _ROOMS_CACHE_TTL,
@@ -30,13 +32,44 @@ from ..router import (
 )
 
 
+def _sync_etag(payload: Dict[str, Any]) -> str:
+    """Stable ETag over the room/member payload (exclude cached/elapsed)."""
+    stable = {k: v for k, v in payload.items() if k not in ("cached", "elapsed")}
+    raw = json.dumps(stable, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return '"' + hashlib.sha256(raw.encode("utf-8")).hexdigest() + '"'
+
+
+def _sync_response(
+    request: Request,
+    payload: Dict[str, Any],
+    *,
+    conditional: bool = True,
+) -> Response:
+    etag = _sync_etag(payload)
+    headers = {"ETag": etag, "Cache-Control": "no-cache"}
+    if conditional and request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+    return Response(
+        content=json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+        media_type="application/json",
+        headers=headers,
+    )
+
+
 def build_teams_router() -> APIRouter:
     """teams/sync 域子路由（build_router 原段逐字搬移）。"""
     router = APIRouter()
     @router.get("/teams/sync")
-    async def teams_sync(force: bool = False) -> Dict[str, Any]:
+    async def teams_sync(
+        request: Request,
+        force: bool = False,
+        audit: bool = False,
+    ) -> Response:
         """One-shot /sync aggregation (dashboard 同款做法): rooms + members
- + Worker groups in a single Matrix request, cached 60s."""
+ + Worker groups in a single Matrix request, cached 60s.
+
+ audit=1（OBS-4 a+）：跳过缓存并立即跑一轮成员数对账（缓存 badge vs
+ /joined_members），结果随 payload 的 member_audit 返回。"""
         import asyncio
         import time as time_mod
 
@@ -44,15 +77,16 @@ def build_teams_router() -> APIRouter:
         with _rooms_cache_lock:
             cached_entry = _rooms_cache
             if (
-                not force
+                not audit
+                and not force
                 and cached_entry["data"] is not None
                 and now - cached_entry["ts"] < _ROOMS_CACHE_TTL
             ):
-                return {
+                return _sync_response(request, {
                     **cached_entry["data"],
                     "cached": True,
                     "elapsed": 0.0,
-                }
+                })
 
         cfg = config_mod.load_config()
         matrix_cfg = cfg.get("matrix") or {}
@@ -87,9 +121,20 @@ def build_teams_router() -> APIRouter:
         )
         parsed = _parse_sync_rooms(sync_resp, user_id, dm_peers)
         elapsed = round(time_mod.time() - started, 1)
+        # OBS-4 a+：成员数审计状态（audit=1 时先跑一轮）。回退口径的房间
+        # 在每房 members_verified=false 上可见，这里给全局摘要。
+        audit_state = (
+            await sync_watcher.run_member_audit()
+            if audit
+            else sync_watcher.member_audit_state()
+        )
+        rooms_payload = parsed["rooms"]
+        verified = sum(1 for r in rooms_payload if r.get("members_verified"))
         payload: Dict[str, Any] = {
             "ok": True,
-            "rooms": parsed["rooms"],
+            "rooms": rooms_payload,
+            "members_verified": verified,
+            "member_audit": audit_state,
             # 邀请房间（rooms.invite 段，前端邀请区渲染）。
             "invites": parsed["invites"],
             # 静音房间（m.muted_room account data 聚合）。
@@ -107,7 +152,7 @@ def build_teams_router() -> APIRouter:
             len(parsed["worker_tree"]),
             elapsed,
         )
-        return payload
+        return _sync_response(request, payload, conditional=not force)
 
     @router.get("/workflow/events")
     async def workflow_events(force: bool = False) -> Dict[str, Any]:
@@ -264,6 +309,47 @@ def build_teams_router() -> APIRouter:
             if existing is None or ev["ts"] >= existing["ts"]:
                 by_run[ev["runId"]] = ev
         merged = sorted(by_run.values(), key=lambda e: e["ts"], reverse=True)
+        # task/v1 代际回退：新代际 worker 不在房间发 agentteams.workflow，
+        # 拓扑/任务数据由 projects_workflow 快照从 controller task 行装配。
+        # 否则新代际栈上 /workflow/events 恒空（home 总图/项目列表诚实空态
+        # 被误读为「没数据」）。
+        try:
+            from .. import projects_workflow  # noqa: PLC0415
+            projects_workflow.ensure_fresh()
+            snap = projects_workflow.snapshot()
+            known = {ev.get("runId") for ev in merged}
+            for p in snap.get("projects") or []:
+                pid = str(p.get("project_id") or p.get("project_uid") or "")
+                if not pid or pid in known:
+                    continue
+                wf = (snap.get("workflows") or {}).get(pid) or {}
+                merged.append({
+                    "runId": pid,
+                    "title": str(wf.get("title") or p.get("title") or p.get("name") or pid),
+                    "status": str(wf.get("status") or p.get("status") or "active"),
+                    "summary": str(wf.get("summary") or ""),
+                    "coordinator": "",
+                    "subagents": [],
+                    "steps": [],
+                    "nodes": wf.get("nodes") or [],
+                    "taskDetails": wf.get("tasks_detail") or [],
+                    "team_id": str(p.get("team_id") or p.get("owner_team_id") or ""),
+                    "room_id": str(p.get("room_id") or ""),
+                    "sender": "",
+                    "ts": 0,
+                    "source": "controller",
+                })
+            # 已由 Matrix 消息命中（runId 相同）但无 taskDetails 的项目：
+            # 用快照补齐任务明细/节点，避免首页拓扑只剩项目壳（诚实数据合并）。
+            for ev in merged:
+                pid = str(ev.get("runId") or "")
+                wf = (snap.get("workflows") or {}).get(pid) or {}
+                if not ev.get("taskDetails") and wf.get("tasks_detail"):
+                    ev["taskDetails"] = wf.get("tasks_detail")
+                if not ev.get("nodes") and wf.get("nodes"):
+                    ev["nodes"] = wf.get("nodes")
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("workflow/events: projects fallback failed: %s", exc)
         elapsed = round(time_mod.time() - now, 1)
         payload = {"ok": True, "events": merged[:100], "elapsed": elapsed}
         _workflow_cache["data"] = payload
@@ -469,8 +555,14 @@ def build_teams_router() -> APIRouter:
 
  Data source: Controller GET /api/v1/workers (needs controller_token)
  → group by team field → role from worker CRD (team_leader/worker,
- critic inferred from name). Without a token / on failure, falls back
- to the room-aggregated tree.
+ critic inferred from name). Membership roster cross-check:
+ GET /api/v1/teams[].workerMembers is the authoritative leader+worker
+ roster (identity-scoped for L2); workers entries add the
+ phase/runtime/matrixUserID/roomID enrichment fields. When a team's
+ workers-API member count < its workerMembers count the roster wins
+ (L2 authorization commonly returns leader-only) and a warning is
+ logged. Without a token / on failure, falls back to the
+ room-aggregated tree.
  """
         import asyncio
         import time as time_mod
@@ -495,12 +587,20 @@ def build_teams_router() -> APIRouter:
 
         tree: List[Dict[str, Any]] = []
         source = "room-fallback"
+        tokens: List[str] = []
+        # D1（regression-l1l2 报告 D1）：端点级凭据状态信号。
+        # 此前 ok:true + 空树把「认证失败」掩盖成「无团队」——直接消费该
+        # 端点的客户端（含 L2 数据腿）无法区分二者。前端缓解面分支在
+        # source，故此字段为纯增量、非破坏。
+        ctl_auth_rejected = False   # /api/v1/workers 确定性 4xx（凭据被拒）
+        ctl_transient = False       # 5xx / 传输失败（瞬时）
+        ctl_ok = False              # 任一 token 腿拿到 200
+        ctl_last_status: Optional[int] = None
 
         if controller_urls:
             # 认证链：admin token 优先 → Matrix token（L2，按 accessibleTeams
             # 过滤，上游已实现）→ 都失败则房间聚合兜底。
             matrix_token = (matrix_cfg.get("access_token") or "").strip()
-            tokens: List[str] = []
             if ctl_token:
                 tokens.append(ctl_token)
             if matrix_token and matrix_token not in tokens:
@@ -565,17 +665,74 @@ def build_teams_router() -> APIRouter:
                     return first_4xx
                 return last_5xx
 
+            async def _dial_teams(token: str) -> Optional["httpx.Response"]:
+                """按 ordered 地址 failover 拨 /api/v1/teams（成员正源）。
+
+ 与 _dial_workers 同 failover 语义；/api/v1/teams 对 L2 返回 200
+ （authorizer 允许 ActionList + handler 按 accessibleTeams 过滤），
+ workerMembers 含 leader+worker 全量名。
+ """
+                last_5xx: Optional["httpx.Response"] = None
+                first_4xx: Optional["httpx.Response"] = None
+                for url in ctl_urls:
+                    try:
+                        async with GatedAsyncClient(
+                            timeout=dial_timeout, verify=False
+                        ) as client:
+                            r = await client.get(
+                                f"{url.rstrip('/')}/api/v1/teams",
+                                headers=_headers_for(
+                                    cfg, "controller", url,
+                                    {"Authorization": f"Bearer {token}"},
+                                ),
+                            )
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning(
+                            "teams/structure: teams API via %s failed: %s",
+                            url,
+                            selfcheck._classify_error(exc),
+                        )
+                        continue
+                    if 400 <= r.status_code < 500:
+                        if not should_failover_status(r.status_code):
+                            return r
+                        if first_4xx is None:
+                            first_4xx = r
+                        continue
+                    if r.status_code >= 500:
+                        last_5xx = r
+                        continue
+                    _mark_working("controller", url)
+                    return r
+                if first_4xx is not None:
+                    return first_4xx
+                return last_5xx
+
             for attempt_token in tokens:
                 try:
-                    resp = await _dial_workers(attempt_token)
-                    if resp is None or resp.status_code != 200:
-                        if resp is not None:
+                    # workers 腿（增强字段正源）与 teams 腿（成员名单正源）
+                    # 同 token 并行拨号——任一条传输失败不影响另一条。
+                    workers_resp, teams_resp = await asyncio.gather(
+                        _dial_workers(attempt_token),
+                        _dial_teams(attempt_token),
+                    )
+                    if workers_resp is None or workers_resp.status_code != 200:
+                        if workers_resp is not None:
                             logger.info(
                                 "teams/structure: workers API %d (auth chain next)",
-                                resp.status_code,
+                                workers_resp.status_code,
                             )
+                            # D1：记录失败类别供 auth 标记（凭据被拒 vs 瞬时不可达）。
+                            if 400 <= workers_resp.status_code < 500:
+                                ctl_auth_rejected = True
+                            else:
+                                ctl_transient = True
+                            ctl_last_status = workers_resp.status_code
+                        else:
+                            ctl_transient = True
                         continue
-                    payload = resp.json()
+                    ctl_ok = True
+                    payload = workers_resp.json()
                     workers = (
                         payload
                         if isinstance(payload, list)
@@ -584,6 +741,12 @@ def build_teams_router() -> APIRouter:
                     # Group by team; role mapping: team_leader→leader,
                     # worker→worker, name contains critic→critic.
                     by_team: Dict[str, List[Dict[str, Any]]] = {}
+                    # 注册 Leader↔Admin DM（controller team.Status.
+                    # LeaderDMRoomID = task intake 通道）：teams 腿透传进
+                    # tree 行。向导 New-project 模式 L1 面用它作 intake
+                    # 房间（ad-hoc DM 房间结构上无法注册 task = 403
+                    # "task source or Leader route unavailable"）。
+                    team_leader_dm: Dict[str, str] = {}
                     for w in workers:
                         team_name = str(w.get("team") or "未分组")
                         worker_name = str(w.get("name") or "")
@@ -610,11 +773,117 @@ def build_teams_router() -> APIRouter:
                                 "spawns": [],
                             }
                         )
+                    # 成员正源合并（L2 团队只显示 leader 修复）：workers 端点
+                    # 按调用者身份过滤（L2 常见 = 只回 leader），/api/v1/teams
+                    # 的 workerMembers 才是 leader+worker 全量名单。workers 提供
+                    # phase/runtime/matrixUserID/roomID 增强字段；workers 结果
+                    # 成员数 < 对应团队 workerMembers 数时以 workerMembers 为准
+                    # 补齐并记 warning。teams 腿失败/非 200 → 仅用 workers 结果
+                    # （旧行为，source 不变）。
+                    teams_payload: Any = None
+                    if (
+                        teams_resp is not None
+                        and teams_resp.status_code == 200
+                    ):
+                        try:
+                            teams_payload = teams_resp.json()
+                        except Exception:  # noqa: BLE001
+                            logger.warning(
+                                "teams/structure: teams API JSON parse failed"
+                            )
+                    elif teams_resp is not None:
+                        logger.info(
+                            "teams/structure: teams API %d (member merge skipped)",
+                            teams_resp.status_code,
+                        )
+                    if teams_payload is not None:
+                        teams_list = (
+                            teams_payload
+                            if isinstance(teams_payload, list)
+                            else teams_payload.get("teams", [])
+                            if isinstance(teams_payload, dict)
+                            else []
+                        )
+                        for t in teams_list:
+                            if not isinstance(t, dict):
+                                continue
+                            tname = str(t.get("name") or t.get("teamName") or "")
+                            if tname:
+                                # leaderDMRoomID = 注册 intake 房间 ID（
+                                # 可能为空 = 团队未 provision 完）。
+                                team_leader_dm[tname] = str(
+                                    t.get("leaderDMRoomID") or ""
+                                )
+                            members = t.get("workerMembers")
+                            if not tname or not isinstance(members, list):
+                                continue
+                            existing = by_team.setdefault(tname, [])
+                            have = {w["worker_name"] for w in existing}
+                            member_names = [
+                                str(m.get("name") or "")
+                                for m in members
+                                if isinstance(m, dict)
+                                and str(m.get("name") or "")
+                            ]
+                            missing: List[tuple] = []
+                            for m in members:
+                                if not isinstance(m, dict):
+                                    continue
+                                mname = str(m.get("name") or "")
+                                if (
+                                    mname
+                                    and mname not in have
+                                    and mname not in [x[0] for x in missing]
+                                ):
+                                    missing.append(
+                                        (mname, str(m.get("role") or "worker"))
+                                    )
+                            if missing:
+                                if len(have) < len(member_names):
+                                    logger.warning(
+                                        "teams/structure: 团队 %s 的 workers API 成员数 %d < workerMembers %d —— 以 workerMembers 为准补齐 %d 名（身份授权口径）",
+                                        tname,
+                                        len(have),
+                                        len(member_names),
+                                        len(missing),
+                                    )
+                                else:
+                                    logger.info(
+                                        "teams/structure: 团队 %s workerMembers 含 %d 名 workers API 未回成员 —— 补齐",
+                                        tname,
+                                        len(missing),
+                                    )
+                                for mname, mrole_raw in missing:
+                                    if mrole_raw == "team_leader":
+                                        mrole = "leader"
+                                    elif "critic" in mname.lower():
+                                        mrole = "critic"
+                                    else:
+                                        mrole = "worker"
+                                    existing.append(
+                                        {
+                                            "worker_name": mname,
+                                            # workers 端点未回该成员 → 无
+                                            # matrixUserID/phase/roomID/runtime，
+                                            # 空串诚实降级（头像落首字母兜底）。
+                                            "mxid": "",
+                                            "role": mrole,
+                                            "is_self": False,
+                                            "phase": "",
+                                            "room_id": "",
+                                            "runtime": "",
+                                            "spawns": [],
+                                        }
+                                    )
                     role_order = {"leader": 0, "worker": 1, "critic": 2}
                     for team_name, ws in by_team.items():
                         ws.sort(key=lambda x: (role_order.get(x["role"], 3), x["worker_name"].lower()))
                     tree = [
-                        {"team_name": name, "workers": ws}
+                        {
+                            "team_name": name,
+                            "workers": ws,
+                            "leader_dm_room_id": team_leader_dm.get(name, ""),
+                        }
                         for name, ws in sorted(by_team.items())
                     ]
                     source = "controller-workers"
@@ -663,7 +932,40 @@ def build_teams_router() -> APIRouter:
             else:
                 tree = []
 
-        payload = {"ok": True, "tree": tree, "source": source}
+        # D1：凭据状态四态——ok（正源成功或凭据有效）/ invalid（凭据被
+        # controller 拒绝，config admin_password 或 matrix token 陈旧）/
+        # unreachable（controller 5xx/传输失败，瞬时）/ missing（未配置
+        # 端点或 token）。此前恒 ok:true，认证失败被掩盖成「无团队」。
+        if (source == "controller-workers" and tree) or ctl_ok:
+            auth_status = "ok"
+        elif not controller_urls or not tokens:
+            auth_status = "missing"
+        elif ctl_auth_rejected:
+            auth_status = "invalid"
+        else:
+            auth_status = "unreachable"
+        payload: Dict[str, Any] = {
+            "ok": True,
+            "tree": tree,
+            "source": source,
+            "auth": auth_status,
+        }
+        if auth_status == "invalid":
+            payload["auth_error"] = (
+                "controller rejected credential(s) with HTTP "
+                f"{ctl_last_status}; config admin_password or matrix token "
+                "may be stale — re-login or update the config field"
+            )
+        elif auth_status == "missing":
+            payload["auth_error"] = (
+                "no controller endpoint/token configured; team tree came "
+                "from room aggregation only"
+            )
+        elif auth_status == "unreachable":
+            payload["auth_error"] = (
+                "controller endpoints unreachable (5xx/transport); team "
+                "tree came from room aggregation"
+            )
         # 成功（controller-workers 源且非空树）享 60s
         # 正缓存；降级（room-fallback）或空树只负缓存 5s——token 未就绪 /
         # Controller 瞬时不可用时，5s 后手动刷新即重试（不锁死 60s）。

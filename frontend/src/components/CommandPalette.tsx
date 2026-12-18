@@ -13,6 +13,7 @@
  *
  * 取数走既有 API（不新增依赖）：
  * - fetchAdminData()（crd 缓存 120s）：humans / teams / workers / managers
+ *   （L2 会话走 fetchL2AdminData()：仅 teams/workers，不拨 L1 专属端点）
  * - fetchProjectSummaries()（projects/list 缓存 30s）
  * - listFiles(human, "")（管理页文件域根目录；human 名由当前 MXID 解析）
  */
@@ -20,6 +21,7 @@ import type * as ReactNS from "react";
 
 import {
   fetchAdminData,
+  fetchL2AdminData,
   fetchProjectSummaries,
   listFiles,
   entryRelPath,
@@ -107,14 +109,16 @@ function mapAdmin(admin: AdminData | null): Pick<PaletteSource, "humans" | "team
 }
 
 /** 取数（失败静默：单段失败 = 该组为空，不阻断其它组）。 */
-async function loadSource(myUserId: string): Promise<PaletteSource> {
+async function loadSource(myUserId: string, l2Scoped: boolean): Promise<PaletteSource> {
   if (sourceCache && Date.now() - sourceCache.at < SOURCE_TTL_MS) {
     return sourceCache.source;
   }
   if (inflight) return inflight;
   inflight = (async () => {
     const [admin, rawProjects] = await Promise.all([
-      fetchAdminData().catch(() => null),
+      // L2（matrix_scoped）无 L1 管理面权限：走 L2 腿（仅 teams/workers），
+      // 不拨 /humans、/managers——否则每次打开面板固定两条 403 控制台噪声。
+      (l2Scoped ? fetchL2AdminData() : fetchAdminData()).catch(() => null),
       fetchProjectSummaries().catch(() => [] as Record<string, unknown>[]),
     ]);
     const base = mapAdmin(admin);
@@ -128,7 +132,9 @@ async function loadSource(myUserId: string): Promise<PaletteSource> {
     // 文件组：当前 Human 的文件根目录（管理页文件域可达的条目）。
     const humanName = resolveSelfHumanName(base.humans, myUserId);
     let files: PaletteSource["files"] = [];
-    if (humanName) {
+    // 文件域是 L1 管理面（/humans/{name}/files 与 sync/status 对 L2 恒 403）：
+    // L2 会话不取文件组。
+    if (humanName && !l2Scoped) {
       try {
         const page = await listFiles(humanName, "");
         files = page.entries
@@ -155,8 +161,8 @@ async function loadSource(myUserId: string): Promise<PaletteSource> {
 }
 
 /** 快捷入口（空输入 / 无结果兜底）：文案走 i18n，key = 顶层 tab。 */
-function quickEntries(tr: (s: string) => string): PaletteItem[] {
-  return [
+function quickEntries(tr: (s: string) => string, l2Scoped: boolean): PaletteItem[] {
+  const all: PaletteItem[] = [
     {
       id: "quick:files",
       group: "quick",
@@ -186,6 +192,9 @@ function quickEntries(tr: (s: string) => string): PaletteItem[] {
       subtitle: tr("连接、凭据与自检"),
     },
   ];
+  // 文件快捷入口 → 管理页 files 域 = L1 专属；L2 会话不展示（否则导航过去
+  // 只会撞 /humans/{name}/files 与 sync/status 的 403）。
+  return l2Scoped ? all.filter((it) => it.key !== "files") : all;
 }
 
 const GROUP_LABEL: Record<PaletteGroup, string> = {
@@ -227,10 +236,20 @@ export interface CommandPaletteProps {
   onOpenManage: (req: ManageSectionFocus) => void;
   /** 项目 → 工作流（复用 handleOpenProject）。 */
   onOpenProject: (projectId: string) => void;
+  /** L2（matrix_scoped）会话：取数走 L2 腿、隐藏 L1 专属快捷入口。 */
+  l2Scoped?: boolean;
 }
 
 function CommandPalette(props: CommandPaletteProps) {
-  const { open, onClose, myUserId = "", onGotoTab, onOpenManage, onOpenProject } = props;
+  const {
+    open,
+    onClose,
+    myUserId = "",
+    onGotoTab,
+    onOpenManage,
+    onOpenProject,
+    l2Scoped = false,
+  } = props;
   const t = useThemeColors();
   const tr = useT();
   const [query, setQuery] = React.useState("");
@@ -250,7 +269,7 @@ function CommandPalette(props: CommandPaletteProps) {
     if (fresh) return;
     let alive = true;
     setLoading(true);
-    void loadSource(myUserId)
+    void loadSource(myUserId, l2Scoped)
       .then((s) => {
         if (alive) setSource(s);
       })
@@ -265,9 +284,9 @@ function CommandPalette(props: CommandPaletteProps) {
     };
     // source 不进 deps：只在打开/身份变化时评估缓存新鲜度。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, myUserId]);
+  }, [open, myUserId, l2Scoped]);
 
-  const quick = React.useMemo(() => quickEntries(tr), [tr]);
+  const quick = React.useMemo(() => quickEntries(tr, l2Scoped), [tr, l2Scoped]);
   const items = React.useMemo(
     () => buildItems(source ?? EMPTY_SOURCE, query, quick),
     [source, query, quick],

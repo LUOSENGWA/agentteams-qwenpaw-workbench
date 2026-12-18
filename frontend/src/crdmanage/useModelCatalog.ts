@@ -156,5 +156,8 @@ export function useModelCatalog({ workers, tr }: UseModelCatalogArgs) {
     providers,
     loadGatewayAliases,
     loadSoulFile,
+    /** Gateway alias/provider 目录不可用（无 Console 会话且 Controller 网关
+     * 管理面读不到）。只用于提示，不把空候选当成权威空目录。 */
+    catalogUnavailable: gatewayLoaded && gatewayOpts === null,
   };
 }

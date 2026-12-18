@@ -8,11 +8,11 @@ When something breaks, run the self-check first — each layer isolates one faul
 |-------|----------------|-----------|
 | **L0 local environment** | plugin backend alive + host QwenPaw version | plugin not installed properly / incompatible host version |
 | **L1 connectivity** | every configured address (Matrix / Controller) probed, with error detail | network down / address typo / service not running |
-| **L2 auth & API** | Matrix whoami + joined_rooms (+ Controller projects) | invalid token / wrong Human level (level 1 → 401) / API version unsupported |
+| **L2 auth & API** | Matrix whoami + joined_rooms (+ Controller projects) | invalid token / insufficient permission level / API version unsupported (legacy Controller 1.2.6 has no `/api/v1/me`, so an L1 Matrix account gets 401 on management surfaces → configure a Controller token under Advanced) |
 | **L3 per-room live test** | per-room permissions + a real `[selfcheck] ping` | single-room permission / delivery issues (it actually posts a ping in the room — be careful in production rooms) |
 
 - Run each layer alone, or all at once (`/selfcheck/all`)
-- L2's permission self-check shows the **current Matrix account's permission level** (tells you whether an L2-mode 401 is a level-1 issue)
+- L2's permission self-check shows the **current Matrix account's permission level** (a single entry uses `GET /api/v1/me` on save to confirm L1; legacy Controllers without that endpoint returning 401 is expected)
 
 ## Ops panel
 
@@ -23,6 +23,8 @@ When something breaks, run the self-check first — each layer isolates one faul
 - Source = Controller `/api/v1/status` (same source as the dashboard cluster-status)
 - SGLang / GPU load overview
 - When the backend feature is off the endpoint 404s → the card simply **doesn't render** (silent, no error) — not seeing this module in L2 mode is expected
+
+**Attention aggregation endpoint first-call 502 (fixed in 0.5.2-beta9.9)**: the attention aggregation endpoint (`GET /agentteams-proxy/attention`) previously relied on the probe cache refreshed by foreground traffic for credential selection; with no foreground traffic the cache stayed empty → every first call 502'd "Controller token not configured". Since beta9.9 a proactive probe (`ensure_probe_before_dial`, one-off, 30 s cache + single-flight) runs before the first dial to guarantee the credential path — the same credential selection as the other proxy endpoints (file-sync / worker-status); legacy / unprobed scenarios keep the old semantics (502).
 
 ## Suggested triage order
 

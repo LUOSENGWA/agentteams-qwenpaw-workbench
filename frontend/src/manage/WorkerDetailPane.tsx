@@ -44,6 +44,7 @@ import {
 import {
   ensureWorkerReadyWithFallback,
   modelSaveCopyKey,
+  modelSaveNeedsRestart,
   restartWorker,
   shouldShowEnsureReady,
 } from "../api/domains/lifecycle";
@@ -68,16 +69,19 @@ import {
   isStateConsistent,
   phaseMeta,
 } from "../components/WorkerManageShared";
-import { RuntimeNotice } from "../runtimeGuard";
+import { RuntimeNotice, isQwenpawOnlyDisabled } from "../runtimeGuard";
 import { BulbIcon, MessageIcon, PlayIcon } from "../components/icons";
 import { SessionDot } from "../components/WorkerSessionDot";
 import { WbTooltip } from "../components/WbTooltip";
 import type { WorkerSessionState } from "../workerSessionState";
 import { resourceControlDeniedHint } from "../lib/resourceControl";
 import { tracingUrl } from "../lib/tracingUrl";
-import ModelEditModal from "./ModelEditModal";
+import ModelEditModal, { type ModelAdvancedSave } from "./ModelEditModal";
+import { putMemberConfig } from "../api/domains/memberConfig";
 import CheckpointCard from "./CheckpointCard";
+import RuntimeHandoffCard from "./RuntimeHandoffCard";
 import WorkerChatsModal from "./WorkerChatsModal";
+import WorkerConversationsModal from "./WorkerConversationsModal";
 import { dmTargetFor } from "./dmTarget";
 import ResourceCards from "./ResourceCards";
 
@@ -132,6 +136,7 @@ export default function WorkerDetailPane({
   worker,
   avatarUrl,
   hasToken,
+  canManage = false,
   canControl = false,
   sessionState,
   onRefreshAdmin,
@@ -144,6 +149,8 @@ export default function WorkerDetailPane({
   /** 头像源（room 成员表 mxc 头像；undefined → 首字母兜底）。 */
   avatarUrl?: string;
   hasToken?: boolean;
+  /** L1 或 L2 自己团队的管理权（L2 scoped write）。 */
+  canManage?: boolean;
   /**
    * Worker 会话态（父层 useWorkerSessionStates 派生，零新增请求）。
    * undefined = 旧 controller 未派生 / 不在团队树内 → 不渲染指示灯。
@@ -174,7 +181,7 @@ export default function WorkerDetailPane({
   const t = useThemeColors();
   const tr = useT();
   const obj = useAvatarUrl(avatarUrl);
-  const l1 = !!hasToken;
+  const l1 = !!canManage || !!hasToken;
   const deniedHint = resourceControlDeniedHint(tr);
   const tracing = tracingUrl(dashboardUrl);
   // 私聊目标：有 MXID 才可私聊（个人房间可选直跳）。
@@ -189,6 +196,17 @@ export default function WorkerDetailPane({
   const [ensureReadyUnsupported, setEnsureReadyUnsupported] = React.useState(false);
   // 会话弹窗（WorkerChatsModal）：关闭即卸载 WorkerChats。
   const [chatsOpen, setChatsOpen] = React.useState(false);
+  const [conversationsOpen, setConversationsOpen] = React.useState(false);
+  // Controller /chats 端点仅支持 QwenPaw worker（非 qwenpaw 运行时恒 400 =
+  // 重试无意义）→ 入口禁用 + 不发起拨号（CheckpointCard gated 同款惯用法），
+  // 副标题换成说明；页面顶部 RuntimeNotice 已给出运行时上下文。
+  // Headless Matrix 桥运行时（DSH / Pi）：Controller /chats 仅支持 qwenpaw worker
+  // （恒 400），但会话 = Matrix 房间历史（适配器按房间持久化）→ 入口不禁用，
+  // 改开房间时间线弹窗。其余非 qwenpaw 运行时维持禁用 + 说明。
+  const headlessMatrixRuntime = ["deepseek-harness", "pi"].includes(
+    (worker.runtime ?? "").trim().toLowerCase(),
+  );
+  const chatsGated = isQwenpawOnlyDisabled(worker.runtime) && !headlessMatrixRuntime;
 
   // 容器内运行时版本（L1-only 拨号；旧 WorkerManageInfo 同款模式）。
   const [nodeVer, setNodeVer] = React.useState<NodeVersion | null>(null);
@@ -290,80 +308,6 @@ export default function WorkerDetailPane({
       .catch(() => setProvDetail({ loading: false, failed: true }));
   }, [provDetail, modelSaving, worker.name]);
 
-  const handleModelSave = React.useCallback(
-    async (mIn: string, pIn: string, subIn: string | null): Promise<boolean> => {
-      // 基线仍加载中（含「读取完成但弹窗字段尚未复位」的竞态窗口）→ 不写，
-      // 防把「正在读取…占位文案」当成 provider 下发。
-      const loadingText = tr("正在读取 Worker 配置…");
-      if (provDetail.loading || pIn.trim() === loadingText) {
-        antd.message.warning(loadingText);
-        return false;
-      }
-      const m = mIn.trim();
-      const p = pIn.trim();
-      const vd = validateModelValue(m, union.candidates);
-      if (vd.level === "error") {
-        antd.message.error(modelVerdictText(tr, vd, m, union.candidates));
-        return false;
-      }
-      // 基线判定（#1477）：可信 → 下发用户值（未改=现值，与旧行为一致）；
-      // 不可信 + 用户未显式改 provider → undefined = 不带 modelProvider，
-      // 控制器 merge 语义保持现值（alias 猜测基线不得写盘）。
-      const pSend = providerForWrite(provBaseline, p === provBaseline.value ? undefined : p);
-      setModelSaving(true);
-      try {
-        // PUT 合并语义：model + modelProvider + subagentModel 同时下发
-        // （subagentModel=null=清除/与主模型相同；modelProvider=undefined
-        // 时不带该键=保持控制器现值）。
-        await updateWorkerModel(worker.name, m, pSend, subIn);
-        antd.message.success(
-          vd.level === "warn"
-            ? tr("已保存（提示：{t}）", {
-                t: modelVerdictText(tr, vd, m, union.candidates),
-              })
-            : tr(modelSaveCopyKey(worker.runtime)),
-        );
-        // 模型 = Worker spec 变更 → 失效缓存 + 写后强读（#1407）。
-        invalidateTags(["teams", "admin"]);
-        // 写后基线作废：下次打开弹窗重新读 detail 取新现值。
-        setProvDetail({ loading: false, failed: false });
-        void onRefreshAdmin?.(true, true);
-        return true;
-      } catch (e) {
-        // #1514：grant 错误（pair_required/unresolvable/overflow/forbidden）
-        // 走统一文案；其余错误展示后端错误文本（不吞错）。
-        antd.message.error(
-          modelGrantErrorText(e, tr) ??
-            (e instanceof Error ? e.message : tr("保存失败")),
-        );
-        return false;
-      } finally {
-        setModelSaving(false);
-      }
-    },
-    [worker.name, union.candidates, onRefreshAdmin, tr, provBaseline, provDetail.loading],
-  );
-
-  const handleLifecycle = React.useCallback(
-    async (action: "wake" | "sleep") => {
-      setActing(action);
-      try {
-        await postController(`/workers/${encodeURIComponent(worker.name)}/${action}`);
-        antd.message.success(
-          action === "wake" ? tr("{name} 已唤醒", { name: worker.name }) : tr("{name} 已休眠", { name: worker.name }),
-        );
-        // 唤醒/休眠 = Worker 运行态变更 → 失效缓存（同旧 WorkerManage）。
-        invalidateTags(["teams", "admin"]);
-        void onRefreshAdmin?.();
-      } catch (e) {
-        antd.message.error(e instanceof Error ? e.message : tr("操作失败"));
-      } finally {
-        setActing(null);
-      }
-    },
-    [worker.name, onRefreshAdmin, tr],
-  );
-
   // 重启（#1473）：POST /workers/{name}/restart（authz=wake）；停容器
   // 失败 → 502（后端文本原样透出）；容器不存在 → 仍 Restarting
   //（控制器 reconcile 拉起），UI 无需特殊分支。
@@ -389,6 +333,118 @@ export default function WorkerDetailPane({
       },
     });
   }, [worker.name, onRefreshAdmin, tr]);
+
+  const handleModelSave = React.useCallback(
+    async (
+      mIn: string,
+      pIn: string,
+      subIn: string | null,
+      advanced?: ModelAdvancedSave,
+    ): Promise<boolean> => {
+      // 基线仍加载中（含「读取完成但弹窗字段尚未复位」的竞态窗口）→ 不写，
+      // 防把「正在读取…占位文案」当成 provider 下发。
+      const loadingText = tr("正在读取 Worker 配置…");
+      if (provDetail.loading || pIn.trim() === loadingText) {
+        antd.message.warning(loadingText);
+        return false;
+      }
+      const m = mIn.trim();
+      const p = pIn.trim();
+      const vd = validateModelValue(m, union.candidates);
+      if (vd.level === "error") {
+        antd.message.error(modelVerdictText(tr, vd, m, union.candidates));
+        return false;
+      }
+      // 基线判定（#1477）：可信 → 下发用户值（未改=现值，与旧行为一致）；
+      // 不可信 + 用户未显式改 provider → undefined = 不带 modelProvider，
+      // 控制器 merge 语义保持现值（alias 猜测基线不得写盘）。
+      const pSend = providerForWrite(provBaseline, p === provBaseline.value ? undefined : p);
+      setModelSaving(true);
+      try {
+        // PUT 合并语义：model + modelProvider + subagentModel 同时下发
+        // （subagentModel=null=清除/与主模型相同；modelProvider=undefined
+        // 时不带该键=保持控制器现值）。
+        await updateWorkerModel(worker.name, m, pSend, subIn);
+        if (advanced && advanced.patch && Object.keys(advanced.patch).length > 0) {
+          await putMemberConfig(worker.name, advanced.patch, advanced.ifRev);
+        }
+        const copy =
+          vd.level === "warn"
+            ? tr("已保存（提示：{t}）", {
+                t: modelVerdictText(tr, vd, m, union.candidates),
+              })
+            : tr(modelSaveCopyKey(worker.runtime));
+        if (modelSaveNeedsRestart(worker.runtime)) {
+          // Pi 等模型在 Worker 重启后生效：保留重启提示并给出「立即重启」动作
+          //（pending 语义由运行配置面的 pendingRestart 提供）。
+          antd.message.success({
+            content: (
+              <span>
+                {copy}
+                <antd.Button
+                  size="small"
+                  type="link"
+                  style={{ paddingInline: 4 }}
+                  onClick={() => handleRestart()}
+                >
+                  {tr("立即重启")}
+                </antd.Button>
+              </span>
+            ),
+            duration: 8,
+          });
+        } else {
+          antd.message.success(copy);
+        }
+        // 模型 = Worker spec 变更 → 失效缓存 + 写后强读（#1407）。
+        invalidateTags(["teams", "admin"]);
+        // 写后基线作废：下次打开弹窗重新读 detail 取新现值。
+        setProvDetail({ loading: false, failed: false });
+        void onRefreshAdmin?.(true, true);
+        return true;
+      } catch (e) {
+        // #1514：grant 错误（pair_required/unresolvable/overflow/forbidden）
+        // 走统一文案；其余错误展示后端错误文本（不吞错）。
+        antd.message.error(
+          modelGrantErrorText(e, tr) ??
+            (e instanceof Error ? e.message : tr("保存失败")),
+        );
+        return false;
+      } finally {
+        setModelSaving(false);
+      }
+    },
+    [
+      worker.name,
+      worker.runtime,
+      union.candidates,
+      onRefreshAdmin,
+      tr,
+      provBaseline,
+      provDetail.loading,
+      handleRestart,
+    ],
+  );
+
+  const handleLifecycle = React.useCallback(
+    async (action: "wake" | "sleep") => {
+      setActing(action);
+      try {
+        await postController(`/workers/${encodeURIComponent(worker.name)}/${action}`);
+        antd.message.success(
+          action === "wake" ? tr("{name} 已唤醒", { name: worker.name }) : tr("{name} 已休眠", { name: worker.name }),
+        );
+        // 唤醒/休眠 = Worker 运行态变更 → 失效缓存（同旧 WorkerManage）。
+        invalidateTags(["teams", "admin"]);
+        void onRefreshAdmin?.();
+      } catch (e) {
+        antd.message.error(e instanceof Error ? e.message : tr("操作失败"));
+      } finally {
+        setActing(null);
+      }
+    },
+    [worker.name, onRefreshAdmin, tr],
+  );
 
   // 拉起就绪：ensure-ready（任意失败回落 ready，旧控制器版本门）；
   // 双 404 = 老控制器两路由皆无 → 隐藏按钮（能力降级，不报错）。
@@ -604,11 +660,8 @@ export default function WorkerDetailPane({
             ? ` · ${tr("未读取到 Provider（保存时保持不变）")}`
             : ""}
         </div>
-        {!l1 ? (
-          <div style={{ marginTop: 6, fontSize: 11, color: t.textSecondary }}>
-            {tr("修改模型配置需 L1 管理权限（Controller 管理员 token）")}
-          </div>
-        ) : null}
+        {/* 0.5.1-beta1.3：L2 不再显「修改模型配置需 L1 管理权限」提示——
+            编辑入口本身已 l1-only（点击/键盘属性不挂），卡片退化为只读摘要。 */}
       </div>
       {/* 状态卡（方案 §4.1.3：唤醒/休眠/重启 L1-only；重启 = #1473） */}
       <antd.Card
@@ -648,6 +701,22 @@ export default function WorkerDetailPane({
           label={tr("上次完成")}
           value={worker.lastFinishAt ? fmtRfc3339(worker.lastFinishAt) : "—"}
         />
+        {/* 技能装载/启用异常（1.2.8 运行时自报，非阻塞）：有值才显行；
+            完整异常文本在「技能」面板顶部 Alert。 */}
+        {worker.skillWarnings?.length ? (
+          <Row
+            label={tr("技能异常")}
+            value={
+              <antd.Tag
+                color="warning"
+                style={{ margin: 0 }}
+                title={worker.skillWarnings.join("\n")}
+              >
+                {tr("{n} 项加载异常", { n: worker.skillWarnings.length })}
+              </antd.Tag>
+            }
+          />
+        ) : null}
         {/* loop 预算行：404/失败时 loop=null → 整行不显。 */}
         {loop ? (
           <Row
@@ -746,6 +815,14 @@ export default function WorkerDetailPane({
           </div>
         ) : null}
       </antd.Card>
+      {/* 运行时切换卡（0.5.2-beta2，#263/#1655）：L1 门控 + 404/405
+          诚实降级隐藏；ETag CAS + phase 2s 轮询（域文件实读 1.2.8 契约）。 */}
+      <RuntimeHandoffCard
+        key={"handoff-" + worker.name}
+        worker={worker}
+        l1={!!l1}
+        onRefreshAdmin={onRefreshAdmin}
+      />
       {/* 检查点卡（旧拓扑 CheckpointCard 迁入，只读 + 懒加载：展开才拨
           /checkpoints/{status,graph}；四态各自降级，失败不外溢到其它面板）。
           key=worker.name：切 Worker 强制复位折叠/数据态。 */}
@@ -759,7 +836,11 @@ export default function WorkerDetailPane({
           聊天页同一个 WorkerChats，智能体会话 / 子代理会话双 tab 由它提供）。 */}
       <button
         type="button"
-        onClick={() => setChatsOpen(true)}
+        disabled={chatsGated}
+        onClick={() => {
+          if (headlessMatrixRuntime) setConversationsOpen(true);
+          else if (!chatsGated) setChatsOpen(true);
+        }}
         aria-label={tr("会话")}
         style={{
           display: "flex",
@@ -773,8 +854,9 @@ export default function WorkerDetailPane({
           borderRadius: 8,
           background: t.cardBg,
           color: "inherit",
-          cursor: "pointer",
+          cursor: chatsGated ? "not-allowed" : "pointer",
           font: "inherit",
+          opacity: chatsGated ? 0.65 : 1,
         }}
       >
         <MessageIcon size={15} style={{ color: t.textSecondary, flexShrink: 0 }} />
@@ -791,7 +873,11 @@ export default function WorkerDetailPane({
               whiteSpace: "nowrap",
             }}
           >
-            {tr("智能体会话")} / {tr("子代理会话")}
+            {chatsGated
+              ? tr("仅 QwenPaw 运行时可用")
+              : headlessMatrixRuntime
+                ? tr("房间会话 · 子代理会话（对话=会话）")
+                : tr("智能体会话") + " / " + tr("子代理会话")}
           </span>
         </span>
         <span style={{ color: t.textSecondary, fontSize: 15, flexShrink: 0 }}>›</span>
@@ -800,6 +886,12 @@ export default function WorkerDetailPane({
         worker={worker}
         open={chatsOpen}
         onClose={() => setChatsOpen(false)}
+      />
+      <WorkerConversationsModal
+        worker={worker}
+        open={conversationsOpen}
+        canDelete={l1 === true}
+        onClose={() => setConversationsOpen(false)}
       />
       {/* 模型编辑弹窗（响应式：宽屏左右/窄屏上下；与 Manager 详情面板共用）。 */}
       <ModelEditModal
@@ -823,6 +915,7 @@ export default function WorkerDetailPane({
       <ResourceCards
         worker={worker}
         hasToken={hasToken}
+        canManage={canManage}
         onOpenSettings={onOpenSettings}
       />
     </div>

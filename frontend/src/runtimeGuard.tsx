@@ -1,4 +1,4 @@
-// 运行时提醒配套（D4）——非 qwenpaw 运行时对
+// 运行时提醒配套——非 qwenpaw 运行时对
 // QwenPaw 独有功能的「提前禁用/隐藏 + 说清楚」，杜绝拨号失败 400/502
 // 的糊涂态。规格=运行时UI提醒配套-执行规格 v2（8 面板矩阵）。
 //
@@ -49,8 +49,8 @@ export function RuntimeNotice({
       style={{ fontSize: compact ? 11 : 12, marginBottom: compact ? 4 : 8 }}
       message={
         <span style={{ fontSize: compact ? 11 : 12 }}>
-          {tr("此功能仅支持 QwenPaw 运行时的 Worker")}
-          {runtime ? `（当前：${runtime}）` : ""}
+          {tr("部分功能仅支持 QwenPaw 运行时的 Worker")}
+          {runtime ? tr("（当前：{r}）", { r: runtime }) : ""}
         </span>
       }
     />

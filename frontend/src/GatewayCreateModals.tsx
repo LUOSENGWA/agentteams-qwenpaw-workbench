@@ -1,77 +1,60 @@
-// 12.13 P7b「添加提供商 / 添加路由」：插件模型页写面。
-// 字段形状与 dashboard models-section 的 serializeProviderForm /
-// serializeRouteForm 对齐：
-// provider → { name, type, protocol, tokens[], tokenFailoverConfig?,
-// rawConfigs{openaiCustomUrl?, pathPrefix?, modelMapping?} }
-// route → { name, pathPredicate(PRE), upstreams[{provider,weight,
-// modelMapping}], modelPredicates[{matchType(EQUAL|PRE),
-// matchValue}], authConfig{enabled,allowedCredentialTypes,
-// allowedConsumers?} }
-// 写面经连接器 /gateway/* 透传到 Higress Console（console_session）。
-// 加编辑模式（initial 预填 + PUT 原名称，与 dashboard
-// higress BFF update 语义同款——name 在路径上，body 不变名）。
+// Higress 网关 Provider / AI Route 编辑弹窗。
+//
+// 写面契约：编辑必须先读取现有记录，再只覆盖表单拥有的字段；未展示的字段
+// （rawConfigs 的 customSettings/类型专属键、tokenFailoverConfig 的其它阈值、
+// route 的 domains/headerPredicates/urlParamPredicates/fallbackConfig/cors/
+// customConfigs 等）经 merge 原样带回，避免整替换语义造成静默丢失。
+// Provider/route 读面由 BFF 透传 Controller 网关管理 API 或 Higress Console
+// 会话；fallbackConfig 的可写性由 Controller 的 fallbackConfigWritable 标志
+// 决定，未开放时表单不提交该字段并明确提示。
 
 import type * as ReactNS from "react";
 
 import {
   createGatewayAiProvider,
   createGatewayAiRoute,
+  fetchGatewayConsumers,
+  fetchGatewayProviderTypes,
   updateGatewayAiProvider,
   updateGatewayAiRoute,
 } from "./api";
 import { useT } from "./i18n";
+import type { AiRouteLite, LlmProviderLite } from "./modelCatalog";
+import {
+  PROVIDER_TYPE_VALUES,
+  buildProviderRawConfigs,
+  extractProviderRawExtras,
+  isValidProviderConnectionId,
+  mergeRouteUpdate,
+  mergeTokenFailoverConfig,
+  parseJsonRecord,
+  parseMappings,
+  parseModelPredicates,
+  routeCredentialTypes,
+  upstreamWeightsValid,
+  type ProviderTypeDescriptor,
+} from "./lib/gatewayModel";
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
 const antd = host.antd;
 
-/** 与 dashboard PROVIDER_TYPES 同源的常用类型（选择+可搜索）。 */
-const PROVIDER_TYPE_OPTIONS = [
-  "openai", "azure", "claude", "qwen", "deepseek", "gemini", "groq", "grok",
-  "openrouter", "ollama", "vllm", "moonshot", "baichuan", "yi", "zhipuai",
-  "baidu", "hunyuan", "stepfun", "minimax", "spark", "mistral", "cohere",
-  "doubao", "together-ai", "github", "bedrock", "vertex", "cloudflare", "coze",
-].map((v) => ({ value: v, label: v }));
+/** 与 Higress SDK `LlmProviderType` 同步的完整类型列表（Console 版本更新时
+ * 只在此处增删；表单不宣称支持所有类型的专属 rawConfigs）。 */
+const PROVIDER_TYPE_OPTIONS = PROVIDER_TYPE_VALUES.map((v) => ({ value: v, label: v }));
+
+const TOKEN_FAILOVER_DEFAULTS = {
+  failureThreshold: 1,
+  successThreshold: 1,
+  healthCheckInterval: 5000,
+  healthCheckTimeout: 10000,
+};
 
 const LBL: React.CSSProperties = {
   fontSize: 12,
   color: "#888",
   marginBottom: 4,
 };
-
-/** "pattern=目标模型" 每行一条 → { pattern: target }（空行/半条忽略）。 */
-function parseMappings(text: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const line of text.split(/\r?\n/)) {
-    const t = line.trim();
-    if (!t) continue;
-    const i = t.indexOf("=");
-    if (i <= 0) continue;
-    const k = t.slice(0, i).trim();
-    const v = t.slice(i + 1).trim();
-    if (k && v) out[k] = v;
-  }
-  return out;
-}
-
-/** "EQUAL:模型 / PRE:前缀" 每行一条；裸值按 EQUAL。 */
-function parsePredicates(text: string): { matchType: string; matchValue: string }[] {
-  const out: { matchType: string; matchValue: string }[] = [];
-  for (const line of text.split(/\r?\n/)) {
-    const t = line.trim();
-    if (!t) continue;
-    const m = t.match(/^(EQUAL|PRE|EXACT)\s*[:：]\s*(.+)$/i);
-    if (m) {
-      out.push({
-        matchType: m[1].toUpperCase() === "PRE" ? "PRE" : "EQUAL",
-        matchValue: m[2].trim(),
-      });
-    } else {
-      out.push({ matchType: "EQUAL", matchValue: t });
-    }
-  }
-  return out.filter((p) => p.matchValue);
-}
 
 interface ModalProps {
   open: boolean;
@@ -80,15 +63,11 @@ interface ModalProps {
   onSaved: () => void;
 }
 
-/** 编辑预填源（Higress Console provider 记录；lite 类型之外的全字段）。 */
-export interface ProviderEditSource {
-  name: string;
-  type?: string;
-  protocol?: string;
-  tokens?: string[];
-  tokenFailoverConfig?: { enabled?: boolean; healthCheckModel?: string };
-  rawConfigs?: Record<string, unknown>;
-}
+/** 编辑预填源（Higress Provider 记录；字段为读面实际返回的子集/全量）。 */
+export type ProviderEditSource = LlmProviderLite;
+
+/** 编辑预填源（Higress AI Route 记录；未编辑字段在提交时原样带回）。 */
+export type RouteEditSource = AiRouteLite;
 
 export function ProviderCreateModal({
   open,
@@ -102,10 +81,28 @@ export function ProviderCreateModal({
   const [protocol, setProtocol] = React.useState<string>("openai/v1");
   const [tokensText, setTokensText] = React.useState("");
   const [baseUrl, setBaseUrl] = React.useState("");
-  const [pathPrefix, setPathPrefix] = React.useState("");
   const [mappingsText, setMappingsText] = React.useState("");
+  const [remoteProviderTypes, setRemoteProviderTypes] = React.useState<
+    ProviderTypeDescriptor[] | null
+  >(null);
+  const [extrasText, setExtrasText] = React.useState("{}");
   const [failover, setFailover] = React.useState(false);
   const [failoverModel, setFailoverModel] = React.useState("");
+  const [failureThreshold, setFailureThreshold] = React.useState<number | null | undefined>(
+    TOKEN_FAILOVER_DEFAULTS.failureThreshold,
+  );
+  const [successThreshold, setSuccessThreshold] = React.useState<number | null | undefined>(
+    TOKEN_FAILOVER_DEFAULTS.successThreshold,
+  );
+  const [healthCheckInterval, setHealthCheckInterval] = React.useState<number | null | undefined>(
+    TOKEN_FAILOVER_DEFAULTS.healthCheckInterval,
+  );
+  const [healthCheckTimeout, setHealthCheckTimeout] = React.useState<number | null | undefined>(
+    TOKEN_FAILOVER_DEFAULTS.healthCheckTimeout,
+  );
+  const [tokenCount, setTokenCount] = React.useState<number | undefined>(undefined);
+  const [description, setDescription] = React.useState("");
+  const [proxyName, setProxyName] = React.useState("");
   const [busy, setBusy] = React.useState(false);
 
   const reset = () => {
@@ -114,10 +111,17 @@ export function ProviderCreateModal({
     setProtocol("openai/v1");
     setTokensText("");
     setBaseUrl("");
-    setPathPrefix("");
     setMappingsText("");
+    setExtrasText("{}");
     setFailover(false);
     setFailoverModel("");
+    setFailureThreshold(TOKEN_FAILOVER_DEFAULTS.failureThreshold);
+    setSuccessThreshold(TOKEN_FAILOVER_DEFAULTS.successThreshold);
+    setHealthCheckInterval(TOKEN_FAILOVER_DEFAULTS.healthCheckInterval);
+    setHealthCheckTimeout(TOKEN_FAILOVER_DEFAULTS.healthCheckTimeout);
+    setTokenCount(undefined);
+    setDescription("");
+    setProxyName("");
   };
 
   const isEdit = !!initial;
@@ -128,17 +132,24 @@ export function ProviderCreateModal({
     if (initial) {
       const rc = initial.rawConfigs || {};
       const mm = rc.modelMapping as Record<string, string> | undefined;
+      const tf = initial.tokenFailoverConfig ?? {};
       setName(initial.name);
       setPtype(initial.type || "openai");
       setProtocol(initial.protocol || "openai/v1");
-      // 与 dashboard models-section 同款：tokens 不预填（留空=保持现有凭据，
-      // 避免把 Console 回显的脱敏值回写成真实凭据）。
+      // tokens 不预填（留空=保持现有凭据，避免把回显值回写成真实凭据）。
       setTokensText("");
       setBaseUrl(typeof rc.openaiCustomUrl === "string" ? rc.openaiCustomUrl : "");
-      setPathPrefix(typeof rc.pathPrefix === "string" ? rc.pathPrefix : "");
       setMappingsText(mm ? Object.entries(mm).map(([k, v]) => `${k}=${v}`).join("\n") : "");
-      setFailover(!!initial.tokenFailoverConfig?.enabled);
-      setFailoverModel(initial.tokenFailoverConfig?.healthCheckModel || "");
+      setExtrasText(JSON.stringify(extractProviderRawExtras(rc), null, 2));
+      setFailover(!!tf.enabled);
+      setFailoverModel(tf.healthCheckModel || "");
+      setFailureThreshold(tf.failureThreshold ?? undefined);
+      setSuccessThreshold(tf.successThreshold ?? undefined);
+      setHealthCheckInterval(tf.healthCheckInterval ?? undefined);
+      setHealthCheckTimeout(tf.healthCheckTimeout ?? undefined);
+      setTokenCount(typeof initial.tokenCount === "number" ? initial.tokenCount : undefined);
+      setDescription(initial.description || "");
+      setProxyName(initial.proxyName || "");
     } else {
       reset();
     }
@@ -146,43 +157,85 @@ export function ProviderCreateModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initial]);
 
+  // Feature-detect the future provider-types/schema API. When it is missing
+  // (current Higress), the local Console-enabled list below is the fallback.
+  React.useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    void fetchGatewayProviderTypes()
+      .then((res) => {
+        if (alive) setRemoteProviderTypes(res.available ? res.types : null);
+      })
+      .catch(() => {
+        if (alive) setRemoteProviderTypes(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open]);
+
   const submit = async () => {
     const nm = name.trim();
     if (!nm) {
       antd.message.error(tr("名称不能为空"));
       return;
     }
+    if (!isEdit && !isValidProviderConnectionId(nm)) {
+      antd.message.error(
+        tr("Provider 名称只能使用 1-40 位小写字母/数字/连字符，且首尾必须是字母或数字"),
+      );
+      return;
+    }
+    let extras: Record<string, unknown>;
+    try {
+      extras = parseJsonRecord(extrasText);
+    } catch {
+      antd.message.error(tr("高级 rawConfigs 必须是 JSON 对象"));
+      return;
+    }
     const tokens = tokensText
       .split(/\r?\n/)
       .map((s) => s.trim())
       .filter(Boolean);
-    if (tokens.length === 0 && !isEdit) {
-      antd.message.error(tr("至少需要一个凭据"));
+    const rawConfigs = buildProviderRawConfigs({
+      extras,
+      baseUrl,
+      modelMapping: parseMappings(mappingsText),
+    });
+    // Token presence is decided by the gateway; provider type rules are not
+    // exposed by an API yet, so do not block creation on a copied local rule.
+    if (
+      failover &&
+      [failureThreshold, successThreshold, healthCheckInterval, healthCheckTimeout].some(
+        (v) => typeof v !== "number" || !Number.isFinite(v),
+      )
+    ) {
+      antd.message.error(tr("启用令牌故障转移时需填写完整阈值与超时"));
       return;
     }
-    const rawConfigs: Record<string, unknown> = {};
-    if (baseUrl.trim()) rawConfigs.openaiCustomUrl = baseUrl.trim();
-    if (pathPrefix.trim() && pathPrefix.trim() !== "/v1") {
-      rawConfigs.pathPrefix = pathPrefix.trim();
-    }
-    const mapping = parseMappings(mappingsText);
-    if (Object.keys(mapping).length > 0) rawConfigs.modelMapping = mapping;
+    const tokenFailoverConfig = mergeTokenFailoverConfig(
+      initial?.tokenFailoverConfig,
+      {
+        enabled: failover,
+        failureThreshold,
+        successThreshold,
+        healthCheckInterval,
+        healthCheckTimeout,
+        healthCheckModel: failoverModel,
+      },
+    );
     // 创建=全量（含 name）；编辑=与 dashboard serializeProviderForm(isUpdate)
     // 同款——body 不含 name（名称在 URL 路径上）、tokens 留空=不提交（Console
-    // 保持现有凭据）。
+    // 保持现有凭据）。未展示字段（rawConfigs 未知键 / failover 阈值 / proxyName）
+    // 全部保留。
     const body: Record<string, unknown> = { type: ptype, protocol };
     if (!isEdit) body.name = nm;
     if (tokens.length > 0) body.tokens = tokens;
-    if (failover) {
-      body.tokenFailoverConfig = {
-        enabled: true,
-        failureThreshold: 3,
-        successThreshold: 2,
-        healthCheckInterval: 3,
-        healthCheckModel: failoverModel.trim(),
-      };
+    if (tokenFailoverConfig) body.tokenFailoverConfig = tokenFailoverConfig;
+    if (proxyName) body.proxyName = proxyName;
+    if (Object.keys(rawConfigs).length > 0 || (isEdit && initial?.rawConfigs)) {
+      body.rawConfigs = rawConfigs;
     }
-    if (Object.keys(rawConfigs).length > 0) body.rawConfigs = rawConfigs;
     setBusy(true);
     try {
       const res = isEdit
@@ -207,6 +260,17 @@ export function ProviderCreateModal({
     }
   };
 
+  const openaiEndpointFields = ptype === "openai";
+  const enabledRemoteTypes = (remoteProviderTypes ?? []).filter((t) => t.enabled !== false);
+  const baseTypeOptions =
+    enabledRemoteTypes.length > 0
+      ? enabledRemoteTypes.map((t) => ({ value: t.value, label: t.label || t.value }))
+      : PROVIDER_TYPE_OPTIONS;
+  const typeOptions =
+    ptype && !baseTypeOptions.some((o) => o.value === ptype)
+      ? [{ value: ptype, label: tr("{t}（当前网关不可用）", { t: ptype }), disabled: true }, ...baseTypeOptions]
+      : baseTypeOptions;
+
   return (
     <antd.Modal
       title={isEdit ? tr("编辑提供商") : tr("添加提供商")}
@@ -218,7 +282,7 @@ export function ProviderCreateModal({
       okText={isEdit ? tr("保存") : tr("创建")}
       cancelText={tr("取消")}
       confirmLoading={busy}
-      width={560}
+      width={620}
     >
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div>
@@ -233,6 +297,15 @@ export function ProviderCreateModal({
             <div style={{ fontSize: 11, color: "#999", marginTop: 2 }}>
               {tr("编辑模式：名称不可修改（按原名称提交）")}
             </div>
+          ) : (
+            <div style={{ fontSize: 11, color: "#999", marginTop: 2 }}>
+              {tr("1-40 位小写字母/数字/连字符，首尾为字母或数字")}
+            </div>
+          )}
+          {isEdit && description ? (
+            <div style={{ fontSize: 11, color: "#999", marginTop: 2 }}>
+              {tr("描述")}：{description}
+            </div>
           ) : null}
         </div>
         <div style={{ display: "flex", gap: 10 }}>
@@ -242,7 +315,7 @@ export function ProviderCreateModal({
               style={{ width: "100%" }}
               showSearch
               value={ptype}
-              options={PROVIDER_TYPE_OPTIONS}
+              options={typeOptions}
               onChange={(v: string) => setPtype(v)}
             />
           </div>
@@ -269,9 +342,14 @@ export function ProviderCreateModal({
             onChange={(e: { target: { value: string } }) => setTokensText(e.target.value)}
             placeholder="sk-..."
           />
+          {isEdit && typeof tokenCount === "number" ? (
+            <div style={{ fontSize: 11, color: "#999", marginTop: 2 }}>
+              {tr("已配置 {n} 个凭据", { n: tokenCount })}
+            </div>
+          ) : null}
         </div>
-        <div style={{ display: "flex", gap: 10 }}>
-          <div style={{ flex: 1 }}>
+        {openaiEndpointFields ? (
+          <div>
             <div style={LBL}>{tr("Base URL（可选）")}</div>
             <antd.Input
               value={baseUrl}
@@ -279,15 +357,11 @@ export function ProviderCreateModal({
               placeholder="https://api.deepseek.com"
             />
           </div>
-          <div style={{ flex: 1 }}>
-            <div style={LBL}>{tr("路径前缀（可选）")}</div>
-            <antd.Input
-              value={pathPrefix}
-              onChange={(e: { target: { value: string } }) => setPathPrefix(e.target.value)}
-              placeholder="/v1"
-            />
+        ) : (
+          <div style={{ fontSize: 11, color: "#999" }}>
+            {tr("仅 OpenAI 类型使用 Base URL；其他类型的专属字段（含 providerBasePath）请写在下方的 rawConfigs JSON。")}
           </div>
-        </div>
+        )}
         <div>
           <div style={LBL}>{tr("模型映射（每行 pattern=目标模型，可选）")}</div>
           <antd.Input.TextArea
@@ -297,18 +371,75 @@ export function ProviderCreateModal({
             placeholder="deepseek-v4-flash=deepseek-chat"
           />
         </div>
+        <div>
+          <div style={LBL}>{tr("高级 rawConfigs（JSON，可选；仅未结构化字段）")}</div>
+          <antd.Input.TextArea
+            rows={5}
+            value={extrasText}
+            onChange={(e: { target: { value: string } }) => setExtrasText(e.target.value)}
+            placeholder='{"customSettings": [], "reasoningContentMode": "passthrough"}'
+            style={{ fontFamily: "monospace", fontSize: 12 }}
+          />
+          <div style={{ fontSize: 11, color: "#999", marginTop: 2 }}>
+            {tr("保留并编辑未列出的 Higress rawConfigs 字段（如 customSettings、类型专属字段、providerBasePath）；openaiCustomUrl/modelMapping 由上方控件管理。")}
+          </div>
+        </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <antd.Switch checked={failover} onChange={(v: boolean) => setFailover(v)} />
           <span>{tr("令牌故障转移（可选）")}</span>
-          {failover ? (
-            <antd.Input
-              style={{ width: 220 }}
-              value={failoverModel}
-              onChange={(e: { target: { value: string } }) => setFailoverModel(e.target.value)}
-              placeholder={tr("健康检查模型（可选）")}
-            />
-          ) : null}
         </div>
+        {failover ? (
+          <>
+            <div style={{ display: "flex", gap: 10 }}>
+              <div style={{ flex: 1 }}>
+                <div style={LBL}>{tr("最少连续失败次数（令牌不可用阈值）")}</div>
+                <antd.InputNumber
+                  style={{ width: "100%" }}
+                  min={1}
+                  value={failureThreshold}
+                  onChange={(v: number | null) => setFailureThreshold(v)}
+                />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={LBL}>{tr("最少连续成功次数（令牌恢复阈值）")}</div>
+                <antd.InputNumber
+                  style={{ width: "100%" }}
+                  min={1}
+                  value={successThreshold}
+                  onChange={(v: number | null) => setSuccessThreshold(v)}
+                />
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 10 }}>
+              <div style={{ flex: 1 }}>
+                <div style={LBL}>{tr("健康检测间隔（毫秒）")}</div>
+                <antd.InputNumber
+                  style={{ width: "100%" }}
+                  min={1}
+                  value={healthCheckInterval}
+                  onChange={(v: number | null) => setHealthCheckInterval(v)}
+                />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={LBL}>{tr("健康检测超时（毫秒）")}</div>
+                <antd.InputNumber
+                  style={{ width: "100%" }}
+                  min={1}
+                  value={healthCheckTimeout}
+                  onChange={(v: number | null) => setHealthCheckTimeout(v)}
+                />
+              </div>
+            </div>
+            <div>
+              <div style={LBL}>{tr("健康检查模型（可选）")}</div>
+              <antd.Input
+                value={failoverModel}
+                onChange={(e: { target: { value: string } }) => setFailoverModel(e.target.value)}
+                placeholder={tr("健康检查模型（可选）")}
+              />
+            </div>
+          </>
+        ) : null}
       </div>
     </antd.Modal>
   );
@@ -320,32 +451,18 @@ interface UpstreamRow {
   mapping: string;
 }
 
-/** 编辑预填源（Higress Console route 记录；lite 类型之外的全字段）。 */
-export interface RouteEditSource {
-  name: string;
-  pathPredicate?: { matchType?: string; matchValue?: string };
-  upstreams?: {
-    provider: string;
-    weight?: number;
-    modelMapping?: Record<string, string>;
-  }[];
-  modelPredicates?: { matchType: string; matchValue: string }[];
-  authConfig?: {
-    enabled?: boolean;
-    allowedCredentialTypes?: string[];
-    allowedConsumers?: string[];
-  };
-}
-
 export function RouteCreateModal({
   open,
   onClose,
   onSaved,
   providerNames,
   initial,
+  fallbackConfigWritable,
 }: ModalProps & {
   providerNames: string[];
   initial?: RouteEditSource | null;
+  /** false = Controller 不会写入 fallbackConfig（该字段只读且保存会清除）。 */
+  fallbackConfigWritable?: boolean;
 }) {
   const tr = useT();
   const [name, setName] = React.useState("");
@@ -356,7 +473,8 @@ export function RouteCreateModal({
   ]);
   const [authEnabled, setAuthEnabled] = React.useState(true);
   const [keyAuth, setKeyAuth] = React.useState(true);
-  const [consumersText, setConsumersText] = React.useState("");
+  const [consumers, setConsumers] = React.useState<string[]>([]);
+  const [consumerOptions, setConsumerOptions] = React.useState<string[]>([]);
   const [busy, setBusy] = React.useState(false);
 
   const reset = () => {
@@ -366,7 +484,7 @@ export function RouteCreateModal({
     setRows([{ provider: "", weight: 100, mapping: "" }]);
     setAuthEnabled(true);
     setKeyAuth(true);
-    setConsumersText("");
+    setConsumers([]);
   };
 
   const updateRow = (idx: number, patch: Partial<UpstreamRow>) => {
@@ -398,13 +516,26 @@ export function RouteCreateModal({
       setKeyAuth(
         (initial.authConfig?.allowedCredentialTypes || []).includes("key-auth"),
       );
-      setConsumersText((initial.authConfig?.allowedConsumers || []).join("\n"));
+      setConsumers(initial.authConfig?.allowedConsumers || []);
     } else {
       reset();
     }
     // reset 为稳定逻辑（只调 state setter），不列入依赖。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initial]);
+
+  // 路由表单的 consumer 下拉来自 Controller 的只读名单；拉取失败时仍可用
+  // tags 输入名称（不阻塞路由编辑）。
+  React.useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    void fetchGatewayConsumers().then((names) => {
+      if (alive) setConsumerOptions(names);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [open]);
 
   const submit = async () => {
     const nm = name.trim();
@@ -417,39 +548,34 @@ export function RouteCreateModal({
       antd.message.error(tr("至少需要一个上游"));
       return;
     }
-    if (
-      ups.length > 1 &&
-      ups.reduce((s, r) => s + (Number(r.weight) || 0), 0) !== 100
-    ) {
-      antd.message.error(tr("多个上游的权重总和必须为 100"));
+    if (!upstreamWeightsValid(ups)) {
+      antd.message.error(tr("上游权重总和必须为 100"));
       return;
     }
-    const credTypes = authEnabled ? (keyAuth ? ["key-auth"] : []) : [];
-    if (authEnabled && credTypes.length === 0) {
+    if (authEnabled && routeCredentialTypes(initial?.authConfig, keyAuth).length === 0) {
       antd.message.error(tr("认证启用时至少需要一种凭据类型"));
       return;
     }
-    const consumers = consumersText
-      .split(/\r?\n/)
-      .map((s) => s.trim())
-      .filter(Boolean);
     // 创建/编辑同形状（dashboard updateRoute 发全量 CreateAiRouteRequest，
-    // name=原名称——编辑不做改名）。
-    const body: Record<string, unknown> = {
-      name: nm,
-      pathPredicate: { matchType: "PRE", matchValue: pathValue.trim() || "/" },
-      upstreams: ups.map((r) => ({
-        provider: r.provider.trim(),
-        weight: Number(r.weight) || 100,
-        modelMapping: parseMappings(r.mapping),
-      })),
-      modelPredicates: parsePredicates(predsText),
-      authConfig: {
-        enabled: authEnabled,
-        allowedCredentialTypes: credTypes,
-        ...(consumers.length > 0 ? { allowedConsumers: consumers } : {}),
+    // name=原名称——编辑不做改名）；编辑保留未展示字段，fallbackConfig 仅在
+    // Controller 明确允许写入时保留，否则删除并提示。
+    const body = mergeRouteUpdate(
+      isEdit ? initial : undefined,
+      {
+        name: nm,
+        pathValue: pathValue.trim() || "/",
+        upstreams: ups.map((r) => ({
+          provider: r.provider.trim(),
+          weight: Number(r.weight) || 100,
+          modelMapping: parseMappings(r.mapping),
+        })),
+        modelPredicates: parseModelPredicates(predsText),
+        authEnabled,
+        keyAuth,
+        consumers,
       },
-    };
+      { fallbackConfigWritable },
+    );
     setBusy(true);
     try {
       const res = isEdit
@@ -475,6 +601,7 @@ export function RouteCreateModal({
   };
 
   const providerOptions = providerNames.map((n) => ({ value: n }));
+  const consumerSelectOptions = consumerOptions.map((n) => ({ value: n, label: n }));
 
   return (
     <antd.Modal
@@ -567,19 +694,43 @@ export function RouteCreateModal({
           <antd.Switch checked={authEnabled} onChange={(v: boolean) => setAuthEnabled(v)} />
           <span>{tr("启用认证")}</span>
           {authEnabled ? (
-            <>
-              <antd.Checkbox checked={keyAuth} onChange={(e: { target: { checked: boolean } }) => setKeyAuth(e.target.checked)}>
-                Key Auth
-              </antd.Checkbox>
-              <antd.Input
-                style={{ width: 240 }}
-                value={consumersText}
-                onChange={(e: { target: { value: string } }) => setConsumersText(e.target.value)}
-                placeholder={tr("授权 Consumer（每行一个，可选）")}
-              />
-            </>
+            <antd.Checkbox
+              checked={keyAuth}
+              onChange={(e: { target: { checked: boolean } }) => setKeyAuth(e.target.checked)}
+            >
+              Key Auth
+            </antd.Checkbox>
           ) : null}
         </div>
+        {authEnabled || initial?.authConfig?.allowedConsumers?.length ? (
+          <div>
+            <div style={LBL}>{tr("授权 Consumer（可选，可多选/输入）")}</div>
+            <antd.Select
+              mode="tags"
+              style={{ width: "100%" }}
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              value={consumers}
+              options={consumerSelectOptions}
+              onChange={(v: string[]) => setConsumers(v)}
+              placeholder={tr("选择或输入 Consumer 名称")}
+            />
+          </div>
+        ) : null}
+        {isEdit && initial?.fallbackConfig?.enabled ? (
+          fallbackConfigWritable === false ? (
+            <antd.Alert
+              type="warning"
+              showIcon
+              message={tr("Controller 未开放降级配置写入；保存路由将移除现有 fallbackConfig，且本表单不编辑降级策略。")}
+            />
+          ) : (
+            <div style={{ fontSize: 11, color: "#999" }}>
+              {tr("现有降级配置将保留（本表单不编辑降级策略）。")}
+            </div>
+          )
+        ) : null}
       </div>
     </antd.Modal>
   );

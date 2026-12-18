@@ -1,4 +1,4 @@
-// 千锻注入历史（任务书 C 末段）——GET /millforge/injections（留 50，
+// 千锻注入历史（ 末段）——GET /millforge/injections（留 50，
 // 最新在前）：时间/团队/build/逐项成败/core 技能状态。
 
 import type * as ReactNS from "react";
@@ -81,7 +81,7 @@ export default function MillforgeHistory({ core, tr, t }: Props) {
               r.created?.length ? countOk(r.created) : "—",
           },
           {
-            title: "core 技能",
+            title: tr("core 技能"),
             dataIndex: ["core_skill", "status"],
             width: 80,
             render: (v: string) =>

@@ -42,6 +42,86 @@ export function useWorkbenchEvents(ctx: WorkbenchPageEventsCtx) {
   const cacheAccountRef = React.useRef(cacheAccount);
   cacheAccountRef.current = cacheAccount;
 
+  // SSE 消息落盘批处理：高活跃房每条 m.text 一次 PUT 会把 SQLite/HTTP
+  // 打成碎片；250ms 窗口按房间合并成一批（服务端仍按 event_id upsert），
+  // 离线缓存语义不变，写入次数降一个数量级。
+  const persistRef = React.useRef<{
+    byRoom: Map<string, RoomMessage[]>;
+    timer?: number;
+  }>({ byRoom: new Map() });
+  const flushPersist = React.useCallback(() => {
+    const st = persistRef.current;
+    if (st.timer) {
+      window.clearTimeout(st.timer);
+      st.timer = undefined;
+    }
+    if (st.byRoom.size === 0) return;
+    const batches = Array.from(st.byRoom.entries());
+    st.byRoom.clear();
+    for (const [rid, msgs] of batches) {
+      if (msgs.length) void putCachedMessages(cacheAccountRef.current, rid, msgs);
+    }
+  }, []);
+  const queuePersist = React.useCallback(
+    (roomId: string, msgs: RoomMessage[]) => {
+      if (!roomId || msgs.length === 0) return;
+      const st = persistRef.current;
+      const prev = st.byRoom.get(roomId);
+      st.byRoom.set(roomId, prev ? [...prev, ...msgs] : msgs);
+      if (st.timer) return;
+      st.timer = window.setTimeout(() => {
+        st.timer = undefined;
+        flushPersist();
+      }, 250);
+    },
+    [flushPersist],
+  );
+  React.useEffect(() => () => flushPersist(), [flushPersist]);
+
+  // 活跃房简单消息的渲染批处理：SSE 帧逐条 setMessages 会在消息风暴时
+  // 每条触发一次整棵聊天树 render；80ms 窗口合并为一次 mergeForward。
+  // 房间已切换时丢弃 UI 批（持久缓存已由 queuePersist 独立写入，切回
+  // 房间会从缓存首帧恢复）。
+  const renderRef = React.useRef<{
+    roomId: string;
+    msgs: RoomMessage[];
+    timer?: number;
+  }>({ roomId: "", msgs: [] });
+  const flushRender = React.useCallback(() => {
+    const st = renderRef.current;
+    if (st.timer) {
+      window.clearTimeout(st.timer);
+      st.timer = undefined;
+    }
+    if (!st.msgs.length) return;
+    const batch = st.msgs;
+    const rid = st.roomId;
+    st.msgs = [];
+    if (rid && rid === activeRoomRef.current?.room_id) {
+      setMessages((prev) => mergeForward(prev, batch));
+    }
+  }, [setMessages]);
+  const queueRender = React.useCallback(
+    (roomId: string, msg: RoomMessage) => {
+      const st = renderRef.current;
+      if (st.roomId && st.roomId !== roomId) {
+        // 切换房间：旧批不再上屏（缓存已落盘），只保留新房。
+        if (st.timer) window.clearTimeout(st.timer);
+        st.timer = undefined;
+        st.msgs = [];
+      }
+      st.roomId = roomId;
+      st.msgs.push(msg);
+      if (st.timer) return;
+      st.timer = window.setTimeout(() => {
+        st.timer = undefined;
+        flushRender();
+      }, 80);
+    },
+    [flushRender],
+  );
+  React.useEffect(() => () => flushRender(), [flushRender]);
+
   // P0 人工介入闭环：SSE room_message（任意房间）→ pending store。
   // SSE effect deps=[] 一次连接——闭包走 ref 取最新 store。
   const pending = usePendingStore();
@@ -121,7 +201,7 @@ export function useWorkbenchEvents(ctx: WorkbenchPageEventsCtx) {
   // SSE 帧回调闭包里的抽屉开合镜像（75 房集群下 room_message 高频到达，
   // 抽屉没开时递增 tick=纯浪费；抽屉自带 4s poller 会补齐期间增量）。
   const chatsDrawerOpenRef = React.useRef(false);
-  chatsDrawerOpenRef.current = tab === "chat" && chatsWorker !== null;
+  chatsDrawerOpenRef.current = tab === "projects" && chatsWorker !== null;
   const handleOpenWorkerChats = React.useCallback(
     (w: string) => setChatsWorker(w),
     [],
@@ -422,9 +502,9 @@ export function useWorkbenchEvents(ctx: WorkbenchPageEventsCtx) {
                           ? { formatted_body: evp.formatted }
                           : {}),
                       };
-                      setMessages((prev) => mergeForward(prev, [incoming]));
+                      queueRender(rid, incoming);
                       // 本地持久缓存：增量落盘（切回房间首帧即含该条）。
-                      void putCachedMessages(cacheAccountRef.current, rid, [incoming]);
+                      queuePersist(rid, [incoming]);
                     }
                     // 正在看的房间来了新消息 → 回执（与 pollMessages 同款）。
                     void markCurrentRead(rid, evId);
@@ -451,8 +531,8 @@ export function useWorkbenchEvents(ctx: WorkbenchPageEventsCtx) {
                         : {}),
                     };
                     appendCachedMessage(rid, incoming);
-                    // 本地持久缓存：非活动房间也增量落盘（离线可读）。
-                    void putCachedMessages(cacheAccountRef.current, rid, [incoming]);
+                    // 本地持久缓存：非活动房间也增量落盘（250ms 批量）。
+                    queuePersist(rid, [incoming]);
                   }
                 }
  // 任意房间来消息 → 递增 chatsTick → 打开的头像会话窗立即刷新

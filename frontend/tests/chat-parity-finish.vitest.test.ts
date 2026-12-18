@@ -138,7 +138,7 @@ describe("chat-parity-finish", () => {
     const c = read("src/components/RoomChatTyping.tsx");
     assert.ok(c.includes('tr("{n} 正在输入"'), "缺 1 人档文案");
     assert.ok(c.includes('tr("{a} 和 {b} 正在输入"'), "缺 2 人档文案");
-    assert.ok(c.includes('tr("{a} 等 {n} 人正在输入"'), "缺 >2 人档文案");
+    assert.ok(c.includes('tr("{a} 和其他 {x} 人正在输入"'), "缺 >2 人档文案（dashboard 移植后口径：和其他 {x} 人）");
     assert.ok(c.includes('role="status"'), "缺 role=status");
     assert.ok(c.includes('aria-live="polite"'), "缺 aria-live=polite");
     assert.ok(c.includes("rcTypingDot 1.2s infinite"), "缺 3 点 CSS 动画引用");
@@ -152,7 +152,7 @@ describe("chat-parity-finish", () => {
     assert.ok(i18n.includes('"{n} 正在输入": { en: "{n} is typing" }'), "i18n 缺 1 人档键");
     assert.ok(i18n.includes('"{a} 和 {b} 正在输入": { en: "{a} and {b} are typing" }'), "i18n 缺 2 人档键");
     assert.ok(
-      i18n.includes('"{a} 等 {n} 人正在输入": { en: "{a} and {x} others are typing" }'),
+      i18n.includes('"{a} 和其他 {x} 人正在输入": { en: "{a} and {x} others are typing" }'),
       "i18n 缺 >2 人档键",
     );
   });

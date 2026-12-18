@@ -1,8 +1,10 @@
 // 聊天/Matrix 域（/matrix/*、/artifacts）：房间消息取数与聚合、发送/编辑/撤回、搜索、已读、房间权限与静音。
 
 import { requestJson } from "../shared";
+import { translate } from "../../i18n";
 import { cachedRequest, invalidateTags } from "../../requestCache";
 import { FILE_REFS_CONTENT_KEY, parseFileRefs } from "../../lib/file-refs";
+import { isAgentInternalProjection } from "../../lib/coordinationProjection";
 import type { FileRef } from "../../lib/file-refs";
 
 export interface RoomMessage {
@@ -408,10 +410,10 @@ export async function downloadViaHost(
     try {
       const isElectron = /electron/i.test(navigator.userAgent || "");
       const where = isElectron
-        ? "操作系统「下载」文件夹（桌面版不提供下载列表，如 Windows C:\\Users\\<用户名>\\Downloads）"
-        : "浏览器默认下载目录";
+        ? translate("操作系统「下载」文件夹（桌面版不提供下载列表，如 Windows C:\\Users\\<用户名>\\Downloads）")
+        : translate("浏览器默认下载目录");
       window.QwenPaw?.host?.antd?.message?.success?.(
-        `已下载到${where}：${filename}`,
+        translate("已下载到{w}：{f}", { w: where, f: filename }),
       );
     } catch {
       /* 宿主 antd 不可用时静默——下载本身已成功 */
@@ -571,6 +573,35 @@ export async function markAllRoomsRead(
   }
 }
 
+/** 事件驱动的增量追平：从最新一页向更早翻，直到命中已知 event 或达到
+ * page 上限。修复 poll 只拉 10 条导致「断连期间 >10 条新消息永久丢失」。
+ * 返回按 ts+event_id 升序去重后的并集；known 为空时只取第一页（不深翻）。 */
+export async function fetchRoomMessagesCatchup(
+  roomId: string,
+  known: ReadonlySet<string>,
+  opts: { pageSize?: number; maxPages?: number } = {},
+): Promise<RoomMessage[]> {
+  const pageSize = Math.max(1, Math.min(100, Math.trunc(opts.pageSize ?? 50)));
+  const maxPages = Math.max(1, Math.min(20, Math.trunc(opts.maxPages ?? 10)));
+  const byId = new Map<string, RoomMessage>();
+  let from: string | undefined;
+  for (let pageNo = 0; pageNo < maxPages; pageNo += 1) {
+    const page = await fetchRoomMessages(roomId, pageSize, from);
+    if (page.error) break;
+    let hitKnown = false;
+    for (const m of page.messages) {
+      byId.set(m.event_id, m);
+      if (known.has(m.event_id)) hitKnown = true;
+    }
+    if (hitKnown || page.messages.length === 0 || !page.end) break;
+    if (known.size === 0) break; // 首开/无窗口：不向深历史追
+    from = page.end;
+  }
+  const out = Array.from(byId.values());
+  out.sort((a, b) => a.origin_server_ts - b.origin_server_ts || (a.event_id < b.event_id ? -1 : a.event_id > b.event_id ? 1 : 0));
+  return out;
+}
+
 export async function fetchRoomMessages(
   roomId: string,
   limit = 50,
@@ -578,11 +609,16 @@ export async function fetchRoomMessages(
 ): Promise<RoomMessagesPage> {
   const params = new URLSearchParams({ dir: "b", limit: String(limit) });
   if (from) params.set("from", from);
-  let payload: { chunk?: unknown[]; end?: string; start?: string };
+  let payload: {
+    chunk?: unknown[];
+    messages?: unknown[];
+    end?: string;
+    start?: string;
+  };
   try {
     payload = (await requestJson(
       `/agentteams-proxy/matrix/rooms/${encodeURIComponent(roomId)}/messages?${params.toString()}`,
-    )) as { chunk?: unknown[]; end?: string; start?: string };
+    )) as { chunk?: unknown[]; messages?: unknown[]; end?: string; start?: string };
   } catch (e) {
     // 404 = 房间数据已被清理（升级后僵尸房间）——返回空页 + 标记，不报错阻塞。
     if (e instanceof Error && e.message.includes("HTTP 404")) {
@@ -590,6 +626,27 @@ export async function fetchRoomMessages(
     }
     throw e;
   }
+  // 两代后端契约：workbench 需要 raw Matrix chunk（content/formatted/
+  // relates_to/end token），DSH 会话只返回裁剪后的 messages。缺失 chunk 时
+  // 把 messages 归一成最小 m.room.message，避免聊天页静默空白。
+  const rawChunk: unknown[] = Array.isArray(payload.chunk)
+    ? payload.chunk
+    : Array.isArray(payload.messages)
+      ? payload.messages.map((m) => {
+          const mm = (m || {}) as Record<string, unknown>;
+          return {
+            type: "m.room.message",
+            event_id: String(mm.event_id || ""),
+            sender: String(mm.sender || ""),
+            origin_server_ts: Number(mm.origin_server_ts || 0),
+            content: {
+              msgtype: String(mm.msgtype || "m.text"),
+              body: String(mm.body || ""),
+            },
+          };
+        })
+      : [];
+
   // m.replace 编辑事件聚合（Element 同款——替换事件不独立
   // 显示，m.new_content 写回原消息 + edited 标记）。预扫一轮建映射。
   // ts/eventId = 编辑事件自身的 origin_server_ts / event_id（读模型
@@ -606,7 +663,7 @@ export async function fetchRoomMessages(
       | undefined;
     return !!(rel && rel.rel_type === "m.replace" && rel.event_id);
   };
-  for (const raw of payload.chunk || []) {
+  for (const raw of rawChunk) {
     if (typeof raw !== "object" || raw === null) continue;
     const ev = raw as Record<string, unknown>;
     if (ev.type !== "m.room.message" || !isReplaceEvent(ev)) continue;
@@ -631,12 +688,17 @@ export async function fetchRoomMessages(
           : undefined,
     });
   }
-  const messages: RoomMessage[] = (payload.chunk || [])
+  const messages: RoomMessage[] = rawChunk
     .filter(
       (ev): ev is Record<string, unknown> =>
         typeof ev === "object" && ev !== null,
     )
-    .filter((ev) => ev.type === "m.room.message" && !isReplaceEvent(ev))
+    .filter(
+      (ev) =>
+        ev.type === "m.room.message" &&
+        !isReplaceEvent(ev) &&
+        !isAgentInternalProjection(ev.content),
+    )
     .map((ev) => {
       const content = (ev.content as Record<string, unknown>) || {};
       const info = (content.info as Record<string, unknown>) || {};
@@ -766,29 +828,12 @@ export async function fetchRoomMessages(
         ...(redacted ? { redacted: true } : {}),
       };
     });
-  // m.reaction 聚合（Element 同款交互，独立实现）：m.annotation rel_type
-  // 的独立事件，按 event_id 聚合 emoji → 计数附加到对应消息。
-  const reactionsMap = new Map<string, Record<string, number>>();
-  for (const ev of payload.chunk || []) {
-    if (typeof ev !== "object" || ev === null) continue;
-    const e = ev as Record<string, unknown>;
-    if (e.type !== "m.reaction") continue;
-    const content = (e.content as Record<string, unknown>) || {};
-    const relates = content["m.relates_to"] as
-      | Record<string, unknown>
-      | undefined;
-    if (!relates || relates.rel_type !== "m.annotation") continue;
-    const targetId = String(relates.event_id || "");
-    const key = String(relates.key || "");
-    if (!targetId || !key) continue;
-    if (!reactionsMap.has(targetId)) reactionsMap.set(targetId, {});
-    const counts = reactionsMap.get(targetId)!;
-    counts[key] = (counts[key] || 0) + 1;
-  }
-  for (const m of messages) {
-    const r = reactionsMap.get(m.event_id);
-    if (r && Object.keys(r).length > 0) m.reactions = r;
-  }
+  // GAP-23（0.5.2-beta9.214 用户拍板「删死代码」，beta9.216 收口执行）：
+  // 旧版此处有 m.reaction 聚合（按 event_id 聚合 emoji → 计数）——但 proxy
+  // 对房间 /messages 默认注入 filter={types:[m.room.message]}，m.reaction
+  // 事件永远到不了前端 = 死代码，已删。Message.reactions 类型字段 +
+  // ReactionChips 显示组件保留（无数据时渲染空）；快捷表情发送面 = 独立
+  // 产品面（sendReaction），不动。
   // 显式按时间升序——此前顺序完全依赖 Matrix /messages chunk 的
   // 原始返回序，话题面板（replies 是 visibleMessages 子集）出现"从上到下
   // 不是从旧到新"（反馈）。JS sort 稳定：同 ts 保持 chunk 相对序。
@@ -823,7 +868,7 @@ export async function uploadMedia(file: File): Promise<string> {
   });
   const data = (await resp.json()) as { content_uri?: string; detail?: string };
   if (!resp.ok || !data.content_uri) {
-    throw new Error(data.detail || `上传失败 HTTP ${resp.status}`);
+    throw new Error(data.detail || translate("上传失败 HTTP {s}", { s: resp.status }));
   }
   return data.content_uri;
 }
@@ -1095,12 +1140,15 @@ export async function renameRoom(
 }
 
 /** 房间权限诊断（改名 403 根因展示）。
- * 实测：Controller/Manager 创建的房间 m.room.power_levels 状态
- * 内容为 null（上游 power_level_content_override 在 Tuwunel 落库异常）→
- * Tuwunel 按默认严格表（m.room.name 需 50）→ L2/普通成员恒 403，
- * Element 同名输入框也是灰色（非 Element 问题）。 */
+ * 2026-12-09 live 复验（d41 房间）推翻旧「平台侧已知问题」判断：
+ * CS-API state-event 端点按 Matrix 规范直接返回 power-level 内容
+ * （顶层平铺 users/events/... 键，非 {type,state_key,origin_server_ts,
+ * content} 事件信封）——旧版按信封读 raw.content 恒得 null，误判为
+ * 「Tuwunel 落库异常」，并因此在实际允许改名的房间永久禁用改名
+ * 保存按钮（RoomChatSidebar okButtonProps.disabled）+ 误导性告警。
+ * 现双形态兼容（平铺 canonical + 信封回退）。 */
 export interface RoomPowerInfo {
-  /** null = 权限表内容缺失（平台侧已知问题） */
+  /** null = 状态事件缺席或形态不可识别 */
   content: Record<string, unknown> | null;
   myLevel: number;
   nameRequired: number;
@@ -1116,7 +1164,16 @@ export async function fetchRoomPowerInfo(
       roomId,
     )}/state/m.room.power_levels`,
   )) as Record<string, unknown>;
-  const c = (raw.content ?? null) as Record<string, unknown> | null;
+  // canonical CS-API 响应 = 顶层平铺（users/users_default/events_default
+  // 键）；个别代理可能包一层 {content:{...}}。双形态兼容。
+  const c =
+    "content" in raw &&
+    raw.content !== null &&
+    typeof raw.content === "object"
+      ? (raw.content as Record<string, unknown>)
+      : "users" in raw || "users_default" in raw || "events_default" in raw
+        ? raw
+        : null;
   if (!c) {
     return { content: null, myLevel: 0, nameRequired: 50, canRename: false };
   }

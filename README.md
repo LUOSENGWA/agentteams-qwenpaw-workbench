@@ -1,6 +1,6 @@
 # AgentTeams Workbench（AT工作台）
 
-**版本 Version**：0.5.2-beta3 ｜ **作者 Author**：LUOSENGWA
+**版本 Version**：0.5.2-beta9.80 ｜ **作者 Author**：LUOSENGWA
 **依赖要求 Requirements**：QwenPaw 2.0–2.2（`qwenpaw_version: >=2.0.0, <3.0.0`，2.1+ 解锁宿主技能详情/知识图谱/重索引；2.0 下对应功能自动降级）+ AgentTeams Controller（HiClaw 集群）
 
 > 英文版: [README-en.md](README-en.md) ｜ 更新日志: [CHANGELOG.md](CHANGELOG.md)（[en](CHANGELOG-en.md)）
@@ -13,20 +13,17 @@ A team workbench for AgentTeams (HiClaw) clusters through QwenPaw: manage teams,
 
 ## 功能 Features
 
+顶栏 4 个 tab：首页 / 项目 / 管理 / 通知（beta9.19 起；beta9.17 曾为 5 tab 含「看板」，任务看板移出顶层 = 首页快捷操作行「任务看板」按钮打开的**独立页**（beta9.20；beta9.19 的「卡片顶格替换 + 覆盖层」偏离文档口径已废弃）——工作流与任务看板是两个东西（beta9.21：项目页右栏「工作流」内的「打开全局看板」按钮移除 = 看板与工作流彻底分离，右栏零看板入口，唯一入口 = 首页按钮）；移动端底部快捷条同构四项）。
+
 | Tab | 能力 |
 | --- | --- |
-| 首页 | 团队/任务/Worker/产物/最近动态/集群负载概览 + 待审批卡片（房间审批源=Worker Tool Guard 真实队列，批准/拒绝发带 `@Worker` 的命令，v0.5.0-beta.12）+ 快捷操作 |
-| 聊天 | 团队房间聊天（Matrix 直连）、话题面板、成员详情卡、房间收藏/静音/退出/删除（Element 同款）、消息搜索、@提及、聊天内工作流卡 live 刷新（Controller 正源 15s，v0.5.0-beta.12.9） |
-| 通知 | 通知中心（@提及/任务进展聚合收件箱，点击跳房间并定位消息）+ 新房间邀请主动通知（桌面 toast + 通知中心入口，跳团队概览接受/拒绝）+ Worker 工具审批请求主动通知（桌面 toast + 通知中心一键批准/拒绝，v0.5.0-beta.12；批准/拒绝命令带 `@Worker`——群房间无 mention 的命令 Worker 不消费，首轮 sync 补检离线期间审批，v0.5.0-beta.12） |
-| 工作流 | 看板 / 拓扑 两视图（事件列表/卡片视图已退役，v0.5.0-beta.16.16）；拓扑为左侧项目列表（时间/状态/名称排序）+ 右侧详情双栏独立滚动（v0.5.0-beta.16.16），自上而下分层 DAG（就绪态高亮、外部依赖注记）+ 项目任务图（暂停/继续/重规划）；看板列映射与 dashboard 同源；当前视图与选中项目记忆（与主 tab 同机制，v0.5.0-beta.12）；tab 可见期 15 秒自动刷新（切走即停，v0.5.0-beta.12.5） |
-| 产物 | 项目产物文件树 + 在线预览 + 下载 |
-| 团队管理 | Worker 层级树、审批模式（工具执行安全四档：严格/智能/自动/关闭）、团队/Worker/员工（Human CR）CRD 管理与团队访问矩阵（L1），建团队时可直接新建 Worker；建队表单 Worker 行支持模型（在服∪在用候选 + 写前三重校验：路径形态硬拒/在服列表命中/候选缺失警示）与 SOUL 富文本（多行/上传，行数预算告警），创建后自动跑创建自检（CRD 回读 + 阶段轮询，v0.5.0-beta.12）；「频道」子 tab（v0.5.0-beta.12）：Worker 频道配置卡片（schema 驱动表单/JSON 双模式）、启用/停用、健康检查、重启、二维码扫码授权（凭据自动回填）、保存前冲突预检、PUT 热加载+读回校验（Controller 版本门控：低于合并频道端点的版本时 404 占位，升级后自动点亮）；审批模式团队 scope 用户（L2）可读写本团队 Worker（Controller 数据面兜底，OFF 档需 L1，v0.5.0-beta.12.5） |
-| 知识库 | 远端 Worker KB 与本地记忆浏览、预览、下载、2D/3D 知识图谱（点节点直接预览对应文件，v0.5.0-beta.12 ；2D/3D 命中区放大=好点，v0.5.0-beta.12）；团队 scope 用户（L2）可读本团队 Worker 知识库（Controller 数据面兜底：日记/知识库/MEMORY.md 三分类，v0.5.0-beta.12.5）；2D 图谱缩放/平移 + 簇聚焦 + 簇分离（v0.5.0-beta.12.9） |
-| 技能中心 | 团队技能统一面（v0.5.0-beta.12）：技能目录（只读，等上游技能端点合并后自动点亮）+ Worker 技能分配矩阵（勾选保存，PUT 合并语义）+ MCP Servers 矩阵（name/url/transport 行内编辑）。L1 可写，L2/Leader 写被拒时明确提示；首页有快捷入口 |
-| 宿主技能 | 宿主 Agent（本机助手）技能管理（SkillPool：清单/详情/启停/新建/ZIP 上传；宿主 2.0 下详情 404 自动降级） |
-| 自检 | L0-L3 分层自检（L0 本地环境 / L1 连通性 / L2 认证与 API / L3 房间实测） |
-| 运维 | 集群负载、容器日志（L1）；模型网关路由只读目录（路由名=网关 /v1 入口、上游 provider+权重、授权 consumer，L1 可查，Controller 版本门控 404 隐藏，v0.5.0-beta.12.5） |
-| 配置 | **单一入口 + 内外网双地址**（内网入口 + 可选外网入口、地址模式 auto/lan/wan、每槽认证 none/basic/bearer；Controller/Matrix/模型地址由入口派生；旧多地址配置收进高级兼容区）、**多账号与服务器**（保存/切换，缓存会话时切换免重登）、Matrix 登录、深色主题、启动页开关 |
+| 首页 | 团队/任务/Worker/产物/最近动态/集群负载概览 + 待审批卡片（房间审批源=Worker Tool Guard 真实队列，批准/拒绝发带 `@Worker` 的命令，v0.5.0-beta.12）+ 快捷操作（发起任务、打开群聊、工作流、**任务看板**、全局搜索、通知中心、知识库、技能中心、快速配置——「任务看板」按钮 = 全局任务板独立页入口，beta9.20） |
+| 项目 | 三栏结构：左栏 col1=项目列表（项目行带「N 群」房间数徽标——仅权威 /rooms 数据已取且非空时显示，beta9.17），col2=选中项目的房间列表（项目主群/任务房/来源房分段；权威 `GET /api/v1/projects/{uid}/rooms` > 快照推导 fallback），未选中=全量会话列表；中栏=团队房间聊天（Matrix 直连、话题面板、成员详情卡、房间收藏/静音/退出/删除、消息搜索、@提及、聊天内工作流卡 live 刷新——Controller 正源 15s，v0.5.0-beta.12.9）；右栏 rail=「工作流/产物」两个子 tab——工作流子 tab=**当前项目**的工作流（项目头（标题+状态+任务数）+ 任务图 + 任务明细；**任务图数据面 = 服务域任务行双源合并（beta9.48）**：面板对所选项目单请求 `/api/v1/tasks?project_uid=P`（30s 缓存）拉服务域任务行，与 legacy 工作流数据合并（服务行优先 / legacy 专属字段保留 / 未匹配行追加）→ 图面任务节点（状态着色：完成绿边框 / 卡住红点）+ 边三型（依赖蓝实线 / 执行强调色实线 / 归属灰虚线）+ 图例行（依赖/执行/归属/卡住）+ main_task_id 执行边（孤儿过滤）+ 节点卡显示任务 ID / 执行者 + **任务房归属行（beta9.49）**（权威 /rooms 端点 kind=task 条目 join——服务域 tasks.origin_room_id 列的唯一透出读路径；任务节点卡「⌂ 房间名」行 + 节点详情「房间归属」行 / 「打开任务房」按钮自动点亮 + F4 房间作用域数据驱动自动复活；无房间数据 = 诚实空态，不渲染不造数）；0 任务项目 = 诚实空态「该项目还没有任务 / 服务域任务行 · DAG 节点登记后自动出现」（d41 旧代际 controller /workflow 端点 200-but-empty = 服务行才是真源，本合并在无 controller 变更下解锁图面）；**房间作用域自动跟随（beta9.19 F4）**：打开属于该项目的房间即只显示该房间的工作流部分（任务房=taskDetails[].room_id 命中子集 + DAG 按任务归属裁剪；项目群房/发起房=全项目；头部「房间作用域/全项目」标签行；该房间无任务=诚实空态）；未选中=空态 +「打开全局看板（所有项目和任务）」按钮 → 任务看板覆盖层），产物子 tab=项目产物文件树 + 在线预览 + 下载。右栏开合=顶部 tab 栏右侧显式按钮「展开/收起工作流/产物」（宽屏 ≥1280px 默认开、窄屏默认关走 Drawer；旧右下角悬浮开合胶囊已删除，beta9.17）。项目/任务面 401/403（如 L2 身份无项目/任务面权限）→ 页顶诚实失败横幅「项目列表获取失败（401/403 权限不足）」+ 出路说明（不再静默「暂无项目」，beta9.17） |
+| 任务看板（首页入口） | 跨项目全局任务板 = **独立页**（beta9.20 起 = 首页快捷操作行「任务看板」按钮入口；首页 tab 内容区独占渲染、HomePage 卸载 = 全局看板单独；头部「关闭」按钮回首页概览；beta9.21 起 = **唯一入口**：项目页右栏不再提供看板按钮（看板与工作流彻底分离）；beta9.19 曾为「卡入口 + 覆盖层」、beta9.17-9.18 曾为顶层 tab）= 全局 WorkflowBoard 全宽渲染：所有项目和任务跨项目混排的任务看板 + 拓扑视图（Segmented 切换，视图选择跨刷新记忆）+ 项目轨；卡体富信息对齐 dashboard v1.4.3（验收结果角标 / 子任务进度 / 来源会话 / 相对时间 / runId 短码，beta9.19 F3）。拓扑 = 左侧项目列表（时间/状态/名称排序）+ 右侧详情双栏独立滚动，自上而下分层 DAG（就绪态高亮、外部依赖注记）+ 项目任务图（暂停/继续/重规划）；看板列映射与 dashboard 同源。切 tab 即静默刷新（SSE task_status 事件驱动为主路，断连期 60s 兜底）。全局视图（所有项目和任务），与「项目」tab 右栏的项目作用域工作流互不混同 |
+| 管理 | 左栏十域（行级门控）：团队管理 / CRD 管理 / 人员管理 / 文件管理 / 产物管理 / 集群管理 / 知识库 / 模型（仅 L1 管理员）/ 自检 / 配置（后四项=全页域）。产物管理=产物项目全局列表（L2 = controller /me accessibleTeams 团队 scope 过滤，fail-closed 诚实空态「暂无可见产物项目」，beta9.46）；团队管理=团队列表（含 Manager 行）+ 团队拓扑 + Worker/Manager 详情 + 团队设置（含团队技能「技能中心」节：技能目录 / Worker×技能矩阵 / MCP 矩阵）；集群管理=集群概览（状态/版本 + SGLang 负载）+ 容器日志 / 审计 / 运行时批量升级；模型=模型网关配置页（Higress Console 会话透传 / Controller 只读路由目录双源，只读 v1，L1 only，旧 Controller 404 隐藏，v0.5.0-beta.12.5）；知识库=远端 Worker KB 与本地记忆浏览/预览/下载 + 2D/3D 知识图谱（点节点直接预览对应文件，v0.5.0-beta.12）；自检=L0-L3 分层自检（L0 本地环境 / L1 连通性 / L2 认证与 API / L3 房间实测）；配置=**单一入口**（一个 AgentTeams 入口地址 + 一个 L1 管理员账号，Controller/Matrix/模型地址由入口派生；旧多地址配置收进高级兼容区）+ Matrix 登录 + 深色主题 + 启动页开关。L2 账号整行隐藏仅管理员域（CRD / 人员 / 集群 / 模型；知识库 beta9.38 起 L2 可见、产物管理 beta9.46 起 L2 团队 scope 可见） |
+| 通知 | 通知中心（@提及/任务进展聚合收件箱，点击跳房间并定位消息）+ 新房间邀请主动通知（桌面 toast + 通知中心入口，跳团队概览接受/拒绝）+ Worker 工具审批请求主动通知（桌面 toast + 通知中心一键批准/拒绝，v0.5.0-beta.12） |
+
+（IA 对齐至 0.5.2-beta9.49，2026-11-27）
 
 ## 文档 Documentation
 
@@ -34,32 +31,32 @@ A team workbench for AgentTeams (HiClaw) clusters through QwenPaw: manage teams,
 
 ## 安装 Installation
 
-> 与 QwenPaw 官方插件文档一致（QwenPaw 官方文档「插件系统」章）：插件操作只能在 QwenPaw **离线**时执行。
-> Same as the official QwenPaw plugin docs: plugin operations can only be performed while QwenPaw is **offline**.
+> QwenPaw 2.x 支持**运行中热装**（CLI/控制台会自动走热装 API，无需停服；装完重启插件/强刷页面即可）。离线安装方式同样保留。
+> QwenPaw 2.x supports **hot install while running** (CLI/console automatically use the hot-install API — no shutdown needed; reload the plugin / hard-refresh afterwards). Offline install remains supported.
 
 **方式一：控制台界面（推荐）** / **Option 1: Console UI (recommended)**
 
 1. 打开 QwenPaw 控制台 → **设置 → 插件管理**（Settings → Plugin Manager）
-2. 点击 **安装**（Install），选择本 ZIP 文件（`agentteams-qwenpaw-workbench-v0.5.0-beta.16.zip`）
+2. 点击 **安装**（Install），选择本 ZIP 文件（`agentteams-qwenpaw-workbench-v0.5.2-beta9.49.zip`）
 3. 安装完成后刷新控制台，侧边栏出现 **AgentTeams**（AgentTeams logo 图标）
 
 **方式二：CLI** / **Option 2: CLI**
 
 ```bash
 # 从本地安装（先停 QwenPaw）/ install from local path (stop QwenPaw first)
-qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.0-beta.16.zip
+qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.2-beta9.49.zip
 
 # 从 URL 安装（支持 ZIP）/ install from URL (ZIP supported)
-qwenpaw plugin install https://example.com/agentteams-qwenpaw-workbench-v0.5.0-beta.16.zip
+qwenpaw plugin install https://example.com/agentteams-qwenpaw-workbench-v0.5.2-beta9.49.zip
 
 # 强制重新安装（覆盖升级）/ force reinstall (upgrade in place)
-qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.0-beta.16.zip --force
+qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.2-beta9.49.zip --force
 ```
 
 **方式三：GitHub Release URL** / **Option 3: GitHub Release URL**
 
 ```bash
-qwenpaw plugin install https://github.com/LUOSENGWA/agentteams-qwenpaw-workbench/releases/download/v0.5.0-beta.16/agentteams-qwenpaw-workbench-v0.5.0-beta.16.zip
+qwenpaw plugin install https://github.com/LUOSENGWA/agentteams-qwenpaw-workbench/releases/download/v0.5.1/agentteams-qwenpaw-workbench-v0.5.1.zip
 ```
 
 （控制台「安装」弹窗同样支持粘贴 URL 安装。/ The Console install dialog also accepts a URL.）
@@ -118,22 +115,21 @@ The built ZIP is equivalent to a release ZIP — install per the Installation se
 
 ### 单一入口（默认，推荐）
 
-AgentTeams 已收敛为单一入口（Higress 统一暴露一个地址：`/api` → Controller、`/_matrix` → Matrix、`/v1` → 模型网关；Console 不对外）。对齐鸿蒙 App A8/A8b/A2：入口支持**内网 + 外网双地址**、**内外网自动选择**（`auto`/`lan`/`wan`）与**每槽认证方式**（`none`/`basic`/`bearer`），并支持**多账号与服务器**（保存/切换）。
+AgentTeams 已收敛为单一入口（Higress 统一暴露一个地址：`/api` → Controller、`/_matrix` → Matrix、`/v1` → 模型网关；Console 不对外）。设置页只需 3 个字段：
 
-1. **AgentTeams 内网入口地址**（可选 **外网入口地址**）：如 `http://127.0.0.1:18080` 或 `https://agentteams.example.com`——Controller / Matrix / 模型地址由入口自动派生，无需再分别填写
-2. **内外网选择策略**：`auto` 自动（健康缓存地址优先）/ `lan` 固定内网 / `wan` 固定外网；每槽可配认证方式
-3. **管理员账号**：L1 管理员账号（通常 `admin`）
-4. **管理员密码**（已保存时留空 = 保持不变）
+1. **AgentTeams 入口地址**：内外网同一个入口（如 `http://127.0.0.1:18080` 或 `https://agentteams.example.com`）——Controller / Matrix / 模型地址由入口自动派生，无需再分别填写
+2. **管理员账号**：L1 管理员账号（通常 `admin`）
+3. **管理员密码**
 
-点 **保存并验证入口**：插件用管理员账密在入口完成 Matrix 登录，并用 `GET /api/v1/me` 确认 L1（`permissionLevel=1`）——成功后 Controller 管理面 / 聊天 / 通知直接可用，不再需要手工粘贴 Controller token 或建立 Console 会话（单入口部署 Console 不对外，模型管理面相关功能自动降级）。登录失败会分类提示（网关认证 / 每槽认证覆盖 Bearer / Matrix 凭据错误 / 429 限流 + 重试时间）。
-
-**账号与服务器**：设置页可保存多个账号与服务器，切换前先验证；每个账号缓存最近一次成功登录的 Matrix 会话，切换时若仍匹配用户名则**免密码登录**，否则只登录一次。切换成功后配置页自动回填当前账号与服务器信息。详见 [docs/12-config.md](docs/12-config.md)。
+点 **保存并验证入口**：插件用管理员账密在入口完成 Matrix 登录，并用 `GET /api/v1/me` 确认 L1（`permissionLevel=1`）——成功后 Controller 管理面 / 聊天 / 通知直接可用，不再需要手工粘贴 Controller token 或建立 Console 会话（单入口部署 Console 不对外，模型管理面相关功能自动降级）。
 
 ### 高级 / 兼容配置（旧多地址）
 
 旧版多地址配置（Matrix/Controller 内外网双地址、Controller token、Higress Console、SGLang、地址模式、Matrix 手工登录）原样保留，收进 **高级 / 兼容配置** 折叠区（默认收起），字段可继续编辑保存——回退/老版本插件仍能读取。旧配置迁移到单入口：填入入口地址 + 管理员账号密码后保存即可（旧字段不硬删；清空入口地址保存 = 回退旧多地址形态）。
 
-4. 点 **保存并自检**—— 自检 tab 会逐项验证 L0-L3（本地环境/连通性/认证与 API/房间实测）
+**注意**：旧版 Controller 1.2.6 没有 `/api/v1/me`，单入口下管理面需要高级区里的 Controller token（新版 Controller 的 L1 Matrix 账号不需要）。
+
+配置保存后，再到 **自检 tab** 逐项验证 L0-L3（本地环境/连通性/认证与 API/房间实测）。完整字段说明见 [配置参考](docs/12-config.md)。
 
 ## 卸载 Uninstall
 
@@ -149,7 +145,7 @@ qwenpaw plugin uninstall agentteams-qwenpaw-workbench
 | 现象 | 处理 |
 | --- | --- |
 | 控制台重复上传 ZIP 报 409 | 先在「已安装」删除旧版再装（或 CLI `--force` 覆盖） |
-| 自检 L1 失败（Controller 不可达） | 核对 Controller 地址与网络；多节点部署填全部地址 |
+| 自检 L1 失败（入口不可达） | 单入口：核对入口地址与网络；旧多地址部署：核对 Controller/Matrix 地址，多节点填全部地址 |
 | L2 提示「无权限」 | 正常——L2 只能访问自己团队的数据；Worker 配置修改等管理操作需 L1 |
 | 3D 图谱不可用 | 浏览器不支持 WebGL 时自动回退 2D 图谱 |
 | 房间看不到/进不去 | 需先被邀请（团队 scope 房间由平台自动邀请；被邀请后在「邀请」区接受） |

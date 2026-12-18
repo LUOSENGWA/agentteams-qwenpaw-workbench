@@ -7,7 +7,18 @@ export const generalDict: Record<string, { en: string }> = {
   "产物": { en: "Artifacts" },
   "聊天": { en: "Chat" },
   "团队管理": { en: "Team Management" },
+  "团队 / 成员 / Worker": { en: "Teams / members / workers" },
   "更多": { en: "More" },
+  // ── P0-5 四 tab 收敛：顶栏标题 / 副标题 / 待处理状态条模板 ──
+  "团队工作台": { en: "Team Workbench" },
+  "多团队工作台（首页/项目/管理/通知）": {
+    en: "Multi-team workbench (home / projects / manage / inbox)",
+  },
+  // 0.5.2-beta7.4：更新日志 Modal（版本行可点击打开）
+  "更新日志": { en: "Changelog" },
+  "（{i} 待干预 · {a} 待审批 · {c} 待介入 · {r} 个房间 @你）": {
+    en: "({i} interventions · {a} approvals · {c} interrupts · {r} rooms @you)",
+  },
   // ── 全局命令面板（⌘K，反向对齐 dashboard R1）──
   "人员": { en: "People" },
   "快捷入口": { en: "Quick links" },
@@ -27,4 +38,28 @@ export const generalDict: Record<string, { en: string }> = {
   "文本匹配结果": { en: "Matches" },
   // ── R2 移动端底部快捷条 ──
   "移动端快捷入口": { en: "Mobile quick links" },
+  // ── i18n 审计（2026-11-19）：网络/表单兜底文案 ──
+  "请求超时（{s}s）——网络或后端冷启动中，稍后点刷新重试": {
+    en: "Request timed out ({s}s) — network or backend cold start; refresh and retry in a moment",
+  },
+  "生效：": { en: "Effective:" },
+  // ── QwenPaw host linkage (paw.chat) ──
+  "问本机助手": { en: "Ask local assistant" },
+  "AgentTeams 会话": { en: "AgentTeams chat" },
+  "创建 AgentTeams 分组并打开秘书会话": {
+    en: "Create an AgentTeams group and open the secretary chat",
+  },
+  "已准备 AgentTeams 会话分组": { en: "AgentTeams chat group is ready" },
+  "创建 AgentTeams 会话失败": { en: "Failed to create AgentTeams chat" },
+  "QwenPaw 宿主联动：调用本机 Agent 查询团队/项目/任务状态": {
+    en: "QwenPaw host linkage: ask the local Agent for team/project/task status",
+  },
+  "输入问题，例如：帮我看看团队进展": {
+    en: "Type a question, e.g. show me the team progress",
+  },
+  "本机 QwenPaw 未提供 paw.chat（请升级 QwenPaw）": {
+    en: "This QwenPaw host does not expose paw.chat (please upgrade QwenPaw)",
+  },
+  "（当前：{r}）": { en: "(current: {r})" },
+  "：无": { en: ": none" },
 };

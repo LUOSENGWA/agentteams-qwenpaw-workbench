@@ -48,19 +48,12 @@ const antd = host.antd;
 export default function CrdSection({ nav, cols, data, variant }: ManageSectionProps) {
   const t = useThemeColors();
   const tr = useT();
-  // L1 门控（与旧 CrdManage 渲染条件一致）。
-  if (!(data.hasToken && data.admin)) {
-    return (
-      <div style={{ display: "grid", gap: 8, padding: 12 }}>
-        <antd.Alert
-          type="info"
-          showIcon
-          message={tr("CRD 管理需要 Controller 管理员 token（L1）")}
-          description={tr("到设置页填 Controller 地址 + 管理员 token 后可创建/配置 Human / Team / Worker CRD。")}
-        />
-      </div>
-    );
-  }
+  // L1 门控（与旧 CrdManage 渲染条件一致）：CRD 域 = 纯创建面，整域 L1。
+  // 0.5.1-beta1.3：L2（hasToken=false）不再渲染「需要 L1」引导——
+  // rail 行已隐藏（ManageRail adminOnly），深链/记忆域误入由 ManagePage
+  // 域守卫重定向回团队域。L1 的 admin 加载瞬态仍走 CrdDomain 内层 Spin
+  // （此处只判 hasToken，不吞 admin 未就绪）。
+  if (!data.hasToken) return null;
   return (
     <CrdDomain nav={nav} cols={cols} data={data} variant={variant} t={t} tr={tr} />
   );
@@ -82,8 +75,9 @@ function CrdDomain({
   const teams = data.admin?.teams ?? [];
   const workers = data.admin?.workers ?? [];
   const onRefresh = data.onRefreshAdmin ?? (() => undefined);
-  // #1536：创建 = 资源控制，只对 L1 调用者（permissionLevel === 1）开放；
-  // 非 L1（L2/L3/未知→null）入口可见但 disabled + 统一提示（不隐藏）。
+  // #1536：创建 = 资源控制，只对 L1 调用者（permissionLevel === 1）放行。
+  // L2 已不进入本域（见头注）；此门剩 L1 内瞬态（admin 加载中 → 入口
+  // 临时 disabled）与极端 level 未知 fail-closed。
   const canControl = canControlResources(
     useCallerLevel({ admin: data.admin, myUserId: data.myUserId, hasToken: data.hasToken }),
   );

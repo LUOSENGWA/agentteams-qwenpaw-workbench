@@ -11,6 +11,7 @@ const React = host.React;
 const antd = host.antd;
 
 export function EffectiveBadge({ url, label }: { url?: string; label: string }) {
+  const tr = useT();
   if (!url) return null;
 
   return (
@@ -32,7 +33,9 @@ export function EffectiveBadge({ url, label }: { url?: string; label: string }) 
         lineHeight: 1.5,
       }}
     >
-      {label}生效：{url}
+      {label}
+      {tr("生效：")}
+      {url}
     </span>
   );
 }
@@ -94,7 +97,7 @@ function ConnDiagPanel({ diag }: { diag: ProbeDiag }) {
             ))}
           </>
         ) : (
-          <div style={{ color: "#999" }}>{tr("代理环境变量")}：无</div>
+          <div style={{ color: "#999" }}>{tr("代理环境变量")}{tr("：无")}</div>
         )}
       </div>
       <div style={{ ...mono, color: "#999" }}>

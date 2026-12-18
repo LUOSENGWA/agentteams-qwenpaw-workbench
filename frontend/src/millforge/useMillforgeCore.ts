@@ -1,7 +1,7 @@
-// 千锻（Millforge）内嵌流程共享状态 hook——建队表单折叠区（B）与
+// 千锻（Millforge）内嵌流程共享状态 hook——建队表单折叠区与
 // 团队管理「千锻注入」对话框（C/D）各持一个实例，互不串扰。
-// 覆盖：源配置持久化（A）→ 导入/pack（B2）→ 模板 spec（B3）→ 编译
-// 预览（B4）→ 注入（B5）→ 自定义 LLM 二次生成（D）→ 注入历史。
+// 覆盖：源配置持久化→ 导入/pack→ 模板 spec→ 编译
+// 预览→ 注入→ 自定义 LLM 二次生成→ 注入历史。
 // React 一律经 host.React（插件零裸 import 教训）。
 
 import type * as ReactNS from "react";
@@ -28,6 +28,7 @@ import {
   type MillforgeSource,
   type MillforgeTemplateSpec,
 } from "../api";
+import { translate } from "../i18n";
 import type { TrFn } from "../crdmanage/types";
 
 const host = window.QwenPaw.host;
@@ -100,7 +101,7 @@ export function fmtCompileError(e: unknown): string {
       const stage = String(d.stage || "");
       const err = String(d.error || "");
       const tail = String(d.stderr_tail || "").trim();
-      let out = `编译失败${stage ? `（${stage}）` : ""}${err ? `：${err}` : ""}`;
+      let out = translate("编译失败") + (stage ? `（${stage}）` : "") + (err ? `：${err}` : "");
       if (tail) out += `\n${tail.slice(-600)}`;
       return out;
     } catch {
@@ -236,7 +237,12 @@ export function useMillforgeCore(tr: TrFn) {
       const d = await millforgeImport(ref.trim() || "main");
       setImportMsg({
         ok: true,
-        text: `导入成功：${d.pack}（${d.files} 个文件，commit ${String(d.commit || "").slice(0, 7)}${d.has_compiler ? "" : "，未含编译器"}）`,
+        text:
+          translate("导入成功：{pack}（{n} 个文件，commit {sha}）", {
+            pack: d.pack,
+            n: d.files,
+            sha: String(d.commit || "").slice(0, 7),
+          }) + (d.has_compiler ? "" : translate("，未含编译器")),
       });
       await loadPacks();
       setPack(d.pack);

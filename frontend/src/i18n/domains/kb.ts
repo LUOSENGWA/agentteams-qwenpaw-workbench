@@ -1,11 +1,137 @@
 // kb 域 i18n 字典（自 i18n.ts 按域拆分）：知识库/团队知识搜索/agent 图谱/首页。
 
 export const kbDict: Record<string, { en: string }> = {
-  // ── 15.18 增补（知识库纯远端 / 技能中心简化）──
-  "远端团队知识库不可用": { en: "Remote team KB unavailable" },
-  "远端团队知识库需要 L1（管理员）凭据——配置页填写 Controller 管理员 token 后重新进入知识库即可加载。L2 用户没有该 token，此视图不可用（向管理员申请 L1 凭据）。": {
-    en: "The remote team KB requires L1 (admin) credentials — fill in the Controller admin token on the Settings page, then re-enter the KB to load it. L2 users do not have that token, so this view is unavailable (request L1 credentials from an admin).",
+  // ── beta9.288：知识库切统一 service Knowledge API（按 scope，只读）──
+  "统一 Knowledge API · 按 scope，只读": {
+    en: "Unified Knowledge API · scoped, read-only",
   },
+  "选择 scope": { en: "Select scope" },
+  "索引时间：{t}": { en: "Indexed at: {t}" },
+  "投影可能过期（stale）": { en: "Projection may be stale" },
+  "能力：{c}": { en: "Capabilities: {c}" },
+  "在当前 scope 内搜索知识…": {
+    en: "Search knowledge in this scope…",
+  },
+  "当前 scope 搜索": { en: "Search in current scope" },
+  "仅关键词检索（向量检索暂不可用）": {
+    en: "Keyword search only (vector search unavailable)",
+  },
+  "知识树": { en: "Knowledge tree" },
+  "知识库请求失败": { en: "Knowledge request failed" },
+  "未登录或无可用凭据（请先用 Matrix 账号登录）": {
+    en: "Not signed in or no usable credentials (sign in with a Matrix account first)",
+  },
+  "无权访问知识库": {
+    en: "No permission to access the knowledge base",
+  },
+  "当前账号可见的知识库 scope 为空": {
+    en: "No knowledge scopes are visible to this account",
+  },
+  "服务端尚未建立知识投影。请管理员配置 PowerContext / ReMe 数据源并执行 reindex；索引完成后此处会出现个人 / 团队 / 项目 / 智能体 scope。": {
+    en: "The server has no knowledge projection yet. Ask an administrator to configure the PowerContext / ReMe data source and run reindex; personal / team / project / agent scopes appear here once indexed.",
+  },
+  "该 scope 暂无知识节点": { en: "No knowledge nodes in this scope" },
+  "该 scope 尚未索引内容，或数据源未启用。": {
+    en: "This scope has not been indexed, or its data source is not enabled.",
+  },
+  "该节点没有可读取的正文": {
+    en: "This node has no readable content",
+  },
+  "点击左侧节点查看内容": {
+    en: "Click a node on the left to view its content",
+  },
+  "版本：{v}": { en: "Revision: {v}" },
+  "更新时间：{t}": { en: "Updated at: {t}" },
+  // ── beta9.311：KB scope 数据面 / 默认选中 / 空 scope / 分组中文名 ──
+  "个人（human）": { en: "Human" },
+  "个人（human）· PC": { en: "Human · PC" },
+  "团队 · PC": { en: "Team · PC" },
+  "项目 · PC": { en: "Project · PC" },
+  "智能体 · ReMe（私有）": { en: "Agent · ReMe (private)" },
+  "数据面：ReMe（智能体私有工作区 memory/digest 文件投影）": {
+    en: "Data plane: ReMe (agent-private workspace memory/digest file projection)",
+  },
+  "数据面：PowerContext（个人/团队/项目记忆与 artifact 投影）": {
+    en: "Data plane: PowerContext (personal/team/project memory and artifact projection)",
+  },
+  "未索引": { en: "Not indexed" },
+  "显示空 scope": { en: "Show empty scopes" },
+  "当前筛选下所有 scope 均未索引（暂无知识节点）": {
+    en: "All scopes under the current filter are unindexed (no knowledge nodes yet)",
+  },
+  "画像": { en: "Profile" },
+  "交接": { en: "Handoff" },
+  "经验": { en: "Experience" },
+  "原子记忆": { en: "Atomic memory" },
+  "主题记忆": { en: "Topic memory" },
+  "每日记录": { en: "Daily notes" },
+  // ── beta9.312：多级 scope 选择器 + 聚合视图 ──
+  "数据面": { en: "Data plane" },
+  "归属类型": { en: "Ownership type" },
+  "聚合": { en: "Aggregate" },
+  // ── beta9.317：关系树层级入口 ──
+  "项目节点": { en: "Project node" },
+  "不可读": { en: "Not accessible" },
+  "仅展示": { en: "Display only" },
+  "聚合 ({n})": { en: "Aggregate ({n})" },
+  "聚合中 ({n})": { en: "Aggregating ({n})" },
+  "仅分组 · 可聚合 {n} 个 scope": {
+    en: "Grouping only · {n} aggregate scope(s)",
+  },
+  "当前数据面无数据": {
+    en: "No data under the current data plane",
+  },
+  "该节点子树没有可聚合的 scope": {
+    en: "No scopes to aggregate in this node's subtree",
+  },
+  "该入口下没有可见资源": {
+    en: "No visible resources under this entry",
+  },
+  "项目节点数据源未配置，项目仅展示项目与智能体。": {
+    en: "Project node data source is not configured; projects show only the project and agents.",
+  },
+  // ── beta9.318：层级级联下拉 ──
+  "选择对象": { en: "Select object" },
+  "下一级": { en: "Next level" },
+  "选择下一级": { en: "Select next level" },
+  "当前路径": { en: "Current path" },
+  "当前数据面下没有可打开的知识库 scope": {
+    en: "No KB scope can be opened under the current data plane",
+  },
+  "当前节点无自身可打开的 scope；可聚合其子树 {n} 个 scope 查看知识。": {
+    en: "This node has no openable scope of its own; aggregate its {n} subtree scope(s) to view knowledge.",
+  },
+  "聚合模式：当前行聚合其子树中匹配当前数据面的可读 scope（含自身）；下一级及更深选择器、scope 内搜索暂不可用；关闭该行聚合开关后恢复级联。": {
+    en: "Aggregate mode: this row aggregates readable scopes in its subtree that match the current data plane (including its own). Deeper selectors and scope search are unavailable; turn off this row's aggregate switch to restore the cascade.",
+  },
+  "聚合模式下不可搜索": { en: "Search is unavailable in aggregate mode" },
+  "当前 scope 不在筛选内，已切换到 {id}": {
+    en: "Current scope is outside the filter; switched to {id}",
+  },
+  "当前筛选下没有可用 scope": {
+    en: "No scope is available under the current filter",
+  },
+  "当前筛选下没有可聚合的 scope": {
+    en: "No scopes to aggregate under the current filter",
+  },
+  "仅 1 个 scope，聚合无意义": {
+    en: "Only 1 scope — aggregation adds nothing",
+  },
+  "已聚合 {n} 个 scope": { en: "Aggregating {n} scopes" },
+  "聚合模式：scope 选择与 scope 内搜索暂不可用；点击节点可按其所属 scope 打开内容。关闭聚合后恢复单 scope 浏览/搜索。": {
+    en: "Aggregate mode: scope selection and in-scope search are unavailable; click a node to open content from its source scope. Disable aggregate to return to single-scope browse/search.",
+  },
+  "有 {n} 个 scope 拉取失败，已展示其余结果": {
+    en: "{n} scope(s) failed to load; showing the remaining results",
+  },
+  "知识树（聚合）": { en: "Knowledge tree (aggregate)" },
+  "该筛选下暂无知识节点": {
+    en: "No knowledge nodes under the current filter",
+  },
+  "所选数据面/归属类型的 scope 尚未索引内容。": {
+    en: "Scopes matching the selected data plane / ownership type have not been indexed yet.",
+  },
+  // ── 15.18 增补（能力中心 / 首页）──
   "① 技能上传（POST /api/v1/skills）": {
     en: "① Skill Upload (POST /api/v1/skills)",
   },
@@ -24,27 +150,9 @@ export const kbDict: Record<string, { en: string }> = {
   },
   "使用方": { en: "Used by" },
   "项目进展与任务拓扑": { en: "Project progress & task topology" },
-  // ── 远端团队知识库 / 群名搜索 / 通知跳转 / 首页快捷）──
-  "远端团队知识库": { en: "Remote team KB" },
-  "本机宿主 Agent": { en: "Local host agent" },
+  // ── 群名搜索 / 通知跳转 / 首页快捷）──
   "重新检测": { en: "Re-detect" },
-  "远端未找到 Worker 容器（Controller 未接入？）": { en: "No worker containers found (Controller not connected?)" },
-  "团队 Agent": { en: "Team agents" },
-  "聚合团队": { en: "Aggregate team" },
-  "远端 · Controller Docker API 直读容器工作区（只读）": { en: "Remote · read-only via Controller Docker API" },
-  "选择 Agent": { en: "Select agent" },
-  "评审": { en: "Critic" },
-  "容器": { en: "Container" },
-  "知识文件": { en: "Knowledge files" },
-  "最近更新": { en: "Last updated" },
   "工作区": { en: "Workspace" },
-  "该 Agent 暂无知识文件（工作区可能未初始化）": { en: "No knowledge files for this agent (workspace not initialized?)" },
-  // 知识库四分类（对齐 QwenPaw 文件管理）
-  "档案（工作区核心文件）": { en: "Profile (core workspace files)" },
-  "日记 · {d}": { en: "Diary · {d}" },
-  "知识库 · {s}": { en: "Knowledge base · {s}" },
-  "文件（工作区其他）": { en: "Files (other workspace)" },
-  "顶层": { en: "top-level" },
   "未找到该房间（可能尚未加入）——可先在聊天 tab 列表手动打开": { en: "Room not found (not joined yet?) — open it manually from the chat tab list" },
   // 房间重命名 + 权限诊断
   "重命名房间": { en: "Rename room" },
@@ -93,6 +201,11 @@ export const kbDict: Record<string, { en: string }> = {
   "暂无 @你 的房间消息": { en: "No room mentions of you yet" },
   "点击跳转对应消息": { en: "Click to jump to the message" },
   "宿主通知": { en: "Host notifications" },
+  // D8（beta9.13）：陈旧通知清理（阈值=3 天，覆盖实证存量垃圾）
+  "清理陈旧（3 天）": { en: "Clean up stale (3d)" },
+  "删除 3 天前的宿主通知（含未读）": { en: "Delete host notifications older than 3 days (including unread)" },
+  "没有陈旧通知（>3 天）": { en: "No stale notifications (older than 3 days)" },
+  "已清理 {n} 条陈旧通知": { en: "Cleaned up {n} stale notification(s)" },
   "全局搜索": { en: "Global search" },
   "搜消息和群聊": { en: "Search messages & rooms" },
   "有 {n} 条通知": { en: "{n} notifications" },
@@ -104,7 +217,6 @@ export const kbDict: Record<string, { en: string }> = {
   "自动记忆": { en: "Auto-memory" },
   "开": { en: "on" },
   "关": { en: "off" },
-  "错误": { en: "Error" },
   "参数": { en: "Args" },
   "Agent Loop": { en: "Agent Loop" },
   "默认": { en: "default" },
@@ -113,7 +225,6 @@ export const kbDict: Record<string, { en: string }> = {
   "N 节点 · M 边": { en: "N nodes · M edges" },
   "记忆文件": { en: "Memory files" },
   "其他": { en: "Other" },
-  "点击左侧文件查看内容": { en: "Click a file on the left to preview" },
   "该节点为虚拟根节点，不可打开": { en: "This is a virtual root node and cannot be opened" },
   "重建": { en: "Rebuild" },
   "暂无图谱数据": { en: "No graph data" },
@@ -123,11 +234,6 @@ export const kbDict: Record<string, { en: string }> = {
   "连通性测试失败": { en: "Connectivity test failed" },
   "生效中": { en: "active" },
   // ── ──
-  "当前 Agent 图谱": { en: "Current agent graph" },
-  "团队聚合图谱": { en: "Team merged graph" },
-  "搜索团队知识（跨 Worker）…": { en: "Search team knowledge (cross-worker)…" },
-  "团队知识搜索": { en: "Team knowledge search" },
-  "（匹配 {count} 条）": { en: "({count} matches)" },
   "收藏到顶部": { en: "Pin to top" },
   "取消收藏": { en: "Unpin" },
   "Controller L2 授权范围": { en: "Controller L2 (authorized scope)" },
@@ -223,4 +329,16 @@ export const kbDict: Record<string, { en: string }> = {
   "状态": { en: "Status" },
   "文件": { en: "File" },
   "来源": { en: "Source" },
+  "Knowledge API 未接线（索引器待接入）": { en: "Knowledge API not wired (indexer pending)" },
+  "Knowledge API 未部署": { en: "Knowledge API not deployed" },
+  // ── i18n 审计（2026-11-19）：产物/知识图补 en ──
+  "房间附件扫描失败": { en: "Failed to scan room attachments" },
+  "附件地址无效（非 mxc/http 链接）：{u}": {
+    en: "Invalid attachment URL (not mxc/http): {u}",
+  },
+  "项目产物来自 Controller 项目端点（上游端点）；房间附件为 Matrix 消息扫描兜底。同一 project_id 若在团队目录与全局目录各有一份注册（数据侧重复），此处按 project_id 合并为一条显示（优先带团队的记录）。": {
+    en: "Project artifacts come from the Controller project endpoint (upstream); room attachments fall back to Matrix message scans. If the same project_id is registered in both the team and the global directory (duplicate on the data side), the entries are merged by project_id (the team-scoped record wins).",
+  },
+  "簇": { en: "Cluster" },
+  "复位视野": { en: "Reset view" },
 };

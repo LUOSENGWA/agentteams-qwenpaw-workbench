@@ -86,8 +86,51 @@ async def _selfcheck_handler(ctx: Any, args: Any) -> Any:
     )
 
 
+async def _join_handler(ctx: Any, args: Any) -> Any:
+    """Slash command handler: /join <接入码>（外部纳管 Agent 一键入群，
+    #1681 Phase 1 插件侧契约 = exchange 同款链路；凭据写入本地安全存储
+    和当前 Agent 的 Matrix 频道，聊天只显示脱敏摘要）。
+    """
+    from fastapi import HTTPException
+
+    from agentteams_connector.routers import join_api
+
+    code = (args or "").strip()
+    if not code:
+        from agentscope.message import Msg, TextBlock
+
+        return Msg(
+            name="assistant",
+            role="assistant",
+            content=[TextBlock(type="text",
+                               text="用法：/join <接入码>（例如 /join JN-…）")],
+        )
+    try:
+        result = await join_api.exchange_core(
+            code, agent_id=getattr(ctx, "agent_id", None)
+        )
+    except HTTPException as exc:
+        from agentscope.message import Msg, TextBlock
+
+        return Msg(
+            name="assistant",
+            role="assistant",
+            content=[TextBlock(type="text", text=f"兑换失败：{exc.detail}")],
+        )
+
+    from agentscope.message import Msg, TextBlock
+
+    return Msg(
+        name="assistant",
+        role="assistant",
+        content=[
+            TextBlock(type="text", text=join_api.format_join_reply(result))
+        ],
+    )
+
+
 class AgentTeamsWorkbenchPlugin:
-    """Registers the proxy router and the /selfcheck slash command."""
+    """Registers the proxy router, /selfcheck and /join slash commands."""
 
     def register(self, api: PluginApi) -> None:
         _ensure_importable()
@@ -95,6 +138,26 @@ class AgentTeamsWorkbenchPlugin:
         from agentteams_connector import __version__
         from agentteams_connector.router import build_router
         from agentteams_connector import sync_watcher
+
+        # PawApp standard capabilities: expose the host-scoped chat routes
+        # (paw.chat) and notifications to the workbench UI. The legacy
+        # /agentteams-proxy router remains the primary backend API surface and
+        # keeps compatibility with hosts that predate PawApp.
+        try:
+            from qwenpaw.pawapp import PawApp
+
+            paw_app = PawApp(
+                name="AgentTeams QwenPaw Workbench",
+                app_id="agentteams-qwenpaw-workbench",
+            )
+            paw_app.enable_standard_capabilities()
+            paw_app.register(api)
+            logger.info("PawApp standard capabilities registered")
+        except Exception:  # noqa: BLE001 - optional host SDK; keep legacy routes
+            logger.info(
+                "PawApp standard capabilities unavailable; legacy PluginApi routes remain active",
+                exc_info=True,
+            )
 
         api.register_http_router(
             build_router(),
@@ -115,6 +178,50 @@ class AgentTeamsWorkbenchPlugin:
                 "for the current logged-in user. scope: overview|rooms|teams."
             ),
             icon="🏢",
+            enabled=False,
+            tool_type="network",
+        )
+
+        api.register_tool(
+            tool_name="agentteams_qwenpaw_workbench_memory",
+            tool_func=tools.agentteams_qwenpaw_workbench_memory,
+            description=(
+                "Read AgentTeams memory anchors or entries for the bound external "
+                "assistant (Phase 1 owner-anchor read-only). action: anchors|entries; "
+                "anchor required for entries (for example team:deepteam or human:admin)."
+            ),
+            icon="🧠",
+            enabled=False,
+            tool_type="network",
+        )
+        api.register_tool(
+            tool_name="agentteams_qwenpaw_workbench_knowledge",
+            tool_func=tools.agentteams_qwenpaw_workbench_knowledge,
+            description=(
+                "Read AgentTeams knowledge scopes, tree, search or content for the bound "
+                "external assistant (Phase 1 owner-anchor read-only). action: "
+                "scopes|tree|search|content; scope required except scopes; search "
+                "needs query; content needs path."
+            ),
+            icon="📚",
+            enabled=False,
+            tool_type="network",
+        )
+
+        api.register_tool(
+            tool_name="agentteams_qwenpaw_workbench_tasks",
+            tool_func=tools.agentteams_qwenpaw_workbench_tasks,
+            description=(
+                "List or act on AgentTeams tasks assigned to the bound external "
+                "agent. action: list|get|claim|progress|submit|artifacts|timeline|"
+                "artifact_register; task_id required except list; summary/notes "
+                "optional for submit/progress; artifacts lists task deliverables; "
+                "timeline lists recent task events; reviews lists task review records; "
+                "attention lists task attention requests; artifact_register registers an "
+                "artifact reference (name/object_key/sha256) on the agent's task; list "
+                "accepts an optional status filter."
+            ),
+            icon="✅",
             enabled=False,
             tool_type="network",
         )
@@ -211,7 +318,11 @@ class AgentTeamsWorkbenchPlugin:
                     logger.debug("agent-stop file sync trigger failed", exc_info=True)
 
             try:
-                register_stop("agentteams-file-sync-stop", _file_sync_agent_stop)
+                # WB-REGRESSION D4：宿主 PluginApi.register_agent_stop_handler
+                # 签名 = (self, handler, *, priority=100, name="")——handler 是
+                # 唯一位置参、name 是 keyword-only；旧调用把 (name, handler) 当
+                # 两个位置参 → 每次 boot TypeError → agent-stop 触发永久失效。
+                register_stop(_file_sync_agent_stop, name="agentteams-file-sync-stop")
                 logger.info("file sync agent-stop trigger registered")
             except Exception:  # noqa: BLE001 - 注册失败按能力缺失降级
                 logger.info(
@@ -268,6 +379,25 @@ class AgentTeamsWorkbenchPlugin:
             _selfcheck_handler,
             category="agentteams",
             help_text="运行 AgentTeams 连接自检（l0/l1/l2/all）",
+        )
+
+        # #1681 Phase 1：外部纳管 Agent 接入码一键入群（L2 侧使用——
+        # 本机 QwenPaw 输入 /join JN-… 即兑换绑定，凭证落本地 600）。
+        api.register_slash_command(
+            "join",
+            _join_handler,
+            category="agentteams",
+            help_text="外部纳管 Agent 接入码一键入群（/join JN-…）",
+        )
+
+        # #1681 Phase 1：启动绑定态检查（本地绑定凭证在位 → 异步拨
+        # C-5 验活；结果只记日志，绝不打断宿主启动）。
+        from agentteams_connector.routers import join_api
+
+        api.register_startup_hook(
+            "agentteams-join-binding-check",
+            lambda: join_api.startup_binding_check(),
+            priority=260,
         )
 
         logger.info(

@@ -188,15 +188,18 @@ def test_kb_file_l2_fallback_to_workspace_files(client):
 
 
 def test_kb_file_non_allowlist_no_fallback(client):
-    """AGENTS.md（档案，#1208 不覆盖）+ docker 403 → 不兜底，走 docker → 404。"""
+    """AGENTS.md（档案，#1208 不覆盖）+ docker 文件读不到 → 不兜底 → 404。
+    建模说明：容器探测 = 200（身份可达）；容器探测 401/403 现为身份边界
+    契约（Knowledge 对 Manager 仅 L1 可用 → 403 如实回边界，_kb_workspace
+    guard），与本用例意图（非 allowlist 不触发兜底）无关。"""
     tc, _ = client
     _FakeClient.get_spec = {
-        "/json": (403, None),
-        # docker archive 探活（_kb_workspace 的 HEAD/GET 候选）→ 403/404
+        "/json": (200, {"Id": "alpha-ctr"}),
+        # docker archive 探测/读取（_kb_workspace 候选 HEAD + 文件读）→ 403/404
         "archive": (403, None),
     }
     r = tc.get("/kb/alpha/file", params={"path": "AGENTS.md"})
-    # 非 allowlist → 不切 controller → docker 路径 403/404 → 404 文件不存在
+    # 非 allowlist → 不切 controller → docker 路径 403/404 → 404
     assert r.status_code == 404, r.text
     # 关键：没有发 workspace-files 请求（未走兜底）
     assert not any("workspace-files" in u for m, u in _all_calls()), \

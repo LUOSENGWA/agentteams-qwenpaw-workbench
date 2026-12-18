@@ -116,6 +116,20 @@ async def _do_sweep() -> None:
     # 旧 Controller/未探测 → None（不拨号，保旧表）。
     token = router_mod._token_or_none(cfg) or ""
     if not token:
+        # WB-REGRESSION D3：sweep 到达时能力缓存（TTL=30s）必已过期 → 恒无
+        # 凭据 → 静默零扫描（d41 实测 4 worker 灯面恒空）。先主动探测一次
+        # （30s 缓存 + 单飞 + unreachable 退避）再复检。
+        try:
+            from . import controller_auth as _ca_mod
+
+            await _ca_mod.ensure_probe_before_dial(cfg)
+        except Exception:  # noqa: BLE001 - 探测保证不阻断 sweep
+            pass
+        token = router_mod._token_or_none(cfg) or ""
+    if not token:
+        logger.info(
+            "worker_status sweep: 无可用凭据（能力探测未确认），保留旧值"
+        )
         return  # 无凭据 → 不拨号（保旧表）
 
     base_urls = router_mod._ordered_addresses(cfg, "controller")

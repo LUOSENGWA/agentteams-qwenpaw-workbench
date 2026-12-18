@@ -24,6 +24,7 @@ import ModelPicker, { type ModelPickerProvider } from "../components/ModelPicker
 import type { ThemeColors } from "../theme";
 import { CheckIcon, ClipIcon, CloseIcon, DocIcon, WarnIcon } from "../components/icons";
 import { WbTooltip } from "../components/WbTooltip";
+import { WORKER_RUNTIME_OPTIONS } from "../components/WorkerManageShared";
 import FieldLabel from "./FieldLabel";
 import { roleSelectOptions } from "./helpers";
 import { WorkerRowSelects } from "./WorkerRowSelects";
@@ -56,7 +57,7 @@ interface CrdTeamFormProps {
     role: string,
     onLoaded: (text: string) => void,
   ) => void;
-  /** 千锻段（B）——折叠区状态 + pre/post 钩子由父组件持有。 */
+  /** 千锻段——折叠区状态 + pre/post 钩子由父组件持有。 */
   millforge?: MfCreate | null;
   tr: TrFn;
   t: ThemeColors;
@@ -267,12 +268,8 @@ export default function CrdTeamForm({
                         style={{ width: 132 }}
                         value={row.runtime || "qwenpaw"}
                         onChange={(v: string) => updateRow(i, { runtime: v })}
-                        options={[
-                          { value: "openclaw", label: "OpenClaw" },
-                          { value: "hermes", label: "Hermes" },
-                          { value: "qwenpaw", label: "QwenPaw" },
-                          { value: "deepseek-harness", label: "DeepSeek Harness" },
-                        ]}
+                        // 运行时 6 值（0.5.2-beta2 补 openhuman/codex；同源 WORKER_RUNTIME_OPTIONS）
+                        options={WORKER_RUNTIME_OPTIONS}
                       />
                       <antd.Select
                         size="small"

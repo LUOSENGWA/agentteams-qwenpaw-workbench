@@ -156,7 +156,7 @@ export function Graph2DView({
                   style={{ padding: 0, height: "auto", fontSize: 12 }}
                   onClick={() => applyFocus(null)}
                 >
-                  <TargetIcon size={11} style={{ verticalAlign: "-1px", marginRight: 3 }} /> {focusLabel} · 退出
+                  <TargetIcon size={11} style={{ verticalAlign: "-1px", marginRight: 3 }} /> {tr(focusLabel)} · {tr("退出")}
                 </antd.Button>
               ) : null}
               {infoNode
@@ -164,10 +164,10 @@ export function Graph2DView({
                 : tr("点节点查看 · 滚轮缩放 · 拖拽平移 · 点簇根聚焦 · 双击节点邻域 · Esc 退出")}
             </div>
             <div style={{ position: "absolute", right: 0, top: 0, zIndex: 2 }}>
-              <antd.Button size="small" onClick={() => zoomBy(1 / 1.5)} title="放大" aria-label="放大">
+              <antd.Button size="small" onClick={() => zoomBy(1 / 1.5)} title={tr("放大")} aria-label={tr("放大")}>
                 +
               </antd.Button>
-              <antd.Button size="small" onClick={() => zoomBy(1.5)} title="缩小" aria-label="缩小">
+              <antd.Button size="small" onClick={() => zoomBy(1.5)} title={tr("缩小")} aria-label={tr("缩小")}>
                 −
               </antd.Button>
               <antd.Button
@@ -176,8 +176,8 @@ export function Graph2DView({
                   setFocus(null);
                   animateTo(view, 320);
                 }}
-                title="复位视野"
-                aria-label="复位视野"
+                title={tr("复位视野")}
+                aria-label={tr("复位视野")}
               >
                 ⟳
               </antd.Button>

@@ -1,8 +1,8 @@
 // Controller 管理员 token 门（双认证）：新 Controller（#1573+）Matrix L1
 // 直接可用；旧 Controller 1.2.6 或 Matrix 身份被拒时才需要管理员 token。
-// 自动弹出仅限 controllerAuth.tokenRequired；L2/L3（matrix_scoped）不显示
-// 任何管理员提示/弹框（L1 管理面入口已在各页面隐藏）；网络失败只显示连接错误
-// （绝不把网络错误伪装成 token 问题）。
+// 自动弹出仅限 controllerAuth.tokenRequired；L2/L3（matrix_scoped）
+// 完全静默——无横幅、不弹框（0.5.2-beta7.1 缺陷1 用户定案）；
+// 网络失败只显示连接错误（绝不把网络错误伪装成 token 问题）。
 
 import type * as ReactNS from "react";
 
@@ -115,10 +115,11 @@ export default function ControllerTokenGate({
   }, [token, tr, onVerified]);
 
   if (!auth) return null;
-  // L2/L3（Matrix 账号能力 = scoped）：不展示任何「管理员功能需要 L1/token」提示——
-  // L2 本就不该看到 L1 管理面（CRD/人员/集群日志等入口已隐藏）；只读数据面照常。
-  if (state === "matrix_scoped") return null;
 
+  // 0.5.2-beta7.1 缺陷1：L2/L3（matrix_scoped）不再显示任何横幅/提示——
+  // 「不该看的功能直接不显示」：无 banner、不解释、不弹框（服务端对
+  // matrix_scoped 本就不置 tokenRequired，token 输入框只留给 legacy/
+  // matrix_invalid/已存 token 失效三类真·凭据问题）。
   const showNote = (tokenRequired && dismissed) || state === "unreachable";
 
   return (
@@ -182,7 +183,9 @@ export default function ControllerTokenGate({
                   ? tr(
                       "Matrix 身份未被 Controller 接受；可输入 Controller 管理员 token 继续。",
                     )
-                  : tr("管理功能需要 Controller 管理员 token")}
+                  : tr(
+                      "当前 Matrix 账号没有 Controller 管理员权限；可输入 Controller 管理员 token 继续。",
+                    )}
           </span>
           <antd.Input.Password
             value={token}

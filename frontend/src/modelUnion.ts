@@ -24,6 +24,7 @@ import {
   type LlmProviderLite,
   type ModelSelectionOption,
 } from "./modelCatalog";
+import { fallbackConfigWritableOf } from "./lib/gatewayModel";
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
@@ -260,7 +261,12 @@ export function providerModelMismatch(
 export function extractGatewayLists(
   routesData: unknown,
   providersData: unknown,
-): { routesList: AiRouteLite[]; providersList: LlmProviderLite[] } {
+): {
+  routesList: AiRouteLite[];
+  providersList: LlmProviderLite[];
+  /** Controller 的 route 读面显式声明 fallbackConfig 是否可写（env 门控）。 */
+  fallbackConfigWritable?: boolean;
+} {
   const unwrap = (
     data: unknown,
     listKey: "routes" | "providers",
@@ -281,6 +287,7 @@ export function extractGatewayLists(
     providersData,
     "providers",
   ) as LlmProviderLite[];
+  const fallbackConfigWritable = fallbackConfigWritableOf(routesData);
   if (routesList.length === 0 || providersList.length === 0) {
     console.warn(
       "[agentteams] gateway alias: routes=",
@@ -293,8 +300,9 @@ export function extractGatewayLists(
         : typeof routesData,
     );
   }
-  return { routesList, providersList };
+  return { routesList, providersList, fallbackConfigWritable };
 }
+
 
 /**
  * 模型并集 hook（起 ManagerTable 与 CrdManage 同源）。

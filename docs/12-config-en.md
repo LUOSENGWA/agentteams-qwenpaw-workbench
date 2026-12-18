@@ -80,10 +80,3 @@ Single-entry deployments normally need **none** of these; they are for legacy de
 - Single-entry deployments (D41): only the entry URL matters; the plugin does not need Controller/Matrix host ports.
 - Common legacy multi-address ports (chosen at deploy time, indicative only): Controller API `6866`, Higress Console `6868`, data plane `6867`, Element/console `6869`; embedded all-in-one deployments may not publish the Controller port (use the container bridge IP:8090). Follow your installer output.
 
-## Multiple accounts and servers (Harmony App A2 alignment)
-
-- The "Accounts & servers" card saves the current entry and account as a record; it supports **switching accounts**, **adding an account and server** (separate dialog), renaming, changing the password (after verification), and removal (the current account cannot be removed).
-- Each record stores the LAN/WAN entry URLs, per-slot auth, address mode, Matrix admin account and password (`GET /accounts` redacts secrets).
-- Switching first verifies the target account (reusing a cached session or signing in); a failure leaves the current account unchanged and rolls back. On success the settings page repopulates the current account and server info (entry slots, address mode, per-slot auth, Matrix account, password placeholder) and the "Accounts & servers" card header.
-- Each account caches its last successful Matrix session (`matrix_user_id` / `matrix_access_token` / `matrix_device_id`, redacted in GET): when the cached session still matches the username, switching reuses it with **no password login** (`sessionReused:true`); otherwise it signs in once. Repeated password logins hit the Matrix 429 limit (~2 minutes); errors include `retry_after`.
-- Failure classification: gateway auth failure (gateway 401/403), per-slot auth overriding Authorization (`/api/v1/me` 401), Matrix credential failure, Matrix rate limit (429). In single-entry mode legacy Controller token / Higress Console credentials are ignored; `verify-entry` reuses a still-valid session.

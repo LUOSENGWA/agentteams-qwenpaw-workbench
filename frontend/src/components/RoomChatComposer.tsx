@@ -1,5 +1,6 @@
 import type * as ReactNS from "react";
 import AgentActivityTrack from "./AgentActivityTrack";
+import RoomContextUsage from "./RoomContextUsage";
 import {
   CloseIcon,
   EditIcon,
@@ -301,7 +302,7 @@ export function RoomChatComposer(props: { p: RoomChatProps; c: RoomChatCoreState
               // 15.14 命名约定：正文短名（display_name 优先），完整 MXID 走悬停。
               title={replyTo.sender}
             >
-              回复 <b>{senderShortName(replyTo.sender, room)}</b>
+              {tr("回复")} <b>{senderShortName(replyTo.sender, room)}</b>
               {replyTo.body ? <>：{replyTo.body.slice(0, 80)}</> : null}
             </span>
             <antd.Button
@@ -501,7 +502,8 @@ export function RoomChatComposer(props: { p: RoomChatProps; c: RoomChatCoreState
             ) : null}
             {/* 输入框 + 按钮：窄屏 附件(左)|输入框(自动增高≤5行)|发送(右) 同行；宽屏输入框整行。
       拖拽手柄已删——改 autoSize 随内容自动增高（1~5 行封顶），无需手动拖；表情按钮已删。 */}
-            <div style={{ display: narrow ? "flex" : "block", alignItems: "flex-end", gap: narrow ? 6 : 0 }}>
+            <div style={{ display: "flex", alignItems: "flex-end", gap: 6 }}>
+              <RoomContextUsage room={room} sending={!!sending} />
               {narrow ? (
                 <div style={{ flexShrink: 0, paddingBottom: 2 }}>{composerAttachBtn}</div>
               ) : null}

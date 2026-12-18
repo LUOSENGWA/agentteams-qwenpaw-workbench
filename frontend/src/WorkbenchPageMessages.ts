@@ -5,6 +5,7 @@
 import {
   fetchEventContext,
   fetchRoomMessages,
+  fetchRoomMessagesCatchup,
   fetchTeamsSync,
   getCachedMessages,
   markAllRoomsRead,
@@ -15,7 +16,7 @@ import {
   type TeamRoom,
   type WorkerTreeTeam,
 } from "./api";
-import { RoomHistory, mergeForward } from "./roomHistory";
+import { RoomHistory, mergeForward, stripInflightPending } from "./roomHistory";
 import {
   nextBackfillAction,
   computeWindowFloorForJump,
@@ -84,6 +85,25 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
     setMessagesFromCache(false);
   }, [activeRoom?.room_id]);
 
+  // 跨房间异步守卫镜像 = 当前在屏房间 room_id（异步落地瞬间同步读取）。
+  // state 在重渲染提交后才更新：闭包捕获旧房间的异步动作（发送/回执/
+  // 轮询/翻页）在用户已切房之后返回时，闭包里的值已过期 → 用此 ref 判定
+  // 「目标房间仍是当前房间」，否则只写该房自己的数据面（历史游标 / 模块
+  // 缓存 / 落盘），不碰屏面状态（messages / end / hasMore / loading /
+  // error / 缓存标记）——防止旧房数据写进新房屏幕、messagesRef 混错房
+  // 数组（既有竞态修复：发送中切房 → 旧房消息刷到新房屏上）。开房间
+  // 路径（openRoom / handleGotoRoom）在 refreshMessages 前同步预置此
+  // ref（setActiveRoom 瞬间 ref 尚未随 state 更新），开房首屏写入不被
+  // 守卫误挡。
+  const displayedRoomIdRef = React.useRef<string>("");
+  React.useEffect(() => {
+    displayedRoomIdRef.current = activeRoom?.room_id || "";
+  }, [activeRoom?.room_id]);
+  /** 开房间路径（hook 外调用方）在 refreshMessages 前同步预置守卫镜像。 */
+  const presetDisplayedRoom = React.useCallback((roomId: string) => {
+    displayedRoomIdRef.current = roomId;
+  }, []);
+
   // 消息历史窗口状态机——收敛原 windowRoomRef /
   // messagesEndRef / loadingMoreRef / prefetchRef 四个散落 ref（I1–I6
   // 不变量见 roomHistory.ts 模块头；组件只持有消息数组与 React 镜像）。
@@ -94,11 +114,19 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
   // ── 已读回执（m.read + m.fully_read 双写）──────────
   // 打开房间/轮询到新消息 → 对最新消息发回执 → Element 侧不再显示未读。
   // 去重：同一 (room, event) 只发一次；本地未读 badge 同步清零。
+  // OPT-3（.271）：SSE 直合路径高频房每条消息一次回执（实测 ~2 msg/s
+  // = 2 POST/s，每次回执 = 后端 2 份 account-data 写）→ 按房间 trailing
+  // debounce 1.5s：突发合并为一次回执（只发窗口内最新 event）。回执是
+  // 尽力语义（未读标记略延迟清零，Element 同款取舍）。
+  const MARK_READ_DEBOUNCE_MS = 1500;
   const lastReadRef = React.useRef<{ roomId: string; eventId: string } | null>(null);
-  const markCurrentRead = React.useCallback(
-    async (roomId: string, latestEventId?: string) => {
-      const eventId = (latestEventId || "").trim();
-      if (!roomId || !eventId) return;
+  const markReadDebounceRef = React.useRef<{
+    roomId: string;
+    eventId: string;
+    timer?: number;
+  } | null>(null);
+  const flushMarkRead = React.useCallback(
+    async (roomId: string, eventId: string) => {
       const last = lastReadRef.current;
       if (last && last.roomId === roomId && last.eventId === eventId) return;
       const res = await markRoomRead(roomId, eventId);
@@ -118,7 +146,35 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
         );
       }
     },
-    [cacheAccount],
+    [cacheAccount, setRooms],
+  );
+  const markCurrentRead = React.useCallback(
+    async (roomId: string, latestEventId?: string) => {
+      const eventId = (latestEventId || "").trim();
+      if (!roomId || !eventId) return;
+      const last = lastReadRef.current;
+      if (last && last.roomId === roomId && last.eventId === eventId) return;
+      const st = markReadDebounceRef.current;
+      if (st && st.roomId === roomId) {
+        // 同房窗口未关：更新到最新 event，窗口结束统一发（合并突发）。
+        if (st.timer) window.clearTimeout(st.timer);
+        st.eventId = eventId;
+        st.timer = window.setTimeout(() => {
+          markReadDebounceRef.current = null;
+          void flushMarkRead(st.roomId, st.eventId);
+        }, MARK_READ_DEBOUNCE_MS);
+        return;
+      }
+      markReadDebounceRef.current = { roomId, eventId };
+      await new Promise<void>((resolve) => {
+        window.setTimeout(() => {
+          markReadDebounceRef.current = null;
+          void flushMarkRead(roomId, eventId);
+          resolve();
+        }, MARK_READ_DEBOUNCE_MS);
+      });
+    },
+    [flushMarkRead],
   );
 
   const handleMarkAllRead = React.useCallback(async () => {
@@ -141,8 +197,8 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
   }, [rooms]);
 
   // ── 消息窗口同步（开房 / 状态恢复 / 静默刷新）────────────────────
-  // 收敛：窗口游标（I1）/ 预取单槽（I3）/ 在飞闸（I5）
- // / 空页走查（I4）全部收敛进 RoomHistory 状态机（不变量与溯源见
+  // 收敛：窗口游标/ 预取单槽/ 在飞闸
+ // / 空页走查全部收敛进 RoomHistory 状态机（不变量与溯源见
   // roomHistory.ts 模块头）。本函数是**唯一的窗口建立路径**——13.19 的
   // 状态恢复内联块已退役（它曾是第 4 条分叉路径：无 I2 合并 / 无 I1 窗口
   // 游标 / 缓存被浅页覆盖 → 深历史蒸发 + 游标回退家族）。
@@ -155,7 +211,11 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
   // · I3 开房即预取下一页（13.18 管道起步 → 首次上翻零等待）；
   // · I6 缓存 = 全量窗口 + 窗口游标（13.10/13.19）。
   const refreshMessages = React.useCallback(async (room: TeamRoom, silent = false) => {
-    if (!silent) setMessagesLoading(true);
+    // 跨房间守卫（既有竞态修复，.273）：请求房间已不是当前在屏房间
+    // （异步动作捕获旧房间、响应在用户切房后返回）→ 只写该房数据面
+    // （历史游标 / 模块缓存 / 落盘），不碰屏面状态。
+    const displayed = displayedRoomIdRef.current === room.room_id;
+    if (!silent && displayed) setMessagesLoading(true);
     try {
       // ① 本地持久缓存（插件后端 cache/chat.db）：先上屏旧消息（离线可读），
       // 随后网络首屏合并覆盖。只取最近 N 条——首屏窗口大小与网络首屏一致。
@@ -167,7 +227,7 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
       // I1 判定用**调用瞬间**的已加载条数（不是 set 之后的新值）。
       const curCount = messagesRef.current.length;
       const fresh = hist.isFresh(room.room_id, curCount);
-      if (persisted.length) {
+      if (persisted.length && displayed) {
         // 磁盘缓存为底、本房内存窗口覆盖（同 id 以本会话在屏数据为准——
         // 编辑/撤回等本地最新状态不被旧落盘回退）。基底只取**本房**内存
         // 缓存：切房瞬间 messagesRef 可能仍是旧房数组，不能混入。
@@ -177,10 +237,10 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
         setMessages(preload);
         setMessagesFromCache(true);
         if (!silent) setMessagesLoading(false);
-      } else if (cached) {
+      } else if (cached && displayed) {
         setMessages(cached.messages);
       }
-      if (cached && fresh) {
+      if (displayed && cached && fresh) {
         setMessagesEnd(cached.end);
         setHasMore(Boolean(cached.end));
       }
@@ -190,44 +250,59 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
       // 旧逻辑用空基底合并 → 浅页覆盖缓存深历史，13.10 语义在开房
       // 路径上破洞——本轮修复的实存 bug）；
       // · 同房静默刷新时两者同长，取 ref（含 poll/send 的尾部增量）。
+      // 房间不在屏时 messagesRef = **另一房间**数组 → 合并基底只能取本房
+      // 内存缓存（既有注释语义在本房内不变）。
       const base =
+        displayed &&
         messagesRef.current.length >= (cached?.messages.length ?? 0)
           ? messagesRef.current
           : (cached?.messages ?? []);
-      const merged = mergeForward(base, page.messages);
-      messagesRef.current = merged;
-      if (!silent) setMessages(merged);
+      // OPT-1（.271）：服务器取数成功后，在飞乐观副本（pending-*）不再留在
+      // 合并基底/屏幕/缓存（正式事件经 SSE 主路补上——16.23 自己的消息也
+      // 广播；假 id 永不 event_id 去重命中 → 此前永久双渲染 + 污染模块级
+      // messagesCache）。failed 标记（pending=false）保留 = 用户可见失败态。
+      const merged = mergeForward(stripInflightPending(base), page.messages);
+      if (displayed) messagesRef.current = merged;
+      if (!silent && displayed) setMessages(merged);
       // I1 窗口游标：首窗 = 缓存 end ?? 本页 end；非首窗 = 既有游标
       // （loadOlder 单调推进的那个；缓存被逐出时也不回退）。
       const windowEnd = hist.windowEnd(room.room_id, curCount, cached?.end, page.end);
       hist.commit(room.room_id, windowEnd);
-      setMessagesEnd(windowEnd);
-      setHasMore(Boolean(windowEnd));
+      if (displayed) {
+        setMessagesEnd(windowEnd);
+        setHasMore(Boolean(windowEnd));
+      }
       // I3：开房即预取下一页（管道起步 → 首次上翻即零等待）。
       hist.prefetch(room.room_id, windowEnd);
-      setRoomError(page.error === "not_found" ? "not_found" : "");
+      if (displayed) setRoomError(page.error === "not_found" ? "not_found" : "");
       // I6：缓存存全量已加载历史（含 loadOlder 前插）+ 窗口游标（不回退）。
       setCachedMessages(room.room_id, { ...page, end: windowEnd }, merged);
       // 本地持久缓存：本页增量落库（服务端 event_id upsert，历史永久保留）；
       // 首次开房顺带整理一次全局容量（2GB 房间 LRU，每会话一次）。
       // pruneCacheRoom 已退役（保留调用仅为接口兼容，内部 no-op）。
-      setMessagesFromCache(false);
+      if (displayed) setMessagesFromCache(false);
       void putCachedMessages(cacheAccount, room.room_id, page.messages);
       void pruneCacheRoom(cacheAccount, room.room_id);
       if (!cachePrunedAll) {
         cachePrunedAll = true;
         void pruneCacheAll();
       }
-      // 已读：messages 升序，末条 = 最新。
-      void markCurrentRead(room.room_id, page.messages[page.messages.length - 1]?.event_id);
+      // 已读：messages 升序，末条 = 最新。只对当前在屏房间发回执——
+      // 已离开的旧房可能对未看到的新消息误发已读。
+      if (displayed) {
+        void markCurrentRead(
+          room.room_id,
+          page.messages[page.messages.length - 1]?.event_id,
+        );
+      }
     } catch (e) {
-      if (!silent) {
+      if (!silent && displayed) {
         // 失败保留缓存（已在屏）并在错误条提示「显示的是本地缓存」。
         if (messagesRef.current.length > 0) setMessagesFromCache(true);
         else message.error(e instanceof Error ? e.message : tr("获取消息失败"));
       }
     } finally {
-      if (!silent) setMessagesLoading(false);
+      if (!silent && displayed) setMessagesLoading(false);
     }
   }, [cacheAccount]);
 
@@ -247,16 +322,26 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
       // miss/预取失败 = 直拉兜底（13.18 验收）。
       const known = new Set(messagesRef.current.map((m) => m.event_id));
       const { page, older } = await hist.walkFrom(activeRoom.room_id, known);
+      // 跨房间守卫：本页取数在切房之后返回（闭包 activeRoom = 旧房）→
+      // 旧房游标/模块缓存/落盘照写，不前插进新房屏幕（messagesRef 此刻
+      // 是新房数组，不能当合并基底）。
+      const stillDisplayed = displayedRoomIdRef.current === activeRoom.room_id;
       // I2 前插（零新增 = 不前插 = 无渲染变化 = 不闪跳）。
-      const merged = older.length
-        ? [...older, ...messagesRef.current]
-        : messagesRef.current;
-      messagesRef.current = merged;
-      if (!silent) setMessages(merged);
+      // OPT-1（.271）：在飞乐观副本不进入前插合并（理由见
+      // stripInflightPending 文档）——避免 pending 副本随 setCachedMessages
+      // 进模块级缓存。
+      const onScreen = stillDisplayed
+        ? stripInflightPending(messagesRef.current)
+        : (getCachedMessages(activeRoom.room_id)?.messages ?? []);
+      const merged = older.length ? [...older, ...onScreen] : onScreen;
+      if (stillDisplayed) messagesRef.current = merged;
+      if (!silent && stillDisplayed) setMessages(merged);
       // I1 游标沿更早方向推进 + I6 落盘全量窗口（游标不回退）。
       hist.commit(activeRoom.room_id, page.end);
-      setMessagesEnd(page.end);
-      setHasMore(Boolean(page.end));
+      if (stillDisplayed) {
+        setMessagesEnd(page.end);
+        setHasMore(Boolean(page.end));
+      }
       setCachedMessages(activeRoom.room_id, { ...page, messages: merged }, merged);
       // 本地持久缓存：本页（含走查跳过的空页）落盘。
       void putCachedMessages(cacheAccount, activeRoom.room_id, [
@@ -275,8 +360,8 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
     }
   }, [activeRoom, messagesEnd, cacheAccount]);
 
-  // ── 「加载原消息」= 本地缓存 / /context 直接建窗口（R3）────────
-  // 旧版（R2）：串行翻页直到目标进窗口（上限 ORIGINAL_PAGE_CAP=20 页），
+  // ── 「加载原消息」= 本地缓存 / /context 直接建窗口────────
+  // 旧版：串行翻页直到目标进窗口（上限 ORIGINAL_PAGE_CAP=20 页），
   // 深层目标慢且易 exhausted。新版定位优先级：
   //   ① 目标已在窗口 → 就地定位（零网络）；
   //   ② 本地库（cache/chat.db）命中 → 目标 ±25 条注入时间线（零网络）；
@@ -432,12 +517,18 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
   const pollMessages = React.useCallback(async () => {
     if (!activeRoom) return;
     try {
-      const page = await fetchRoomMessages(activeRoom.room_id, 10);
       const known = new Set(
         messagesRef.current.map((m) => m.event_id),
       );
+      const page = { messages: await fetchRoomMessagesCatchup(activeRoom.room_id, known) };
       const fresh = page.messages.filter((m) => !known.has(m.event_id));
       if (fresh.length) {
+        // 跨房间守卫：本轮响应在切房之后返回（闭包 activeRoom = 旧房）
+        // → 旧房增量只落盘，不并入新房屏幕。
+        if (displayedRoomIdRef.current !== activeRoom.room_id) {
+          void putCachedMessages(cacheAccount, activeRoom.room_id, fresh);
+          return;
+        }
         // I2：与窗口路径同一合并原语（去重追加；ref 二次防御并发前插）。
         setMessages((prev) => mergeForward(prev, fresh));
         // 本地持久缓存：增量落盘。
@@ -460,7 +551,10 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
       setActiveRoom(room);
       // 开房间必落 chat tab（首页最近动态点行不跳转——
       // 此前 writeUiState(tab=home) + 调用方漏 setTab → 房间开了但停在首页）。
-      writeUiState("chat", room.room_id);
+      writeUiState("projects", room.room_id);
+      // 同步预置守卫镜像：setActiveRoom 瞬间 displayedRoomIdRef 尚未随
+      // state 更新，不预置则开房首屏写入被守卫挡掉。
+      displayedRoomIdRef.current = room.room_id;
       void refreshMessages(room);
       return true;
     },
@@ -480,7 +574,7 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
   // eventId 可选 → 跳房间并定位到该条消息（房间通知 @你 跳转）。
   const handleGotoRoom = React.useCallback(
     (roomId: string, eventId?: string) => {
-      setTab("chat");
+      setTab("projects");
       const ok = openRoom(roomId);
       if (eventId) setJumpToEventId(eventId);
       if (ok) return;
@@ -499,7 +593,8 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
                   : [...prev, fresh],
             );
             setActiveRoom(fresh);
-            writeUiState("chat", roomId);
+            writeUiState("projects", roomId);
+            displayedRoomIdRef.current = roomId;
             void refreshMessages(fresh);
           } else {
             message.warning(
@@ -597,6 +692,7 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
     markCurrentRead,
     handleMarkAllRead,
     refreshMessages,
+    presetDisplayedRoom,
     loadMore,
     loadOriginal,
     finishPendingOriginalJump,

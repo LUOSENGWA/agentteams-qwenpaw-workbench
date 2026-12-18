@@ -68,12 +68,37 @@ _KB_GRAPH_FILE_CAP = 200 * 1024  # 图谱单文件 200KB
 
 
 def _kb_require_token() -> tuple:
+    """KB 拨号凭据（统一鉴权策略，Controller #1573+ / 1.2.8+）。
+
+    新 Controller（d41 现役 night 线 c5479261f 同源）：Matrix L1 访问
+    token = 直接管理员（matrix_authenticator.go L123：L1 human →
+    RoleAdmin，full access；LIVE 实测现役 d41 controller：
+    /api/v1/me permissionLevel=1 + /docker/v1.41/containers/json
+    Bearer Matrix token = 200 JSON）。L2 会话用自己的 Matrix token
+    （/docker/ = 403 → 调用方走 KB 形状兜底，与 8/30 L2 边界源码定案
+    一致）；显式 controller_token 仅作旧版（legacy，/me 404）
+    Controller 的兜底凭据。旧版「必须显式管理员 token」硬门控已废——
+    有 Matrix 凭据即 401 是该门控的旧契约（LIVE 栈 KB 不通的直接根因）。
+    """
     cfg = config_mod.load_config()
-    token = (cfg.get("controller_token") or "").strip()
+    token = ""
+    try:
+        from .. import controller_auth as _ca
+
+        token, _source = _ca.preferred_controller_token(cfg)
+    except Exception:  # noqa: BLE001 — 显式 token 内容非法 → 回落 Matrix
+        token = ""
+    if not token:
+        matrix = cfg.get("matrix") or {}
+        token = str(matrix.get("access_token") or "").strip()
     if not token:
         raise HTTPException(
             status_code=401,
-            detail="远端团队知识库需要 Controller 管理员 token（配置页填写后刷新）",
+            detail=(
+                "远端团队知识库需要 L1（管理员）身份：请用 Matrix L1 账号"
+                "登录（1.2.8+ 统一 Matrix 鉴权，无需单独填写管理员 token）；"
+                "L2 身份无远端团队知识库权限（走宿主本地知识库）。"
+            ),
         )
     base = _pick_address(cfg, "controller")
     if not base:

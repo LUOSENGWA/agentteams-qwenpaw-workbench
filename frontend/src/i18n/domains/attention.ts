@@ -6,7 +6,7 @@ export const attentionDict: Record<string, { en: string }> = {
   // ── 入口（badge / tab / 空态） ──
   "待决策": { en: "Pending Decisions" },
   "点击回答": { en: "click to answer" },
-  // 房间卡徽章（L2）/ 房间页 pill（L3）共用文案（{n}=该房间待决策条数）。
+  // 房间卡徽章/ 房间页 pill共用文案（{n}=该房间待决策条数）。
   "⏳ 待决策 {n}": { en: "⏳ Pending {n}" },
   "暂无待决策": { en: "No pending decisions" },
   "决策数据不可用（controller 端点未部署或未连接）": {
@@ -43,4 +43,34 @@ export const attentionDict: Record<string, { en: string }> = {
   "需要人工决策的 attention 请求（读 controller 聚合；回答以当前登录身份发回任务房间）。": {
     en: "Attention requests that need a human decision (read from the controller aggregate; answers are sent back to the task room as the logged-in human).",
   },
+  "第 {i}/{n} 题": { en: "Question {i} of {n}" },
+  "终局题": { en: "Final question" },
+  "补充说明（可选，≤500 字）": { en: "Comment (optional, ≤500 chars)" },
+  "自由回答（≤500 字）": { en: "Free-form answer (≤500 chars)" },
+  "请填写自由回答": { en: "Please enter a free-form answer" },
+  "请选择一个选项或填写自由回答": { en: "Please select an option or enter a free-form answer" },
+  "回答失败：{e}": { en: "Answer failed: {e}" },
+  "回答失败（端点拒绝）": { en: "Answer failed (endpoint rejected)" },
+  "resolve 端点不可用且无任务房间（无法回答）": { en: "Resolve endpoint unavailable and no task room (cannot answer)" },
+  "未定位到任务房间（无 task_id，无法发送）": { en: "Task room not resolved (no task id; cannot send)" },
+  "答案以当前登录身份提交：优先结构化留痕，不可用时发回任务房间": {
+    en: "Submitted as the logged-in human: structured audit first, task-room post as fallback",
+  },
+  "已回答（服务端已处理，去重）": { en: "Answered (processed server-side, deduplicated)" },
+  "已回答（resolve 端点，留痕）": { en: "Answered (via resolve endpoint, traced)" },
+  "已回答（本地回退，无 trace）": { en: "Answered (local fallback, no trace)" },
+  "由 {s} 于 {t} 处理": { en: "Resolved by {s} at {t}" },
+  "✅ 已锁定": { en: "✅ Locked" },
+  "锁定时间": { en: "Locked at" },
+  "待答": { en: "Pending" },
+  "决策树节点": { en: "Decision tree nodes" },
+  "排除范围": { en: "Out of scope" },
+  "决策等级": { en: "Decision class" },
+  "其他 envelope 字段": { en: "Other envelope fields" },
+  // ── i18n 审计（2026-11-19）：系统通知标题补 en ──
+  "🙋 需要你介入": { en: "🙋 Your input is needed" },
+  "🛡️ 待你审批": { en: "🛡️ Waiting for your approval" },
+  "⏸️ 项目等待介入": { en: "⏸️ Project needs input" },
+  "💬 有人 @你": { en: "💬 Someone mentioned you" },
+  "📋 待处理": { en: "📋 Needs attention" },
 };
