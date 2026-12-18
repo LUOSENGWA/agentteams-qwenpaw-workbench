@@ -43,6 +43,10 @@ export interface BoardTask {
   runId: string;
   /** 父任务（主任务索引/任务树；缺 = 自己是根）。 */
   parentTaskId?: string;
+  /** Controller task kind（main/execution）；失败首轮 handoff 恢复只适用于 main。 */
+  taskKind?: string;
+  /** 子任务指向主任务；主任务无值。 */
+  mainTaskId?: string;
   title: string;
   status: TaskStatus;
   /** 负责人（worker 矩阵 id 或短名）。 */

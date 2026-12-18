@@ -21,11 +21,13 @@ import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
 import { canEditTaskMeta } from "../lib/metaEntry";
 import TaskFileTraceSections from "../components/TaskFileTraceSections";
+import { TaskHandoffRetry } from "../components/TaskHandoffRetry";
 import { UserIcon } from "../components/icons";
 import {
   statusMeta,
   TERMINAL_NODE_STATUSES,
   nodeLabel,
+  workflowStatusToTaskStatus,
 } from "./helpers";
 
 const host = window.QwenPaw.host;
@@ -206,6 +208,11 @@ export function TaskInspectionDrawer(props: {
   const meta = statusMeta(status);
   const canCancel =
     !!taskId && status !== "" && !TERMINAL_NODE_STATUSES.includes(status);
+  // Failed first handoff is only meaningful for a pending main task.
+  const pendingMain =
+    open &&
+    workflowStatusToTaskStatus(status) === "pending" &&
+    detail?.task_kind === "main";
   // R13：备注入口（复用 16.113 meta 编辑器；端点 405 → metaSupported=false 隐藏）。
   const canEditMeta = canEditTaskMeta(metaSupported, !!onOpenMeta);
   // #1651（1.2.8 恢复围栏）：任务执行 / 恢复记录 = 任务 meta 的 execution 块，
@@ -305,6 +312,13 @@ export function TaskInspectionDrawer(props: {
               </span>
             ) : null}
           </div>
+          {taskId && pendingMain ? (
+            <TaskHandoffRetry
+              taskId={taskId}
+              teamId={ev.team_id}
+              active={open}
+            />
+          ) : null}
           {!detail ? (
             <div style={{ color: t.textSecondary, fontSize: 12 }}>
               {tr("无任务级明细——正源任务图有该任务，但 TaskMeta 未落盘（或 Matrix 降级轨无 tasks_detail）")}

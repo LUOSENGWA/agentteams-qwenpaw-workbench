@@ -132,6 +132,8 @@ export function eventsToBoard(
       tasks.push({
         runId: String(n.id),
         parentTaskId: undefined,
+        taskKind: detail?.task_kind,
+        mainTaskId: detail?.main_task_id,
         title: typeof n.name === "string" && n.name ? n.name : String(n.id),
         // dashboard 同款：completed 节点保留节点态（Worker 元数据在 Leader
         // 验收后仍是 submitted——以节点态为准）。
@@ -161,6 +163,8 @@ export function eventsToBoard(
       tasks.push({
         runId: d.task_id,
         parentTaskId: undefined,
+        taskKind: d.task_kind,
+        mainTaskId: d.main_task_id,
         title:
           (typeof d.title === "string" && d.title.trim()) ||
           d.summary ||

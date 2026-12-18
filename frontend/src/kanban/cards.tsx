@@ -43,6 +43,7 @@ import {
 } from "./types";
 import { useTaskMeta } from "./api";
 import TaskFileTraceSections from "../components/TaskFileTraceSections";
+import { TaskHandoffRetry } from "../components/TaskHandoffRetry";
 import { emitPendingNav, setPendingChatRoomId } from "../pending/store";
 
 const host = window.QwenPaw.host;
@@ -658,6 +659,13 @@ export function TaskDetailSheet({
     >
       {task ? (
         <div>
+          {task.taskKind === "main" && task.status === "pending" ? (
+            <TaskHandoffRetry
+              taskId={task.runId}
+              teamId={task.teamId}
+              active={open}
+            />
+          ) : null}
           {descendants.length > 0 ? (
             <div style={{ marginBottom: 12 }}>
               <div style={{ fontWeight: 600, marginBottom: 6 }}>{tr("子任务")}</div>

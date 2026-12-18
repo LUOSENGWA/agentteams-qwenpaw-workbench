@@ -1,3 +1,9 @@
+## 0.5.2-beta9.377 (2026-12-18): Failed first task handoff recovery (AgentTeams #1958 / Dashboard #402)
+
+- The task detail sheet / task inspection drawer now surfaces a failed first handoff: when a main task is `pending` and the task resource returns `task.notifications.handoff.status=failed`, the error is shown; the "Re-dispatch original task" action appears only when the controller issues a `retryNativeId` to an operator in the recovery scope.
+- Retry calls `POST /api/v1/tasks/{id}/retry-handoff?team=...` with `{nativeId}`, matching Dashboard #402. Success refreshes the notice and shows a confirmation; failures show the server error detail.
+- The task resource is polled every 5s while the drawer is open for a pending main task; old controllers without `notifications.handoff` (or a 404) stay silent. New API-domain test coverage (8 cases: path/team, 404 hide, malformed nativeId rejection, POST body).
+
 ## 0.5.2-beta9.376 (2026-12-18): structured HITL replies + secure-input
 
 - `org.agentteams.approval` runtime approval card (RuntimeApprovalCard): approve/deny, severity/risk/parameters, structured `com.agentteams.answer` (kind=tool_approval with context_id/agent_id/actor/tool_name) or legacy runtime commands; receipt state is merged from the room timeline (terminal approval / own submitted answer), so a successful send is never shown as Agent acceptance.

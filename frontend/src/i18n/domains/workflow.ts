@@ -55,6 +55,11 @@ export const workflowDict: Record<string, { en: string }> = {
   "事件": { en: "Events" },
   "卡片": { en: "Cards" },
   "任务巡检": { en: "Task inspection" },
+  "任务启动失败": { en: "Task failed to start" },
+  "重新派发原任务": { en: "Re-dispatch original task" },
+  "正在派发…": { en: "Dispatching…" },
+  "已重新派发原任务": { en: "Re-dispatch requested" },
+  "重新派发失败": { en: "Re-dispatch failed" },
   "无任务级明细——正源任务图有该任务，但 TaskMeta 未落盘（或 Matrix 降级轨无 tasks_detail）": {
     en: "No task-level detail — the project task graph has this task, but its TaskMeta is not on disk (or Matrix fallback track carries no tasks_detail)",
   },

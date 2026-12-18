@@ -1,3 +1,9 @@
+## 0.5.2-beta9.377（2026-12-18）：失败首轮任务派发的恢复入口（AgentTeams #1958 / Dashboard #402）
+
+- 任务详情 Sheet / 任务巡检抽屉新增失败首轮 handoff 提示：主任务 `pending` 且任务资源返回 `task.notifications.handoff.status=failed` 时展示错误；仅在控制器为管理员/所属 Manager 发放 `retryNativeId` 时显示「重新派发原任务」。
+- 重试调用 `POST /api/v1/tasks/{id}/retry-handoff?team=...`（body `{nativeId}`），与 Dashboard #402 同语义；成功后刷新通知并提示，失败显示服务端错误信息。
+- 任务详情每 5s 轮询任务资源（只在抽屉打开且主任务 `pending` 时）；旧控制器无 `notifications.handoff` 或 404 时静默不显示；新增 API 域测试 8 项（路径/team、404 隐藏、非法 nativeId 拒绝、POST body）。
+
 ## 0.5.2-beta9.376（2026-12-18）：结构化 HITL 答复 + secure-input
 
 - `org.agentteams.approval` 工具审批卡（RuntimeApprovalCard）：批准/拒绝、severity/risk/parameters、结构化 `com.agentteams.answer`（kind=tool_approval，带 context_id/agent_id/actor/tool_name）或旧 runtime 命令映射；`needs receipt` 状态由时间线归并（审批终态 / 自己的答复提交），不把发送成功当作 Agent 已接受。

@@ -31,6 +31,7 @@ export * from "./api/domains/modules";
 export * from "./api/domains/humanFiles";
 export * from "./api/domains/memberConfig";
 export * from "./api/domains/runtimeHandoff";
+export * from "./api/domains/taskHandoff";
 export * from "./api/domains/externalAgent";
 export * from "./api/domains/meta";
 export * from "./api/domains/diagnostics";
