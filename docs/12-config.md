@@ -6,7 +6,10 @@
 
 | 字段 | 说明 |
 |------|------|
-| **AgentTeams 入口地址** | Higress 统一暴露的单一入口（内外网同一地址）。同一 origin 上：`/api` → Controller、`/_matrix` → Matrix、`/v1` → 模型网关；Console 不对外。示例：`http://127.0.0.1:18080`（本地 d41 环境）、`https://agentteams.example.com`（生产域名）。 |
+| **AgentTeams 内网入口**（`entry_url`） | Higress 统一暴露的入口（内网槽）。同一 origin 上：`/api` → Controller、`/_matrix` → Matrix、`/v1` → 模型网关；Console 不对外。示例：`http://127.0.0.1:18080`（本地 d41 环境）、`https://agentteams.example.com`（生产域名）。 |
+| **AgentTeams 外网入口**（`entry_url_wan`） | 可选（对齐鸿蒙 App A8）：同一部署的外网入口地址；为空=只有内网槽。派生 controller/matrix 列表 = `[内网, 外网]` 非空保序去重。 |
+| **每槽认证方式**（`entry_auth_lan` / `entry_auth_wan`） | 对齐鸿蒙 App A8b：`none`=服务自身认证（默认）/ `basic`=用户名+密码 / `bearer`=API Key；该槽派生条目以 `{url, auth}` 输出，拨号时以该鉴权覆盖 Authorization；秘密只在本机 config（GET 脱敏 `***`）。 |
+| **内外网选择策略**（`address_mode`） | `auto`=自动（健康缓存地址优先）/ `lan`=固定内网（第 0 槽）/ `wan`=固定外网（第 1 槽）；固定档只走对应槽、失败诚实报错不自动切换；槽空回退首个非空。单入口时代同样生效。 |
 | **管理员账号** | L1 管理员账号（通常 `admin`）——**就是 Matrix 账号**（Controller 的 Human L1），不是另建的系统账号。 |
 | **管理员密码** | 上述账号的密码。密码从不回显：已保存时输入框留空 = 保持不变。 |
 

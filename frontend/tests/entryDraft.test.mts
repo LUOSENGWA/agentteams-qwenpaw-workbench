@@ -48,3 +48,25 @@ test("地址含空格/非 http 协议拒绝", () => {
 test("无协议 host:port 允许（由后端探测）", () => {
   assert.equal(validateEntryDraft({ ...ok, entry: "127.0.0.1:18080" }), null);
 });
+
+test("统一入口双槽（对齐鸿蒙 A8）：仅外网入口也可通过", () => {
+  assert.equal(
+    validateEntryDraft({ ...ok, entry: "", entryWan: "https://wan.example.com" }),
+    null,
+  );
+  assert.match(
+    validateEntryDraft({ ...ok, entry: "", entryWan: "" }) || "",
+    /内网或外网至少一个/,
+  );
+});
+
+test("外网入口格式非法同样拒绝", () => {
+  assert.match(
+    validateEntryDraft({ ...ok, entry: "", entryWan: "http://a b:1" }) || "",
+    /空格/,
+  );
+  assert.match(
+    validateEntryDraft({ ...ok, entry: "", entryWan: "ftp://h:21" }) || "",
+    /http/,
+  );
+});

@@ -31,6 +31,8 @@ import { copyText } from "../util";
 import { useWbViewport } from "../WbViewportContext";
 import {
   buildAuthEntry,
+  buildEntryAuth,
+  entryAuthToDraft,
   entryToAuthDraft,
   EMPTY_ADDR_AUTH,
 } from "./SettingsTabShared";
@@ -93,6 +95,8 @@ export function useSettingsTabCore({
   // D41 单一入口：一个入口地址（admin 账号/密码复用上方同一组字段——
   // 单入口模式账号即 Matrix 账号；权限级别由 Controller 判定）。
   const [entryAddress, setEntryAddress] = React.useState("");
+  // 外网入口（对齐鸿蒙 App A8）：内网 entry_url + 外网 entry_url_wan 双槽。
+  const [entryAddressWan, setEntryAddressWan] = React.useState("");
   const [entryTesting, setEntryTesting] = React.useState(false);
   const [entryResult, setEntryResult] = React.useState<VerifyEntryResult | null>(
     null,
@@ -119,6 +123,8 @@ export function useSettingsTabCore({
     () => ({
       "matrix:0": EMPTY_ADDR_AUTH,
       "matrix:1": EMPTY_ADDR_AUTH,
+      "entry:0": EMPTY_ADDR_AUTH,
+      "entry:1": EMPTY_ADDR_AUTH,
       "controller:0": EMPTY_ADDR_AUTH,
       "controller:1": EMPTY_ADDR_AUTH,
       "sglang:0": EMPTY_ADDR_AUTH,
@@ -491,6 +497,9 @@ export function useSettingsTabCore({
       "controller:1": entryToAuthDraft(config.controller_urls?.[1]),
       "sglang:0": entryToAuthDraft(config.sglang?.urls?.[0]),
       "sglang:1": entryToAuthDraft(config.sglang?.urls?.[1]),
+      // 统一入口每槽鉴权（对齐鸿蒙 A8b）。
+      "entry:0": entryAuthToDraft(config.entry_auth_lan),
+      "entry:1": entryAuthToDraft(config.entry_auth_wan),
       // Higress 双地址凭据（四地址族同构）。
       "gateway:0": entryToAuthDraft(config.gateway_admin_urls?.[0]),
       "gateway:1": entryToAuthDraft(config.gateway_admin_urls?.[1]),
@@ -511,6 +520,7 @@ export function useSettingsTabCore({
     // D41 单一入口地址回填（旧多地址配置为空——不自动预填迁移建议，
     // 避免用户顺手保存把旧部署（内外网不同入口）误迁成单入口）。
     setEntryAddress(config.entry_url || "");
+    setEntryAddressWan(config.entry_url_wan || "");
     // Higress 双地址（内/外网），legacy 单值回退内网框。
     setGatewayAdminUrl(
       entryUrl(config.gateway_admin_urls?.[0]) || config.gateway_admin_url || "",
@@ -541,9 +551,10 @@ export function useSettingsTabCore({
   const save = async () => {
     // D41 单入口草稿校验（地址/必填/账号密码）——入口为空=旧多地址形态，
     // 走原保存路径不受影响。
-    if (normalizeHttpUrl(entryAddress)) {
+    if (normalizeHttpUrl(entryAddress) || normalizeHttpUrl(entryAddressWan)) {
       const draftErr = validateEntryDraft({
         entry: entryAddress,
+        entryWan: entryAddressWan,
         username: adminUsername,
         password: adminPassword,
         hasSavedPassword: Boolean(config?.admin_password),
@@ -588,6 +599,10 @@ export function useSettingsTabCore({
             // 空串=保持/回退旧多地址形态；非空=单入口：后端派生
             // controller/matrix 地址并自动登录（响应 entry_auth）。
             entry_url: normalizeHttpUrl(entryAddress),
+            // 外网入口 + 每槽鉴权（对齐鸿蒙 A8/A8b）：空串/ none = 清除该槽。
+            entry_url_wan: normalizeHttpUrl(entryAddressWan),
+            entry_auth_lan: buildEntryAuth(addrAuth["entry:0"]),
+            entry_auth_wan: buildEntryAuth(addrAuth["entry:1"]),
             admin_username: adminUsername.trim() || undefined,
             admin_password: adminPassword.trim() || undefined,
             // Dashboard 地址（可选；空串=清空 → Tracing 入口隐藏）。
@@ -812,6 +827,7 @@ export function useSettingsTabCore({
     const entry = normalizeHttpUrl(entryAddress);
     const draftErr = validateEntryDraft({
       entry,
+      entryWan: entryAddressWan,
       username: adminUsername,
       password: adminPassword,
       hasSavedPassword: Boolean(config?.admin_password),
@@ -825,6 +841,10 @@ export function useSettingsTabCore({
     try {
       const res = await verifyEntry({
         entry_url: entry,
+        entry_url_wan: normalizeHttpUrl(entryAddressWan),
+        entry_auth_lan: buildEntryAuth(addrAuth["entry:0"]),
+        entry_auth_wan: buildEntryAuth(addrAuth["entry:1"]),
+        address_mode: addressMode,
         admin_username: adminUsername.trim(),
         admin_password: adminPassword.trim() || undefined,
       });
@@ -852,12 +872,43 @@ export function useSettingsTabCore({
     }
   }, [
     entryAddress,
+    entryAddressWan,
+    addrAuth,
+    addressMode,
     adminUsername,
     adminPassword,
     config?.admin_password,
     dashboardUrl,
     tr,
   ]);
+
+  // 地址模式变更即落盘（auto/lan/wan 对统一入口双槽与旧多地址列表同时生效）。
+  const changeAddressMode = React.useCallback(
+    (v: "auto" | "lan" | "wan") => {
+      setAddressMode(v);
+      if (config === null) {
+        message.warning(tr("配置尚未加载完成，暂不能保存"));
+        return;
+      }
+      void (async () => {
+        try {
+          await requestJson("/agentteams-proxy/config", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              config: { address_mode: v },
+              config_rev: config.config_rev,
+            }),
+          });
+          message.success(tr("地址模式已保存并即时生效"));
+          onConfigChange();
+        } catch {
+          message.error(tr("地址模式保存失败，请重试"));
+        }
+      })();
+    },
+    [config, onConfigChange, tr],
+  );
 
   const doLogin = async () => {
     if (!loginUser || !loginPassword) {
@@ -916,6 +967,9 @@ export function useSettingsTabCore({
     setDashboardUrl,
     entryAddress,
     setEntryAddress,
+    entryAddressWan,
+    setEntryAddressWan,
+    changeAddressMode,
     entryTesting,
     entryResult,
     setEntryResult,

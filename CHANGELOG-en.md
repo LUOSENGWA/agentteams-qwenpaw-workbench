@@ -1,3 +1,13 @@
+## 0.5.2-beta9.347 (2026-12-18): dual LAN/WAN entry addresses, selection mode and per-slot auth (aligned with Harmony App A8/A8b)
+
+- Config: new `entry_url_wan` (WAN entry; `entry_url` = LAN slot, old single-entry configs need no migration) and `entry_auth_lan` / `entry_auth_wan` (`none` service-native / `basic` username+password / `bearer` API key); a unified entry is present when either slot is set; derived controller/matrix lists = `[LAN, WAN]` (non-empty, ordered, de-duplicated), slots with auth become `{url, auth}` entries (reusing the existing address-entry auth model).
+- Routing: `address_mode` (auto/lan/wan) now applies to the entry slots (auto prefers the known-healthy address; fixed modes use only that slot and fail without switching).
+- Entry login/verify/self-check: candidates follow address mode; each slot carries its own Authorization; verify/probe report the matched `base`; `/config/verify-entry` accepts both slots, per-slot auth and address mode.
+- Merge semantics: missing keys keep values; `null`/`""`/`{type:"none"}` clears; `***`/empty secret inherits on the same slot and type (Basic also same username); type switches do not inherit; clearing a URL clears its auth; auth/mode changes keep config_schema and sessions. GET redacts secrets; `credential_state` gains `entry_auth_lan`/`entry_auth_wan`.
+- Settings: the unified-entry card now has LAN/WAN inputs, per-slot auth menus and a LAN/WAN selection policy; save/load/test cover both slots and auth; i18n keys updated (base/en).
+- Compatibility: old single-entry and legacy multi-address config paths are unchanged.
+- Fix: the config read cache used to store the raw on-disk value and return it on hit, so unified-entry derived lists / per-slot auth / defaults normalization only applied on the first read; the cache now stores the normalized merged config so cache hits and misses behave the same (verified live: derived controller_urls survive cache hits).
+
 ## 0.5.2-beta9.346 (2026-12-18): task attention lookup in the secretary task tool
 
 - `agentteams_qwenpaw_workbench_tasks` adds `action=attention` (requires task_id, read-only): reads controller `GET /api/v1/tasks/{id}/attention` and shows attention_id/kind/question/attempt/options/suggested/timeout/resolved state; default 10, max 50.

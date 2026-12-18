@@ -19,7 +19,7 @@ Console 不对外。插件只需「入口地址 + 一个管理员账号」：
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from . import config as config_mod
 from .config_entries import address_candidates
@@ -31,9 +31,49 @@ logger = logging.getLogger("qwenpaw.plugins.agentteams_qwenpaw_workbench")
 _ENTRY_TIMEOUT = 8.0
 
 
+def _slots_from(
+    entry_lan: Any,
+    entry_wan: Any,
+    auth_lan: Any,
+    auth_wan: Any,
+    address_mode: Any,
+) -> List[Dict[str, Any]]:
+    """双槽 + 鉴权 + 地址模式 → 本次可用槽（内网在前/外网在后）。"""
+    slots: List[Dict[str, Any]] = []
+    lan = config_mod.normalize_entry_url(entry_lan)
+    wan = config_mod.normalize_entry_url(entry_wan)
+    if lan:
+        slots.append(
+            {"url": lan, "auth": config_mod.normalize_entry_auth(auth_lan)}
+        )
+    if wan:
+        slots.append(
+            {"url": wan, "auth": config_mod.normalize_entry_auth(auth_wan)}
+        )
+    mode = str(address_mode or "auto")
+    if mode == "lan":
+        return [s for s in slots if s["url"] == lan][:1] or slots[:1]
+    if mode == "wan":
+        return [s for s in slots if s["url"] == wan][:1] or slots[:1]
+    return slots
+
+
+def entry_slots(cfg: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """统一入口可用槽（按地址模式）：_slots_from(cfg) 的薄封装。"""
+    cfg = cfg or {}
+    return _slots_from(
+        cfg.get("entry_url"),
+        cfg.get("entry_url_wan"),
+        cfg.get("entry_auth_lan"),
+        cfg.get("entry_auth_wan"),
+        cfg.get("address_mode"),
+    )
+
+
 def entry_base(cfg: Dict[str, Any]) -> str:
-    """当前单一入口地址（空=旧多地址形态/未配置）。"""
-    return config_mod.normalize_entry_url((cfg or {}).get("entry_url"))
+    """当前单一入口地址（内网优先，其次外网；空=旧多地址形态/未配置）。"""
+    slots = entry_slots(cfg)
+    return slots[0]["url"] if slots else ""
 
 
 def _user_localpart(user_id: str) -> str:
@@ -59,11 +99,16 @@ async def login_admin(
     username: str,
     password: str,
     timeout: float = _ENTRY_TIMEOUT,
+    auth: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
-    """入口 Matrix 登录：账密 → access_token（返回数据，不抛）。"""
+    """入口 Matrix 登录：账密 → access_token（返回数据，不抛）。
+
+ auth = 该入口槽的地址级鉴权（basic/bearer，对齐鸿蒙 A8b）；None=服务自身认证。
+ """
     user = str(username or "").strip()
     pw = str(password or "")
     last_error = ""
+    headers = config_mod.headers_with_auth(auth, {})
     for candidate in _entry_candidates(base):
         url = candidate.rstrip("/") + "/_matrix/client/v3/login"
         try:
@@ -75,6 +120,7 @@ async def login_admin(
                         "identifier": {"type": "m.id.user", "user": user},
                         "password": pw,
                     },
+                    headers=headers,
                 )
         except Exception as exc:  # noqa: BLE001 - 逐候选降级
             last_error = f"{type(exc).__name__}: {exc}"
@@ -111,20 +157,27 @@ async def login_admin(
 
 
 async def probe_me(
-    base: str, token: str, timeout: float = _ENTRY_TIMEOUT
+    base: str,
+    token: str,
+    timeout: float = _ENTRY_TIMEOUT,
+    auth: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
-    """GET {entry}/api/v1/me → 权限等级/身份（返回数据，不抛）。"""
+    """GET {entry}/api/v1/me → 权限等级/身份（返回数据，不抛）。
+
+ auth = 该入口槽地址级鉴权；非空时覆盖 Authorization（与鸿蒙 matrixHeaders 同口径）。
+ """
     tok = str(token or "").strip()
     if not tok:
         return {"ok": False, "error": "无 Matrix token"}
     last_error = ""
+    headers = config_mod.headers_with_auth(
+        auth, {"Authorization": f"Bearer {tok}"}
+    )
     for candidate in _entry_candidates(base):
         url = candidate.rstrip("/") + "/api/v1/me"
         try:
             async with GatedAsyncClient(timeout=timeout, verify=False) as client:
-                resp = await client.get(
-                    url, headers={"Authorization": f"Bearer {tok}"}
-                )
+                resp = await client.get(url, headers=headers)
         except Exception as exc:  # noqa: BLE001
             last_error = f"{type(exc).__name__}: {exc}"
             continue
@@ -168,7 +221,11 @@ async def probe_me(
     }
 
 
-async def probe_dashboard(base: str, timeout: float = 5.0) -> Dict[str, Any]:
+async def probe_dashboard(
+    base: str,
+    timeout: float = 5.0,
+    auth: Optional[Dict[str, str]] = None,
+) -> Dict[str, Any]:
     """GET {entry}/dashboard → 探测统一入口是否启用 dashboard 路由。
 
     Core ≥1.2.8 统一入口（AGENTTEAMS_UNIFIED_ENTRY=1）只暴露一个网关地址，
@@ -178,11 +235,12 @@ async def probe_dashboard(base: str, timeout: float = 5.0) -> Dict[str, Any]:
     只读探测，返回数据不抛。
     """
     last_status: int | None = None
+    headers = config_mod.headers_with_auth(auth, {})
     for candidate in _entry_candidates(base):
         origin = candidate.rstrip("/")
         try:
             async with GatedAsyncClient(timeout=timeout, verify=False) as client:
-                resp = await client.get(origin + "/dashboard", allow_redirects=False)
+                resp = await client.get(origin + "/dashboard", allow_redirects=False, headers=headers)
         except Exception:  # noqa: BLE001
             continue
         code = int(resp.status_code)
@@ -199,24 +257,58 @@ async def probe_dashboard(base: str, timeout: float = 5.0) -> Dict[str, Any]:
     }
 
 
+async def _login_any(
+    slots: List[Dict[str, Any]],
+    username: str,
+    password: str,
+    timeout: float,
+) -> Dict[str, Any]:
+    """按槽序登录；成功结果附带命中的槽 auth（供后续 /me、dashboard 探测）。"""
+    last: Dict[str, Any] = {"ok": False, "error": "入口地址不可达或登录失败（unknown）"}
+    for slot in slots:
+        res = await login_admin(
+            slot["url"], username, password, timeout=timeout, auth=slot.get("auth")
+        )
+        if res.get("ok"):
+            res["auth"] = slot.get("auth")
+            return res
+        last = res
+    return last
+
+
 async def verify_entry(
     entry_url: str,
     username: str,
     password: str,
     timeout: float = _ENTRY_TIMEOUT,
+    *,
+    entry_url_wan: str = "",
+    auth_lan: Optional[Dict[str, Any]] = None,
+    auth_wan: Optional[Dict[str, Any]] = None,
+    address_mode: str = "auto",
 ) -> Dict[str, Any]:
-    """验证草稿入口 + 管理员账密（登录 + /api/v1/me），不落盘。"""
-    base = config_mod.normalize_entry_url(entry_url)
-    if not base:
+    """验证草稿入口双槽 + 管理员账密（登录 + /api/v1/me），不落盘。
+
+ 对齐鸿蒙 A8/A8b：草稿内/外网双槽按地址模式取候选；每槽按自己的地址鉴权
+ 附带 Authorization；固定档只验证该槽（失败不静默切另一槽）。
+ """
+    slots = _slots_from(
+        entry_url, entry_url_wan, auth_lan, auth_wan, address_mode
+    )
+    if not slots:
         return {"ok": False, "error": "请填写 AgentTeams 入口地址"}
-    login = await login_admin(base, username, password, timeout=timeout)
+    base = slots[0]["url"]
+    login = await _login_any(slots, username, password, timeout)
     if not login.get("ok"):
         return {
             "ok": False,
             "base": login.get("base") or base,
             "error": login.get("error") or "登录失败",
         }
-    me = await probe_me(login["base"], login["access_token"], timeout=timeout)
+    matched_auth = login.get("auth")
+    me = await probe_me(
+        login["base"], login["access_token"], timeout=timeout, auth=matched_auth
+    )
     out: Dict[str, Any] = {
         "ok": bool(me.get("ok")),
         "mode": "entry",
@@ -236,7 +328,7 @@ async def verify_entry(
     if out["ok"]:
         # 统一入口部署下 Dashboard 挂在 <entry>/dashboard：顺手探测并给出
         # 建议值（前端仅在 Dashboard 地址为空时自动填入，保存仍由用户确认）。
-        dash = await probe_dashboard(login["base"])
+        dash = await probe_dashboard(login["base"], auth=matched_auth)
         out["dashboard"] = {
             "url": out["base"] + "/dashboard",
             "available": dash.get("available"),
@@ -251,12 +343,13 @@ async def ensure_admin_session(
     """单入口形态：保证 matrix token 可用（必要时用管理员账密自动登录）。
 
   - 非单入口 / 未配置账密 → {"ok": False, "skipped": True, ...}；
-  - 已有同账号 token 且 /me 可用 → 不重复登录（logged_in=False）；
+  - 已有同账号 token 且 /me 可用（任一可用槽，按地址模式）→ 不重复登录；
   - 登录成功 → token 落盘 matrix.*（脱敏展示，redact 永不回前端）。
 """
-    base = entry_base(cfg)
-    if not base:
+    slots = entry_slots(cfg)
+    if not slots:
         return {"ok": False, "skipped": True, "error": "未配置单一入口地址"}
+    base = slots[0]["url"]
     username = str((cfg or {}).get("admin_username") or "").strip()
     password = str((cfg or {}).get("admin_password") or "").strip()
     if not username or not password:
@@ -269,18 +362,21 @@ async def ensure_admin_session(
     token = _matrix_token(cfg)
     user_id = str(matrix.get("user_id") or "").strip()
     if token and not force and _user_localpart(user_id) == username:
-        me = await probe_me(base, token)
-        if me.get("ok"):
-            return {
-                "ok": True,
-                "logged_in": False,
-                "base": me.get("base") or base,
-                "user_id": user_id or me.get("user_id") or "",
-                "permissionLevel": me.get("permissionLevel", 0),
-                "admin": bool(me.get("admin")),
-                "state": me.get("state") or "unknown",
-            }
-    login = await login_admin(base, username, password)
+        for slot in slots:
+            me = await probe_me(
+                slot["url"], token, auth=slot.get("auth")
+            )
+            if me.get("ok"):
+                return {
+                    "ok": True,
+                    "logged_in": False,
+                    "base": me.get("base") or slot["url"],
+                    "user_id": user_id or me.get("user_id") or "",
+                    "permissionLevel": me.get("permissionLevel", 0),
+                    "admin": bool(me.get("admin")),
+                    "state": me.get("state") or "unknown",
+                }
+    login = await _login_any(slots, username, password, _ENTRY_TIMEOUT)
     if not login.get("ok"):
         logger.warning(
             "entry admin login failed (entry=%s user=%s): %s",
@@ -307,7 +403,9 @@ async def ensure_admin_session(
         )
     except Exception as exc:  # noqa: BLE001 - 落盘失败不掩盖登录结果
         logger.warning("entry admin token persist failed: %s", exc)
-    me = await probe_me(login["base"], login["access_token"])
+    me = await probe_me(
+        login["base"], login["access_token"], auth=login.get("auth")
+    )
     return {
         "ok": bool(me.get("ok")),
         "logged_in": True,

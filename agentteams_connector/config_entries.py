@@ -68,6 +68,91 @@ def derive_entry_addresses(entry: Any) -> Dict[str, List[str]]:
     return {"controller_urls": [e], "matrix_homeservers": [e]}
 
 
+def normalize_entry_auth(raw: Any) -> Optional[Dict[str, str]]:
+    """统一入口槽级鉴权归一（None = 服务自身认证/未配置）。
+
+ 对齐鸿蒙 App A8b：类型 none（缺省，等同 None）/ basic（username+password）/
+ bearer（token）；basic/bearer 缺凭据或秘密为 "***" → None（视为未填）。
+ """
+    if not isinstance(raw, dict):
+        return None
+    if str(raw.get("type") or "").strip().lower() in ("", "none"):
+        return None
+    return _normalize_auth(raw)
+
+
+def merge_entry_auth(old: Any, incoming: Any) -> Optional[Dict[str, str]]:
+    """PUT /config 入口槽鉴权合并（缺键由调用方保持旧值，不调本函数）。
+
+ 语义对齐鸿蒙 A8b：None/""/{type:none} = 清除；basic/bearer 的 secret 为
+ "***" 或空且同槽同类型（Basic 还需同用户名）→ 继承旧秘密；类型切换不继承。
+ """
+    if incoming is None or incoming == "":
+        return None
+    if not isinstance(incoming, dict):
+        return None
+    kind = str(incoming.get("type") or "").strip().lower()
+    if kind in ("", "none"):
+        return None
+    prev = normalize_entry_auth(old) or {}
+    if str(prev.get("type") or "").lower() != kind:
+        prev = {}
+    if kind == "basic":
+        username = str(incoming.get("username") or "").strip()
+        password = str(incoming.get("password") or "").strip()
+        if (
+            not password or password == "***"
+        ) and str(prev.get("username") or "") == username:
+            password = str(prev.get("password") or "")
+        if username and password and password != "***":
+            return {"type": "basic", "username": username, "password": password}
+        return None
+    if kind == "bearer":
+        token = str(incoming.get("token") or "").strip()
+        if (not token or token == "***") and str(prev.get("type") or "") == "bearer":
+            token = str(prev.get("token") or "")
+        if token and token != "***":
+            return {"type": "bearer", "token": token}
+        return None
+    return None
+
+
+def entry_auth_state(auth: Any) -> str:
+    """入口槽鉴权存在态：none / username-only / saved（redact 前计算）。"""
+    a = normalize_entry_auth(auth)
+    if not a:
+        return "none"
+    if a.get("type") == "basic":
+        if not str(a.get("username") or "").strip():
+            return "none"
+        return "saved" if str(a.get("password") or "").strip() else "username-only"
+    return "saved" if str(a.get("token") or "").strip() else "none"
+
+
+def derive_entry_addresses_dual(
+    entry_lan: Any,
+    entry_wan: Any,
+    auth_lan: Any = None,
+    auth_wan: Any = None,
+) -> Dict[str, List[Any]]:
+    """统一入口双槽（内网/外网）→ controller / matrix canonical 地址列表。
+
+ 对齐鸿蒙 App A8：`[内网, 外网]` 非空保序去重；槽带 basic/bearer 鉴权时
+ 输出 `{url, auth}` 条目（复用既有地址条目/鉴权/脱敏/合并语义）；无鉴权槽
+ 输出裸 URL 字符串（旧单入口形态逐字节不变）。
+ """
+    entries: List[Any] = []
+    for raw, auth in ((entry_lan, auth_lan), (entry_wan, auth_wan)):
+        url = normalize_entry_url(raw)
+        if not url:
+            continue
+        if any(address_url(e) == url for e in entries):
+            continue
+        normalized = normalize_entry_auth(auth)
+        entries.append({"url": url, "auth": normalized} if normalized else url)
+    return {"controller_urls": list(entries), "matrix_homeservers": list(entries)}
+
+
 def entry_from_legacy(config: Dict[str, Any]) -> str:
     """旧多地址配置 → 推导的入口候选（只读展示/迁移提示，绝不自动落盘）。
 
@@ -418,6 +503,12 @@ _DEFAULTS: Dict[str, Any] = {
     # matrix / 模型都由入口派生。config_schema 标记当前配置形态
     # （single=单入口 / legacy=旧多地址），旧字段全部保留读取。
     "entry_url": "",
+    # 外网入口（对齐鸿蒙 App A8）：entry_url = 内网槽；空 = 未配置外网。
+    "entry_url_wan": "",
+    # 入口每槽鉴权（对齐鸿蒙 A8b）：None = 服务自身认证；否则
+    # {type: basic, username, password} / {type: bearer, token}。
+    "entry_auth_lan": None,
+    "entry_auth_wan": None,
     "config_schema": "legacy",
     "legacy_migrated": False,
     "matrix": {
@@ -487,6 +578,8 @@ def credential_state(cfg: Dict[str, Any]) -> Dict[str, Any]:
     out["admin_password"] = (
         "saved" if str(cfg.get("admin_password") or "").strip() else "none"
     )
+    out["entry_auth_lan"] = entry_auth_state(cfg.get("entry_auth_lan"))
+    out["entry_auth_wan"] = entry_auth_state(cfg.get("entry_auth_wan"))
     return out
 
 
@@ -510,4 +603,14 @@ def redact(config: Dict[str, Any]) -> Dict[str, Any]:
     matrix = out.get("matrix") or {}
     if matrix.get("access_token"):
         matrix["access_token"] = "***"
+    # 入口每槽鉴权（A8b）：password/token 脱敏，username/type 保留回显。
+    for key in ("entry_auth_lan", "entry_auth_wan"):
+        auth = out.get(key)
+        if isinstance(auth, dict):
+            if auth.get("password"):
+                auth["password"] = "***"
+            if auth.get("token"):
+                auth["token"] = "***"
+            if str(auth.get("type") or "").strip().lower() in ("", "none"):
+                out[key] = None
     return out

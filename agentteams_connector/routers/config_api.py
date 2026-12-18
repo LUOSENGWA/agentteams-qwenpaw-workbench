@@ -110,14 +110,15 @@ async def _resolve_config_addresses(data: Any) -> List[str]:
     warnings: List[str] = []
     # D41 单入口：entry_url 是单值地址，与四族列表同路径解析协议
     # （无协议 → https 优先探测；入口派生列表随后由 update_config 生成）。
-    _entry_raw = data.get("entry_url")
-    if isinstance(_entry_raw, str) and _entry_raw.strip():
-        _entry_entries, _entry_infos = await _resolve_address_entries(
-            [_entry_raw.strip()]
-        )
-        if _entry_entries:
-            data["entry_url"] = config_mod.address_url(_entry_entries[0])
-        warnings.extend(_scheme_warnings(_entry_infos))
+    for _entry_key in ("entry_url", "entry_url_wan"):
+        _entry_raw = data.get(_entry_key)
+        if isinstance(_entry_raw, str) and _entry_raw.strip():
+            _entry_entries, _entry_infos = await _resolve_address_entries(
+                [_entry_raw.strip()]
+            )
+            if _entry_entries:
+                data[_entry_key] = config_mod.address_url(_entry_entries[0])
+            warnings.extend(_scheme_warnings(_entry_infos))
     jobs = []
     for key in ("matrix_homeservers", "controller_urls", "gateway_admin_urls"):
         if key in data:
@@ -202,7 +203,10 @@ def build_config_router() -> APIRouter:
         # 前端据此提示「检测到旧配置，可填写入口地址迁移」）。
         out["entry_suggested"] = (
             ""
-            if str(cfg.get("entry_url") or "").strip()
+            if (
+                str(cfg.get("entry_url") or "").strip()
+                or str(cfg.get("entry_url_wan") or "").strip()
+            )
             else config_mod.entry_from_legacy(cfg)
         )
         out["write_audit"] = list(config_mod._CONFIG_WRITE_AUDIT)
@@ -252,7 +256,10 @@ def build_config_router() -> APIRouter:
         cfg = config_mod.load_config()
         # D41 单入口：若还没有 Matrix token 但有管理员账密 → 自动登录
         # （保存后/重装后首次进入认证页也能直接拿到 L1 能力，用户零手工）。
-        if str(cfg.get("entry_url") or "").strip():
+        if (
+            str(cfg.get("entry_url") or "").strip()
+            or str(cfg.get("entry_url_wan") or "").strip()
+        ):
             try:
                 from .. import entry_auth  # noqa: PLC0415 - 避免循环导入
 
@@ -314,25 +321,62 @@ def build_config_router() -> APIRouter:
         # 走原校验路径。单入口 = 一个入口地址 + 一个 L1 管理员账号，缺一
         # 不可保存（避免「保存成功但连不上」）。
         _entry_patch = incoming.get("entry_url")
+        _entry_patch_wan = incoming.get("entry_url_wan")
         _entry_effective = config_mod.normalize_entry_url(
             _entry_patch
             if isinstance(_entry_patch, str)
             else prev.get("entry_url")
         )
-        if _entry_effective:
-            if any(ch.isspace() for ch in _entry_effective):
+        _entry_wan_effective = config_mod.normalize_entry_url(
+            _entry_patch_wan
+            if isinstance(_entry_patch_wan, str)
+            else prev.get("entry_url_wan")
+        )
+        for _slot_label, _slot_url in (
+            ("入口地址", _entry_effective),
+            ("外网入口地址", _entry_wan_effective),
+        ):
+            if not _slot_url:
+                continue
+            if any(ch.isspace() for ch in _slot_url):
                 raise HTTPException(
                     status_code=400,
-                    detail="入口地址格式无效：不能包含空格（示例 http://agentteams.example.com）",
+                    detail=f"{_slot_label}格式无效：不能包含空格（示例 http://agentteams.example.com）",
                 )
-            if "://" in _entry_effective and _entry_effective.split("://", 1)[0].lower() not in (
+            if "://" in _slot_url and _slot_url.split("://", 1)[0].lower() not in (
                 "http",
                 "https",
             ):
                 raise HTTPException(
                     status_code=400,
-                    detail="入口地址仅支持 http/https 协议",
+                    detail=f"{_slot_label}仅支持 http/https 协议",
                 )
+        # 入口每槽鉴权（对齐鸿蒙 A8b）：选了 basic/bearer 但凭据缺失且
+        # 无可继承旧值时 400（避免「保存成功但鉴权恒失败」）。
+        for _slot_name, _slot_label in (("lan", "内网入口"), ("wan", "外网入口")):
+            _auth_key = "entry_auth_" + _slot_name
+            if _auth_key not in incoming:
+                continue
+            _want_auth = incoming.get(_auth_key)
+            _merged_auth = config_mod.merge_entry_auth(
+                prev.get(_auth_key), _want_auth
+            )
+            if (
+                isinstance(_want_auth, dict)
+                and str(_want_auth.get("type") or "").strip().lower()
+                in ("basic", "bearer")
+                and _merged_auth is None
+            ):
+                _kind = (
+                    "Basic 认证"
+                    if str(_want_auth.get("type")).strip().lower() == "basic"
+                    else "API Key"
+                )
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"{_slot_label}认证方式选了{_kind}但凭据未填完整（也没有已存凭据可沿用）——请填完整凭据再保存",
+                )
+        if _entry_effective or _entry_wan_effective:
             _entry_user = str(
                 incoming.get("admin_username")
                 or prev.get("admin_username")
@@ -415,7 +459,10 @@ def build_config_router() -> APIRouter:
         # 一个账号即可：Matrix 登录 → /api/v1/me 确认 L1 → Controller 管理面
         # 直用；失败不 500（保存本身成功，状态回给前端显形）。
         _entry_auth: Dict[str, Any] | None = None
-        if str(merged.get("entry_url") or "").strip():
+        if (
+            str(merged.get("entry_url") or "").strip()
+            or str(merged.get("entry_url_wan") or "").strip()
+        ):
             from .. import entry_auth  # noqa: PLC0415 - 避免循环导入
 
             try:
@@ -733,22 +780,52 @@ def build_config_router() -> APIRouter:
   一致）。旧多地址形态也可用（显式传 entry_url），不影响现有字段。
   """
         cfg = await asyncio.to_thread(config_mod.load_config)
-        entry = str(body.entry_url or cfg.get("entry_url") or "").strip()
+        entry = str(
+            body.entry_url
+            if body.entry_url is not None
+            else cfg.get("entry_url") or ""
+        ).strip()
+        entry_wan = str(
+            body.entry_url_wan
+            if body.entry_url_wan is not None
+            else cfg.get("entry_url_wan") or ""
+        ).strip()
         username = str(
             body.admin_username or cfg.get("admin_username") or ""
         ).strip()
         password = str(body.admin_password or "")
         if not password or password == "***":
             password = str(cfg.get("admin_password") or "")
-        if not entry:
+        if not entry and not entry_wan:
             return {"ok": False, "error": "请填写 AgentTeams 入口地址"}
         if not username:
             return {"ok": False, "error": "请填写管理员账号（L1 管理员）"}
         if not password:
             return {"ok": False, "error": "请填写管理员密码（L1 管理员）"}
+        auth_lan = (
+            body.entry_auth_lan
+            if body.entry_auth_lan is not None
+            else cfg.get("entry_auth_lan")
+        )
+        auth_wan = (
+            body.entry_auth_wan
+            if body.entry_auth_wan is not None
+            else cfg.get("entry_auth_wan")
+        )
+        address_mode = str(
+            body.address_mode or cfg.get("address_mode") or "auto"
+        )
         from .. import entry_auth  # noqa: PLC0415 - 避免循环导入
 
-        result = await entry_auth.verify_entry(entry, username, password)
+        result = await entry_auth.verify_entry(
+            entry,
+            username,
+            password,
+            entry_url_wan=entry_wan,
+            auth_lan=auth_lan,
+            auth_wan=auth_wan,
+            address_mode=address_mode,
+        )
         result.setdefault("mode", "entry")
         return result
 

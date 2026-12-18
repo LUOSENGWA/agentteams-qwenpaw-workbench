@@ -336,6 +336,60 @@ export function buildAuthEntry(url: string, d: AddrAuthDraft): AddressEntry {
   return u;
 }
 
+/** 统一入口每槽鉴权（对齐鸿蒙 A8b）：none=服务自身认证；basic/bearer 覆盖。 */
+export type EntryAuthValue =
+  | { type: "none" }
+  | { type: "basic"; username: string; password: string }
+  | { type: "bearer"; token: string };
+
+/** config.entry_auth_lan / entry_auth_wan → 编辑草稿（*** 不进输入框）。 */
+export function entryAuthToDraft(auth: unknown): AddrAuthDraft {
+  if (auth && typeof auth === "object") {
+    const a = auth as {
+      type?: string;
+      username?: string;
+      password?: string;
+      token?: string;
+    };
+    if (a.type === "basic")
+      return {
+        type: "basic",
+        username: a.username || "",
+        password: a.password && a.password !== "***" ? a.password : "",
+        token: "",
+        stored: Boolean(a.username && a.password),
+      };
+    if (a.type === "bearer")
+      return {
+        type: "bearer",
+        username: "",
+        password: "",
+        token: a.token && a.token !== "***" ? a.token : "",
+        stored: Boolean(a.token),
+      };
+  }
+  return { ...EMPTY_ADDR_AUTH };
+}
+
+/** 草稿 → 提交的 entry_auth_* 值（{type:"none"} = 清除/服务自身认证）。 */
+export function buildEntryAuth(
+  d: AddrAuthDraft | undefined | null,
+): EntryAuthValue {
+  if (!d || d.type === "none") return { type: "none" };
+  if (d.type === "basic") {
+    const username = d.username.trim();
+    const password = d.password.trim();
+    if (username && password) return { type: "basic", username, password };
+    if (username && d.stored)
+      return { type: "basic", username, password: "***" };
+    return { type: "none" };
+  }
+  const token = d.token.trim();
+  if (token) return { type: "bearer", token };
+  if (d.stored) return { type: "bearer", token: "***" };
+  return { type: "none" };
+}
+
 // 15.36 D：认证类型说明（label 精简后完整语义进 ? tooltip；
 // 原选项文案逐字保留为 tooltip 文字，creds.ts 对应键继续登记）。
 const AUTH_MODE_HELP: Record<AddrAuthDraft["type"], string> = {

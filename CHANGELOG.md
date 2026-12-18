@@ -1,3 +1,13 @@
+## 0.5.2-beta9.347（2026-12-18）：统一入口支持内外网双地址 + 内外网选择策略 + 每槽鉴权（对齐鸿蒙 App A8/A8b）
+
+- 配置：新增 `entry_url_wan`（外网入口；`entry_url` = 内网槽，旧单入口零迁移）与 `entry_auth_lan` / `entry_auth_wan`（`none` 服务自身认证 / `basic` 用户名+密码 / `bearer` API Key）；统一入口 = 任一槽非空；controller/matrix 派生列表 = `[内网, 外网]` 非空保序去重，带鉴权的槽输出 `{url, auth}` 条目（复用既有地址条目鉴权）。
+- 路由：`address_mode`（auto/lan/wan）对统一入口双槽生效（auto 健康缓存优先；固定档只用对应槽、失败不自动切换、不跨槽 failover）。
+- 入口登录/验证/自检：候选按地址模式取槽；每槽按自身 auth 附带 Authorization；验证/探测返回命中的 `base`；`/config/verify-entry` 接受内/外网双槽 + 每槽鉴权 + 地址模式。
+- 合并语义：PUT 缺键保持；`null`/`""`/`{type:"none"}` 清除；`***`/空 secret 同槽同类型继承（Basic 同用户名）；类型切换不继承；清 URL 自动清鉴权；鉴权/模式变化不改 config_schema、不清会话。GET 脱敏 `***`；`credential_state` 增 `entry_auth_lan`/`entry_auth_wan`。
+- 设置页：统一入口卡片改为内网/外网双输入 + 每槽认证方式菜单（复用地址鉴权编辑器）+ 内外网选择策略（自动/固定内网/固定外网）；保存/回填/测试连接带双槽与鉴权；i18n 键 base/en 同步。
+- 兼容：旧单入口（仅 `entry_url`）与旧多地址（legacy）配置路径不变。
+- 修复：配置读缓存此前存「原始落盘 raw」并在命中时直接返回，导致统一入口派生列表/每槽鉴权/默认值归一化只在首次读取生效；现缓存归一化后的 merged，命中与未命中同语义（live 核对：缓存命中后 controller_urls 仍为派生值）。
+
 ## 0.5.2-beta9.346（2026-12-18）：秘书任务工具支持查看关注请求
 
 - `agentteams_qwenpaw_workbench_tasks` 新增 `action=attention`（task_id 必填，只读）：读取 controller `GET /api/v1/tasks/{id}/attention`，展示 attention_id/kind/question/attempt/options/suggested/timeout/resolved 状态；默认 10 条、上限 50。

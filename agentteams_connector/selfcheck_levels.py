@@ -176,7 +176,11 @@ async def run_l1(cfg: Dict[str, Any]) -> Dict[str, Any]:
     # 子路径（可选路由）——信息行，不参与 ok 门控（路由未发布不代表不健康）。
     entry_base_url = entry_auth.entry_base(cfg)
     if entry_base_url:
-        dash = await entry_auth.probe_dashboard(entry_base_url, timeout=6.0)
+        _entry_slots = entry_auth.entry_slots(cfg)
+        _slot_auth = _entry_slots[0].get("auth") if _entry_slots else None
+        dash = await entry_auth.probe_dashboard(
+            entry_base_url, timeout=6.0, auth=_slot_auth
+        )
         avail = dash.get("available")
         if avail is True:
             _detail = "可用（%s）" % (dash.get("url") or entry_base_url + "/dashboard")
