@@ -8,6 +8,7 @@ import {
   parseManagerIdentities,
   type ChatContextUsageLike,
 } from "../../lib/chatContext";
+import { workerDisplayName } from "../../lib/workerDisplayName";
 
 export interface ChatContextUsage extends ChatContextUsageLike {
   status: string;
@@ -73,7 +74,7 @@ export async function listRoomAgentIdentities(
       if (w.matrixUserID && !seen.has(w.matrixUserID)) {
         seen.set(w.matrixUserID, {
           id: w.matrixUserID,
-          name: w.workerName || w.name,
+          name: workerDisplayName(w),
           kind: "worker",
         });
       }

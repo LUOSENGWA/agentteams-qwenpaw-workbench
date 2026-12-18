@@ -6,6 +6,7 @@
 - 头像实现加固：只改当前登录用户（human）的 Matrix profile（非 Worker/Manager）；`/matrix/upload` 增加 `purpose=avatar` 服务端校验（≤2MB、PNG/JPEG/WebP/GIF、魔数）；前端共享 profile 缓存/去重请求，切账号/登录/导入后自动刷新。
 - 安全（登录线 beta4 合入）：凭据落盘加密（复用 QwenPaw 宿主 secret_store，`ENC:` 密文；config.json 与 accounts.json 的密码/token 不再明文）；换 Matrix 用户/切账号/L2 时清旧共享 controller_token / console_session，清 controller 能力缓存与前端数据缓存。
 - 宿主左侧导航名称由「团队工作台」改为「AT工作台」（`registerRoutes`/`menu.add` label；插件卡片此前已是 AgentTeams / AT工作台）。
+- Agent 展示名（Dashboard #287）：Worker 树透传 `workerName`/`identity`；前端 `workerDisplayName()` 优先显式名、其次解析 IDENTITY.md `Name:`、最后 CR 名；已接入 Worker 详情/团队树/Worker 会话/首页新任务/命令面板/上下文面板。
 - 版本 0.5.2-beta1；本分支不含 beta9 的其余功能（秘书任务工具/KB/产物等留未来分支）。
 
 

@@ -28,6 +28,7 @@ import type * as ReactNS from "react";
 
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
+import { workerDisplayName } from "../lib/workerDisplayName";
 import {
   deleteWorker,
   fetchNodeVersion,
@@ -173,6 +174,7 @@ export default function WorkerDetailPane({
 }) {
   const t = useThemeColors();
   const tr = useT();
+  const displayName = workerDisplayName(worker) || worker.name;
   const obj = useAvatarUrl(avatarUrl);
   const l1 = !!hasToken;
   const deniedHint = resourceControlDeniedHint(tr);
@@ -350,7 +352,7 @@ export default function WorkerDetailPane({
       try {
         await postController(`/workers/${encodeURIComponent(worker.name)}/${action}`);
         antd.message.success(
-          action === "wake" ? tr("{name} 已唤醒", { name: worker.name }) : tr("{name} 已休眠", { name: worker.name }),
+          action === "wake" ? tr("{name} 已唤醒", { name: displayName }) : tr("{name} 已休眠", { name: displayName }),
         );
         // 唤醒/休眠 = Worker 运行态变更 → 失效缓存（同旧 WorkerManage）。
         invalidateTags(["teams", "admin"]);
@@ -369,7 +371,7 @@ export default function WorkerDetailPane({
   //（控制器 reconcile 拉起），UI 无需特殊分支。
   const handleRestart = React.useCallback(() => {
     antd.Modal.confirm({
-      title: tr("重启 Worker {name}？", { name: worker.name }),
+      title: tr("重启 Worker {name}？", { name: displayName }),
       content: tr("停止并重新启动容器：运行中的进程重新读配置；进行中的任务会被中断。"),
       okText: tr("重启"),
       cancelText: tr("取消"),
@@ -377,7 +379,7 @@ export default function WorkerDetailPane({
         setActing("restart");
         try {
           await restartWorker(worker.name);
-          antd.message.success(tr("{name} 重启中", { name: worker.name }));
+          antd.message.success(tr("{name} 重启中", { name: displayName }));
           // 重启 = Worker 运行态变更 → 失效缓存（同唤醒/休眠）。
           invalidateTags(["teams", "admin"]);
           void onRefreshAdmin?.();
@@ -396,7 +398,7 @@ export default function WorkerDetailPane({
     setActing("ensureReady");
     try {
       await ensureWorkerReadyWithFallback(worker.name);
-      antd.message.success(tr("已请求拉起 {name}", { name: worker.name }));
+      antd.message.success(tr("已请求拉起 {name}", { name: displayName }));
       // 运行态变更 → 失效缓存 + 刷新（同唤醒/休眠）。
       invalidateTags(["teams", "admin"]);
       void onRefreshAdmin?.();
@@ -418,7 +420,7 @@ export default function WorkerDetailPane({
   // requestJson 已拼成 "HTTP 409: …"）→ 原样透出，不自行改写语义。
   const confirmDelete = React.useCallback(() => {
     antd.Modal.confirm({
-      title: tr("删除 Worker {name}", { name: worker.name }),
+      title: tr("删除 Worker {name}", { name: displayName }),
       okText: tr("删除"),
       cancelText: tr("取消"),
       okButtonProps: { danger: true },
@@ -433,7 +435,7 @@ export default function WorkerDetailPane({
       onOk: async () => {
         try {
           await deleteWorker(worker.name);
-          antd.message.success(tr("Worker {name} 已删除", { name: worker.name }));
+          antd.message.success(tr("Worker {name} 已删除", { name: displayName }));
           invalidateTags(["teams", "admin", "workers-status"]);
           void onRefreshAdmin?.(true, true);
           onDeleted?.();
@@ -456,7 +458,7 @@ export default function WorkerDetailPane({
             src={obj}
             style={{ flexShrink: 0, fontSize: 14 }}
           >
-            {worker.name ? worker.name.slice(0, 1) : "?"}
+            {displayName ? displayName.slice(0, 1) : "?"}
           </antd.Avatar>
           <span
             style={{
@@ -476,7 +478,7 @@ export default function WorkerDetailPane({
                 minWidth: 0,
               }}
             >
-              {worker.name}
+              {displayName}
             </span>
             <SessionDot state={sessionState} />
           </span>

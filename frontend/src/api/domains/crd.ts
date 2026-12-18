@@ -42,6 +42,9 @@ export interface WorkerInfo {
    * 稳定身份：name（CR 名，恒有）+ workerName（显示名，若有）——
    * 禁止按列表位置关联行。 */
   workerName?: string;
+  /** WorkerResponse.identity（IDENTITY.md 原文；Dashboard #287）：展示名优先
+   *  workerName，其次解析 identity 的 Name:，最后回落 name（见 lib/workerDisplayName）。 */
+  identity?: string;
   phase: string;
   state: string;
   model: string;
