@@ -9,6 +9,7 @@ import {
   conditionalValue,
 } from "../../requestCache";
 import { lruReadThrough, lruClear } from "../../cache/memoryLru";
+import { notifyMatrixProfileChanged } from "../../lib/matrixProfileEvents";
 
 interface SelfCheckItem {
   name: string;
@@ -467,6 +468,7 @@ export async function activateWorkbenchAccount(id: string): Promise<{
   if (r && r.ok !== false && r.switched !== false) {
     clearAll();
     lruClear();
+    notifyMatrixProfileChanged();
   }
   return r;
 }
@@ -633,6 +635,7 @@ export async function importFullConfig(
   // CRD 条目全部作废）。
   clearAll();
   lruClear();
+  notifyMatrixProfileChanged();
   return r;
 }
 

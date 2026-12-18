@@ -3,6 +3,7 @@
 - Based on the login line (dual LAN/WAN entry, multiple accounts, v4 encrypted backup, L2 hidden admin surfaces, TeamSection hooks fix).
 - AgentTeams 1.3.0 alignment: entry admin password rotation + LAN HTTPS; Worker/Manager Harness health report & probe; task files/traces (task inspection drawer); chat context usage/compact/cancel.
 - Dashboard gaps: personal avatar (upload → Matrix profile avatar_url, shown in header/account card).
+- Avatar hardening: only the signed-in human's Matrix profile is changed (not Worker/Manager); `/matrix/upload` now validates `purpose=avatar` (≤2MB, PNG/JPEG/WebP/GIF, magic bytes); the frontend shares a profile cache (request de-dup) and refreshes after account switch/login/import.
 - Security (login line beta4 merged): credentials encrypted at rest via QwenPaw host `secret_store` (`ENC:` ciphertext; no plaintext passwords/tokens in config.json or accounts.json); stale shared `controller_token`/`console_session` cleared on Matrix user/account switch or L2 identity, with controller-auth and frontend data caches cleared.
 - The host left-navigation label is renamed from "团队工作台" to "AT工作台" (`registerRoutes`/`menu.add` label; the plugin card was already AgentTeams / AT工作台).
 - Version 0.5.2-beta1; this branch excludes the remaining beta9 features (secretary task tool/KB/artifacts etc. stay on the future branch).
