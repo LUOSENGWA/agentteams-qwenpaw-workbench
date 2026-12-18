@@ -11,6 +11,7 @@ import {
 } from "./icons";
 import { useSettingsTabCore } from "./SettingsTabCore";
 import ProfileAvatarEditor from "./ProfileAvatarEditor";
+import { rootCertificateInfo } from "../lib/entryTls";
 import {
   AddrAuthEditor,
   ConnRow,
@@ -1012,6 +1013,36 @@ export function SettingsTabView(props: {
                     fp: (entryTlsInfo?.fingerprint || "").slice(0, 16) || "-",
                   })}
                 </div>
+                {(() => {
+                  const rootCert = rootCertificateInfo(
+                    entryTlsInfo,
+                    typeof window !== "undefined" && window.isSecureContext,
+                  );
+                  if (!rootCert) return null;
+                  return (
+                    <div style={{ fontSize: 12, color: t.textSecondary, lineHeight: 1.7 }}>
+                      {rootCert.downloadHref ? (
+                        <a
+                          download="AgentTeams-Root-CA.crt"
+                          href={rootCert.downloadHref}
+                        >
+                          {tr("下载根证书")}
+                        </a>
+                      ) : null}
+                      <details style={{ marginTop: 4 }}>
+                        <summary style={{ cursor: "pointer" }}>
+                          {tr("核对根证书指纹")}
+                        </summary>
+                        <div style={{ wordBreak: "break-all" }}>
+                          SHA-256 {rootCert.fingerprint}
+                        </div>
+                        <div>
+                          {tr("仅在可信设备上安装；请先与部署主机核对指纹，信任根证书会影响设备上的其他连接。")}
+                        </div>
+                      </details>
+                    </div>
+                  );
+                })()}
                 <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                   <antd.Input
                     placeholder={tr("入口 IP（如 192.168.1.10）")}

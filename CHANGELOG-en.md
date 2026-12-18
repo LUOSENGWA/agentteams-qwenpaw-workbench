@@ -1,3 +1,9 @@
+## 0.5.2-beta9.383 (2026-12-18): LAN entry certificate root fingerprint and download (Dashboard #387)
+
+- When the entry LAN HTTPS certificate is locally self-signed, the settings page shows the root certificate fingerprint and offers a `.crt` download. It is rendered only in a secure context and when the server reports a generated certificate, so an insecure entry cannot spoof trust information.
+- If the root certificate is missing, the fingerprint is still shown without a download link. This does not change certificate issuance or upload flows.
+- Tests: tsc; `node --test tests/*.test.mts` **268/268**; new `entry-tls.test.mts` covers secure context, generated flag, fingerprint, and data URL; i18n `DICT=4330 missing=0 duplicate=0`; default vitest gate; vite build.
+
 ## 0.5.2-beta9.382 (2026-12-18): Compact context usage + one late-snapshot retry (Dashboard #380/#390)
 
 - Dashboard #390: used/window token counts now render in compact K/M form (up to 1/2 decimals), percentages keep one decimal, and very low ratios show `<0.1%`. When status is `unavailable` but a valid window is present, the panel shows the `0 / window · 0%` summary instead of repeating the no-sample hint.

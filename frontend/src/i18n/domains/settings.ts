@@ -319,6 +319,11 @@ export const settingsDict: Record<string, { en: string }> = {
   "入口 IP（如 192.168.1.10）": { en: "Entry IP (e.g. 192.168.1.10)" },
   "入口 LAN HTTPS 证书": { en: "Entry LAN HTTPS certificate" },
   "入口 LAN HTTPS 证书已应用": { en: "Entry LAN HTTPS certificate applied" },
+  "下载根证书": { en: "Download root certificate" },
+  "核对根证书指纹": { en: "Verify root certificate fingerprint" },
+  "仅在可信设备上安装；请先与部署主机核对指纹，信任根证书会影响设备上的其他连接。": {
+    en: "Install only on trusted devices; compare this fingerprint with the deployment host first — trusting the root certificate affects other connections on the device.",
+  },
   "入口管理员与 HTTPS": { en: "Entry administrator & HTTPS" },
   "应用证书": { en: "Apply certificate" },
   "当前密码": { en: "Current password" },
