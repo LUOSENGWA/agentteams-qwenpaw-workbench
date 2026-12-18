@@ -1,3 +1,9 @@
+## 0.5.2-beta9.352 (2026-12-18): /api/v1/me 401 now distinguishes "address auth overrides Bearer" from "identity rejected"
+
+- Entry `/api/v1/me` 401 is now classified: (1) gateway auth rejected (`GET /_matrix/client/versions` also 401) → that slot's auth credentials; (2) the slot has Basic/API key auth (per-slot address auth overrides Authorization per A8b) → Controller never receives the Matrix Bearer; tells the deployment to pass Authorization through on `/api` or drop that slot's address auth; (3) otherwise "Controller rejected the Matrix identity (401)".
+- `/controller-auth` gains an `authOverride` flag so the settings status no longer reports "gateway credential replaced Bearer" as "Matrix identity not accepted by Controller".
+- Verified: when a slot's Basic auth works for `/_matrix` (200) but `/api/v1/me` returns 401 (Basic overrides Bearer), the new diagnostic identifies it; the same token over the LAN slot gets `/me` 200.
+
 ## 0.5.2-beta9.351 (2026-12-18): login failure diagnostics (gateway vs account) + stale identity cleanup + single-entry/legacy exclusivity + accounts & servers rework
 
 - Login diagnostics: on entry login 401/403, probe `GET /_matrix/client/versions` with the same candidate and headers — gateway-level rejection (Caddy Basic etc.) is now reported separately from Matrix account/password errors ("entry gateway auth rejected — check that slot's auth credentials, not the Matrix account"; "entry requires gateway auth but this slot uses service-native auth"; "Matrix account or password incorrect").

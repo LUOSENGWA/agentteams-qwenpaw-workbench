@@ -1,3 +1,9 @@
+## 0.5.2-beta9.352（2026-12-18）：/api/v1/me 401 也分清「地址认证覆盖 Bearer」与「身份被拒」
+
+- 入口 `/api/v1/me` 返回 401 时再分类：①网关认证被拒（`GET /_matrix/client/versions` 同样 401）→ 该槽认证凭据问题；②该槽配了 Basic/API Key（A8b 每槽地址认证会覆盖 Authorization）→ Controller 收不到 Matrix Bearer，提示该部署的 `/api` 路由需透传 Authorization 或取消该槽地址认证；③其余才报「Matrix 身份被 Controller 拒绝（401）」。
+- `/controller-auth` 探测补 `authOverride` 标记：设置页状态文案不再把「网关凭据替换了 Bearer」误报成「Matrix 身份未被 Controller 接受」。
+- 实测：某槽 Basic 认证通过（`/_matrix` 能 200）但 `/api/v1/me` 401（Authorization 被 Basic 覆盖）时，能给出该定位；同一 token 走 LAN 槽 `/me` 200。
+
 ## 0.5.2-beta9.351（2026-12-18）：登录失败诊断分清网关/账号 + 旧身份清理 + 统一入口与旧多地址二选一 + 账号与服务器重做
 
 - 登录诊断：入口登录 401/403 时用同候选 + 同请求头探测 `GET /_matrix/client/versions`——网关层拒绝（Caddy Basic 等）与 Matrix 账号密码错误分开报：「入口网关认证被拒（该槽的 Basic/API Key 凭据无效，不是 Matrix 账号密码问题）」/「入口要求网关认证但该槽是服务自身认证」/「管理员账号或密码不正确」。

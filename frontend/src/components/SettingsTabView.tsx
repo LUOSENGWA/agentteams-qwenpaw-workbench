@@ -249,7 +249,9 @@ export function SettingsTabView(props: {
               : authState === "unreachable"
                 ? tr("Controller 连接失败")
                 : authState === "matrix_invalid"
-                  ? tr("Matrix 身份未被 Controller 接受")
+                  ? controllerAuth?.authOverride
+                    ? tr("入口地址的认证覆盖了 Bearer（Controller 收到网关凭据，401）")
+                    : tr("Matrix 身份未被 Controller 接受")
                   : authState === "none"
                     ? tr("未登录 Matrix：Controller 管理面不可用")
                     : tr("Controller 认证检测中…");

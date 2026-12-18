@@ -324,6 +324,17 @@ async def _probe_uncached(cfg: Dict[str, Any]) -> Dict[str, Any]:
             break
         if resp.status_code in _DENIED_STATUSES:
             payload.update({"state": "matrix_invalid", "reachable": True})
+            # 该地址配了覆盖凭据（Basic/API Key）时，401 更可能是 Authorization
+            # 被网关凭据替换、Controller 收不到 Matrix Bearer（A8b：地址认证
+            # 覆盖 Authorization）——给前端一个可区分的标记，不误报成「身份被拒」。
+            try:
+                from .config_entries import auth_for_url  # noqa: PLC0415
+
+                _override = auth_for_url(cfg.get("controller_urls"), base)
+            except Exception:  # noqa: BLE001 - 判定失败不影响主状态
+                _override = None
+            if _override:
+                payload["authOverride"] = True
             break
         # 其他状态（5xx/网关异常）：换下一地址再判；全败=unreachable。
         payload["detail"] = f"HTTP {resp.status_code}"

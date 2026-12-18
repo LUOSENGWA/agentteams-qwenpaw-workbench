@@ -310,6 +310,9 @@ export const settingsDict: Record<string, { en: string }> = {
   },
   "账号名称已更新": { en: "Account label updated" },
   "账号添加地址模式": { en: "Address mode for the added account" },
+  "入口地址的认证覆盖了 Bearer（Controller 收到网关凭据，401）": {
+    en: "The entry address auth replaced the Bearer header (Controller received the gateway credential, 401)",
+  },
   "管理账号": { en: "Manage accounts" },
   "尚未保存账号": { en: "No saved account yet" },
   "暂无已保存账号（保存当前入口配置后会自动生成一条）": {
