@@ -201,7 +201,7 @@ export default function WorkerDetailPane({
   // 会话弹窗（WorkerChatsModal）：关闭即卸载 WorkerChats。
   const [chatsOpen, setChatsOpen] = React.useState(false);
   // Worker 头像：Controller 共享存储（A→B）为第一优先；未设置时回退 Matrix
-  // 成员头像。canControl（L1）才显示更换入口，与后端 admin 校验一致。
+  // 成员头像。canManage（L1 或 L2 自有团队）才显示更换入口，与后端作用域校验一致。
   const [avatarOpen, setAvatarOpen] = React.useState(false);
   const [avatarRevision, setAvatarRevision] = React.useState(0);
   const [customAvatarSrc, setCustomAvatarSrc] = React.useState("");
@@ -573,7 +573,7 @@ export default function WorkerDetailPane({
           >
             {tr(ROLE_BADGE[worker.role as keyof typeof ROLE_BADGE] ?? "?")}
           </span>
-          {canControl ? (
+          {canManage ? (
             <WbTooltip title={tr("更换头像")}>
               <antd.Button
                 size="small"

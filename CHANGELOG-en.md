@@ -1,3 +1,7 @@
+## 0.5.2-beta9.374 (2026-12-18): L2 team owners can edit Workers in their teams
+
+- The workbench Worker-avatar entry is now gated by `canManage` (L1 or an L2 team they own) instead of L1-only `canControl`, matching the Controller's new L2 scoped check; an L2 user's own avatar continues through the Matrix profile.
+- AgentTeams `feat/worker-avatar-shared` @ `59c86403c`: an L2 human may change only Workers inside their accessible teams; out-of-scope Workers return 404; L1 admins remain unrestricted; team leaders, Workers and read-only L3 humans cannot write. The live integration branch cherry-picked both avatar commits and was rolled to `extperm-20261227-avatar`.
 ## 0.5.2-beta9.373 (2026-12-18): shared Worker avatars (A→B)
 
 - Upstream AgentTeams branch `feat/worker-avatar-shared` (based on main `bc66b6bd5`, commit `4818bd799`): adds `GET/PUT /api/v1/workers/{name}/avatar`; the Controller stores the image in shared OSS (`agentteams-config/avatars/workers/<name>`) and, using the Worker's own Matrix token, uploads the media and sets the profile avatar_url. Writes are Controller-admin only; reads follow Worker read scope; Matrix failure still stores the image and returns `matrixSynced:false` / `matrixError`.

@@ -1,3 +1,7 @@
+## 0.5.2-beta9.374（2026-12-18）：L2 团队所有者可改自有团队 Worker 头像
+
+- 工作台 Worker 头像入口门控从 L1-only `canControl` 改为 `canManage`（L1 或 L2 自有团队），与 Controller 新的 L2 作用域校验对齐；L2 的本人头像继续走 Matrix profile。
+- AgentTeams `feat/worker-avatar-shared` @ `59c86403c`：L2 human 只能改自己 accessibleTeams 内 Worker 的头像，越权 Worker 返回 404；L1 admin 不受限；team leader/worker/L3 不可写。live 集成分支已 cherry-pick 两个头像提交并换装 `extperm-20261227-avatar`。
 ## 0.5.2-beta9.373（2026-12-18）：Worker 头像共享（A→B）
 
 - 上游 AgentTeams 分支 `feat/worker-avatar-shared`（基于 main `bc66b6bd5`，commit `4818bd799`）：新增 `GET/PUT /api/v1/workers/{name}/avatar`；Controller 共享 OSS 存储（`agentteams-config/avatars/workers/<name>`）+ 用 Worker 自己的 Matrix token 上传媒体并写 profile avatar_url；写入仅 Controller admin，读取沿用 Worker 读权限；Matrix 同步失败仍保留图片并返回 `matrixSynced:false` / `matrixError`。
