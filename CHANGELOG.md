@@ -1,3 +1,10 @@
+## 0.5.2-beta9.378（2026-12-18）：Worker/团队列表统一使用共享头像
+
+- 新增共享 Worker 头像读取 hook：优先 Controller 共享存储，未设置时回退 Matrix profile；Manage 团队列表（团队图标=Leader 头像）、成员行与 Worker 详情头部同源，避免头像更新后 Matrix 同步/房间刷新前出现两个不同头像。
+- Worker 头像保存时广播失效事件，列表与详情立即重读同一共享头像；按 Worker 名缓存并去重请求，读取失败保持 Matrix/首字母回退。
+- 说明：团队目前没有独立头像字段；团队行头像表示 Leader 的 Worker 头像，设置 Leader 头像即可更新团队图标。
+- 测试：tsc；i18n 缺 0 重 0；node 260/260；vitest 门（task-handoff-retry 8/8、a11y 13/13）；build；QP002 浏览器 mock 验证团队行、成员行与详情头像字节一致（共享头像 fixture）、0 pageerror。
+
 ## 0.5.2-beta9.377（2026-12-18）：失败首轮任务派发的恢复入口（AgentTeams #1958 / Dashboard #402）
 
 - 任务详情 Sheet / 任务巡检抽屉新增失败首轮 handoff 提示：主任务 `pending` 且任务资源返回 `task.notifications.handoff.status=failed` 时展示错误；仅在控制器为管理员/所属 Manager 发放 `retryNativeId` 时显示「重新派发原任务」。

@@ -34,6 +34,7 @@ import {
   shouldShowEnsureReady,
 } from "../api/domains/lifecycle";
 import { useAvatarUrl } from "../useAvatar";
+import { useSharedWorkerAvatar } from "../useWorkerAvatar";
 import { invalidateTags } from "../requestCache";
 import {
   PRIMARY,
@@ -72,20 +73,24 @@ const ABNORMAL_PHASES = new Set(["Failed", "Error"]);
 /** Worker/Leader 头像（mxc → host.fetch blob；加载中/失败 = 首字母兜底）。 */
 function MgAvatar({
   url,
+  workerName,
   name,
   icon,
   size = 28,
 }: {
   url?: string;
+  /** Worker whose shared Controller avatar should take priority over Matrix. */
+  workerName?: string;
   name: string;
   icon?: ReactNS.ReactNode;
   size?: number;
 }) {
+  const shared = useSharedWorkerAvatar(workerName);
   const obj = useAvatarUrl(url);
   return (
     <antd.Avatar
       size={size}
-      src={obj}
+      src={shared || obj}
       icon={icon}
       style={{ flexShrink: 0, fontSize: Math.round(size * 0.4) }}
     >
@@ -252,6 +257,7 @@ function TeamListPane({
                         ? roomAvatars.get(row.leader.mxid)?.avatar_url
                         : undefined
                     }
+                    workerName={row.leader?.worker_name}
                     name={row.leader ? workerDisplayName(row.leader) : row.name}
                     icon={row.leader ? undefined : <TeamIcon size={14} />}
                     size={30}
@@ -691,7 +697,12 @@ function TeamTopologyPane({
                 e.currentTarget.style.background = "transparent";
               }}
             >
-              <MgAvatar url={roomAvatars.get(w.mxid)?.avatar_url} name={workerDisplayName(w)} size={30} />
+              <MgAvatar
+                url={roomAvatars.get(w.mxid)?.avatar_url}
+                workerName={w.worker_name}
+                name={workerDisplayName(w)}
+                size={30}
+              />
               <span
                 style={{
                   fontWeight: w.role === "leader" ? 700 : 400,

@@ -1,3 +1,10 @@
+## 0.5.2-beta9.378 (2026-12-18): Unified Worker/team avatars from the shared source
+
+- Added a shared Worker avatar hook that prefers the Controller shared store and falls back to the Matrix profile. Manage team rows (team icon = Leader avatar), member rows, and the Worker detail header now read the same source, removing the two-different-avatars window while Matrix profile sync / room refresh catches up.
+- Saving a Worker avatar broadcasts an invalidation event so lists and detail immediately re-read the same shared image; per-Worker caching and request de-duplication avoid duplicate loads, with Matrix/initial fallback on failure.
+- Note: teams have no separate avatar field today; the team row shows the Leader's Worker avatar, so updating the Leader's avatar updates the team icon.
+- Tests: tsc; i18n 0 missing / 0 duplicate; node 260/260; vitest gates (task-handoff-retry 8/8, a11y 13/13); build; a QP002 browser mock confirmed the team row, member row and detail header render identical shared-avatar bytes and produced 0 page errors.
+
 ## 0.5.2-beta9.377 (2026-12-18): Failed first task handoff recovery (AgentTeams #1958 / Dashboard #402)
 
 - The task detail sheet / task inspection drawer now surfaces a failed first handoff: when a main task is `pending` and the task resource returns `task.notifications.handoff.status=failed`, the error is shown; the "Re-dispatch original task" action appears only when the controller issues a `retryNativeId` to an operator in the recovery scope.
