@@ -4,6 +4,7 @@
 - AgentTeams 1.3.0 对齐：入口管理员密码轮换 + LAN HTTPS；Worker/Manager Harness 健康报告与探测；任务文件/Trace（任务巡检抽屉）；聊天上下文用量/压缩/取消。
 - Dashboard 缺口：个人头像（上传 → Matrix profile avatar_url，头部/账号卡显示）。
 - 安全（登录线 beta4 合入）：凭据落盘加密（复用 QwenPaw 宿主 secret_store，`ENC:` 密文；config.json 与 accounts.json 的密码/token 不再明文）；换 Matrix 用户/切账号/L2 时清旧共享 controller_token / console_session，清 controller 能力缓存与前端数据缓存。
+- 宿主左侧导航名称由「团队工作台」改为「AT工作台」（`registerRoutes`/`menu.add` label；插件卡片此前已是 AgentTeams / AT工作台）。
 - 版本 0.5.2-beta1；本分支不含 beta9 的其余功能（秘书任务工具/KB/产物等留未来分支）。
 
 
