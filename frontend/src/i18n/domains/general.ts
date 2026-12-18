@@ -45,6 +45,12 @@ export const generalDict: Record<string, { en: string }> = {
   "生效：": { en: "Effective:" },
   // ── QwenPaw host linkage (paw.chat) ──
   "问本机助手": { en: "Ask local assistant" },
+  "AgentTeams 会话": { en: "AgentTeams chat" },
+  "创建 AgentTeams 分组并打开秘书会话": {
+    en: "Create an AgentTeams group and open the secretary chat",
+  },
+  "已准备 AgentTeams 会话分组": { en: "AgentTeams chat group is ready" },
+  "创建 AgentTeams 会话失败": { en: "Failed to create AgentTeams chat" },
   "QwenPaw 宿主联动：调用本机 Agent 查询团队/项目/任务状态": {
     en: "QwenPaw host linkage: ask the local Agent for team/project/task status",
   },

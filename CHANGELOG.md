@@ -1,3 +1,9 @@
+## 0.5.2-beta9.338（2026-12-18）：首页「AgentTeams 会话」快捷入口
+
+- 首页快捷操作新增「AgentTeams 会话」：经 QwenPaw 宿主 API 创建/复用自定义分组 `AgentTeams` 和普通 console chat `AgentTeams 秘书`（固定 session_id `agentteams-secretary`），然后打开该 chat。
+- 使用普通 console chat 而非 PawApp app-owned chat（后者主侧栏默认隐藏）；chat 的 `user_id` 取当前 console 会话，找不到时回落 `default`。
+- 该入口只创建/复用分组与会话，不自动改 Agent 工具开关；工具仍需在 QwenPaw Agent 工具面板启用。新增 i18n 4 键。
+
 ## 0.5.2-beta9.337（2026-12-18）：状态工具复用 teams/sync 缓存（T-15 效率首项）
 
 - `agentteams_qwenpaw_workbench_status` 在缓存新鲜（60s、同用户）时直接复用 teams/sync 的 rooms/worker_tree 数据，不再每次自己打一整轮 Matrix /sync + direct_rooms；缓存无效/过期时仍走原一次性同步。

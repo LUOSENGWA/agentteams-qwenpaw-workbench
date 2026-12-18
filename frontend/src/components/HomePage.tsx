@@ -49,6 +49,7 @@ import { ApprovalsCard } from "./HomePageApprovals";
 import { SglangCard } from "./HomePageSglang";
 import { NewTaskWizard } from "./HomePageNewTask";
 import { TeamAssistantModal } from "./TeamAssistantModal";
+import { ensureAgentTeamsChatGroup } from "../lib/agentTeamsChatGroup";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -543,6 +544,27 @@ function HomePage(props: HomePageProps) {
             desc={tr("QwenPaw 宿主联动：调用本机 Agent 查询团队/项目/任务状态")}
             testId="home-quick-assistant"
             onClick={() => setAssistantOpen(true)}
+          />
+          <QuickBtn
+            icon={<MessageIcon size={20} />}
+            label={tr("AgentTeams 会话")}
+            desc={tr("创建 AgentTeams 分组并打开秘书会话")}
+            testId="home-quick-agentteams-chat"
+            onClick={() => {
+              void (async () => {
+                try {
+                  const result = await ensureAgentTeamsChatGroup();
+                  antd.message.success(tr("已准备 AgentTeams 会话分组"));
+                  window.location.assign(`/chat/${encodeURIComponent(result.chatId)}`);
+                } catch (e) {
+                  antd.message.error(
+                    `${tr("创建 AgentTeams 会话失败")}: ${
+                      e instanceof Error ? e.message : String(e)
+                    }`,
+                  );
+                }
+              })();
+            }}
           />
         </div>
       </div>

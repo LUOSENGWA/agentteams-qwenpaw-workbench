@@ -1,3 +1,9 @@
+## 0.5.2-beta9.338 (2026-12-18): Home "AgentTeams chat" quick action
+
+- Home quick actions adds “AgentTeams chat”: via QwenPaw host APIs, create/reuse custom group `AgentTeams` and ordinary console chat `AgentTeams 秘书` (fixed session_id `agentteams-secretary`), then open that chat.
+- Uses an ordinary console chat rather than a PawApp app-owned chat (the latter is hidden from the main sidebar by default); the chat `user_id` is taken from an existing console chat, falling back to `default`.
+- The action only ensures the group/chat; it does not change Agent tool toggles. Four i18n keys are added.
+
 ## 0.5.2-beta9.337 (2026-12-18): status tool reuses teams/sync cache (T-15 efficiency item 1)
 
 - `agentteams_qwenpaw_workbench_status` now reuses fresh (60s, same user) teams/sync rooms/worker_tree data instead of running a full Matrix /sync + direct_rooms on every call; falls back to the one-shot sync when the cache is absent/stale.
