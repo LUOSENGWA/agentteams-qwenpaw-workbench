@@ -283,6 +283,9 @@ export interface ControllerAuthStatus {
   legacy: boolean;
   reachable: boolean;
   detail?: string;
+  /** /me 401/403 时该 Controller 地址带覆盖凭据（Basic/API Key 替换了
+   * Authorization，Controller 收不到 Matrix Bearer）——区别于真的身份被拒。 */
+  authOverride?: boolean;
 }
 
 /** Controller 能力探测（设置页/登录后各拉一次；不做前端缓存——

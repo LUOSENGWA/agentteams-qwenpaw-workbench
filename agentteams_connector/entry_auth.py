@@ -231,6 +231,34 @@ async def probe_me(
             last_error = f"{type(exc).__name__}: {exc}"
             continue
         if resp.status_code == 401:
+            # 分类：网关认证（versions 401）/ 地址认证覆盖了 Bearer / 真的
+            # 身份被 Controller 拒绝。A8b 语义下每槽地址认证会覆盖
+            # Authorization——若该槽配了 Basic/API Key，Controller 收到的
+            # 是网关凭据而不是 Matrix Bearer → /me 401（实测：WAN Caddy
+            # Basic + Bearer 同请求只能带一个 Authorization）。
+            if await _slot_gateway_denied(candidate, headers, timeout):
+                return {
+                    "ok": False,
+                    "base": candidate.rstrip("/"),
+                    "error": _gateway_auth_error(candidate.rstrip("/"), auth),
+                    "reason": "gateway_auth",
+                }
+            if auth and str((auth or {}).get("type") or "none").lower() in (
+                "basic",
+                "bearer",
+            ):
+                return {
+                    "ok": False,
+                    "base": candidate.rstrip("/"),
+                    "error": (
+                        "入口地址的每槽认证覆盖了 Authorization，Controller 收不到 "
+                        "Matrix Bearer（/api/v1/me 401）——该地址的网关认证与 "
+                        "Controller Bearer 不能同用一条 Authorization 头：请让该"
+                        "部署的 /api 路由透传 Authorization（不要用 Basic 拦 /api），"
+                        "或取消该槽的地址认证；Matrix 登录本身不受影响"
+                    ),
+                    "reason": "slot_auth_overrides_bearer",
+                }
             return {
                 "ok": False,
                 "base": candidate.rstrip("/"),
