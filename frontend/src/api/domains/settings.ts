@@ -135,6 +135,14 @@ export function entryUrl(e: AddressEntry | undefined | null): string {
   return (e.url || "").trim();
 }
 
+/** 统一入口每槽鉴权（对齐鸿蒙 App A8b）：none=服务自身认证；basic/bearer 覆盖。 */
+export type EntryAuthWire = {
+  type: "basic" | "bearer" | "none" | string;
+  username?: string;
+  password?: string;
+  token?: string;
+};
+
 export interface WorkbenchConfig {
   matrix_homeservers: AddressEntry[];
   controller_urls: AddressEntry[];
@@ -196,6 +204,9 @@ export interface WorkbenchConfig {
     gateway_admin_urls?: string[];
     sglang_urls?: string[];
     admin_password?: "saved" | "none" | string;
+    // 统一入口每槽鉴权存在态（对齐鸿蒙 A8b）。
+    entry_auth_lan?: "saved" | "username-only" | "none" | string;
+    entry_auth_wan?: "saved" | "username-only" | "none" | string;
   };
  // 控制台特效安抚（默认开；false=启用动画）。
  // 保留为兼容键（console_effects 三档取代；
@@ -214,6 +225,18 @@ export interface WorkbenchConfig {
   controllerTokenSource?: string;
   // 地址手动固定档（auto=自动切换[默认] / lan=固定内网 / wan=固定外网）。
   address_mode?: "auto" | "lan" | "wan";
+  // ── D41 单一入口（AgentTeams entry）────────────────────────
+  // 一个入口地址 + 一个 Matrix 账号；controller/matrix/模型地址由入口
+  // 自动派生（同一 origin）。旧多地址配置 config_schema=legacy 时
+  // entry_url 为空、entry_suggested 给出只读迁移建议。
+  entry_url?: string;
+  // 外网入口 + 每槽鉴权（对齐鸿蒙 A8/A8b）：entry_url=内网槽，此为外网槽。
+  entry_url_wan?: string;
+  entry_auth_lan?: EntryAuthWire | null;
+  entry_auth_wan?: EntryAuthWire | null;
+  config_schema?: "single" | "legacy" | string;
+  legacy_migrated?: boolean;
+  entry_suggested?: string;
 }
 
 // 登录态/凭据健康（后端纯进程内状态，零外发请求）。
@@ -260,6 +283,9 @@ export interface ControllerAuthStatus {
   legacy: boolean;
   reachable: boolean;
   detail?: string;
+  /** /me 401/403 时该 Controller 地址带覆盖凭据（Basic/API Key 替换了
+   * Authorization，Controller 收不到 Matrix Bearer）——区别于真的身份被拒。 */
+  authOverride?: boolean;
 }
 
 /** Controller 能力探测（设置页/登录后各拉一次；不做前端缓存——
@@ -336,6 +362,142 @@ export async function verifyAdmin(body: {
   // 验证通过会持久化凭据/建 Console 会话 → auth-status 三态可能翻转。
   invalidateTags(["auth-status"]);
   return r;
+}
+
+/** D41 单一入口验证结果（登录 + GET {entry}/api/v1/me 的 L1 判定）。 */
+export interface VerifyEntryResult {
+  ok: boolean;
+  mode?: "entry" | string;
+  base?: string;
+  user_id?: string;
+  permissionLevel?: number;
+  admin?: boolean;
+  state?: "matrix_l1" | "matrix_scoped" | "unknown" | string;
+  error?: string | null;
+  note?: string;
+  /** 统一入口 /dashboard 子路径探测（Core ≥1.2.8）：available=null = 不可达/未知。 */
+  dashboard?: { url?: string; available?: boolean | null; status?: number } | null;
+}
+
+/** D41 单一入口验证（草稿值可未保存；密码 "***"/省略 = 用已存值）。
+ * 后端流程：入口 Matrix 登录换 token → /api/v1/me 读 permissionLevel；
+ * 不落盘（保存走 PUT /config，保存后后端自动登录并回传 entry_auth）。 */
+export async function verifyEntry(body: {
+  entry_url?: string;
+  entry_url_wan?: string;
+  entry_auth_lan?: EntryAuthWire | null;
+  entry_auth_wan?: EntryAuthWire | null;
+  address_mode?: "auto" | "lan" | "wan" | string;
+  admin_username?: string;
+  admin_password?: string;
+}): Promise<VerifyEntryResult> {
+  return (await requestJson("/agentteams-proxy/config/verify-entry", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })) as VerifyEntryResult;
+}
+
+/** 账号档案（多账号切换，对齐鸿蒙 App A2；秘密字段 GET 回 ***）。 */
+export interface AccountItem {
+  id: string;
+  label?: string;
+  server_key?: string;
+  entry_url?: string;
+  entry_url_wan?: string;
+  entry_auth_lan?: EntryAuthWire | null;
+  entry_auth_wan?: EntryAuthWire | null;
+  address_mode?: string;
+  admin_username?: string;
+  admin_password?: string;
+  updated_at?: string;
+}
+export interface AccountsResponse {
+  current: string;
+  accounts: AccountItem[];
+  added?: string;
+}
+
+export async function getAccounts(): Promise<AccountsResponse> {
+  return (await requestJson("/agentteams-proxy/accounts")) as AccountsResponse;
+}
+
+/** 添加账号（先用账密做入口登录校验；activate=true 时添加后直接切换）。 */
+export async function addWorkbenchAccount(body: {
+  label?: string;
+  entry_url?: string;
+  entry_url_wan?: string;
+  entry_auth_lan?: EntryAuthWire | null;
+  entry_auth_wan?: EntryAuthWire | null;
+  address_mode?: string;
+  admin_username: string;
+  admin_password: string;
+  activate?: boolean;
+}): Promise<AccountsResponse> {
+  invalidateTags(["auth-status"]);
+  return (await requestJson("/agentteams-proxy/accounts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })) as AccountsResponse;
+}
+
+/** 切换到指定账号（先验证 → 写 config + 自动登录 + 清缓存）。 */
+export async function activateWorkbenchAccount(id: string): Promise<{
+  ok?: boolean;
+  switched?: boolean;
+  error?: string;
+  current?: string;
+  accounts?: AccountsResponse;
+  login?: { ok?: boolean; error?: string | null };
+}> {
+  invalidateTags(["auth-status"]);
+  const r = (await requestJson(
+    `/agentteams-proxy/accounts/${encodeURIComponent(id)}/activate`,
+    { method: "POST" },
+  )) as {
+    ok?: boolean;
+    switched?: boolean;
+    error?: string;
+    current?: string;
+    accounts?: AccountsResponse;
+  };
+  // 切账号成功 → 清全部数据面读缓存（防上一账号的列表/工作流/产物串号；
+  // 服务端已清聚合缓存，前端 TTL 缓存同样必须清）。
+  if (r && r.ok !== false && r.switched !== false) {
+    clearAll();
+    lruClear();
+  }
+  return r;
+}
+
+/** 改账号档案（label / 密码；改密码先验证新密码可登录）。 */
+export async function updateWorkbenchAccount(
+  id: string,
+  patch: { label?: string; admin_password?: string },
+): Promise<{ ok?: boolean; error?: string; accounts?: AccountsResponse }> {
+  invalidateTags(["auth-status"]);
+  return (await requestJson(
+    `/agentteams-proxy/accounts/${encodeURIComponent(id)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    },
+  )) as { ok?: boolean; error?: string; accounts?: AccountsResponse };
+}
+
+export async function deleteWorkbenchAccount(id: string): Promise<{
+  removed?: boolean;
+  reason?: string;
+  current?: string;
+  accounts?: AccountsResponse;
+}> {
+  invalidateTags(["auth-status"]);
+  return (await requestJson(
+    `/agentteams-proxy/accounts/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+  )) as { removed?: boolean; accounts?: AccountsResponse };
 }
 
 /** 连通性测试结构化诊断（点击展开详情）——
@@ -431,17 +593,15 @@ export async function testAddresses(
   })) as ConfigTestResponse;
 }
 
-/** 完整配置导出（含明文凭据）——用户自己的
- * 备份用途（换环境/装包后 10 秒还原）。返回落盘同形的完整配置对象，原文
- * JSON 化即可复制保存；与 GET /config 的脱敏输出（展示面）区分。
- * 注意：返回含凭据——只可保存到可信位置。
- * 需 exportPassword（门密码，X-Export-Password 头）——宿主鉴权可关 + 8088
- * 绑 0.0.0.0 时防匿名局域网 dump 整集群凭据（P0）。 */
+/** 完整配置导出（v4 自包含密文信封；每次导出单独设密码）。
+ * 需本次导出密码（≥8 位，X-AT-Export-Password 头）；返回
+ * {v:4, alg:"AES-256-GCM", salt, iter, wrappedKey, iv, ct}——明文凭据
+ * 不进响应。导入同一信封时必须输入同一密码。 */
 export async function exportFullConfig(
-  exportPassword?: string,
+  exportPassword: string,
 ): Promise<Record<string, unknown>> {
   const headers: Record<string, string> = {};
-  if (exportPassword) headers["X-Export-Password"] = exportPassword;
+  if (exportPassword) headers["X-AT-Export-Password"] = exportPassword;
   return (await requestJson(
     "/agentteams-proxy/config/export",
     { headers },
@@ -459,10 +619,10 @@ interface ConfigImportResult {
 }
 export async function importFullConfig(
   config: unknown,
-  exportPassword?: string,
+  exportPassword: string,
 ): Promise<ConfigImportResult> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (exportPassword) headers["X-Export-Password"] = exportPassword;
+  if (exportPassword) headers["X-AT-Export-Password"] = exportPassword;
   const r = (await requestJson("/agentteams-proxy/config/import", {
     method: "POST",
     headers,
@@ -476,45 +636,4 @@ export async function importFullConfig(
   return r;
 }
 
-/** 完整备份门密码状态（是否已设）。60s 缓存（状态类低频；
- * set/clearExportPassword 成功后失效同 tag）。 */
-interface ExportPasswordStatus {
-  has_password: boolean;
-}
-export function exportPasswordStatus(): Promise<ExportPasswordStatus> {
-  return cachedRequest(
-    "export-password-status",
-    60_000,
-    () =>
-      requestJson(
-        "/agentteams-proxy/config/export-password-status",
-      ) as Promise<ExportPasswordStatus>,
-    { tags: ["export-password"] },
-  );
-}
 
-/** 设置/修改完整备份门密码（≥8 位）。 */
-export async function setExportPassword(
-  password: string,
-): Promise<{ ok: boolean; has_password: boolean }> {
-  const r = (await requestJson("/agentteams-proxy/config/export-password", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ password }),
-  })) as { ok: boolean; has_password: boolean };
-  invalidateTags(["export-password"]);
-  return r;
-}
-
-/** 清除完整备份门密码。 */
-export async function clearExportPassword(): Promise<{
-  ok: boolean;
-  has_password: boolean;
-}> {
-  const r = (await requestJson(
-    "/agentteams-proxy/config/export-password",
-    { method: "DELETE" },
-  )) as { ok: boolean; has_password: boolean };
-  invalidateTags(["export-password"]);
-  return r;
-}

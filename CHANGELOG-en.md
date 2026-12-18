@@ -1,3 +1,54 @@
+## 0.5.2-beta1 (login line: unified entry, multi-account, single-entry sign-in, security hardening · 2026-12-18)
+
+This branch is based on 0.5.1 main and contains only the unified-entry / login work (AgentTeams 1.2.8–1.2.9+ and 1.3.0 alignment lives on a separate branch). The plugin is renamed **AgentTeams Workbench** (Chinese **AT工作台**; the QwenPaw host displays **AgentTeams**).
+
+**Unified entry and login**
+- Single entry (D41): one entry URL + one L1 Matrix admin account; Controller / Matrix / model addresses are derived from the entry; legacy multi-address settings move to "Advanced / compatibility" and stay readable/editable; clearing the entry reverts.
+- LAN + WAN dual entry addresses (Harmony A8): `entry_url` / `entry_url_wan`; address mode `auto` / `lan` / `wan` (auto prefers the healthy cached address; fixed modes use only their slot and do not fall back).
+- Per-slot auth (Harmony A8b): `entry_auth_lan` / `entry_auth_wan` = `none` / `basic` / `bearer`; derived entries are `{url, auth}`, used as Authorization override when dialing; secrets stay locally and are redacted as `***` in GET.
+- Single-entry login cleanup: legacy Controller token / Higress Console credentials are ignored in single-entry mode; the Console password path of `/config/verify-admin` is rejected; legacy fields are kept on disk.
+- Multiple accounts and servers (Harmony A2): save / switch accounts and servers, a separate "Add account & server" dialog, rename, change password (after verification), current account cannot be removed; switching validates first and rolls back on failure.
+- After a switch the settings page repopulates the current account and server info (entry slots, address mode, per-slot auth, Matrix account, password placeholder) and the "Accounts & servers" header.
+- Each account caches its last successful Matrix session; switching reuses it when it still matches the username (`sessionReused:true`, no password login), otherwise signs in once (the old double login that could trigger Matrix 429 is removed).
+- Login failures are classified: gateway auth failure, per-slot auth overriding Bearer (`/api/v1/me` 401), Matrix credentials, Matrix 429 rate limit (with `retry_after` and retry time); `verify-entry` reuses a still-valid session.
+- Tests: backend `pytest tests/` 821 passed; frontend node tests 10/10; a11y 13/13; tsc; i18n missing=0 dup=0; build.
+
+**export/import uses a per-export encrypted v4 envelope (aligned with the Harmony App); L2 hides admin entries**
+
+- Full backup export/import (aligned with the Harmony App): the export dialog asks for a per-export password (≥8 chars + confirmation) and the backend returns a self-contained v4 encrypted envelope (AES-256-GCM; PBKDF2-SHA256 100k iterations derives a KEK that wraps a random CEK; plaintext credentials never appear in the response and the password is never stored). Import asks for the same password, decrypts, validates, backs up the current config and overwrites; wrong password / tampering / legacy plaintext return readable 400 errors.
+- Removed the persistent "full backup password" chain (export_key.json, `/config/export-password*`); the settings page no longer shows the password status/set/clear UI or the "set a backup password first" prompt. The export dialog asks for a password before showing the encrypted result; the import dialog asks for the password set at export. Standalone (`local`) mode uses the same WebCrypto v4 envelope.
+- L2/L3: no more "this Matrix account is L2/L3…" / admin-feature notice or prompt; the Manage page hides L1-only domains (CRD management / People / Cluster logs+audit), and deep links to those domains fall back to Team management.
+- Tests: backend `pytest tests/` 821 passed (backup/audit tests migrated to v4 envelopes + roundtrip/wrong password/tampering/legacy plaintext/removed endpoints); frontend node 12/12; a11y 13/13; tsc; i18n missing=0 dup=0; build.
+
+**fix hooks-order crash when opening Manage (TeamSection early return before a useMemo)**
+
+- On the Manage "Team" page, when the column count changed (narrow→wide) the `variant="right"` branch returned early and skipped the following `mgrDetailPane` useMemo → React #300 (page error). The early return now sits after the useMemo.
+- L2/L3 can open Manage again; CRD/People/Cluster remain hidden behind the L1 gate.
+
+**credentials encrypted at rest + identity/L2 credential hygiene (Harmony security parity)**
+
+- Encryption at rest (reuses QwenPaw host `secret_store`: keyring / 0600 master key → Fernet, ciphertext carries `ENC:`): config.json `admin_password`/`controller_token`/`console_session`/`matrix.access_token`, `entry_auth_*` and address-entry auth `password`/`token`; accounts.json `admin_password`/`matrix_access_token`. Transparent decryption on read; legacy plaintext still loads and is encrypted on the next write; `ENC:` is idempotent.
+- Identity hygiene: on single-entry Matrix user change (GET /controller-auth auto-login, PUT /config, account switch) or when /me reports a non-L1 identity, the stale shared `controller_token`/`console_session` are cleared; account switch also clears controller-auth and frontend data caches, so L2 no longer inherits stale L1 admin credentials.
+- Imports still reject `***` placeholders; v4 encrypted export/import is unaffected (uses the decrypted in-memory config).
+- Tests: backend 824 passed (new `tests/test_secret_fields.py` with 3 cases covering encrypted config/accounts, self-heal decryption and hygiene cleanup); frontend node 12/12; tsc; i18n; build.
+
+**host sidebar label renamed to AT工作台**
+
+- The QwenPaw left navigation entry (`registerRoutes` label + `menu.add` label) is renamed from "团队工作台" to "AT工作台"; the plugin card/host display name was already AgentTeams / AT工作台.
+- The alignment branch 0.5.2-beta1 includes this change as well.
+
+- **Full verification after consolidating 0.5.2-beta1**: backend `pytest tests/` 825 passed; frontend node 12/12; a11y 13/13; tsc; i18n missing=0 dup=0; build.
+
+## 0.5.2-alpha.1 (D41 single-entry settings: one entry URL + one L1 admin account · 2026-11-17)
+
+AgentTeams now converges to a single entry (Higress exposes one address: `/api` → Controller, `/_matrix` → Matrix, `/v1` → model gateway; Console is not public). Settings collapse from multiple addresses/credentials to **one entry URL + one admin account**; all other addresses are derived.
+
+- Settings: 3 fields (entry URL / L1 admin account / admin password); "Save and verify entry" saves + auto-signs-in + confirms L1 via `GET /api/v1/me`; "Test connection" validates drafts without persisting
+- Backend config: new `entry_url` (`config_schema`: single/legacy); derives `controller_urls`/`matrix_homeservers` from the entry origin; legacy multi-address fields stay readable and are not deleted; first migration records `legacy_migrated` (clearing the entry rolls back)
+- Single-account session: the admin account is the L1 Matrix account; after saving, the plugin logs in via `POST /_matrix/client/v3/login`, stores `matrix.*` (redacted, never returned to the frontend); legacy controller_token / console_session remain available under Advanced
+- Frontend: legacy multi-address/credentials moved into a collapsed "Advanced / compatibility" section; single-entry draft validation is a pure function with a node test
+- Tests: new backend `tests/test_single_entry_config.py` and `tests/test_entry_auth.py`; frontend `tsc --noEmit`, `vite build`, `node --test tests/entryDraft.test.mts`
+
 ## 0.5.1 (first stable release: chat parity finish · provider/model pairing · pre-release audit cleanup · 2026-11-17)
 
 First stable release, leaving the `0.5.0-beta` line: packages the `0.5.0-beta.17.2`–`17.6` chat line, enforced provider/model pairing on every write path, and the full pre-release audit cleanup. Per-version details live in the `beta.17.x` entries below; release notes in `方案与设计/工作台插件/release/RELEASE-v0.5.1.md`.
@@ -48,6 +99,7 @@ See `方案与设计/工作台插件/release/RELEASE-v0.5.0-beta.17.md` for the 
 - Removed the remaining real LAN example address from a source comment (`httpUrl.ts`), replaced with `192.168.x.x`; release artifact contains no internal IPs/credentials.
 
 **Tests**: tsc 0 · build 0; pytest 738 (16.142 baseline).
+
 ## 0.5.0-beta.16.143 (sensitive scan/docs close-out · 2026-11-08)
 
 **Security/docs**
@@ -55,6 +107,7 @@ See `方案与设计/工作台插件/release/RELEASE-v0.5.0-beta.17.md` for the 
 - README current branch updated to `release/16.69` (16.142→16.143); beta.17 release notes remain DRAFT pending acceptance.
 
 **Tests**: pytest 738 · tsc 0 · build 0.
+
 ## 0.5.0-beta.16.142 (Coding CLI voice model · 2026-11-08)
 
 **Added**
@@ -64,6 +117,7 @@ See `方案与设计/工作台插件/release/RELEASE-v0.5.0-beta.17.md` for the 
   - Helper text distinguishes it from the vision/image sections.
 
 **Tests**: pytest 738 passed · tsc 0 · build 0.
+
 ## 0.5.0-beta.16.141 (global file search · 2026-11-08)
 
 **Added**
@@ -74,6 +128,7 @@ See `方案与设计/工作台插件/release/RELEASE-v0.5.0-beta.17.md` for the 
 - Unavailable endpoint (404/403/501) degrades to "global search unavailable" while the current-directory filter keeps working.
 
 **Tests**: tsc 0 · build 0.
+
 ## 0.5.0-beta.16.140 (file detail card rounding · 2026-11-08)
 
 **Styles**
@@ -81,6 +136,7 @@ See `方案与设计/工作台插件/release/RELEASE-v0.5.0-beta.17.md` for the 
 - Adapts to light/dark tokens; the three file views and detail-pane layout are unchanged.
 
 **Tests**: tsc 0 · build 0.
+
 ## 0.5.0-beta.16.139 (cluster controller card · 2026-11-08)
 
 **Added**
@@ -88,6 +144,7 @@ See `方案与设计/工作台插件/release/RELEASE-v0.5.0-beta.17.md` for the 
 - 401/403 hides the card; a single endpoint failure only renders "—" for that cell; a `dev` version is labelled "image has no injected version".
 
 **Tests**: tsc 0 · build 0.
+
 ## 0.5.0-beta.16.138 (file tree highlight fix · 2026-11-08)
 
 **Fixes**
@@ -96,6 +153,7 @@ See `方案与设计/工作台插件/release/RELEASE-v0.5.0-beta.17.md` for the 
 - Blank-click handling moved to the page root; clicks inside the detail pane (`aside`) do not clear the list state.
 
 **Tests**: tsc 0 · build 0.
+
 ## 0.5.0-beta.16.137 (files close-out · team settings UI · module/bridge install · 2026-11-08)
 
 **Files**
@@ -132,6 +190,7 @@ Chinese version: [CHANGELOG.md](CHANGELOG.md)
 - `RoomChatTurnParts.tsx` extracts TurnHeader/date separators/unread line shared with the message group header.
 
 **Tests**: pytest 738 · vitest 394 · `tsc` 0 · build 0.
+
 ## 0.5.0-beta.16.134 (thinking fold / files batch 2 / checkpoints / sync triggers · 2026-11-07)
 
 **Added**
@@ -141,6 +200,7 @@ Chinese version: [CHANGELOG.md](CHANGELOG.md)
 - Sync: host `watchfiles` on `files/**` (2 s debounce), agent-turn-end trigger, ≤10 s shutdown flush of small files, `sync_paused` switch (API + UI); priority manual > agent_stop > watch > timer.
 
 **Tests**: pytest 738 · vitest 373 · `tsc` 0 · build 0.
+
 ## 0.5.0-beta.16.133 (chat DB / file DnD / media viewer / sync backpressure / manage dots / tracing / voice · 2026-11-07)
 
 **Added**
@@ -156,6 +216,7 @@ Chinese version: [CHANGELOG.md](CHANGELOG.md)
 - `clampPan` normalizes -0; failed chat writes no longer pollute the in-memory window.
 
 **Tests**: pytest 728 · vitest 314 · `tsc` 0 · build 0.
+
 ## 0.5.0-beta.16.132 (mark-read 422 fix · 2026-11-07)
 
 **Fixed**
@@ -163,6 +224,7 @@ Chinese version: [CHANGELOG.md](CHANGELOG.md)
 - Keeps 16.131's default `Content-Type: application/json` for other POSTs.
 
 **Tests**: pytest 681 · vitest 222 · build 0.
+
 ## 0.5.0-beta.16.130 (#1544/#1545 adaptation · 2026-11-07)
 
 **Added/adapted**
@@ -173,6 +235,7 @@ Chinese version: [CHANGELOG.md](CHANGELOG.md)
 - sync/status callers unchanged (same five fields, backed by #1545 metadata).
 
 **Tests**: pytest 680 · vitest 219 · `tsc` 0 · build 0.
+
 ## 0.5.0-beta.16.129 (dual-address slot fix · 2026-11-07)
 
 **Fixed**
@@ -180,6 +243,7 @@ Chinese version: [CHANGELOG.md](CHANGELOG.md)
 - Per-slot credential inheritance is unchanged (`***` still reuses the stored secret); no position shifting.
 
 **Tests**: pytest 672 · vitest 213 · build 0.
+
 ## 0.5.0-beta.16.127 (address scheme detection · 2026-11-07)
 
 **Fixed**
@@ -190,6 +254,7 @@ Chinese version: [CHANGELOG.md](CHANGELOG.md)
 **Rationale**: browser HTTPS-first (Chrome/Edge/Firefox), curl `--proto-default https`, and nginx's 400 when plaintext hits a TLS port. Probe results are cached per host:port for 10 minutes.
 
 **Tests**: pytest 9 (new scheme resolver) + vitest 213 + `tsc` 0 + build 0.
+
 ## 0.5.0-beta.16.126 (R4 static a11y gate · 2026-11-07)
 
 **Added**
@@ -197,6 +262,7 @@ Chinese version: [CHANGELOG.md](CHANGELOG.md)
 - Fixes on key pages: workflow board (BoardView / blocks / panels), file section (FilesSection), worker detail (WorkerDetailPane) and the sync settings dialog now carry aria-labels and keyboard reachability.
 
 **Tests**: vitest 211 passed · `tsc --noEmit` clean · `npm run build` clean.
+
 ## 0.5.0-beta.16.125 (fix module-updates crash · 2026-11-07)
 
 **Fixed**
@@ -205,6 +271,7 @@ Chinese version: [CHANGELOG.md](CHANGELOG.md)
 - `moduleEntryVersions()` also accepts object-shaped versions; regression tests use the real beta payload (object modules + object versions + bundle pluginId).
 
 **Tests**: vitest 198 passed · `tsc --noEmit` clean · `npm run build` clean.
+
 ## 0.5.0-beta.16.124 (Millforge workbench refactor · 2026-11-07)
 
 **Changed**
@@ -214,6 +281,7 @@ Chinese version: [CHANGELOG.md](CHANGELOG.md)
 - Removed the unmounted `CrdManage.tsx` and the `ModuleUpdatesPanel` forwarding shell; the CRD create-team section and row action are unchanged.
 
 **Tests**: vitest 195 passed · `tsc --noEmit` clean · `npm run build` clean.
+
 ## 0.5.0-beta.16.123 (2026-11-07 · upload queue / tree batch)
 
 **Added**

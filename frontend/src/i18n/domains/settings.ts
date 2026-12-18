@@ -35,12 +35,6 @@ export const settingsDict: Record<string, { en: string }> = {
   "备份与恢复": { en: "Backup & Restore" },
   "导出配置（含凭据）": { en: "Export config (with credentials)" },
   "导入配置（含凭据）": { en: "Import config (with credentials)" },
-  "导出含密码/token 的完整配置 JSON，存到安全位置；换环境/重装插件后粘贴回来导入即快速还原，不必重填。导入前会先自动备份当前配置。注意：此导出含明文凭据，勿粘贴到公开渠道。": {
-    en: "Exports the full config JSON including passwords/tokens — keep it in secure storage. After switching environments or reinstalling the plugin, paste it back and import to restore in seconds, no re-entry. Import auto-backs up the current config first. Note: this export contains plaintext credentials — never paste it into public channels.",
-  },
-  "以下为含明文凭据的完整配置——请只保存到可信位置。": {
-    en: "The config below contains plaintext credentials — keep it in trusted storage only.",
-  },
   "已复制到剪贴板": { en: "Copied to clipboard" },
   "请先粘贴配置 JSON": { en: "Paste the config JSON first" },
   "配置已导入（同步已自动重启）": {
@@ -49,41 +43,12 @@ export const settingsDict: Record<string, { en: string }> = {
   "配置已导入（建议刷新页面确认生效）": {
     en: "Config imported (refresh the page to confirm it took effect)",
   },
-  "粘贴「导出配置（含凭据）」得到的 JSON 全文。导入会校验并先自动备份当前配置，再覆盖。": {
-    en: "Paste the full JSON from 'Export config (with credentials)'. Import validates it and auto-backs up the current config before overwriting.",
-  },
   "导入": { en: "Import" },
   // 完整备份门密码（P0：宿主鉴权可关 + 8088 绑 0.0.0.0 → 防匿名局域网 dump 凭据）
-  "完整备份密码": { en: "Backup password" },
-  "已设置": { en: "Set" },
-  "未设置（导出/导入暂不可用）": {
-    en: "Not set (export/import unavailable)",
-  },
-  "设置密码": { en: "Set password" },
-  "修改密码": { en: "Change password" },
-  "清除密码": { en: "Clear password" },
-  "设置完整备份密码": { en: "Set backup password" },
-  "输入完整备份密码": { en: "Enter backup password" },
-  "新密码（至少 8 位）": { en: "New password (at least 8 characters)" },
-  "再次输入新密码": { en: "Re-enter new password" },
   "两次输入的密码不一致": {
     en: "The two passwords do not match",
   },
-  "完整备份密码已设置": { en: "Backup password set" },
-  "完整备份密码已清除（导出/导入将重新要求先设置）": {
-    en: "Backup password cleared (export/import will require setting it again)",
-  },
   "清除失败": { en: "Failed to clear" },
-  "请先设置完整备份密码（见下方「备份与恢复」）": {
-    en: "Please set a backup password first (see 'Backup & Restore' below)",
-  },
-  "读取备份密码状态失败": {
-    en: "Failed to read backup password status",
-  },
-  "请输入完整备份密码": { en: "Please enter the backup password" },
-  "备份密码保护「含凭据导出/导入」通道（本机 8088 若可被局域网访问，防匿名 dump 整集群凭据）。密码仅存哈希、不出现在备份文件里；设置一次即可，导出/导入时输入。": {
-    en: "The backup password protects the 'export/import with credentials' channel (guards against anonymous LAN dumping of cluster credentials if this host's 8088 is reachable). Only a hash is stored — it never appears in the backup file. Set it once; enter it when exporting/importing.",
-  },
   // 登录态/凭据失效横幅
   "Matrix 登录已失效": { en: "Matrix login expired" },
   "你的 Matrix 访问令牌已被服务器拒绝（通常是密码修改、设备被移除或管理员重置）。@提到我、通知与任务状态更新不可用——请重新登录后恢复。": {
@@ -218,4 +183,139 @@ export const settingsDict: Record<string, { en: string }> = {
   "Tracing 是 Dashboard 的能力，插件只做跳转；未配置 Dashboard 地址时「打开 Tracing」按钮隐藏。": {
     en: "Tracing lives in the Dashboard — this plugin only links to it. The \"Open Tracing\" button is hidden until a Dashboard URL is configured.",
   },
+  // ── D41 单一入口（entry_url + 一个 Matrix 账号）──
+  "AgentTeams 单一入口": { en: "AgentTeams single entry" },
+  "一个地址 + 一个 Matrix 账号：内外网同一入口，Controller / Matrix / 模型地址由入口自动派生": {
+    en: "One URL + one Matrix account: the same entry inside and outside, Controller / Matrix / model addresses are derived from it",
+  },
+  "AgentTeams 入口地址": { en: "AgentTeams entry URL" },
+  "http://127.0.0.1:18080 或 https://agentteams.example.com（内外网同一入口）": {
+    en: "http://127.0.0.1:18080 or https://agentteams.example.com (same entry for LAN/WAN)",
+  },
+  "Matrix 账号": { en: "Matrix account" },
+  "Matrix 账号（通常 admin）": { en: "Matrix account (usually admin)" },
+  "已保存 · 留空保持不变": { en: "Saved · leave blank to keep" },
+  "保存并验证入口": { en: "Save and verify entry" },
+  "测试连接": { en: "Test connection" },
+  "当前身份：{uid}": { en: "Current identity: {uid}" },
+  "尚未登录": { en: "Not signed in" },
+  "入口连接成功（{state}）": { en: "Entry connected ({state})" },
+  "入口连接成功：{base} · {state}（等级 {level}）": {
+    en: "Entry connected: {base} · {state} (level {level})",
+  },
+  "入口连接失败": { en: "Entry connection failed" },
+  "入口连接失败：{err}": { en: "Entry connection failed: {err}" },
+  "Dashboard 可用：{url}（已自动填入，保存前可修改）": {
+    en: "Dashboard available: {url} (auto-filled; adjust before saving)",
+  },
+  "该入口未启用 /dashboard（可手动填写 Dashboard 地址）": {
+    en: "This entry does not expose /dashboard (set the Dashboard URL manually)",
+  },
+  "只读账号": { en: "Read-only account" },
+  "Matrix L1": { en: "Matrix L1" },
+  "检测到旧多地址配置（尚未迁移）。若你的部署已升级为单一入口，可填入建议地址并保存完成迁移：": {
+    en: "Legacy multi-address config detected (not migrated). If the deployment now has a single entry, fill in the suggested URL and save to migrate:",
+  },
+  "填入": { en: "Fill in" },
+  "高级 / 兼容配置（旧多地址、Controller token、Higress Console、SGLang、Matrix 手工登录）": {
+    en: "Advanced / compatibility (legacy multi-address, Controller token, Higress Console, SGLang, manual Matrix login)",
+  },
+  "单入口连接成功（{state}）": { en: "Single entry connected ({state})" },
+  "配置已保存，但入口登录失败：{err}": {
+    en: "Config saved, but entry login failed: {err}",
+  },
+  "请填写 AgentTeams 入口地址": { en: "Enter the AgentTeams entry URL" },
+  "请填写 Matrix 账号": { en: "Enter the Matrix account" },
+  "请填写 Matrix 密码": { en: "Enter the Matrix password" },
+  "入口地址不能包含空格（示例 http://agentteams.example.com）": {
+    en: "The entry URL must not contain spaces (e.g. http://agentteams.example.com)",
+  },
+  "入口地址仅支持 http/https": { en: "The entry URL only supports http/https" },
+  "AgentTeams 内网入口地址": { en: "AgentTeams LAN entry URL" },
+  "http://127.0.0.1:18080 或 https://agentteams.example.com（内网入口，至少填一个）": {
+    en: "http://127.0.0.1:18080 or https://agentteams.example.com (LAN entry; fill at least one)",
+  },
+  "AgentTeams 外网入口地址（可选）": { en: "AgentTeams WAN entry URL (optional)" },
+  "AgentTeams 外网入口地址": { en: "AgentTeams WAN entry URL" },
+  "https://agentteams.example.com（外网入口，可留空）": {
+    en: "https://agentteams.example.com (WAN entry; optional)",
+  },
+  "内外网选择策略（入口双槽）": { en: "LAN/WAN selection policy (entry slots)" },
+  "自动：优先可用/健康缓存地址，内外网双槽均尝试；固定内网/固定外网：只用对应槽，失败不自动切换。": {
+    en: "Auto: prefer the known-healthy address and try both LAN and WAN slots; fixed LAN/WAN: use that slot only and fail without switching.",
+  },
+  "请填写 AgentTeams 入口地址（内网或外网至少一个）": {
+    en: "Enter the AgentTeams entry URL (LAN or WAN, at least one)",
+  },
+  "账号与服务器": { en: "Accounts & servers" },
+  "账号名称": { en: "Account label" },
+  "与入口账号不一致": { en: "does not match the entry account" },
+  "其他服务器": { en: "Another server" },
+  "切换失败": { en: "Switch failed" },
+  "切换账号": { en: "Switch account" },
+  "同一入口（服务器）下可保存多个账号，切换即重新登录。": {
+    en: "Save multiple accounts under the same entry (server); switching signs in again.",
+  },
+  "地址模式：{mode}": { en: "Address mode: {mode}" },
+  "当前服务器": { en: "Current server" },
+  "当前服务器：{host}（沿用现有入口地址/地址模式/每槽认证）": {
+    en: "Current server: {host} (reuses the existing entry URLs / address mode / per-slot auth)",
+  },
+  "当前账号不能移除，请先切换到其他账号": {
+    en: "The current account cannot be removed; switch to another account first",
+  },
+  "改名": { en: "Rename" },
+  "服务器": { en: "Server" },
+  "未命名服务器": { en: "Unnamed server" },
+  "统一入口已启用：下面的旧多地址（Matrix/Controller/Higress）与旧凭据（Controller token、Higress Console）已忽略；登录与网关管理统一用入口 + 一个 Matrix 账号。清空入口地址保存后可回退旧多地址模式。": {
+    en: "Unified entry is active: the legacy multi-address settings (Matrix/Controller/Higress) and legacy credentials (Controller token, Higress Console) below are ignored; login and gateway management use the entry plus one Matrix account. Clear the entry URL and save to return to legacy multi-address mode.",
+  },
+  "统一入口模式：登录 = 入口 + 一个 Matrix 账号/密码（上方「保存并验证入口」）。旧 Controller token、Higress Console 账号与地址已忽略。": {
+    en: "Unified-entry mode: sign in with the entry plus one Matrix account/password (\"Save and verify entry\" above). Legacy Controller tokens and Higress Console accounts/URLs are ignored.",
+  },
+  "账号名称已更新": { en: "Account label updated" },
+  "账号添加地址模式": { en: "Address mode for the added account" },
+  "添加账号与服务器": { en: "Add account & server" },
+  "在当前服务器或另一台服务器上添加一个 Matrix 账号；添加成功即切换过去（先验证登录，失败不改当前账号）。": {
+    en: "Add a Matrix account on the current server or another server; a successful add switches to it right away (login is verified first, so failures leave the current account unchanged).",
+  },
+  "入口地址的认证覆盖了 Bearer（Controller 收到网关凭据，401）": {
+    en: "The entry address auth replaced the Bearer header (Controller received the gateway credential, 401)",
+  },
+  "管理账号": { en: "Manage accounts" },
+  "尚未保存账号": { en: "No saved account yet" },
+  "暂无已保存账号（保存当前入口配置后会自动生成一条）": {
+    en: "No saved accounts yet (saving the current entry config creates one)",
+  },
+  "切换": { en: "Switch" },
+  "添加账号": { en: "Add account" },
+  "名称（可选）": { en: "Label (optional)" },
+  "内网入口地址": { en: "LAN entry URL" },
+  "外网入口地址（可选）": { en: "WAN entry URL (optional)" },
+  "添加并切换": { en: "Add and switch" },
+  "已切换账号": { en: "Account switched" },
+  "账号已移除": { en: "Account removed" },
+  "账号已添加并切换": { en: "Account added and switched" },
+  "请填写入口地址（内网或外网至少一个）": {
+    en: "Enter an entry URL (LAN or WAN, at least one)",
+  },
+  "请填写管理员账号和密码": { en: "Enter the admin account and password" },
+  "账号已切换，但入口登录失败：{err}": {
+    en: "Account switched, but entry login failed: {err}",
+  },
+  "高级 / 兼容配置（旧多地址、Controller token、SGLang、Matrix 手工登录）": {
+    en: "Advanced / compatibility (legacy multi-address, Controller token, SGLang, manual Matrix login)",
+  },
+  "统一入口模式：登录只需「入口地址 + 一个 Matrix 账号/密码」——入口登录后 Controller 管理面（/api/v1/me）与网关/模型管理（/api/v1/gateway）都直接用这个 Matrix 账号（L1 可管理，L2/L3 只读），无需再填 Higress Console 地址/账号密码。Controller token 仅为旧版 Controller（无 /me 或 /api/v1/gateway）回退保留。": {
+    en: "Unified-entry mode: signing in only needs the entry URL plus one Matrix account/password — after entry login, both the Controller admin API (/api/v1/me) and gateway/model management (/api/v1/gateway) use that same Matrix account (L1 manages, L2/L3 read-only); no Higress Console URL/account/password is required. Controller token is kept only as a fallback for old Controllers (no /me or /api/v1/gateway).",
+  },
+  "为本次导出设置一个密码（至少 8 位）。导出文件是 AES-256-GCM 加密的密文信封；密码不落盘，导入时必须输入同一密码。": { en: "Set a password for this export (at least 8 characters). The exported file is an AES-256-GCM encrypted envelope; the password is not stored and must be entered again to import." },
+  "以下为加密后的配置（AES-256-GCM）；导入时需要输入本次设置的密码。请只保存到可信位置。": { en: "The configuration below is encrypted (AES-256-GCM); importing requires the password set above. Save it only in a trusted place." },
+  "再次输入本次导出密码": { en: "Confirm export password" },
+  "导出密码至少 8 位": { en: "Export password must be at least 8 characters" },
+  "导出时设置本次密码（至少 8 位）——文件为 AES-256-GCM 密文信封（密码不落盘）；导入同一文件时输入该密码即可还原。导入前会先自动备份当前配置。": { en: "Set a password at export (at least 8 characters) — the file is an AES-256-GCM encrypted envelope (password not stored); enter the same password when importing it. The current configuration is backed up before importing." },
+  "导出时设置的密码": { en: "Password set at export" },
+  "本次导出密码（至少 8 位）": { en: "Export password (at least 8 characters)" },
+  "粘贴「导出配置（含凭据）」得到的 v4 密文信封 JSON 全文；导入时输入导出时设置的密码。导入会校验并先自动备份当前配置，再覆盖。": { en: "Paste the v4 encrypted envelope JSON produced by \"Export configuration (with credentials)\"; enter the password set at export. Import validates and backs up the current configuration before overwriting." },
+  "请输入导出时设置的密码": { en: "Enter the password set at export" },
 };

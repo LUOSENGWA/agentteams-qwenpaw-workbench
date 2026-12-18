@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 
 from typing import Any, Dict, List
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import config as config_mod, router as router_mod, selfcheck
+from .. import config as config_mod, export_envelope, router as router_mod, selfcheck
 from .. import controller_auth
 from ..dial_gate import GatedAsyncClient
 from ..router import (
@@ -15,6 +16,7 @@ from ..router import (
     ConfigTestRequest,
     TokenValidationError,
     VerifyAdminRequest,
+    VerifyEntryRequest,
     _address_list,
     _count_gateway_aliases,
     _headers_for,
@@ -26,29 +28,6 @@ from ..router import (
     _validate_config_shape,
     invalidate_data_caches,
 )
-
-
-def _export_gate(request: Request) -> None:
-    """完整备份（含明文凭据）端点 /config/export 与 /config/import 的门。
-
-    安全背景：宿主 QwenPaw 鉴权可被关掉（本地自用常态）且 8088 绑 0.0.0.0，
-    此时「同源本地」前提不成立——匿名局域网请求可 GET 拿到整集群
-    controller_token 等明文凭据（P0）。故完整备份通道用独立门密码保护：
-    客户端须带 X-Export-Password 头，服务端 salted-SHA-256 校验。**未设
-    密码默认拒绝**（secure-by-default：真正关掉洞，而非等用户补设）。
-    脱敏端点 /config（展示面）不受此门影响。
-    """
-    if not config_mod.has_export_password():
-        raise HTTPException(
-            status_code=403,
-            detail="尚未设置完整备份密码——请先在设置里设置，再导出/导入（含凭据）",
-        )
-    provided = request.headers.get("X-Export-Password", "")
-    if not config_mod.verify_export_password(provided):
-        raise HTTPException(
-            status_code=403,
-            detail="完整备份密码错误",
-        )
 
 
 def _scheme_warnings(infos: List[Any]) -> List[str]:
@@ -106,6 +85,18 @@ async def _resolve_config_addresses(data: Any) -> List[str]:
  """
     if not isinstance(data, dict):
         return []
+    warnings: List[str] = []
+    # D41 单入口：entry_url 是单值地址，与四族列表同路径解析协议
+    # （无协议 → https 优先探测；入口派生列表随后由 update_config 生成）。
+    for _entry_key in ("entry_url", "entry_url_wan"):
+        _entry_raw = data.get(_entry_key)
+        if isinstance(_entry_raw, str) and _entry_raw.strip():
+            _entry_entries, _entry_infos = await _resolve_address_entries(
+                [_entry_raw.strip()]
+            )
+            if _entry_entries:
+                data[_entry_key] = config_mod.address_url(_entry_entries[0])
+            warnings.extend(_scheme_warnings(_entry_infos))
     jobs = []
     for key in ("matrix_homeservers", "controller_urls", "gateway_admin_urls"):
         if key in data:
@@ -114,11 +105,10 @@ async def _resolve_config_addresses(data: Any) -> List[str]:
     if isinstance(sglang, dict) and "urls" in sglang:
         jobs.append((sglang, "urls"))
     if not jobs:
-        return []
+        return sorted(set(warnings))
     results = await asyncio.gather(
         *[_resolve_address_entries(container[key]) for container, key in jobs]
     )
-    warnings: List[str] = []
     for (container, key), (resolved, infos) in zip(jobs, results):
         container[key] = resolved
         warnings.extend(_scheme_warnings(infos))
@@ -171,6 +161,18 @@ def build_config_router() -> APIRouter:
             # effective 补 gateway（固定档同源）。
             "gateway": _pick_address(cfg, "gateway"),
         }
+        # 统一入口模式：旧多地址/凭据（Controller token、Higress Console
+        # 会话/地址）一律忽略——不回给前端、不参与判定（文件里的旧值保留，
+        # 清空入口地址后可回退旧模式）。
+        if config_mod.is_single_entry(cfg):
+            out["controller_token"] = ""
+            out["console_session"] = ""
+            out["gateway_admin_url"] = ""
+            out["gateway_admin_urls"] = []
+            out["controllerTokenSource"] = ""
+            out["effective"]["gateway"] = ""
+            if isinstance(out.get("credential_state"), dict):
+                out["credential_state"]["gateway_admin_urls"] = []
         # 持久化诊断——路径/挂载可见性/
         # 上次写盘时间（帮助定位"设置不落盘"的环境问题）。
         out["configPath"] = str(config_mod._CONFIG_PATH)
@@ -187,6 +189,16 @@ def build_config_router() -> APIRouter:
         # 再犯一次无需翻日志）。
         out["config_rev"] = config_mod.config_rev()
         out["config_health"] = config_mod.config_health()
+        # D41 迁移提示：旧多地址配置 → 建议的单一入口（只读、不落盘；
+        # 前端据此提示「检测到旧配置，可填写入口地址迁移」）。
+        out["entry_suggested"] = (
+            ""
+            if (
+                str(cfg.get("entry_url") or "").strip()
+                or str(cfg.get("entry_url_wan") or "").strip()
+            )
+            else config_mod.entry_from_legacy(cfg)
+        )
         out["write_audit"] = list(config_mod._CONFIG_WRITE_AUDIT)
         return out
 
@@ -205,11 +217,12 @@ def build_config_router() -> APIRouter:
         cfg = config_mod.load_config()
         matrix = cfg.get("matrix") or {}
         has_matrix = bool(str(matrix.get("access_token") or "").strip())
+        _single = config_mod.is_single_entry(cfg)
         out: Dict[str, Any] = {
             "matrix_token": ("none" if not has_matrix else _sw.auth_status()),
             "console_session": (
                 "none"
-                if not str(cfg.get("console_session") or "").strip()
+                if _single or not str(cfg.get("console_session") or "").strip()
                 # 跨域共享状态，经 router 模块属性访问（勿改回局部绑定）
                 else ("expired" if router_mod._console_session_expired else "active")
             ),
@@ -232,6 +245,21 @@ def build_config_router() -> APIRouter:
  返回 tokenRequired/admin 等派生字段（token 值永不出现）。
  """
         cfg = config_mod.load_config()
+        # D41 单入口：若还没有 Matrix token 但有管理员账密 → 自动登录
+        # （保存后/重装后首次进入认证页也能直接拿到 L1 能力，用户零手工）。
+        if (
+            str(cfg.get("entry_url") or "").strip()
+            or str(cfg.get("entry_url_wan") or "").strip()
+        ):
+            try:
+                from .. import entry_auth  # noqa: PLC0415 - 避免循环导入
+
+                _session = await entry_auth.ensure_admin_session(cfg)
+                if _session.get("logged_in"):
+                    cfg = config_mod.load_config()
+                    controller_auth.invalidate_controller_auth_cache()
+            except Exception:  # noqa: BLE001 - 自动登录失败按原探测口径报
+                pass
         return await controller_auth.probe_controller_auth(cfg)
 
     @router.put("/config")
@@ -279,6 +307,97 @@ def build_config_router() -> APIRouter:
                 )
         if _gap_msgs:
             raise HTTPException(status_code=400, detail="；".join(_gap_msgs))
+        # ── D41 单入口校验（URL/必填/账号密码）────────────────────
+        # 旧多地址形态（entry_url 为空且未配置）不受影响：老前端/老配置
+        # 走原校验路径。单入口 = 一个入口地址 + 一个 L1 管理员账号，缺一
+        # 不可保存（避免「保存成功但连不上」）。
+        _entry_patch = incoming.get("entry_url")
+        _entry_patch_wan = incoming.get("entry_url_wan")
+        _entry_effective = config_mod.normalize_entry_url(
+            _entry_patch
+            if isinstance(_entry_patch, str)
+            else prev.get("entry_url")
+        )
+        _entry_wan_effective = config_mod.normalize_entry_url(
+            _entry_patch_wan
+            if isinstance(_entry_patch_wan, str)
+            else prev.get("entry_url_wan")
+        )
+        for _slot_label, _slot_url in (
+            ("入口地址", _entry_effective),
+            ("外网入口地址", _entry_wan_effective),
+        ):
+            if not _slot_url:
+                continue
+            if any(ch.isspace() for ch in _slot_url):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"{_slot_label}格式无效：不能包含空格（示例 http://agentteams.example.com）",
+                )
+            if "://" in _slot_url and _slot_url.split("://", 1)[0].lower() not in (
+                "http",
+                "https",
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"{_slot_label}仅支持 http/https 协议",
+                )
+        # 入口每槽鉴权（对齐鸿蒙 A8b）：选了 basic/bearer 但凭据缺失且
+        # 无可继承旧值时 400（避免「保存成功但鉴权恒失败」）。
+        for _slot_name, _slot_label in (("lan", "内网入口"), ("wan", "外网入口")):
+            _auth_key = "entry_auth_" + _slot_name
+            if _auth_key not in incoming:
+                continue
+            _want_auth = incoming.get(_auth_key)
+            _merged_auth = config_mod.merge_entry_auth(
+                prev.get(_auth_key), _want_auth
+            )
+            if (
+                isinstance(_want_auth, dict)
+                and str(_want_auth.get("type") or "").strip().lower()
+                in ("basic", "bearer")
+                and _merged_auth is None
+            ):
+                _kind = (
+                    "Basic 认证"
+                    if str(_want_auth.get("type")).strip().lower() == "basic"
+                    else "API Key"
+                )
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"{_slot_label}认证方式选了{_kind}但凭据未填完整（也没有已存凭据可沿用）——请填完整凭据再保存",
+                )
+        if _entry_effective or _entry_wan_effective:
+            _entry_user = str(
+                incoming.get("admin_username")
+                or prev.get("admin_username")
+                or ""
+            ).strip()
+            if not _entry_user:
+                raise HTTPException(
+                    status_code=400,
+                    detail="单入口模式必须填写管理员账号（L1 管理员）",
+                )
+            _pw_patch = str(incoming.get("admin_password") or "").strip()
+            _has_saved_pw = bool(str(prev.get("admin_password") or "").strip())
+            _prev_user = str(prev.get("admin_username") or "").strip()
+            if (
+                _prev_user
+                and _entry_user != _prev_user
+                and not (_pw_patch and _pw_patch != "***")
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        f"管理员账号已变更（{_prev_user} → {_entry_user}）："
+                        "已保存的密码属于旧账号，请填写新账号的密码"
+                    ),
+                )
+            if not ((_pw_patch and _pw_patch != "***") or _has_saved_pw):
+                raise HTTPException(
+                    status_code=400,
+                    detail="单入口模式必须填写管理员密码（L1 管理员）",
+                )
         # 无协议地址 → merge 前解析协议（https 优先；显式协议不覆盖）——
         # 落盘即解析后的 URL，后续拨号不再被强制 http。放在修订号校验之前：
         # 探测耗时（最长 2×timeout）不得扩大「校验通过→写入」的竞态窗口。
@@ -340,17 +459,72 @@ def build_config_router() -> APIRouter:
             raise HTTPException(
                 status_code=500, detail=f"配置写入失败：{exc}"
             )
+        # ── D41 单入口：保存后自动用管理员账密登录（token 落盘）──
+        # 一个账号即可：Matrix 登录 → /api/v1/me 确认 L1 → Controller 管理面
+        # 直用；失败不 500（保存本身成功，状态回给前端显形）。
+        _entry_auth: Dict[str, Any] | None = None
+        if (
+            str(merged.get("entry_url") or "").strip()
+            or str(merged.get("entry_url_wan") or "").strip()
+        ):
+            from .. import entry_auth  # noqa: PLC0415 - 避免循环导入
+
+            try:
+                _entry_auth = await entry_auth.ensure_admin_session(merged)
+            except Exception as exc:  # noqa: BLE001 - 登录失败不拖累保存
+                _entry_auth = {
+                    "ok": False,
+                    "error": f"{type(exc).__name__}: {exc}",
+                }
+            if _entry_auth.get("logged_in"):
+                merged = config_mod.load_config()
         # 登录身份变更（同 /login 语义）→ 清聚合缓存 + 重启 sync 游标。
         # 只按 user_id 判定——普通保存配置（未换账号）不触发重启。
-        if (prev.get("matrix") or {}).get("user_id") != (
+        _identity_changed = (prev.get("matrix") or {}).get("user_id") != (
             merged.get("matrix") or {}
-        ).get("user_id"):
+        ).get("user_id")
+        if _identity_changed:
             invalidate_data_caches("config.matrix")
             from .. import sync_watcher as _sw  # noqa: PLC0415
 
             await _sw.restart("config.matrix")
+        # 换人/降级卫生（对齐鸿蒙 App）：单入口模式下换 Matrix 用户或 /me 判定
+        # 非 L1（L2/L3 只读）→ 清掉旧共享 controller_token / console_session，
+        # 防止旧 L1 管理凭据被新账号继承。旧多地址形态不受影响。
+        _single_entry_now = bool(
+            str(merged.get("entry_url") or "").strip()
+            or str(merged.get("entry_url_wan") or "").strip()
+        )
+        _perm_level = 0
+        try:
+            _perm_level = int((_entry_auth or {}).get("permissionLevel") or 0)
+        except (TypeError, ValueError):
+            _perm_level = 0
+        if _single_entry_now and (_identity_changed or _perm_level > 1):
+            try:
+                if config_mod.clear_legacy_credentials(
+                    "config.matrix.identity-or-l2"
+                ):
+                    merged = config_mod.load_config()
+            except Exception as exc:  # noqa: BLE001 - 清理失败不拖累保存/登录
+                import logging as _logging
+
+                _logging.getLogger(
+                    "qwenpaw.plugins.agentteams_qwenpaw_workbench"
+                ).warning("stale legacy credential cleanup failed: %s", exc)
         # 地址/token/身份变更 → 能力探测缓存作废（下次请求重新探测 /me）。
         controller_auth.invalidate_controller_auth_cache()
+        # 多账号（对齐鸿蒙 A2）：当前配置同步进账号档案（失败不拖累保存）。
+        try:
+            from .. import accounts_store  # noqa: PLC0415 - 避免循环导入
+
+            accounts_store.upsert_current(merged)
+        except Exception as exc:  # noqa: BLE001
+            import logging as _logging
+
+            _logging.getLogger("qwenpaw.plugins.agentteams_qwenpaw_workbench").warning(
+                "accounts sync failed: %s", exc
+            )
         # 地址探测转后台——保存即时返回
         # （<1s），effective 状态随后自动刷新（前端下次 GET /config 可见）。
         # 旧行为=同步 await 全地址探测（本机实测 ~4.8s，WAN 高延迟下保存
@@ -373,6 +547,9 @@ def build_config_router() -> APIRouter:
             # scheme_unresolved = 探测不到服务，已按 https 保存（安全默认）；
             # 前端据此提示用户「服务只支持 http 时请显式写 http://」。
             _resp["warnings"] = _scheme_warns
+        # D41 单入口登录结果（token 值永不出现；状态给前端显形）。
+        if _entry_auth is not None:
+            _resp["entry_auth"] = _entry_auth
         return _resp
 
     # ── 完整配置备份/恢复 ─────────────────
@@ -382,15 +559,25 @@ def build_config_router() -> APIRouter:
 
     @router.get("/config/export")
     async def config_export(request: Request) -> Dict[str, Any]:
-        """完整配置导出（含明文凭据）。
+        """完整配置导出（v4 自包含密文信封；每次导出单独设密码）。
 
- 需 X-Export-Password 门密码（_export_gate）——宿主鉴权可关 + 8088
- 绑 0.0.0.0 时防匿名局域网 dump 整集群凭据（P0）。面向用户自己的备份
- 用途：输出即落盘同形的完整配置对象，原样复制保存；换环境/装包/配置
- 丢失后贴回 /config/import 即还原。
+ 需 X-AT-Export-Password 头（≥8 位；仅本次导出使用、不落盘）。返回
+ {v:4, alg:"AES-256-GCM", salt, iter, wrappedKey, iv, ct} 密文信封；
+ 明文凭据不出现在响应里。导入须输入同一密码（与鸿蒙 App 导出口径一致）。
  """
-        _export_gate(request)
-        return config_mod.load_config()
+        password = request.headers.get("X-AT-Export-Password", "")
+        if len(password) < export_envelope.EXPORT_PW_MIN_LEN:
+            raise HTTPException(
+                status_code=400,
+                detail=f"请输入本次导出密码（至少 {export_envelope.EXPORT_PW_MIN_LEN} 位）",
+            )
+        try:
+            return export_envelope.build_envelope(
+                password,
+                json.dumps(config_mod.load_config(), ensure_ascii=False),
+            )
+        except export_envelope.ExportEnvelopeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     @router.post("/config/import")
     async def config_import(request: Request) -> Dict[str, Any]:
@@ -406,11 +593,31 @@ def build_config_router() -> APIRouter:
  返回 restart: "none"=已 live 生效（同步自动重启）/ "page"=建议刷新
  workbench 页面确认生效。
  """
-        _export_gate(request)
+        password = request.headers.get("X-AT-Export-Password", "")
+        if len(password) < export_envelope.EXPORT_PW_MIN_LEN:
+            raise HTTPException(
+                status_code=400,
+                detail=f"请输入导出时设置的密码（至少 {export_envelope.EXPORT_PW_MIN_LEN} 位）",
+            )
         try:
-            data = await request.json()
+            raw = await request.json()
         except Exception:  # noqa: BLE001
             raise HTTPException(status_code=400, detail="导入失败：请求体不是合法 JSON")
+        # 容错：接受 {"envelope": {...}} 包裹（前后端传输形态）。
+        if (
+            isinstance(raw, dict)
+            and set(raw.keys()) == {"envelope"}
+            and isinstance(raw.get("envelope"), (dict, str))
+        ):
+            raw = raw["envelope"]
+        try:
+            plain = export_envelope.decrypt_envelope(password, raw)
+        except export_envelope.ExportEnvelopeError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        try:
+            data = json.loads(plain)
+        except Exception:  # noqa: BLE001
+            raise HTTPException(status_code=400, detail="导入失败：解密后的配置不是合法 JSON")
         # 容错：接受 {"config": {...}} 包裹（与 PUT /config 同形；正常配置无
         # 顶层 "config" 键，仅在包裹结构独占 body 时拆包，不误伤裸配置）。
         if (
@@ -473,37 +680,6 @@ def build_config_router() -> APIRouter:
             _out["warnings"] = _scheme_warns
         return _out
 
-    # ── 完整备份门密码（export/import 的独立门，P0 安全硬化）─────────
-    # 宿主鉴权可关 + 8088 绑 0.0.0.0 → 「同源本地」前提可被匿名局域网
-    # 请求绕过。门密码 hash 存独立 export_key.json（不在 config.json 内），
-    # 设置一次后 export/import 须带 X-Export-Password 头；未设=默认拒绝。
-    @router.get("/config/export-password-status")
-    async def export_password_status() -> Dict[str, Any]:
-        """完整备份是否已设门密码（前端据此决定是否弹密码输入）。"""
-        return {"has_password": config_mod.has_export_password()}
-
-    @router.post("/config/export-password")
-    async def set_export_password(request: Request) -> Dict[str, Any]:
-        """设置/修改完整备份门密码（≥8 位）。body: {"password": "..."}。"""
-        try:
-            body = await request.json()
-        except Exception:  # noqa: BLE001
-            raise HTTPException(status_code=400, detail="请求体不是合法 JSON")
-        password = body.get("password") if isinstance(body, dict) else None
-        try:
-            config_mod.set_export_password(password)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        except IOError as exc:
-            raise HTTPException(status_code=500, detail=str(exc)) from exc
-        return {"ok": True, "has_password": True}
-
-    @router.delete("/config/export-password")
-    async def clear_export_password() -> Dict[str, Any]:
-        """清除门密码（幂等）——清除后 export/import 重新默认拒绝。"""
-        config_mod.clear_export_password()
-        return {"ok": True, "has_password": False}
-
     @router.post("/config/test")
     async def config_test(patch: ConfigTestRequest) -> Dict[str, Any]:
         """连通性测试——逐地址测延迟，返回 {url, ok, ms, detail}。
@@ -541,10 +717,15 @@ def build_config_router() -> APIRouter:
         )
         sglang_list = _urls(sg_entries)
         # Higress 双地址（传草稿列表则测草稿，否则测已配置）。
-        gw_entries, gateway_infos = await _resolve_address_entries(
-            patch.gateway if patch.gateway else cfg.get("gateway_admin_urls")
-        )
-        gateway_list = _urls(gw_entries)
+        # 统一入口模式：旧 Higress 地址/凭据被忽略（不探测）。
+        if config_mod.is_single_entry(cfg):
+            gw_entries, gateway_infos = [], {}
+            gateway_list = []
+        else:
+            gw_entries, gateway_infos = await _resolve_address_entries(
+                patch.gateway if patch.gateway else cfg.get("gateway_admin_urls")
+            )
+            gateway_list = _urls(gw_entries)
         # 草稿凭据随测——条目级 auth 图（未保存也能验）。
         # 键用**解析后**的 URL（探测句柄同源），否则无协议条目的凭据查不到。
         auth_maps = {
@@ -554,7 +735,11 @@ def build_config_router() -> APIRouter:
             # Higress 覆盖凭据（同口径）。
             "gateway": config_mod.build_auth_map(gw_entries),
         }
-        token = (cfg.get("controller_token") or "").strip()
+        # 统一入口模式：Controller 探测用 Matrix token（旧 token 已忽略）。
+        if config_mod.is_single_entry(cfg):
+            token = str((cfg.get("matrix") or {}).get("access_token") or "").strip()
+        else:
+            token = (cfg.get("controller_token") or "").strip()
 
         prev = {
             "matrix": _pick_address(cfg, "matrix"),
@@ -633,6 +818,89 @@ def build_config_router() -> APIRouter:
             "warnings": _scheme_warns,
         }
 
+    @router.post("/config/verify-entry")
+    async def verify_entry(body: VerifyEntryRequest) -> Dict[str, Any]:
+        """D41 单一入口验证（草稿入口 + 管理员账密，不落盘）。
+
+  流程：POST {entry}/_matrix/client/v3/login 换 token →
+  GET {entry}/api/v1/me 读 permissionLevel。成功返回身份/L1 等级；
+  密码可传 "***" 或省略 = 用已保存值（脱敏占位符语义，与 verify-admin
+  一致）。旧多地址形态也可用（显式传 entry_url），不影响现有字段。
+  """
+        cfg = await asyncio.to_thread(config_mod.load_config)
+        entry = str(
+            body.entry_url
+            if body.entry_url is not None
+            else cfg.get("entry_url") or ""
+        ).strip()
+        entry_wan = str(
+            body.entry_url_wan
+            if body.entry_url_wan is not None
+            else cfg.get("entry_url_wan") or ""
+        ).strip()
+        username = str(
+            body.admin_username or cfg.get("admin_username") or ""
+        ).strip()
+        password = str(body.admin_password or "")
+        if not password or password == "***":
+            password = str(cfg.get("admin_password") or "")
+        if not entry and not entry_wan:
+            return {"ok": False, "error": "请填写 AgentTeams 入口地址"}
+        if not username:
+            return {"ok": False, "error": "请填写管理员账号（L1 管理员）"}
+        if not password:
+            return {"ok": False, "error": "请填写管理员密码（L1 管理员）"}
+        auth_lan = (
+            body.entry_auth_lan
+            if body.entry_auth_lan is not None
+            else cfg.get("entry_auth_lan")
+        )
+        auth_wan = (
+            body.entry_auth_wan
+            if body.entry_auth_wan is not None
+            else cfg.get("entry_auth_wan")
+        )
+        address_mode = str(
+            body.address_mode or cfg.get("address_mode") or "auto"
+        )
+        from .. import entry_auth  # noqa: PLC0415 - 避免循环导入
+
+        # 与已存配置完全一致（同入口双槽/地址模式/每槽鉴权/账号/密码）且
+        # 现有 Matrix token 仍在 → 让 verify_entry 先用 token 调 /me，免去
+        # 一次密码登录（连续点「测试连接」不会触发 Matrix 429 限流）。
+        _matrix = cfg.get("matrix") or {}
+        _existing_token = ""
+        _existing_user = ""
+        if (
+            str(_matrix.get("access_token") or "").strip()
+            and str(cfg.get("admin_username") or "").strip() == username
+            and password == str(cfg.get("admin_password") or "")
+            and entry == config_mod.normalize_entry_url(cfg.get("entry_url"))
+            and entry_wan
+            == config_mod.normalize_entry_url(cfg.get("entry_url_wan"))
+            and address_mode == str(cfg.get("address_mode") or "auto")
+            and config_mod.normalize_entry_auth(auth_lan)
+            == config_mod.normalize_entry_auth(cfg.get("entry_auth_lan"))
+            and config_mod.normalize_entry_auth(auth_wan)
+            == config_mod.normalize_entry_auth(cfg.get("entry_auth_wan"))
+        ):
+            _existing_token = str(_matrix.get("access_token") or "").strip()
+            _existing_user = str(_matrix.get("user_id") or "").strip()
+
+        result = await entry_auth.verify_entry(
+            entry,
+            username,
+            password,
+            entry_url_wan=entry_wan,
+            auth_lan=auth_lan,
+            auth_wan=auth_wan,
+            address_mode=address_mode,
+            existing_token=_existing_token,
+            existing_user_id=_existing_user,
+        )
+        result.setdefault("mode", "entry")
+        return result
+
     @router.post("/config/verify-admin")
     async def verify_admin(body: VerifyAdminRequest) -> Dict[str, Any]:
         """L1 管理员验证（admin 账号密码 或 Controller token 二选一）。
@@ -645,6 +913,27 @@ def build_config_router() -> APIRouter:
         from .. import config as cfgmod
 
         cfg = await asyncio.to_thread(cfgmod.load_config)
+        # 统一入口（D41）模式：登录 = 入口地址 + 一个 Matrix 账号/密码。
+        # 网关/模型管理（alias/提供商/路由）现代 Controller 已提供
+        # /api/v1/gateway（Bearer=Matrix L1 token）；Higress Console 地址/账号
+        # 密码与 Controller token 都是旧多地址形态的遗留凭据。两种登录方式是
+        # 二选一：单入口模式下这一验证端点整体关闭（不再回退旧凭据），避免
+        # 旧路径把 admin_username/admin_password（= 入口 Matrix 登录账号）
+        # 覆写成 Console 账号。
+        _entry_single = bool(
+            str(cfg.get("entry_url") or "").strip()
+            or str(cfg.get("entry_url_wan") or "").strip()
+        )
+        if _entry_single:
+            return {
+                "ok": False,
+                "mode": "entry",
+                "error": (
+                    "统一入口模式：旧多地址登录方式（Higress Console 账号 / Controller "
+                    "token）已忽略。请直接在「AgentTeams 单一入口」用 Matrix 账号+密码登录"
+                    "（Controller 管理面与网关/模型管理都用该 Matrix 账号凭据）。"
+                ),
+            }
 
         username = (body.admin_username or "").strip()
         password = (body.admin_password or "").strip()
@@ -672,6 +961,18 @@ def build_config_router() -> APIRouter:
 
         # --- 路径 A：admin 账号密码 → Console /session/login ---
         if username and password:
+            if _entry_single:
+                return {
+                    "ok": False,
+                    "mode": "entry",
+                    "error": (
+                        "统一入口模式不需要单独填 Higress Console 地址/账号密码："
+                        "请在「AgentTeams 单一入口」用 Matrix 账号+密码登录（入口登录后，"
+                        "Controller 管理面与网关/模型管理（/api/v1/gateway）都用同一个 Matrix "
+                        "账号凭据：L1 可管理，L2/L3 只读）。Higress Console 会话仅旧版 "
+                        "Controller（无 /api/v1/gateway 端点）回退时使用。"
+                    ),
+                }
             # Higress 地址（设计，「同主机 8001/6868
             # 顺序探测行不通，每个人映射的端口都不一样」）：Higress Console 与
             # Controller 同容器不同端口（源码实锤：install 脚本
@@ -884,4 +1185,122 @@ def build_config_router() -> APIRouter:
             "ok": False,
             "error": "请填写管理员账号与密码，或 Controller 管理员 token（二选一；token 获取命令见设置页提示，或部署期注入 env AGENTTEAMS_CONTROLLER_TOKEN）",
         }
+    # ── 多账号（对齐鸿蒙 App A2）：列表 / 添加 / 切换 / 移除 ─────
+    @router.get("/accounts")
+    async def list_accounts() -> Dict[str, Any]:
+        """账号档案列表（秘密脱敏）+ 当前账号。"""
+        from .. import accounts_store  # noqa: PLC0415
+
+        return accounts_store.listed()
+
+    @router.post("/accounts")
+    async def add_account(request: Request) -> Dict[str, Any]:
+        """添加账号：先用账密做一次入口登录校验，再写入账号档案。
+
+ body: {label?, entry_url, entry_url_wan?, entry_auth_lan?, entry_auth_wan?,
+ address_mode?, admin_username, admin_password, activate?}
+ """
+        from .. import accounts_store, entry_auth  # noqa: PLC0415
+
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(status_code=400, detail="请求体不是合法 JSON")
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=400, detail="请求体必须是 JSON 对象")
+        cfg_now = await asyncio.to_thread(config_mod.load_config)
+
+        def _pick(name: str) -> Any:
+            # 缺键=用当前配置的服务器槽（在「当前服务器」上加账号只需账密）；
+            # 显式给出（含空串/None）=新服务器草稿值，不回落。
+            if name in body:
+                return body.get(name)
+            return cfg_now.get(name)
+
+        lan = config_mod.normalize_entry_url(_pick("entry_url"))
+        wan = config_mod.normalize_entry_url(_pick("entry_url_wan"))
+        username = str(body.get("admin_username") or "").strip()
+        password = str(body.get("admin_password") or "")
+        if not (lan or wan):
+            raise HTTPException(status_code=400, detail="账号必须填写内网或外网入口地址")
+        if not username or not password:
+            raise HTTPException(status_code=400, detail="账号必须填写管理员账号和密码")
+        mode = str(_pick("address_mode") or "auto")
+        if mode not in ("auto", "lan", "wan"):
+            mode = "auto"
+        auth_lan = config_mod.normalize_entry_auth(_pick("entry_auth_lan"))
+        auth_wan = config_mod.normalize_entry_auth(_pick("entry_auth_wan"))
+        result = await entry_auth.verify_entry(
+            lan,
+            username,
+            password,
+            entry_url_wan=wan,
+            auth_lan=auth_lan,
+            auth_wan=auth_wan,
+            address_mode=mode,
+            timeout=8.0,
+        )
+        if not result.get("ok"):
+            raise HTTPException(
+                status_code=400,
+                detail=f"登录校验失败：{result.get('error') or 'unknown'}",
+            )
+        prev_current = accounts_store.listed().get("current") or ""
+        rec_id = accounts_store.upsert_current(
+            {
+                "entry_url": lan,
+                "entry_url_wan": wan,
+                "entry_auth_lan": auth_lan,
+                "entry_auth_wan": auth_wan,
+                "address_mode": mode,
+                "admin_username": username,
+                "admin_password": password,
+            },
+            label=str(body.get("label") or "").strip(),
+        )
+        if body.get("activate") and rec_id:
+            await accounts_store.activate(rec_id)
+        elif prev_current and prev_current != (rec_id or ""):
+            # activate=false：添加/更新档案不应悄悄改当前账号（upsert_current
+            # 会置 current）——恢复到原当前账号（若仍存在）。
+            accounts_store.set_current(prev_current)
+        out = accounts_store.listed()
+        out["added"] = rec_id
+        return out
+
+    @router.post("/accounts/{account_id}/activate")
+    async def activate_account(account_id: str) -> Dict[str, Any]:
+        """切到指定账号（写 config + 自动登录 + 清缓存/重启同步游标）。"""
+        from .. import accounts_store  # noqa: PLC0415
+
+        try:
+            res = await accounts_store.activate(account_id)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="账号不存在")
+        res["accounts"] = accounts_store.listed()
+        return res
+
+    @router.patch("/accounts/{account_id}")
+    async def update_account(account_id: str, request: Request) -> Dict[str, Any]:
+        """改账号档案（label / 密码）。改密码前先验证新密码可登录。"""
+        from .. import accounts_store  # noqa: PLC0415
+
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(status_code=400, detail="请求体不是合法 JSON")
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=400, detail="请求体必须是 JSON 对象")
+        res = await accounts_store.update_account(account_id, body)
+        res["accounts"] = accounts_store.listed()
+        return res
+
+    @router.delete("/accounts/{account_id}")
+    async def delete_account(account_id: str) -> Dict[str, Any]:
+        from .. import accounts_store  # noqa: PLC0415
+
+        res = accounts_store.remove(account_id)
+        res["accounts"] = accounts_store.listed()
+        return res
+
     return router

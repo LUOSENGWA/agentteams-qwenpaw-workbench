@@ -1,7 +1,7 @@
 import type * as ReactNS from "react";
 
 import { requestJson } from "../api";
-import type { AddressEntry } from "../api";
+import type { AccountItem, AddressEntry } from "../api";
 import { formatTimeOfDay } from "../util";
 import {
   CheckIcon,
@@ -70,7 +70,6 @@ export function SettingsTabView(props: {
     matrixWan,
     setMatrixWan,
     addressMode,
-    setAddressMode,
     controllerLan,
     setControllerLan,
     controllerWan,
@@ -87,6 +86,45 @@ export function SettingsTabView(props: {
     setGatewayWan,
     dashboardUrl,
     setDashboardUrl,
+    entryAddress,
+    setEntryAddress,
+    entryAddressWan,
+    setEntryAddressWan,
+    changeAddressMode,
+    accounts,
+    accountsCurrent,
+    accountsOpen,
+    setAccountsOpen,
+    addAccountOpen,
+    setAddAccountOpen,
+    accountBusy,
+    accLabel,
+    setAccLabel,
+    accLan,
+    setAccLan,
+    accWan,
+    setAccWan,
+    accUser,
+    setAccUser,
+    accPass,
+    setAccPass,
+    accountsError,
+    accUseCustomServer,
+    setAccUseCustomServer,
+    accMode,
+    setAccMode,
+    accountEditId,
+    accountEditLabel,
+    setAccountEditLabel,
+    beginEditAccount,
+    doRenameAccount,
+    setAccountEditId,
+    doSwitchAccount,
+    doDeleteAccount,
+    doAddAccount,
+    entryTesting,
+    entryResult,
+    doVerifyEntry,
     fxMode,
     setFxMode,
     verifying,
@@ -122,26 +160,17 @@ export function SettingsTabView(props: {
     importText,
     setImportText,
     importing,
-    pwHas,
-    exportPwOpen,
-    setExportPwOpen,
     exportPw,
     setExportPw,
+    exportPwConfirm,
+    setExportPwConfirm,
+    exportBusy,
     importPw,
     setImportPw,
-    setPwOpen,
-    setSetPwOpen,
-    setPw,
-    setSetPw,
-    setPwConfirm,
-    setSetPwConfirm,
     exportConfig,
     importConfig,
     exportFull,
     doExportWithPw,
-    openSetPw,
-    doSetPw,
-    clearPw,
     copySettingText,
     doImportFull,
     exportDiagnostic,
@@ -150,6 +179,39 @@ export function SettingsTabView(props: {
     runVerify,
     doLogin,
   } = c;
+  // 统一入口（D41）：入口地址已保存/正在填写 → 登录 = 入口 + 一个 Matrix
+  // 账号/密码。Higress Console 地址/账号密码是旧版 Controller（无 /me 或
+  // /api/v1/gateway）回退才需要的遗留凭据——单入口形态下隐藏、不要求。
+  const singleEntryMode = Boolean(
+    (config?.entry_url || config?.entry_url_wan || "").trim() ||
+      (entryAddress || "").trim() ||
+      (entryAddressWan || "").trim(),
+  );
+  // 当前 Matrix token 的身份 vs 表单里的入口账号：不一致=旧登录没换掉
+  // （实测：账号改成 luo 但登录失败后页面仍显示 @admin 当前身份）。
+  const tokenLocalpart = String(config?.matrix?.user_id || "")
+    .replace(/^@/, "")
+    .split(":")[0];
+  const identityMismatch =
+    Boolean(tokenLocalpart) &&
+    Boolean(adminUsername.trim()) &&
+    tokenLocalpart !== adminUsername.trim();
+  // 账号与服务器：服务器 = 统一入口（host）；同一服务器下可保存多个账号。
+  const hostOf = (u: string): string =>
+    String(u || "")
+      .replace(/^https?:\/\//, "")
+      .replace(/\/+$/, "");
+  const groupedAccounts = (() => {
+    const map = new Map<string, AccountItem[]>();
+    for (const a of accounts) {
+      const host =
+        hostOf(a.entry_url || a.entry_url_wan || "") || tr("未命名服务器");
+      const list = map.get(host) || [];
+      list.push(a);
+      map.set(host, list);
+    }
+    return [...map.entries()];
+  })();
 
   // Controller 双认证能力状态（/controller-auth；登录/保存/验证后重探）。
   const authState = controllerAuth?.state || "";
@@ -180,7 +242,9 @@ export function SettingsTabView(props: {
               : authState === "unreachable"
                 ? tr("Controller 连接失败")
                 : authState === "matrix_invalid"
-                  ? tr("Matrix 身份未被 Controller 接受")
+                  ? controllerAuth?.authOverride
+                    ? tr("入口地址的认证覆盖了 Bearer（Controller 收到网关凭据，401）")
+                    : tr("Matrix 身份未被 Controller 接受")
                   : authState === "none"
                     ? tr("未登录 Matrix：Controller 管理面不可用")
                     : tr("Controller 认证检测中…");
@@ -276,15 +340,611 @@ export function SettingsTabView(props: {
         }}
         aria-disabled={config === null || undefined}
       >
-      {/* ：分节卡片化——「聊天页面」卡片。 */}
-      <div style={{ gridColumn: "1 / -1", ...cardBox, fontSize: 12, color: t.textSecondary, lineHeight: 1.7 }}>
-        {tr("内网和外网是同一服务器的两条访问路径（家里用内网 IP，外出用公网域名），无需手动切换——插件每 2 分钟自动重测全部地址（测延迟），自动切到最快可达的一条，外网/内网切换自动识别。")}
+      {/* 账号与服务器（对齐鸿蒙 App A2）：当前账号摘要 + 切换/添加账号。
+  服务器（统一入口）为账号归属；同一服务器下可保存多个 Matrix 账号。 */}
+      <div
+        style={{
+          gridColumn: "1 / -1",
+          ...cardBox,
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+          flexWrap: "wrap",
+        }}
+      >
+        <span style={{ fontWeight: 700 }}>{tr("账号与服务器")}</span>
+        <span style={{ fontSize: 12, color: t.textSecondary }}>
+          {(() => {
+            const cur = accounts.find((a) => a.id === accountsCurrent);
+            const name =
+              cur?.label ||
+              cur?.admin_username ||
+              String(config?.admin_username || "");
+            const host = hostOf(
+              cur?.entry_url_wan ||
+                cur?.entry_url ||
+                config?.entry_url_wan ||
+                config?.entry_url ||
+                "",
+            );
+            if (!name && !host) return tr("尚未保存账号");
+            return `${name}${host ? " @ " + host : ""}`;
+          })()}
+        </span>
+        <antd.Button size="small" onClick={() => setAccountsOpen(true)}>
+          {tr("切换账号")}
+        </antd.Button>
+        <antd.Button size="small" onClick={() => setAddAccountOpen(true)}>
+          {tr("添加账号")}
+        </antd.Button>
+        <span style={{ fontSize: 12, color: t.textSecondary }}>
+          {tr("同一入口（服务器）下可保存多个账号，切换即重新登录。")}
+        </span>
+      </div>
+      <antd.Modal
+        open={accountsOpen}
+        title={tr("账号与服务器")}
+        footer={null}
+        onCancel={() => setAccountsOpen(false)}
+        width={720}
+      >
+        <div style={{ display: "grid", gap: 12, maxHeight: "70vh", overflowY: "auto" }}>
+          {accountsError ? (
+            <div
+              style={{
+                fontSize: 12,
+                color: t.mode === "dark" ? "#ff7875" : "#cf1322",
+                background: "rgba(245,34,45,0.08)",
+                padding: "6px 10px",
+                borderRadius: 6,
+                whiteSpace: "pre-wrap",
+              }}
+            >
+              {accountsError}
+            </div>
+          ) : null}
+          {accounts.length === 0 ? (
+            <div style={{ color: t.textSecondary, fontSize: 12 }}>
+              {tr("暂无已保存账号（保存当前入口配置后会自动生成一条）")}
+            </div>
+          ) : (
+            groupedAccounts.map(([host, list]) => {
+              const first = list[0];
+              const modeLabel =
+                first?.address_mode === "lan"
+                  ? tr("固定内网")
+                  : first?.address_mode === "wan"
+                    ? tr("固定外网")
+                    : tr("自动");
+              return (
+                <div key={host} style={{ display: "grid", gap: 6 }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      fontSize: 12,
+                      color: t.textSecondary,
+                      borderBottom: `1px solid ${t.border}`,
+                      paddingBottom: 4,
+                    }}
+                  >
+                    <span style={{ fontWeight: 600 }}>{host}</span>
+                    <span>{tr("地址模式：{mode}", { mode: modeLabel })}</span>
+                    {first?.entry_url_wan ? (
+                      <span>WAN: {hostOf(first.entry_url_wan)}</span>
+                    ) : null}
+                  </div>
+                  {list.map((a) => (
+                    <div
+                      key={a.id}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 8,
+                        border: `1px solid ${t.border}`,
+                        borderRadius: 6,
+                        padding: "6px 10px",
+                      }}
+                    >
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        {accountEditId === a.id ? (
+                          <antd.Input
+                            size="small"
+                            aria-label={tr("账号名称")}
+                            value={accountEditLabel}
+                            onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                              setAccountEditLabel(e.target.value)
+                            }
+                          />
+                        ) : (
+                          <div style={{ fontWeight: 600 }}>
+                            {a.label || a.admin_username || a.id}
+                            {a.id === accountsCurrent
+                              ? ` · ${tr("当前")}`
+                              : ""}
+                          </div>
+                        )}
+                        <div
+                          style={{
+                            fontSize: 12,
+                            color: t.textSecondary,
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          @{a.admin_username || ""}
+                          {a.label && a.label !== a.admin_username
+                            ? ` · ${a.label}`
+                            : ""}
+                        </div>
+                      </div>
+                      {accountEditId === a.id ? (
+                        <>
+                          <antd.Button
+                            size="small"
+                            type="primary"
+                            loading={accountBusy === a.id}
+                            onClick={() => void doRenameAccount(a.id)}
+                          >
+                            {tr("保存")}
+                          </antd.Button>
+                          <antd.Button
+                            size="small"
+                            onClick={() => setAccountEditId("")}
+                          >
+                            {tr("取消")}
+                          </antd.Button>
+                        </>
+                      ) : (
+                        <>
+                          <antd.Button
+                            size="small"
+                            type="primary"
+                            loading={accountBusy === a.id}
+                            disabled={
+                              a.id === accountsCurrent || accountBusy !== ""
+                            }
+                            onClick={() => void doSwitchAccount(a.id)}
+                          >
+                            {tr("切换")}
+                          </antd.Button>
+                          <antd.Button
+                            size="small"
+                            disabled={accountBusy !== ""}
+                            onClick={() =>
+                              beginEditAccount(a.id, a.label || "")
+                            }
+                          >
+                            {tr("改名")}
+                          </antd.Button>
+                          <antd.Button
+                            size="small"
+                            danger
+                            loading={accountBusy === a.id}
+                            disabled={
+                              a.id === accountsCurrent || accountBusy !== ""
+                            }
+                            onClick={() => void doDeleteAccount(a.id)}
+                          >
+                            {tr("移除")}
+                          </antd.Button>
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              );
+            })
+          )}
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <antd.Button type="primary" onClick={() => setAddAccountOpen(true)}>
+              {tr("添加账号")}
+            </antd.Button>
+          </div>
+        </div>
+      </antd.Modal>
+      <antd.Modal
+        open={addAccountOpen}
+        title={tr("添加账号与服务器")}
+        footer={null}
+        onCancel={() => setAddAccountOpen(false)}
+        width={620}
+      >
+        <div style={{ display: "grid", gap: 10 }}>
+          {accountsError ? (
+            <div
+              style={{
+                fontSize: 12,
+                color: t.mode === "dark" ? "#ff7875" : "#cf1322",
+                background: "rgba(245,34,45,0.08)",
+                padding: "6px 10px",
+                borderRadius: 6,
+                whiteSpace: "pre-wrap",
+              }}
+            >
+              {accountsError}
+            </div>
+          ) : null}
+          <div style={{ fontSize: 12, color: t.textSecondary }}>
+            {tr("在当前服务器或另一台服务器上添加一个 Matrix 账号；添加成功即切换过去（先验证登录，失败不改当前账号）。")}
+          </div>
+          <div
+            style={{
+              paddingTop: 10,
+              display: "grid",
+              gap: 8,
+            }}
+          >
+            <div style={{ fontWeight: 600 }}>{tr("添加账号")}</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 12, color: t.textSecondary }}>
+                {tr("服务器")}
+              </span>
+              <antd.Radio.Group
+                size="small"
+                optionType="button"
+                buttonStyle="solid"
+                aria-label={tr("服务器")}
+                value={accUseCustomServer ? "custom" : "current"}
+                onChange={(e: { target: { value: string } }) =>
+                  setAccUseCustomServer(e.target.value === "custom")
+                }
+                options={[
+                  { label: tr("当前服务器"), value: "current" },
+                  { label: tr("其他服务器"), value: "custom" },
+                ]}
+              />
+            </div>
+            {accUseCustomServer ? (
+              <div style={{ display: "grid", gap: 6 }}>
+                <antd.Input
+                  placeholder={tr("内网入口地址")}
+                  aria-label={tr("内网入口地址")}
+                  value={accLan}
+                  onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                    setAccLan(e.target.value)
+                  }
+                />
+                <AddrAuthEditor
+                  value={addrAuth["accserver:0"] || EMPTY_ADDR_AUTH}
+                  onChange={(v) => setAddrAuthFor("accserver:0", v)}
+                />
+                <antd.Input
+                  placeholder={tr("外网入口地址（可选）")}
+                  aria-label={tr("外网入口地址（可选）")}
+                  value={accWan}
+                  onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                    setAccWan(e.target.value)
+                  }
+                />
+                <AddrAuthEditor
+                  value={addrAuth["accserver:1"] || EMPTY_ADDR_AUTH}
+                  onChange={(v) => setAddrAuthFor("accserver:1", v)}
+                />
+                <antd.Select
+                  aria-label={tr("账号添加地址模式")}
+                  value={accMode}
+                  onChange={(v: "auto" | "lan" | "wan") => setAccMode(v)}
+                  options={[
+                    { value: "auto", label: tr("自动") },
+                    { value: "lan", label: tr("固定内网") },
+                    { value: "wan", label: tr("固定外网") },
+                  ]}
+                />
+              </div>
+            ) : (
+              <div style={{ fontSize: 12, color: t.textSecondary }}>
+                {tr("当前服务器：{host}（沿用现有入口地址/地址模式/每槽认证）", {
+                  host: hostOf(
+                    config?.entry_url_wan || config?.entry_url || "",
+                  ) || tr("未配置"),
+                })}
+              </div>
+            )}
+            <antd.Input
+              placeholder={tr("名称（可选）")}
+              aria-label={tr("账号名称")}
+              value={accLabel}
+              onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                setAccLabel(e.target.value)
+              }
+            />
+            <antd.Input
+              placeholder={tr("Matrix 账号")}
+              aria-label={tr("Matrix 账号")}
+              value={accUser}
+              onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                setAccUser(e.target.value)
+              }
+            />
+            <antd.Input.Password
+              placeholder={tr("Matrix 密码")}
+              aria-label={tr("Matrix 密码")}
+              value={accPass}
+              onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                setAccPass(e.target.value)
+              }
+            />
+            <antd.Button
+              type="primary"
+              loading={accountBusy === "add"}
+              onClick={() => void doAddAccount()}
+            >
+              {tr("添加并切换")}
+            </antd.Button>
+          </div>
+        </div>
+      </antd.Modal>
+      {/* ── D41 单一入口（默认形态）──────────────────────────────
+  AgentTeams 已收敛为一个入口地址：/api → Controller、/_matrix → Matrix、
+  /v1 → 模型网关；Console 不对外。插件只需「入口地址 + 一个 Matrix 账号」，controller/matrix/模型地址全部由入口自动派生。旧多地址配置
+  收进下方「高级 / 兼容配置」（默认收起，不丢字段、可回退）。 */}
+      <div
+        style={{
+          gridColumn: "1 / -1",
+          ...cardBox,
+          display: "grid",
+          gap: 14,
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <span style={{ fontWeight: 700 }}>{tr("AgentTeams 单一入口")}</span>
+          <span style={{ fontSize: 12, color: t.textSecondary }}>
+            {tr("一个地址 + 一个 Matrix 账号：内外网同一入口，Controller / Matrix / 模型地址由入口自动派生")}
+          </span>
+        </div>
+        <div style={{ display: "grid", gap: 10 }}>
+          <div>
+            <div style={{ fontWeight: 600, marginBottom: 4 }}>
+              {tr("AgentTeams 内网入口地址")}
+            </div>
+            <antd.Input
+              placeholder={tr("http://127.0.0.1:18080 或 https://agentteams.example.com（内网入口，至少填一个）")}
+              aria-label={tr("AgentTeams 内网入口地址")}
+              value={entryAddress}
+              onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                setEntryAddress(e.target.value)
+              }
+            />
+            <AddrAuthEditor
+              value={addrAuth["entry:0"] || EMPTY_ADDR_AUTH}
+              onChange={(v) => setAddrAuthFor("entry:0", v)}
+            />
+          </div>
+          <div>
+            <div style={{ fontWeight: 600, marginBottom: 4 }}>
+              {tr("AgentTeams 外网入口地址（可选）")}
+            </div>
+            <antd.Input
+              placeholder={tr("https://agentteams.example.com（外网入口，可留空）")}
+              aria-label={tr("AgentTeams 外网入口地址")}
+              value={entryAddressWan}
+              onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                setEntryAddressWan(e.target.value)
+              }
+            />
+            <AddrAuthEditor
+              value={addrAuth["entry:1"] || EMPTY_ADDR_AUTH}
+              onChange={(v) => setAddrAuthFor("entry:1", v)}
+            />
+          </div>
+          <div>
+            <div style={{ fontWeight: 600, marginBottom: 4 }}>
+              {tr("内外网选择策略（入口双槽）")}
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <antd.Select
+                value={addressMode}
+                aria-label={tr("内外网选择策略（入口双槽）")}
+                disabled={config === null}
+                onChange={(v: "auto" | "lan" | "wan") => changeAddressMode(v)}
+                style={{ flex: 1, minWidth: 0 }}
+                options={[
+                  { value: "auto", label: tr("自动") },
+                  { value: "lan", label: tr("固定内网") },
+                  { value: "wan", label: tr("固定外网") },
+                ]}
+              />
+              <HelpDot title={tr(ADDR_MODE_HELP[addressMode])} />
+            </div>
+            <div style={{ fontSize: 12, color: "#888", marginTop: 4 }}>
+              {tr("自动：优先可用/健康缓存地址，内外网双槽均尝试；固定内网/固定外网：只用对应槽，失败不自动切换。")}
+            </div>
+          </div>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(260px, 100%), 1fr))",
+              gap: 10,
+            }}
+          >
+            <div>
+              <div style={{ fontWeight: 600, marginBottom: 4 }}>
+                {tr("Matrix 账号")}
+              </div>
+              <antd.Input
+                placeholder={tr("Matrix 账号（通常 admin）")}
+                aria-label={tr("Matrix 账号")}
+                value={adminUsername}
+                onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                  setAdminUsername(e.target.value)
+                }
+              />
+            </div>
+            <div>
+              <div style={{ fontWeight: 600, marginBottom: 4 }}>
+                {tr("Matrix 密码")}
+              </div>
+              <antd.Input.Password
+                placeholder={
+                  config?.admin_password &&
+                  Boolean(String(config?.admin_username || "").trim()) &&
+                  String(config?.admin_username || "").trim() ===
+                    adminUsername.trim()
+                    ? tr("已保存 · 留空保持不变")
+                    : tr("Matrix 密码")
+                }
+                aria-label={tr("Matrix 密码")}
+                value={adminPassword}
+                onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                  setAdminPassword(e.target.value)
+                }
+              />
+            </div>
+          </div>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <antd.Button
+            type="primary"
+            loading={saving}
+            disabled={config === null}
+            onClick={() => void save()}
+          >
+            {tr("保存并验证入口")}
+          </antd.Button>
+          <antd.Button
+            loading={entryTesting}
+            disabled={config === null}
+            onClick={() => void doVerifyEntry()}
+          >
+            {tr("测试连接")}
+          </antd.Button>
+          <span
+            style={{
+              fontSize: 12,
+              color: authBad
+                ? (t.mode === "dark" ? "#ff7875" : "#cf1322")
+                : authGood
+                  ? (t.mode === "dark" ? "#95de64" : "#389e0d")
+                  : t.textSecondary,
+            }}
+          >
+            {config?.matrix?.user_id
+              ? tr("当前身份：{uid}", { uid: config.matrix.user_id })
+              : tr("尚未登录")}
+            {identityMismatch ? `（⚠ ${tr("与入口账号不一致")}）` : ""}
+            {" · "}
+            {authLabel}
+          </span>
+        </div>
+        {entryResult ? (
+          entryResult.ok ? (
+            <div
+              style={{
+                fontSize: 12,
+                color: t.mode === "dark" ? "#95de64" : "#389e0d",
+                background: "rgba(82,196,26,0.08)",
+                padding: "6px 10px",
+                borderRadius: 6,
+              }}
+            >
+              <CheckIcon size={13} style={{ verticalAlign: "-2px" }} />{" "}
+              {tr("入口连接成功：{base} · {state}（等级 {level}）", {
+                base: entryResult.base || entryAddress,
+                state:
+                  entryResult.state === "matrix_l1"
+                    ? tr("Matrix L1")
+                    : tr("只读"),
+                level: String(entryResult.permissionLevel ?? 0),
+              })}
+              {entryResult.note ? ` — ${entryResult.note}` : ""}
+              {entryResult.dashboard?.available === true ? (
+                <div>
+                  {tr("Dashboard 可用：{url}（已自动填入，保存前可修改）", {
+                    url: entryResult.dashboard.url || "",
+                  })}
+                </div>
+              ) : entryResult.dashboard?.available === false ? (
+                <div>{tr("该入口未启用 /dashboard（可手动填写 Dashboard 地址）")}</div>
+              ) : null}
+            </div>
+          ) : (
+            <div
+              style={{
+                fontSize: 12,
+                color: t.mode === "dark" ? "#ff7875" : "#cf1322",
+                background: "rgba(245,34,45,0.08)",
+                padding: "6px 10px",
+                borderRadius: 6,
+              }}
+            >
+              <WarnIcon size={13} style={{ verticalAlign: "-2px" }} />{" "}
+              {tr("入口连接失败：{err}", {
+                err: entryResult.error || tr("未知错误"),
+              })}
+            </div>
+          )
+        ) : null}
+        {config && !config.entry_url && config.entry_suggested ? (
+          <div
+            style={{
+              fontSize: 12,
+              color: t.textSecondary,
+              background: t.hoverBg,
+              padding: "6px 10px",
+              borderRadius: 6,
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              flexWrap: "wrap",
+            }}
+          >
+            <span>
+              {tr("检测到旧多地址配置（尚未迁移）。若你的部署已升级为单一入口，可填入建议地址并保存完成迁移：")}
+            </span>
+            <code>{config.entry_suggested}</code>
+            <antd.Button
+              size="small"
+              onClick={() => setEntryAddress(config.entry_suggested || "")}
+            >
+              {tr("填入")}
+            </antd.Button>
+          </div>
+        ) : null}
       </div>
 
+      {/* 旧多地址/凭据配置收进「高级 / 兼容配置」——默认收起。
+ 老用户仍可在这里维护旧字段（含 Controller token、Higress Console、
+ SGLang、地址模式、Matrix 手工登录）；字段与保存逻辑完全保留。 */}
+      <antd.Collapse
+        style={{ gridColumn: "1 / -1" }}
+        items={[
+          {
+            key: "legacy",
+            label: tr(
+              singleEntryMode
+                ? "高级 / 兼容配置（旧多地址、Controller token、SGLang、Matrix 手工登录）"
+                : "高级 / 兼容配置（旧多地址、Controller token、Higress Console、SGLang、Matrix 手工登录）",
+            ),
+            children: (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns:
+                    "repeat(auto-fit, minmax(min(480px, 100%), 1fr))",
+                  alignItems: "start",
+                  gap: 24,
+                }}
+              >
 
-      {/* 「访问地址」卡片。 */}
       <div style={{ ...cardBox, display: "grid", gap: 16 }}>
         <div style={{ fontWeight: 700 }}>{tr("访问地址")}</div>
+        {singleEntryMode ? (
+          <div
+            style={{
+              fontSize: 12,
+              color: t.textSecondary,
+              background: t.hoverBg,
+              borderRadius: 6,
+              padding: "6px 10px",
+              lineHeight: 1.6,
+            }}
+          >
+            {tr("统一入口已启用：下面的旧多地址（Matrix/Controller/Higress）与旧凭据（Controller token、Higress Console）已忽略；登录与网关管理统一用入口 + 一个 Matrix 账号。清空入口地址保存后可回退旧多地址模式。")}
+          </div>
+        ) : null}
         {/* 凭据记忆状态总览——每个系统凭据是否已保存
  一眼可见（每个账号密码的认证都要分开的可视化）。 */}
         {config ? (
@@ -324,7 +984,14 @@ export function SettingsTabView(props: {
                 tr("SGLang 地址凭据（通常不需要）"),
                 ((config.sglang as { urls?: AddressEntry[] } | undefined)?.urls || []).some((e) => typeof e === "object" && e !== null && (e as { auth?: unknown }).auth),
               ],
-            ] as [string, boolean][]).map(([label, on]) => (
+            ] as [string, boolean][])
+              .filter(
+                ([label]) =>
+                  !singleEntryMode ||
+                  (!label.includes("Higress") &&
+                    !/Controller token|Controller 地址凭据/.test(label)),
+              )
+              .map(([label, on]) => (
               <span
                 key={label}
                 style={{ display: "flex", alignItems: "center", gap: 6 }}
@@ -378,6 +1045,8 @@ export function SettingsTabView(props: {
                 })}
           </div>
         ) : null}
+        {!singleEntryMode && (
+        <>
         <div>
           <div style={{ fontWeight: 600, marginBottom: 4 }}>
             Matrix 地址（必填至少一个）
@@ -440,6 +1109,8 @@ export function SettingsTabView(props: {
             onChange={(v) => setAddrAuthFor("controller:1", v)}
           />
         </div>
+        </>
+        )}
 
         {/* Dashboard 地址——Worker 详情「打开 Tracing」跳转目标。
  Tracing 是 Dashboard 的能力，插件只跳转（不复制页面）；
@@ -466,7 +1137,7 @@ export function SettingsTabView(props: {
  固定档控制。
  Higress=模型管理面=L1 专属 → L2 模式
  隐藏（如果是 L2 登录，该隐藏的就隐藏）。 */}
-        {ctlMode === "token" && (
+        {ctlMode === "token" && !singleEntryMode && (
         <div>
           <div style={{ fontWeight: 600, marginBottom: 4 }}>
             {tr("Higress Console 地址（模型管理面；内网/外网按序降级）")}
@@ -515,36 +1186,7 @@ export function SettingsTabView(props: {
               value={addressMode}
               aria-label={tr("地址模式（内网/外网切换策略）")}
               disabled={config === null}
-              onChange={(v: "auto" | "lan" | "wan") => {
-                setAddressMode(v);
-                // 模式变更即落盘——修复「改了但
-                // 未点保存 → 重开跳回自动」。轻量 PUT，仅 address_mode 一键。
-                // config 未就绪时禁止落盘——默认态
-                // 的「auto」一键 PUT 会覆盖已保存模式（与保存门控同源）。
-                if (config === null) {
-                  message.warning(tr("配置尚未加载完成，暂不能保存"));
-                  return;
-                }
-                void (async () => {
-                  try {
-                    await requestJson("/agentteams-proxy/config", {
-                      method: "PUT",
-                      headers: { "Content-Type": "application/json" },
-                      // 带修订号——14.30 起无 rev 保存（磁盘有文件时）409，
-                      // 防陈旧标签页/默认态覆盖。rev 过期=外部改过磁盘，
-                      // 409 显形提示刷新，不误覆盖。
-                      body: JSON.stringify({
-                        config: { address_mode: v },
-                        config_rev: config.config_rev,
-                      }),
-                    });
-                    message.success(tr("地址模式已保存并即时生效"));
-                    onConfigChange();
-                  } catch {
-                    message.error(tr("地址模式保存失败，请重试"));
-                  }
-                })();
-              }}
+              onChange={(v: "auto" | "lan" | "wan") => changeAddressMode(v)}
               style={{ flex: 1, minWidth: 0 }}
               options={[
                 { value: "auto", label: tr("自动") },
@@ -741,6 +1383,22 @@ export function SettingsTabView(props: {
       {/* 「认证」卡片（Controller 认证 + 启动偏好）。 */}
       <div style={{ ...cardBox, display: "grid", gap: 16 }}>
         <div style={{ fontWeight: 700 }}>{tr("认证与登录")}</div>
+        {singleEntryMode ? (
+          <div
+            style={{
+              fontSize: 12,
+              color: t.textSecondary,
+              background: t.hoverBg,
+              borderRadius: 6,
+              padding: "6px 10px",
+              lineHeight: 1.6,
+            }}
+          >
+            {tr("统一入口模式：登录 = 入口 + 一个 Matrix 账号/密码（上方「保存并验证入口」）。旧 Controller token、Higress Console 账号与地址已忽略。")}
+          </div>
+        ) : null}
+        {!singleEntryMode && (
+        <>
         {/* 当前 Controller 能力（双认证的唯一口径）——新 Controller
  （#1573+）由 /api/v1/me 判定 Matrix 身份等级；旧 1.2.6 无该接口，
  管理面仍需管理员 token。 */}
@@ -915,9 +1573,10 @@ export function SettingsTabView(props: {
               {tr("使用当前登录的 Matrix 账号，无需 token。新 Controller（#1573+）会自动识别权限等级：L1 直接可管理，L2/L3 只读；旧版 Controller 1.2.6 没有该能力接口，管理面请切到「旧版 Controller / 备用管理员 token」粘贴 token。")}
             </div>
           )}
-          {/* ② Higress Console 认证——独立认证系统（10/17 用户：admin token 认证
-     与 Higress 认证是两回事——不再隶属 L1 管理面模式；模型面 alias/提供商/路由
-     与 Controller 认证模式无关，独立配置）。 */}
+          {/* ② Higress Console 认证——旧版 Controller 回退专用；统一入口
+     模式（登录=入口+Matrix 账号）下不显示、不要求（网关管理走
+     Controller /api/v1/gateway，同一 Matrix L1 账号）。 */}
+          {!singleEntryMode && (
           <div style={{ display: "grid", gap: 10, marginTop: 14, padding: "10px 12px", border: "1px solid rgba(128,128,128,0.18)", borderRadius: 8 }}>
               <div style={{ display: "grid", gap: 6, padding: "8px 10px", background: t.hoverBg, borderRadius: 8 }}>
                 <div style={{ fontSize: 12, fontWeight: 600 }}>
@@ -1073,12 +1732,18 @@ export function SettingsTabView(props: {
                 </div>
               ) : null}
           </div>
+          )}
           <div style={{ fontSize: 12, color: "#888", marginTop: 6 }}>
-            {tr("Matrix 登录后按 Controller 能力自动分流：L1 直接管理（CRD/全量视图/日志/网关管理 API），L2/L3 只读本团队数据；旧版 Controller 1.2.6 的管理面仍需「旧版 Controller / 备用管理员 token」。Higress Console 账号+密码是另一套独立凭据（模型下拉 alias 层），与 Controller 认证互不替代、可同时配置。")}
+            {singleEntryMode
+              ? tr("统一入口模式：登录只需「入口地址 + 一个 Matrix 账号/密码」——入口登录后 Controller 管理面（/api/v1/me）与网关/模型管理（/api/v1/gateway）都直接用这个 Matrix 账号（L1 可管理，L2/L3 只读），无需再填 Higress Console 地址/账号密码。Controller token 仅为旧版 Controller（无 /me 或 /api/v1/gateway）回退保留。")
+              : tr("Matrix 登录后按 Controller 能力自动分流：L1 直接管理（CRD/全量视图/日志/网关管理 API），L2/L3 只读本团队数据；旧版 Controller 1.2.6 的管理面仍需「旧版 Controller / 备用管理员 token」。Higress Console 账号+密码是另一套独立凭据（模型下拉 alias 层），与 Controller 认证互不替代、可同时配置。")}
           </div>
         </div>
+        </>
+        )}
         <StartupPrefRow />
         {/* Matrix 登录（并入认证卡）——账号密码登录；当前身份显示在区块标题上。 */}
+        {!singleEntryMode && (
         <div style={{ display: "grid", gap: 12 }}>
           <div style={{ fontWeight: 600 }}>
             {tr("Matrix 登录")}
@@ -1114,6 +1779,7 @@ export function SettingsTabView(props: {
             </antd.Button>
           </div>
         </div>
+        )}
       </div>
 
       {/* 「集群负载」独立卡片。
@@ -1183,6 +1849,12 @@ export function SettingsTabView(props: {
         </div>
       </div>
       )}
+
+              </div>
+            ),
+          },
+        ]}
+      />
 
       <div style={{ gridColumn: "1 / -1" }}>
         <antd.Button
@@ -1274,137 +1946,87 @@ export function SettingsTabView(props: {
           </antd.Button>
         </div>
         <div style={{ fontSize: 12, color: t.textSecondary, lineHeight: 1.7 }}>
-          {tr("导出含密码/token 的完整配置 JSON，存到安全位置；换环境/重装插件后粘贴回来导入即快速还原，不必重填。导入前会先自动备份当前配置。注意：此导出含明文凭据，勿粘贴到公开渠道。")}
-        </div>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            flexWrap: "wrap",
-            paddingTop: 8,
-            borderTop: `1px solid ${t.border}`,
-          }}
-        >
-          <span style={{ fontSize: 12, color: t.textSecondary }}>
-            {tr("完整备份密码")}:{" "}
-            {pwHas
-              ? tr("已设置")
-              : pwHas === false
-                ? tr("未设置（导出/导入暂不可用）")
-                : "…"}
-          </span>
-          <antd.Button size="small" onClick={() => openSetPw()}>
-            {pwHas ? tr("修改密码") : tr("设置密码")}
-          </antd.Button>
-          {pwHas && (
-            <antd.Button size="small" danger onClick={() => void clearPw()}>
-              {tr("清除密码")}
-            </antd.Button>
-          )}
-        </div>
-        <div style={{ fontSize: 12, color: t.textSecondary, lineHeight: 1.7 }}>
-          {tr("备份密码保护「含凭据导出/导入」通道（本机 8088 若可被局域网访问，防匿名 dump 整集群凭据）。密码仅存哈希、不出现在备份文件里；设置一次即可，导出/导入时输入。")}
+          {tr("导出时设置本次密码（至少 8 位）——文件为 AES-256-GCM 密文信封（密码不落盘）；导入同一文件时输入该密码即可还原。导入前会先自动备份当前配置。")}
         </div>
       </div>
 
-      {/* 导出前门密码输入 */}
-      <antd.Modal
-        title={tr("输入完整备份密码")}
-        open={exportPwOpen}
-        onCancel={() => setExportPwOpen(false)}
-        width={420}
-        footer={[
-          <antd.Button key="cancel" onClick={() => setExportPwOpen(false)}>
-            {tr("取消")}
-          </antd.Button>,
-          <antd.Button
-            key="ok"
-            type="primary"
-            onClick={() => void doExportWithPw()}
-          >
-            {tr("导出")}
-          </antd.Button>,
-        ]}
-      >
-        <antd.Input.Password
-          value={exportPw}
-          onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
-            setExportPw(e.target.value)
-          }
-          onPressEnter={() => void doExportWithPw()}
-          aria-label={tr("完整备份密码")}
-          placeholder={tr("完整备份密码")}
-          autoFocus
-        />
-      </antd.Modal>
-
-      {/* 设置/修改门密码 */}
-      <antd.Modal
-        title={tr("设置完整备份密码")}
-        open={setPwOpen}
-        onCancel={() => setSetPwOpen(false)}
-        width={420}
-        footer={[
-          <antd.Button key="cancel" onClick={() => setSetPwOpen(false)}>
-            {tr("取消")}
-          </antd.Button>,
-          <antd.Button key="ok" type="primary" onClick={() => void doSetPw()}>
-            {tr("保存")}
-          </antd.Button>,
-        ]}
-      >
-        <div style={{ display: "grid", gap: 10 }}>
-          <antd.Input.Password
-            value={setPw}
-            onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
-              setSetPw(e.target.value)
-            }
-            aria-label={tr("新密码（至少 8 位）")}
-            placeholder={tr("新密码（至少 8 位）")}
-            autoFocus
-          />
-          <antd.Input.Password
-            value={setPwConfirm}
-            onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
-              setSetPwConfirm(e.target.value)
-            }
-            onPressEnter={() => void doSetPw()}
-            aria-label={tr("再次输入新密码")}
-            placeholder={tr("再次输入新密码")}
-          />
-        </div>
-      </antd.Modal>
-
+      {/* 导出（含凭据）——先设本次密码，再生成 v4 自包含密文信封。 */}
       <antd.Modal
         title={tr("导出配置（含凭据）")}
         open={exportOpen}
         onCancel={() => setExportOpen(false)}
         width={720}
-        footer={[
-          <antd.Button
-            key="copy"
-            type="primary"
-            icon={<CopyIcon />}
-            onClick={() => copySettingText(exportText)}
-          >
-            {tr("复制")}
-          </antd.Button>,
-          <antd.Button key="close" onClick={() => setExportOpen(false)}>
-            {tr("关闭")}
-          </antd.Button>,
-        ]}
+        footer={
+          exportText
+            ? [
+                <antd.Button
+                  key="copy"
+                  type="primary"
+                  icon={<CopyIcon />}
+                  onClick={() => copySettingText(exportText)}
+                >
+                  {tr("复制")}
+                </antd.Button>,
+                <antd.Button key="close" onClick={() => setExportOpen(false)}>
+                  {tr("关闭")}
+                </antd.Button>,
+              ]
+            : [
+                <antd.Button key="cancel" onClick={() => setExportOpen(false)}>
+                  {tr("取消")}
+                </antd.Button>,
+                <antd.Button
+                  key="ok"
+                  type="primary"
+                  loading={exportBusy}
+                  onClick={() => void doExportWithPw()}
+                >
+                  {tr("导出")}
+                </antd.Button>,
+              ]
+        }
       >
-        <div style={{ fontSize: 12, color: t.textSecondary, marginBottom: 8 }}>
-          {tr("以下为含明文凭据的完整配置——请只保存到可信位置。")}
-        </div>
-        <antd.Input.TextArea
-          value={exportText}
-          readOnly
-          aria-label={tr("导出配置（含凭据）")}
-          autoSize={{ minRows: 10, maxRows: 24 }}
-          style={{ fontFamily: "monospace", fontSize: 12 }}
-        />
+        {exportText ? (
+          <>
+            <div style={{ fontSize: 12, color: t.textSecondary, marginBottom: 8 }}>
+              {tr("以下为加密后的配置（AES-256-GCM）；导入时需要输入本次设置的密码。请只保存到可信位置。")}
+            </div>
+            <antd.Input.TextArea
+              value={exportText}
+              readOnly
+              aria-label={tr("导出配置（含凭据）")}
+              autoSize={{ minRows: 10, maxRows: 24 }}
+              style={{ fontFamily: "monospace", fontSize: 12 }}
+            />
+          </>
+        ) : (
+          <>
+            <div style={{ fontSize: 12, color: t.textSecondary, marginBottom: 8 }}>
+              {tr("为本次导出设置一个密码（至少 8 位）。导出文件是 AES-256-GCM 加密的密文信封；密码不落盘，导入时必须输入同一密码。")}
+            </div>
+            <div style={{ display: "grid", gap: 10 }}>
+              <antd.Input.Password
+                value={exportPw}
+                onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                  setExportPw(e.target.value)
+                }
+                onPressEnter={() => void doExportWithPw()}
+                aria-label={tr("本次导出密码（至少 8 位）")}
+                placeholder={tr("本次导出密码（至少 8 位）")}
+                autoFocus
+              />
+              <antd.Input.Password
+                value={exportPwConfirm}
+                onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                  setExportPwConfirm(e.target.value)
+                }
+                onPressEnter={() => void doExportWithPw()}
+                aria-label={tr("再次输入本次导出密码")}
+                placeholder={tr("再次输入本次导出密码")}
+              />
+            </div>
+          </>
+        )}
       </antd.Modal>
       <antd.Modal
         title={tr("导入配置（含凭据）")}
@@ -1417,15 +2039,15 @@ export function SettingsTabView(props: {
         width={720}
       >
         <div style={{ fontSize: 12, color: t.textSecondary, marginBottom: 8 }}>
-          {tr("粘贴「导出配置（含凭据）」得到的 JSON 全文。导入会校验并先自动备份当前配置，再覆盖。")}
+          {tr("粘贴「导出配置（含凭据）」得到的 v4 密文信封 JSON 全文；导入时输入导出时设置的密码。导入会校验并先自动备份当前配置，再覆盖。")}
         </div>
         <antd.Input.Password
           value={importPw}
           onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
             setImportPw(e.target.value)
           }
-          aria-label={tr("完整备份密码")}
-          placeholder={tr("完整备份密码")}
+          aria-label={tr("导出时设置的密码")}
+          placeholder={tr("导出时设置的密码")}
           style={{ marginBottom: 8 }}
         />
         <antd.Input.TextArea
@@ -1435,7 +2057,7 @@ export function SettingsTabView(props: {
           }
           aria-label={tr("导入配置（含凭据）")}
           autoSize={{ minRows: 10, maxRows: 24 }}
-          placeholder={`{\n  "matrix_homeservers": []\n}`}
+          placeholder={`{\n  "v": 4,\n  "alg": "AES-256-GCM"\n}`}
           style={{ fontFamily: "monospace", fontSize: 12 }}
         />
       </antd.Modal>

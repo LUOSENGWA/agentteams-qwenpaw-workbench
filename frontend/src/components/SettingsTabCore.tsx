@@ -1,25 +1,32 @@
 import type * as ReactNS from "react";
 
 import { normalizeHttpUrl } from "../lib/httpUrl";
+import { validateEntryDraft } from "../lib/entryDraft";
+import { settingsBackfillKey } from "../lib/settingsBackfill";
 import {
-  clearExportPassword,
   entryUrl,
   exportFullConfig,
-  exportPasswordStatus,
   fetchControllerAuth,
   httpErrorStatus,
   importFullConfig,
   requestJson,
-  setExportPassword,
   testAddresses,
   verifyAdmin,
+  verifyEntry,
+  getAccounts,
+  addWorkbenchAccount,
+  activateWorkbenchAccount,
+  deleteWorkbenchAccount,
+  updateWorkbenchAccount,
 } from "../api";
 import type {
   AddressEntry,
   AddressTestResult,
   ConfigTestResponse,
+  AccountItem,
   ControllerAuthStatus,
   VerifyAdminResult,
+  VerifyEntryResult,
   WorkbenchConfig,
 } from "../api";
 import { useThemeColors } from "../theme";
@@ -28,6 +35,8 @@ import { copyText } from "../util";
 import { useWbViewport } from "../WbViewportContext";
 import {
   buildAuthEntry,
+  buildEntryAuth,
+  entryAuthToDraft,
   entryToAuthDraft,
   EMPTY_ADDR_AUTH,
 } from "./SettingsTabShared";
@@ -87,6 +96,32 @@ export function useSettingsTabCore({
   // Dashboard 地址（可选）——仅用于 Worker 详情「打开 Tracing」跳转；
   // 空=未配置（入口隐藏）。
   const [dashboardUrl, setDashboardUrl] = React.useState("");
+  // D41 单一入口：一个入口地址（admin 账号/密码复用上方同一组字段——
+  // 单入口模式账号即 Matrix 账号；权限级别由 Controller 判定）。
+  const [entryAddress, setEntryAddress] = React.useState("");
+  // 外网入口（对齐鸿蒙 App A8）：内网 entry_url + 外网 entry_url_wan 双槽。
+  const [entryAddressWan, setEntryAddressWan] = React.useState("");
+  // 多账号（对齐鸿蒙 App A2）：账号列表 / 添加 / 一键切换。
+  const [accounts, setAccounts] = React.useState<AccountItem[]>([]);
+  const [accountsCurrent, setAccountsCurrent] = React.useState("");
+  const [accountsOpen, setAccountsOpen] = React.useState(false);
+  const [addAccountOpen, setAddAccountOpen] = React.useState(false);
+  const [accountBusy, setAccountBusy] = React.useState("");
+  const [accLabel, setAccLabel] = React.useState("");
+  const [accLan, setAccLan] = React.useState("");
+  const [accWan, setAccWan] = React.useState("");
+  const [accUser, setAccUser] = React.useState("");
+  const [accPass, setAccPass] = React.useState("");
+  const [accountsError, setAccountsError] = React.useState("");
+  // 添加账号的服务器选择：默认=当前服务器（只需账密）；其他=自定义入口双槽。
+  const [accUseCustomServer, setAccUseCustomServer] = React.useState(false);
+  const [accMode, setAccMode] = React.useState<"auto" | "lan" | "wan">("auto");
+  const [accountEditId, setAccountEditId] = React.useState("");
+  const [accountEditLabel, setAccountEditLabel] = React.useState("");
+  const [entryTesting, setEntryTesting] = React.useState(false);
+  const [entryResult, setEntryResult] = React.useState<VerifyEntryResult | null>(
+    null,
+  );
   // 控制台特效三档（默认 light；取代旧
   // consoleCalm bool——light=动画保留+模糊封顶 / off=全停 / full=原样）。
   const [fxMode, setFxMode] = React.useState<"light" | "off" | "full">(
@@ -109,6 +144,10 @@ export function useSettingsTabCore({
     () => ({
       "matrix:0": EMPTY_ADDR_AUTH,
       "matrix:1": EMPTY_ADDR_AUTH,
+      "entry:0": EMPTY_ADDR_AUTH,
+      "entry:1": EMPTY_ADDR_AUTH,
+      "accserver:0": EMPTY_ADDR_AUTH,
+      "accserver:1": EMPTY_ADDR_AUTH,
       "controller:0": EMPTY_ADDR_AUTH,
       "controller:1": EMPTY_ADDR_AUTH,
       "sglang:0": EMPTY_ADDR_AUTH,
@@ -226,17 +265,12 @@ export function useSettingsTabCore({
   const [importOpen, setImportOpen] = React.useState(false);
   const [importText, setImportText] = React.useState("");
   const [importing, setImporting] = React.useState(false);
-  // 完整备份门密码（P0：宿主鉴权可关 + 8088 绑 0.0.0.0 → 防匿名局域网
-  // dump 整集群凭据）。pwHas=是否已设；exportPwOpen/exportPw=导出前密码
-  // 输入弹窗；importPw=导入弹窗内的密码字段；setPwOpen/setPw/setPwConfirm=
-  // 设置/修改密码弹窗。
-  const [pwHas, setPwHas] = React.useState<boolean | null>(null);
-  const [exportPwOpen, setExportPwOpen] = React.useState(false);
+  // 完整备份 v4 自包含信封（每次导出单独设密码；导入须输入同一密码）。
+  // exportPw/exportPwConfirm = 导出弹窗内的本次密码与确认；importPw = 导入弹窗密码。
   const [exportPw, setExportPw] = React.useState("");
+  const [exportPwConfirm, setExportPwConfirm] = React.useState("");
+  const [exportBusy, setExportBusy] = React.useState(false);
   const [importPw, setImportPw] = React.useState("");
-  const [setPwOpen, setSetPwOpen] = React.useState(false);
-  const [setPw, setSetPw] = React.useState("");
-  const [setPwConfirm, setSetPwConfirm] = React.useState("");
 
   const downloadJson = React.useCallback(
     (filename: string, data: unknown) => {
@@ -291,78 +325,36 @@ export function useSettingsTabCore({
     [onConfigChange],
   );
 
-  // 完整配置导出（含凭据）→ 门密码校验 → 弹窗全文本。
-  // P0：宿主鉴权可关 + 8088 绑 0.0.0.0 → 导出含整集群明文凭据，须门密码。
-  const exportFull = React.useCallback(async () => {
-    try {
-      const st = await exportPasswordStatus();
-      setPwHas(st.has_password);
-      if (!st.has_password) {
-        message.warning(tr("请先设置完整备份密码（见下方「备份与恢复」）"));
-        return;
-      }
-      setExportPw("");
-      setExportPwOpen(true);
-    } catch (e) {
-      message.error(e instanceof Error ? e.message : tr("读取备份密码状态失败"));
-    }
-  }, [tr]);
-
-  // 输入门密码后真正执行导出。
-  const doExportWithPw = React.useCallback(async () => {
-    if (!exportPw) {
-      message.warning(tr("请输入完整备份密码"));
-      return;
-    }
-    setExportPwOpen(false);
-    try {
-      const cfg = await exportFullConfig(exportPw);
-      setExportText(JSON.stringify(cfg, null, 2));
-      setExportOpen(true);
-      setExportPw("");
-    } catch (e) {
-      message.error(e instanceof Error ? e.message : tr("导出失败"));
-    }
-  }, [exportPw, tr]);
-
-  // 设置/修改门密码（≥8 位，两次输入一致）。
-  const openSetPw = React.useCallback(() => {
-    setSetPw("");
-    setSetPwConfirm("");
-    setSetPwOpen(true);
+  // 完整配置导出：弹窗内先设本次导出密码（≥8 位 + 二次确认），
+  // 再由后端生成 v4 自包含密文信封（明文凭据不进响应、密码不落盘）。
+  const exportFull = React.useCallback(() => {
+    setExportText("");
+    setExportPw("");
+    setExportPwConfirm("");
+    setExportOpen(true);
   }, []);
 
-  const doSetPw = React.useCallback(async () => {
-    if (setPw !== setPwConfirm) {
+  const doExportWithPw = React.useCallback(async () => {
+    if (exportPw.length < 8) {
+      message.warning(tr("导出密码至少 8 位"));
+      return;
+    }
+    if (exportPw !== exportPwConfirm) {
       message.warning(tr("两次输入的密码不一致"));
       return;
     }
+    setExportBusy(true);
     try {
-      await setExportPassword(setPw);
-      setPwHas(true);
-      setSetPwOpen(false);
-      message.success(tr("完整备份密码已设置"));
+      const env = await exportFullConfig(exportPw);
+      setExportText(JSON.stringify(env, null, 2));
+      setExportPw("");
+      setExportPwConfirm("");
     } catch (e) {
-      message.error(e instanceof Error ? e.message : tr("设置失败"));
+      message.error(e instanceof Error ? e.message : tr("导出失败"));
+    } finally {
+      setExportBusy(false);
     }
-  }, [setPw, setPwConfirm, tr]);
-
-  const clearPw = React.useCallback(async () => {
-    try {
-      await clearExportPassword();
-      setPwHas(false);
-      message.success(tr("完整备份密码已清除（导出/导入将重新要求先设置）"));
-    } catch (e) {
-      message.error(e instanceof Error ? e.message : tr("清除失败"));
-    }
-  }, [tr]);
-
-  // 组件挂载时读一次门密码状态（驱动「已设置/未设置」显示）。
-  React.useEffect(() => {
-    void exportPasswordStatus()
-      .then((st) => setPwHas(st.has_password))
-      .catch(() => setPwHas(null));
-  }, []);
+  }, [exportPw, exportPwConfirm, tr]);
 
   // 复制兜底：navigator.clipboard 不可用（宿主 webview 差异）→ execCommand。
   const copySettingText = React.useCallback(
@@ -412,7 +404,7 @@ export function useSettingsTabCore({
       return;
     }
     if (!importPw) {
-      message.warning(tr("请输入完整备份密码"));
+      message.warning(tr("请输入导出时设置的密码"));
       return;
     }
     setImporting(true);
@@ -463,11 +455,9 @@ export function useSettingsTabCore({
   const backfillKeyRef = React.useRef<string>("");
   React.useEffect(() => {
     if (!config) return;
-    const uid =
-      ((config.matrix as { user_id?: string } | undefined)?.user_id as
-        | string
-        | undefined) || "";
-    const key = uid || "__not-logged-in__";
+    // 回填键覆盖账号 + 服务器 + 认证方式：切换账号（即使同用户名跨服务器）
+    // 或换入口/认证后，配置页会重新预填当前账号与服务器信息。
+    const key = settingsBackfillKey(config);
     if (backfillKeyRef.current === key) return;
     backfillKeyRef.current = key;
     setMatrixLan(entryUrl(config.matrix_homeservers?.[0]));
@@ -481,6 +471,9 @@ export function useSettingsTabCore({
       "controller:1": entryToAuthDraft(config.controller_urls?.[1]),
       "sglang:0": entryToAuthDraft(config.sglang?.urls?.[0]),
       "sglang:1": entryToAuthDraft(config.sglang?.urls?.[1]),
+      // 统一入口每槽鉴权（对齐鸿蒙 A8b）。
+      "entry:0": entryAuthToDraft(config.entry_auth_lan),
+      "entry:1": entryAuthToDraft(config.entry_auth_wan),
       // Higress 双地址凭据（四地址族同构）。
       "gateway:0": entryToAuthDraft(config.gateway_admin_urls?.[0]),
       "gateway:1": entryToAuthDraft(config.gateway_admin_urls?.[1]),
@@ -498,6 +491,10 @@ export function useSettingsTabCore({
     );
     // admin 账号 / 网关地址回填；密码只标记「已配置」不回填。
     setAdminUsername(config.admin_username || "");
+    // D41 单一入口地址回填（旧多地址配置为空——不自动预填迁移建议，
+    // 避免用户顺手保存把旧部署（内外网不同入口）误迁成单入口）。
+    setEntryAddress(config.entry_url || "");
+    setEntryAddressWan(config.entry_url_wan || "");
     // Higress 双地址（内/外网），legacy 单值回退内网框。
     setGatewayAdminUrl(
       entryUrl(config.gateway_admin_urls?.[0]) || config.gateway_admin_url || "",
@@ -526,6 +523,27 @@ export function useSettingsTabCore({
   }, [config]);
 
   const save = async () => {
+    // D41 单入口草稿校验（地址/必填/账号密码）——入口为空=旧多地址形态，
+    // 走原保存路径不受影响。
+    if (normalizeHttpUrl(entryAddress) || normalizeHttpUrl(entryAddressWan)) {
+      const draftErr = validateEntryDraft({
+        entry: entryAddress,
+        entryWan: entryAddressWan,
+        username: adminUsername,
+        password: adminPassword,
+        // 已存密码只属于「同一个已存账号」——改了账号名还留空=沿用旧账号
+        // 密码（实测：改成 luo 登录失败，报管理员账号或密码不正确）。
+        hasSavedPassword:
+          Boolean(config?.admin_password) &&
+          Boolean(String(config?.admin_username || "").trim()) &&
+          String(config?.admin_username || "").trim() ===
+            adminUsername.trim(),
+      });
+      if (draftErr) {
+        message.warning(tr(draftErr));
+        return;
+      }
+    }
     setSaving(true);
     try {
       const resp = await requestJson("/agentteams-proxy/config", {
@@ -557,6 +575,16 @@ export function useSettingsTabCore({
             },
             // Higress 双地址（凭据随条目，四族同构）。
             gateway_admin_urls: buildAddrEntries("gateway"),
+            // D41 单一入口（一个入口地址 + 一个 Matrix 账号）。
+            // 空串=保持/回退旧多地址形态；非空=单入口：后端派生
+            // controller/matrix 地址并自动登录（响应 entry_auth）。
+            entry_url: normalizeHttpUrl(entryAddress),
+            // 外网入口 + 每槽鉴权（对齐鸿蒙 A8/A8b）：空串/ none = 清除该槽。
+            entry_url_wan: normalizeHttpUrl(entryAddressWan),
+            entry_auth_lan: buildEntryAuth(addrAuth["entry:0"]),
+            entry_auth_wan: buildEntryAuth(addrAuth["entry:1"]),
+            admin_username: adminUsername.trim() || undefined,
+            admin_password: adminPassword.trim() || undefined,
             // Dashboard 地址（可选；空串=清空 → Tracing 入口隐藏）。
             // 规范化用 normalizeHttpUrl：显式 http/https 保留，去尾斜杠；
             // 无协议原样（链接侧 tracingUrl 按 https 优先补全）。
@@ -633,7 +661,31 @@ export function useSettingsTabCore({
         );
       }
       message.success(tr("配置已保存（已自动探测生效地址）"));
+      // D41 单入口：保存后后端自动用管理员账密登录并回传状态（token
+      // 落盘、Controller L1 直用）；失败=配置已存但连接未通，显性提示。
+      const entryAuth = (resp as { entry_auth?: VerifyEntryResult }).entry_auth;
+      if (entryAuth) {
+        setEntryResult(entryAuth);
+        if (entryAuth.ok) {
+          message.success(
+            tr("单入口连接成功（{state}）", {
+              state: entryAuth.admin ? tr("L1 管理员") : tr("只读账号"),
+            }),
+          );
+          void refreshControllerAuth();
+        } else if (entryAuth.error) {
+          message.warning(
+            tr("配置已保存，但入口登录失败：{err}", { err: entryAuth.error }),
+            8,
+          );
+        }
+      }
+      // 密码不回显：保存成功后清空输入框（空=留空保持不变）。
+      setAdminPassword("");
       onConfigChange();
+      // 账号档案随配置同步（PUT /config 已 upsert_current）→ 刷新列表，
+      // 否则「账号与服务器」摘要/当前标记还是保存前的旧 id。
+      void loadAccounts();
       // 保存后立即连通性测试——用户当场看到两条路径的延迟与状态。
       // 草稿凭据随测（未保存也能当场验证公网门）。
       // gateway=Higress 探测（诊断面）。
@@ -750,6 +802,261 @@ export function useSettingsTabCore({
     [onConfigChange, refreshControllerAuth, tr],
   );
 
+  // D41 单一入口「测试连接」——草稿地址/账密直接验证（不落盘）。
+  const doVerifyEntry = React.useCallback(async () => {
+    const entry = normalizeHttpUrl(entryAddress);
+    const draftErr = validateEntryDraft({
+      entry,
+      entryWan: entryAddressWan,
+      username: adminUsername,
+      password: adminPassword,
+      hasSavedPassword:
+        Boolean(config?.admin_password) &&
+        Boolean(String(config?.admin_username || "").trim()) &&
+        String(config?.admin_username || "").trim() === adminUsername.trim(),
+    });
+    if (draftErr) {
+      message.warning(tr(draftErr));
+      return;
+    }
+    setEntryTesting(true);
+    setEntryResult(null);
+    try {
+      const res = await verifyEntry({
+        entry_url: entry,
+        entry_url_wan: normalizeHttpUrl(entryAddressWan),
+        entry_auth_lan: buildEntryAuth(addrAuth["entry:0"]),
+        entry_auth_wan: buildEntryAuth(addrAuth["entry:1"]),
+        address_mode: addressMode,
+        admin_username: adminUsername.trim(),
+        admin_password: adminPassword.trim() || undefined,
+      });
+      setEntryResult(res);
+      if (res.ok) {
+        // 统一入口（Core ≥1.2.8）：Dashboard 挂在 <entry>/dashboard，
+        // 探测可用且当前为空时自动填入（仅填表，保存仍由用户确认）。
+        if (res.dashboard?.available === true && res.dashboard.url && !dashboardUrl.trim()) {
+          setDashboardUrl(res.dashboard.url);
+        }
+        message.success(
+          tr("入口连接成功（{state}）", {
+            state: res.admin ? tr("L1 管理员") : tr("只读账号"),
+          }),
+        );
+      } else {
+        message.error(res.error || tr("入口连接失败"));
+      }
+    } catch (e) {
+      const err = e instanceof Error ? e.message : String(e);
+      setEntryResult({ ok: false, error: err });
+      message.error(err);
+    } finally {
+      setEntryTesting(false);
+    }
+  }, [
+    entryAddress,
+    entryAddressWan,
+    addrAuth,
+    addressMode,
+    adminUsername,
+    adminPassword,
+    config?.admin_password,
+    dashboardUrl,
+    tr,
+  ]);
+
+  // ── 多账号（对齐鸿蒙 A2）────────────────────────────────────
+  const loadAccounts = React.useCallback(async () => {
+    try {
+      const res = await getAccounts();
+      setAccounts(res.accounts || []);
+      setAccountsCurrent(res.current || "");
+    } catch {
+      // 旧后端无账号接口时静默（不影响单账号主流程）。
+    }
+  }, []);
+
+  React.useEffect(() => {
+    void loadAccounts();
+  }, [loadAccounts, accountsOpen, config?.config_rev]);
+
+  const doSwitchAccount = React.useCallback(
+    async (id: string) => {
+      if (!id || accountBusy) return;
+      setAccountBusy(id);
+      setAccountsError("");
+      try {
+        const res = await activateWorkbenchAccount(id);
+        await loadAccounts();
+        if (res.switched === false || res.ok === false) {
+          // 先验证后切换：验证失败时 config 未变、当前账号不变。
+          const err = String(res.error || tr("切换失败"));
+          setAccountsError(err);
+          message.error(err);
+          return;
+        }
+        onConfigChange();
+        message.success(tr("已切换账号"));
+      } catch (e) {
+        const err = e instanceof Error ? e.message : String(e);
+        setAccountsError(err);
+        message.error(err);
+      } finally {
+        setAccountBusy("");
+      }
+    },
+    [accountBusy, loadAccounts, onConfigChange, tr],
+  );
+
+  const doDeleteAccount = React.useCallback(
+    async (id: string) => {
+      if (!id || accountBusy) return;
+      setAccountBusy(id);
+      setAccountsError("");
+      try {
+        const res = await deleteWorkbenchAccount(id);
+        await loadAccounts();
+        if (res.removed === false) {
+          const err = tr("当前账号不能移除，请先切换到其他账号");
+          setAccountsError(err);
+          message.warning(err);
+          return;
+        }
+        message.success(tr("账号已移除"));
+      } catch (e) {
+        message.error(e instanceof Error ? e.message : String(e));
+      } finally {
+        setAccountBusy("");
+      }
+    },
+    [accountBusy, loadAccounts, tr],
+  );
+
+  const beginEditAccount = React.useCallback(
+    (id: string, label: string) => {
+      setAccountsError("");
+      setAccountEditId(id);
+      setAccountEditLabel(label);
+    },
+    [],
+  );
+
+  const doRenameAccount = React.useCallback(
+    async (id: string) => {
+      if (!id || accountBusy) return;
+      setAccountBusy(id);
+      setAccountsError("");
+      try {
+        const res = await updateWorkbenchAccount(id, { label: accountEditLabel.trim() });
+        setAccountEditId("");
+        await loadAccounts();
+        if (res.ok === false) {
+          message.error(String(res.error || tr("改名失败")));
+          return;
+        }
+        message.success(tr("账号名称已更新"));
+      } catch (e) {
+        message.error(e instanceof Error ? e.message : String(e));
+      } finally {
+        setAccountBusy("");
+      }
+    },
+    [accountBusy, accountEditLabel, loadAccounts, tr],
+  );
+
+  const doAddAccount = React.useCallback(async () => {
+    const lan = normalizeHttpUrl(accLan);
+    const wan = normalizeHttpUrl(accWan);
+    if (accUseCustomServer && !lan && !wan) {
+      const err = tr("请填写入口地址（内网或外网至少一个）");
+      setAccountsError(err);
+      message.warning(err);
+      return;
+    }
+    if (!accUser.trim() || !accPass.trim()) {
+      const err = tr("请填写管理员账号和密码");
+      setAccountsError(err);
+      message.warning(err);
+      return;
+    }
+    setAccountBusy("add");
+    setAccountsError("");
+    try {
+      const body: Parameters<typeof addWorkbenchAccount>[0] = {
+        label: accLabel.trim(),
+        admin_username: accUser.trim(),
+        admin_password: accPass.trim(),
+        activate: true,
+      };
+      if (accUseCustomServer) {
+        // 自定义服务器：带入口双槽 + 地址模式 + 每槽鉴权。
+        body.entry_url = lan;
+        body.entry_url_wan = wan;
+        body.address_mode = accMode;
+        body.entry_auth_lan = buildEntryAuth(addrAuth["accserver:0"]);
+        body.entry_auth_wan = buildEntryAuth(addrAuth["accserver:1"]);
+      }
+      await addWorkbenchAccount(body);
+      setAccLabel("");
+      setAccLan("");
+      setAccWan("");
+      setAccUser("");
+      setAccPass("");
+      setAccUseCustomServer(false);
+      await loadAccounts();
+      onConfigChange();
+      setAddAccountOpen(false);
+      message.success(tr("账号已添加并切换"));
+    } catch (e) {
+      // 后端验证失败的具体原因（网关认证被拒/账号密码不对）就地显形。
+      const err = e instanceof Error ? e.message : String(e);
+      setAccountsError(err);
+      message.error(err);
+    } finally {
+      setAccountBusy("");
+    }
+  }, [
+    accLabel,
+    accLan,
+    accWan,
+    accUser,
+    accPass,
+    accUseCustomServer,
+    accMode,
+    addrAuth,
+    loadAccounts,
+    onConfigChange,
+    tr,
+  ]);
+
+  // 地址模式变更即落盘（auto/lan/wan 对统一入口双槽与旧多地址列表同时生效）。
+  const changeAddressMode = React.useCallback(
+    (v: "auto" | "lan" | "wan") => {
+      setAddressMode(v);
+      if (config === null) {
+        message.warning(tr("配置尚未加载完成，暂不能保存"));
+        return;
+      }
+      void (async () => {
+        try {
+          await requestJson("/agentteams-proxy/config", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              config: { address_mode: v },
+              config_rev: config.config_rev,
+            }),
+          });
+          message.success(tr("地址模式已保存并即时生效"));
+          onConfigChange();
+        } catch {
+          message.error(tr("地址模式保存失败，请重试"));
+        }
+      })();
+    },
+    [config, onConfigChange, tr],
+  );
+
   const doLogin = async () => {
     if (!loginUser || !loginPassword) {
       message.warning(tr("先填写 Matrix 账号和密码"));
@@ -805,6 +1112,47 @@ export function useSettingsTabCore({
     setGatewayWan,
     dashboardUrl,
     setDashboardUrl,
+    entryAddress,
+    setEntryAddress,
+    entryAddressWan,
+    setEntryAddressWan,
+    changeAddressMode,
+    accounts,
+    accountsCurrent,
+    accountsOpen,
+    setAccountsOpen,
+    addAccountOpen,
+    setAddAccountOpen,
+    accountBusy,
+    accLabel,
+    setAccLabel,
+    accLan,
+    setAccLan,
+    accWan,
+    setAccWan,
+    accUser,
+    setAccUser,
+    accPass,
+    setAccPass,
+    accountsError,
+    setAccountsError,
+    accUseCustomServer,
+    setAccUseCustomServer,
+    accMode,
+    setAccMode,
+    accountEditId,
+    accountEditLabel,
+    setAccountEditLabel,
+    beginEditAccount,
+    doRenameAccount,
+    setAccountEditId,
+    doSwitchAccount,
+    doDeleteAccount,
+    doAddAccount,
+    entryTesting,
+    entryResult,
+    setEntryResult,
+    doVerifyEntry,
     fxMode,
     setFxMode,
     verifying,
@@ -850,28 +1198,18 @@ export function useSettingsTabCore({
     setImportText,
     importing,
     setImporting,
-    pwHas,
-    setPwHas,
-    exportPwOpen,
-    setExportPwOpen,
     exportPw,
     setExportPw,
+    exportPwConfirm,
+    setExportPwConfirm,
+    exportBusy,
     importPw,
     setImportPw,
-    setPwOpen,
-    setSetPwOpen,
-    setPw,
-    setSetPw,
-    setPwConfirm,
-    setSetPwConfirm,
     downloadJson,
     exportConfig,
     importConfig,
     exportFull,
     doExportWithPw,
-    openSetPw,
-    doSetPw,
-    clearPw,
     copySettingText,
     doImportFull,
     exportDiagnostic,
