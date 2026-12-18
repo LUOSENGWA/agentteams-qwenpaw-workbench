@@ -54,13 +54,23 @@ def load_store() -> Dict[str, Any]:
     try:
         data = json.loads(_path().read_text(encoding="utf-8"))
         if isinstance(data, dict) and isinstance(data.get("accounts"), list):
-            return {
+            _plain = secret_fields.host_available() and any(
+                secret_fields.has_plaintext_account(rec)
+                for rec in data["accounts"]
+            )
+            store = {
                 "version": 1,
                 "current": str(data.get("current") or ""),
                 "accounts": [
                     secret_fields.decrypt_account(rec) for rec in data["accounts"]
                 ],
             }
+            if _plain:
+                try:
+                    _save(store)  # 旧明文账号档案一次性迁移为密文
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("accounts secret migration failed: %s", exc)
+            return store
     except FileNotFoundError:
         pass
     except Exception as exc:  # noqa: BLE001 - 损坏账号文件不拖垮配置
