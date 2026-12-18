@@ -36,6 +36,7 @@ def encrypted_host(monkeypatch, tmp_path):
     monkeypatch.setattr(config_mod, "_CONFIG_PATH", cfg_dir / "config.json")
     monkeypatch.setattr(secret_fields, "_encrypt_text", _fake_enc)
     monkeypatch.setattr(secret_fields, "_decrypt_text", _fake_dec)
+    monkeypatch.setattr(secret_fields, "_host_available", lambda: True)
     return cfg_dir
 
 
@@ -140,3 +141,40 @@ def test_clear_legacy_credentials(encrypted_host):
     assert cfg["console_session"] == ""
     assert cfg["admin_password"] == "pw"  # 登录密码不清
     assert config_mod.clear_legacy_credentials("test") is False
+
+
+def test_plaintext_config_and_accounts_migrate_on_load(encrypted_host):
+    cfg_dir = encrypted_host
+    plain_cfg = {
+        "admin_password": "pw-plain",
+        "matrix": {"user_id": "@u:hs", "access_token": "mx-plain", "device_id": "d"},
+        "entry_url": "http://entry:6867",
+        "admin_username": "admin",
+    }
+    (cfg_dir / "config.json").write_text(json.dumps(plain_cfg), encoding="utf-8")
+    loaded = config_mod.load_config()
+    assert loaded["admin_password"] == "pw-plain"
+    raw = (cfg_dir / "config.json").read_text(encoding="utf-8")
+    assert "pw-plain" not in raw
+    assert json.loads(raw)["admin_password"].startswith("ENC:test-")
+
+    plain_store = {
+        "version": 1,
+        "current": "a",
+        "accounts": [
+            {
+                "id": "a",
+                "entry_url": "http://entry:6867",
+                "admin_username": "admin",
+                "admin_password": "pw-plain",
+                "matrix_user_id": "@u:hs",
+                "matrix_access_token": "mx-plain",
+            }
+        ],
+    }
+    (cfg_dir / "accounts.json").write_text(json.dumps(plain_store), encoding="utf-8")
+    store = accounts_store.load_store()
+    assert store["accounts"][0]["admin_password"] == "pw-plain"
+    raw_store = (cfg_dir / "accounts.json").read_text(encoding="utf-8")
+    assert "pw-plain" not in raw_store
+    assert "mx-plain" not in raw_store
