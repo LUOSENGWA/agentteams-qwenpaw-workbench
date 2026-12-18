@@ -244,3 +244,88 @@ def test_probe_dashboard_unreachable_is_unknown(monkeypatch):
     out = asyncio.run(entry_auth.probe_dashboard(ENTRY))
     assert out["ok"] is False
     assert out["available"] is None
+
+
+def test_login_429_reports_rate_limit(monkeypatch):
+    _install(
+        monkeypatch,
+        [
+            (
+                "/_matrix/client/v3/login",
+                _Resp(429, {"errcode": "M_LIMIT_EXCEEDED", "retry_after_ms": 302000}),
+            )
+        ],
+    )
+    out = asyncio.run(entry_auth.verify_entry(ENTRY, "admin", "pw"))
+    assert out["ok"] is False
+    assert out["reason"] == "rate_limited"
+    assert "限流" in out["error"] and "303" in out["error"]
+
+
+def test_verify_entry_401_gateway_auth_vs_matrix_password(monkeypatch):
+    # 网关层：登录 401 + /versions 401（而 Matrix /versions 本应公开）
+    _install(
+        monkeypatch,
+        [
+            ("/_matrix/client/v3/login", _Resp(401, {})),
+            ("/_matrix/client/versions", _Resp(401, {})),
+        ],
+    )
+    out = asyncio.run(
+        entry_auth.verify_entry(
+            ENTRY, "admin", "pw",
+            auth_lan={"type": "basic", "username": "u", "password": "p"},
+        )
+    )
+    assert out["ok"] is False
+    assert "网关认证被拒" in out["error"]
+    # Matrix 层：登录 401 但 /versions 200（说明网关已放行，账号/密码不对）
+    _install(
+        monkeypatch,
+        [
+            ("/_matrix/client/v3/login", _Resp(401, {})),
+            ("/_matrix/client/versions", _Resp(200, {})),
+        ],
+    )
+    out = asyncio.run(entry_auth.verify_entry(ENTRY, "admin", "pw"))
+    assert "账号或密码" in out["error"]
+
+
+def test_verify_entry_reuses_existing_session(monkeypatch):
+    _install(
+        monkeypatch,
+        [
+            ("/api/v1/me", _Resp(200, {"permissionLevel": 1, "name": "admin"})),
+        ],
+    )
+    out = asyncio.run(
+        entry_auth.verify_entry(
+            ENTRY,
+            "admin",
+            "pw",
+            existing_token="tok-1",
+            existing_user_id="@admin:hs",
+        )
+    )
+    assert out["ok"] is True
+    assert out.get("reused_session") is True
+    assert not any(
+        "/_matrix/client/v3/login" in url for _, url in _FakeClient.records
+    )
+
+
+def test_probe_me_slot_auth_override(monkeypatch):
+    _install(
+        monkeypatch,
+        [
+            ("/_matrix/client/versions", _Resp(200, {})),
+            ("/api/v1/me", _Resp(401, {})),
+        ],
+    )
+    out = asyncio.run(
+        entry_auth.probe_me(
+            ENTRY, "tok", auth={"type": "basic", "username": "u", "password": "p"}
+        )
+    )
+    assert out["ok"] is False
+    assert out.get("reason") == "slot_auth_overrides_bearer"
