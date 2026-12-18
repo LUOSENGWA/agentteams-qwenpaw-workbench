@@ -500,7 +500,7 @@ def _format_task_artifacts(
         object_key = artifact.get("ObjectKey") or artifact.get("object_key") or ""
         sha = str(artifact.get("Sha256") or artifact.get("sha256") or "")
         size = artifact.get("Size", artifact.get("size"))
-        details = [x for x in (f"size={size}" if size is not None else "", f"sha256={sha[:12]}…" if sha else "") if x]
+        details = [x for x in (f"size={size}" if size is not None else "", f"sha256={sha}" if sha else "") if x]
         lines.append(f"- {name}" + (f" ({'; '.join(details)})" if details else "") + (f" key={object_key}" if object_key else ""))
     if len(artifacts) > limit:
         lines.append(f"…另有 {len(artifacts) - limit} 个")

@@ -1,3 +1,8 @@
+## 0.5.2-beta9.340（2026-12-18）：任务产物 sha256 不再截断
+
+- 修复 .339 产物列表把 sha256 截成前 12 位的问题；现在返回完整 64 位 sha256，避免 Agent 只能引用截断哈希。
+- 仅输出格式修正；产物接口/权限/action 集合不变。
+
 ## 0.5.2-beta9.339（2026-12-18）：任务工具支持产物列表
 
 - `agentteams_qwenpaw_workbench_tasks` 新增 `action=artifacts`（task_id 必填，只读列出任务产物名称/大小/sha256/object_key）；仍不提供产物写入或文件上传。

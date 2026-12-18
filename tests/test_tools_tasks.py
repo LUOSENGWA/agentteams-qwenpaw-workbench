@@ -78,5 +78,5 @@ def test_task_artifacts_format():
     text = tools._format_task_artifacts(data, "exec-1", CTX)
     assert "result.txt" in text
     assert "size=32" in text
-    assert "sha256=aaaaaaaaaaaa…" in text
+    assert "sha256=" + "a" * 64 in text
     assert "key=e2e/result.txt" in text

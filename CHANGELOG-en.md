@@ -1,3 +1,8 @@
+## 0.5.2-beta9.340 (2026-12-18): full artifact sha256
+
+- Fixes the .339 artifact list truncating sha256 to the first 12 characters; now returns the full 64-character sha256 so the Agent can quote the complete hash.
+- Output formatting only; artifact API/permissions/action set unchanged.
+
 ## 0.5.2-beta9.339 (2026-12-18): task tool artifact listing
 
 - `agentteams_qwenpaw_workbench_tasks` adds `action=artifacts` (requires task_id; read-only list of artifact name/size/sha256/object_key); no artifact write or file upload is offered.
