@@ -17,6 +17,18 @@ import {
 } from "../threadWindow";
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
+import { detectMentions } from "../WorkbenchPageShared";
+import {
+  CONTROL_KEY,
+  GROUP_CONTROL_EVENT,
+  directExecutionActive,
+  executionControl,
+  getDirectExecution,
+  getGroupExecutions,
+  groupControl,
+  groupSteerTargets,
+  groupStopTarget,
+} from "../lib/executionControl";
 import { useTabActive } from "../tabActivity";
 import { useWbViewport } from "../WbViewportContext";
 import { usePoller } from "../usePoller";
@@ -570,6 +582,28 @@ export function useRoomChatCore(props: RoomChatProps) {
     setRefPickerOpen(false);
   }, [room?.room_id]);
 
+  // AT 1.3.0 执行控制：1:1 直聊（com.agentteams.control）与群聊
+  // （com.agentteams.group_control）。只解析已加载消息里的 execution 信号；
+  // 发送时由 handleSend 把控制并入 content，停止按钮走独立回调（不重复 steer）。
+  const executionAgentIds = React.useMemo(
+    () => Array.from(workerMxids || []),
+    [workerMxids],
+  );
+  const directExecution = React.useMemo(
+    () =>
+      getDirectExecution(
+        messages,
+        user_id || null,
+        room ? Object.keys(room.members || {}) : [],
+        executionAgentIds,
+      ),
+    [messages, room, user_id, executionAgentIds],
+  );
+  const groupExecutions = React.useMemo(
+    () => getGroupExecutions(messages, user_id || null, executionAgentIds),
+    [messages, user_id, executionAgentIds],
+  );
+
   const handleSend = React.useCallback(async () => {
     const text = draft.trim();
     // #87：纯引用消息（无文本）也可发——空文本 + 无引用才拦截。
@@ -590,8 +624,39 @@ export function useRoomChatCore(props: RoomChatProps) {
     if (!onSend) return;
     const replying = replyTo;
     const refs = fileRefs.length ? fileRefs : undefined;
+    // steer：/ 开头 = 普通命令/斜杠命令，不抢占执行；1:1 房间优先直控；
+    // 群聊仅在 @ 到可 steer 的活跃 Agent（或房间只有唯一 Agent）时附带。
+    let controlExtra: Record<string, unknown> | undefined;
+    if (text && !text.startsWith("/")) {
+      if (directExecution && directExecutionActive(directExecution)) {
+        controlExtra = {
+          [CONTROL_KEY]: executionControl(directExecution, "steer"),
+        };
+      } else if (groupExecutions.size > 0 && room) {
+        const mentions = detectMentions(text, room.members);
+        const singleTarget =
+          !mentions.length && workerMxids?.size === 1
+            ? Array.from(groupExecutions.keys())
+            : [];
+        const targets = groupSteerTargets(
+          groupExecutions,
+          mentions.length ? mentions : singleTarget,
+        );
+        if (targets) {
+          controlExtra = {
+            [GROUP_CONTROL_EVENT]: groupControl("steer", targets),
+          };
+        }
+      }
+    }
     try {
-      await onSend(text, replying || undefined, undefined, refs);
+      await onSend(
+        text,
+        replying || undefined,
+        undefined,
+        refs,
+        controlExtra,
+      );
       setDraft("");
       setReplyTo(null);
       setFileRefs([]);
@@ -602,7 +667,49 @@ export function useRoomChatCore(props: RoomChatProps) {
     } catch {
       /* {tr("发送失败")}保留草稿与已选引用 */
     }
-  }, [draft, fileRefs, onSend, onSendEdit, replyTo, editing]);
+  }, [
+    draft,
+    fileRefs,
+    onSend,
+    onSendEdit,
+    replyTo,
+    editing,
+    directExecution,
+    groupExecutions,
+    room,
+    workerMxids,
+  ]);
+
+  // 停止当前执行：body 仅作人类可读回执；真正控制走 content 的
+  // com.agentteams.control / group_control（AT 1.3.0）。停止消息不重复
+  // 自动 steer（直调 onSend，不进 handleSend 的 controlExtra 分支）。
+  const handleStopDirect = React.useCallback(async () => {
+    if (!onSend || !directExecution || !directExecutionActive(directExecution)) {
+      return;
+    }
+    try {
+      await onSend("停止当前执行", undefined, undefined, undefined, {
+        [CONTROL_KEY]: executionControl(directExecution, "stop"),
+      });
+    } catch {
+      /* 失败保留原状态，可重试 */
+    }
+  }, [onSend, directExecution]);
+  const handleStopGroup = React.useCallback(
+    async (agentId: string) => {
+      if (!onSend) return;
+      const target = groupStopTarget(groupExecutions, agentId);
+      if (!target) return;
+      try {
+        await onSend("终止本轮执行", undefined, undefined, undefined, {
+          [GROUP_CONTROL_EVENT]: groupControl("stop", [target]),
+        });
+      } catch {
+        /* 失败保留原状态，可重试 */
+      }
+    },
+    [onSend, groupExecutions],
+  );
 
   // 审批动作：发带 @Worker 的审批命令 + 本地标记已处理。
   // 此前裸发 /approval approve（无 @）——群房间
@@ -1464,6 +1571,10 @@ export function useRoomChatCore(props: RoomChatProps) {
     handleSearchJump,
     draftKey,
     handleSend,
+    directExecution,
+    groupExecutions,
+    handleStopDirect,
+    handleStopGroup,
     handleApprovalAction,
     handleDeliverable,
     seenApprovalsRef,

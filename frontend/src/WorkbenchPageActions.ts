@@ -58,6 +58,7 @@ export function useWorkbenchChatActions(ctx: WorkbenchPageActionsCtx) {
       replyTo?: { event_id: string; sender: string; body: string },
       threadRoot?: string,
       fileRefs?: FileRef[],
+      extraContent?: Record<string, unknown>,
     ) => {
       if (!activeRoom) return;
       // 乐观回显：先本地插入 pending 消息，成功后 refresh 拉正式事件替换；
@@ -95,8 +96,9 @@ export function useWorkbenchChatActions(ctx: WorkbenchPageActionsCtx) {
           replyTo,
           threadRoot,
           mentionList,
-          // #87 文件引用并入 content（envelope 键，服务端透传；无引用=空对象）。
-          buildFileRefsContent(fileRefs),
+          // #87 文件引用并入 content（envelope 键，服务端透传；无引用=空对象）；
+          // 执行控制（com.agentteams.control / group_control）同层并入。
+          { ...buildFileRefsContent(fileRefs), ...(extraContent || {}) },
         );
         // OPT-1（.271）：服务器已接受 → 立即移除乐观副本。正式事件经 SSE
         // 主路到达（16.23 自己的消息也广播）+ 下方 refresh 合并；不在此

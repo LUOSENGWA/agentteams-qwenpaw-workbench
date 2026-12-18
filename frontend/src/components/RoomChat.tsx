@@ -48,6 +48,9 @@ export interface RoomChatProps {
     replyTo?: { event_id: string; sender: string; body: string },
     threadRoot?: string,
     fileRefs?: FileRef[],
+    /** 执行控制等自定义 content（AT 1.3.0 com.agentteams.control /
+     * com.agentteams.group_control）；与 fileRefs 合并发送。 */
+    extraContent?: Record<string, unknown>,
   ) => Promise<void> | void;
   /** 发送文件/图片（上传 → m.file/m.image 消息）。 */
   onSendFiles?: (files: File[]) => Promise<void> | void;

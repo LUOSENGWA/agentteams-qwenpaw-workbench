@@ -110,6 +110,10 @@ export function RoomChatComposer(props: { p: RoomChatProps; c: RoomChatCoreState
     confirmMention,
     handleDraftChange,
     handleKeyDown,
+    directExecution,
+    groupExecutions,
+    handleStopDirect,
+    handleStopGroup,
     narrow,
   } = c;
 
@@ -284,6 +288,57 @@ export function RoomChatComposer(props: { p: RoomChatProps; c: RoomChatCoreState
           onOpenProject={onOpenProject}
           onWorkflowIntervened={onWorkflowIntervened}
         />
+        {(() => {
+          const directWorking =
+            directExecution &&
+            (directExecution.status === "running" ||
+              directExecution.status === "stopping");
+          const stopRuns = groupExecutions
+            ? Array.from(groupExecutions.values()).filter((run) => run.stop)
+            : [];
+          if (!directWorking && stopRuns.length === 0) return null;
+          return (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                flexWrap: "wrap",
+                fontSize: 12,
+                color: t.textSecondary,
+              }}
+            >
+              <span>{tr("执行中")}</span>
+              {directWorking ? (
+                <antd.Button
+                  size="small"
+                  danger
+                  disabled={sending || directExecution?.status === "stopping"}
+                  onClick={() => void handleStopDirect()}
+                >
+                  {tr(
+                    directExecution?.status === "stopping"
+                      ? "正在停止执行"
+                      : "停止执行",
+                  )}
+                </antd.Button>
+              ) : null}
+              {stopRuns.map((run) => (
+                <antd.Button
+                  key={run.agent_id}
+                  size="small"
+                  danger
+                  disabled={sending}
+                  onClick={() => void handleStopGroup(run.agent_id)}
+                >
+                  {tr("停止 {name}", {
+                    name: senderShortName(run.agent_id, room),
+                  })}
+                </antd.Button>
+              ))}
+            </div>
+          );
+        })()}
         {replyTo ? (
           <div
             style={{
