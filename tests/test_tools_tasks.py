@@ -171,3 +171,32 @@ def test_task_reviews_format():
 def test_task_reviews_empty():
     text = tools._format_task_reviews({}, "exec-1", CTX)
     assert "暂无评审记录" in text
+
+
+def test_task_attention_format():
+    data = {
+        "attention": [
+            {
+                "attention_id": "att-1",
+                "kind": "decision",
+                "question": "用哪个方案？",
+                "attempt": 1,
+                "resolved": False,
+                "options": [{"id": "a", "label": "方案A"}],
+                "suggested": "a",
+                "timeout_at": "2026-12-18T12:00:00Z",
+            }
+        ]
+    }
+    text = tools._format_task_attention(data, "exec-1", CTX)
+    assert "att-1" in text
+    assert "decision" in text
+    assert "待处理" in text
+    assert "options: a=方案A" in text
+    assert "suggested: a" in text
+    assert "timeout: 2026-12-18T12:00:00" in text
+
+
+def test_task_attention_empty():
+    text = tools._format_task_attention({"attention": []}, "exec-1", CTX)
+    assert "暂无关注请求" in text

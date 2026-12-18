@@ -468,9 +468,10 @@ async def agentteams_qwenpaw_workbench_knowledge(
 
 _TASKS_TOOL_USAGE = (
     "用法：action=list（默认，列出分配给当前绑定 Agent 的任务）；"
-    "action=get|claim|progress|submit|artifacts|timeline|artifact_register|reviews 需要 task_id；"
+    "action=get|claim|progress|submit|artifacts|timeline|artifact_register|reviews|attention 需要 task_id；"
     "progress 可带 notes；submit 可带 summary/result_status；artifacts 只读列出任务产物；"
     "timeline 只读最近任务事件；reviews 只读任务评审记录（verdict/reviewer/note）；"
+    "attention 只读任务关注请求（kind/question/options/suggested/resolved）；"
     "artifact_register 登记任务产物引用；"
     "list 可带 status（如 in_progress/submitted/completed）按状态过滤"
     "（需要 artifact_name/artifact_key/artifact_sha256，可带 artifact_size）。"
@@ -588,6 +589,56 @@ def _format_task_reviews(
     return "\n".join(lines)
 
 
+def _format_task_attention(
+    data: Any, task_id: str, ctx: dict[str, str], limit: int = 10
+) -> str:
+    items = data.get("attention") if isinstance(data, dict) else None
+    items = [i for i in items if isinstance(i, dict)] if isinstance(items, list) else []
+    header = f"AgentTeams 任务关注请求 {task_id}{_actor_label(ctx)}"
+    if not items:
+        return header + "\n（暂无关注请求）"
+    lines = [header + f"（{min(len(items), limit)} 条）"]
+    for item in items[:limit]:
+        attention_id = item.get("attention_id") or item.get("AttentionID") or "?"
+        kind = item.get("kind") or item.get("Kind") or "?"
+        resolved = bool(item.get("resolved") or item.get("Resolved"))
+        state = "已解决" if resolved else "待处理"
+        attempt = item.get("attempt", item.get("Attempt"))
+        question = str(item.get("question") or item.get("Question") or "").replace("\n", " ").strip()
+        line = f"- {attention_id} [{kind}/{state}]"
+        if attempt not in (None, ""):
+            line += f" attempt={attempt}"
+        if question:
+            line += f"：{question[:200]}"
+        lines.append(line)
+        options = item.get("options") or item.get("Options") or []
+        if isinstance(options, list) and options:
+            labels = []
+            for option in options[:10]:
+                if isinstance(option, dict):
+                    oid = option.get("id") or option.get("ID") or ""
+                    label = option.get("label") or option.get("Label") or ""
+                    labels.append(f"{oid}={label}" if oid and label else (label or oid))
+                else:
+                    labels.append(str(option))
+            lines.append("  options: " + " | ".join(labels))
+        suggested = item.get("suggested") or item.get("Suggested") or ""
+        if suggested:
+            lines.append(f"  suggested: {suggested}")
+        timeout = item.get("timeout_at") or item.get("TimeoutAt") or ""
+        if timeout:
+            lines.append(f"  timeout: {str(timeout)[:19]}")
+        if resolved:
+            resolution = str(item.get("resolution") or item.get("Resolution") or "")[:200]
+            resolver = item.get("resolved_by") or item.get("resolved_actor") or ""
+            summary = " ".join(x for x in (resolution, f"by {resolver}" if resolver else "") if x)
+            if summary:
+                lines.append("  resolved: " + summary)
+    if len(items) > limit:
+        lines.append(f"…另有 {len(items) - limit} 条关注请求")
+    return "\n".join(lines)
+
+
 async def _register_task_artifact(
     task_path: str, task_id: str, ctx: dict[str, str], name: str, object_key: str, sha256: str, size: int
 ) -> str:
@@ -672,7 +723,7 @@ async def agentteams_qwenpaw_workbench_tasks(
     """List or act on AgentTeams tasks assigned to the bound external agent.
 
     Args:
-        action: ``list``, ``get``, ``claim``, ``progress``, ``submit``, ``artifacts``, ``timeline``, ``artifact_register`` or ``reviews``.
+        action: ``list``, ``get``, ``claim``, ``progress``, ``submit``, ``artifacts``, ``timeline``, ``artifact_register``, ``reviews`` or ``attention``.
         task_id: Required for all actions except ``list``.
         summary: Short result summary for ``submit``.
         notes: Progress note for ``progress``.
@@ -698,6 +749,7 @@ async def agentteams_qwenpaw_workbench_tasks(
         "timeline",
         "artifact_register",
         "reviews",
+        "attention",
     ):
         return _TASKS_TOOL_USAGE
     from urllib.parse import quote
@@ -745,6 +797,11 @@ async def agentteams_qwenpaw_workbench_tasks(
         if status != 200:
             return _read_error(status, data, text)
         return _format_task_reviews(data, task_id, ctx, _bounded_limit(limit, 10, maximum=50))
+    if action == "attention":
+        status, data, text = await _controller_get(task_path + "/attention", ctx["token"])
+        if status != 200:
+            return _read_error(status, data, text)
+        return _format_task_attention(data, task_id, ctx, _bounded_limit(limit, 10, maximum=50))
     if action == "artifact_register":
         return await _register_task_artifact(
             task_path, task_id, ctx,

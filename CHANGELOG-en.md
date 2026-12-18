@@ -1,3 +1,8 @@
+## 0.5.2-beta9.346 (2026-12-18): task attention lookup in the secretary task tool
+
+- `agentteams_qwenpaw_workbench_tasks` adds `action=attention` (requires task_id, read-only): reads controller `GET /api/v1/tasks/{id}/attention` and shows attention_id/kind/question/attempt/options/suggested/timeout/resolved state; default 10, max 50.
+- Returns "暂无关注请求" when none; read-only, permissions/action set unchanged; formatter unit tests added.
+
 ## 0.5.2-beta9.345 (2026-12-18): contract-probe docs aligned with live behaviour
 
 - Corrects the stale "`knowledge/scopes` and `model-access` are not implemented" statements in `docs/07-knowledge.md`, `docs/12-config.md` and `docs/15-controller-compatibility.md`: as probed live on 2026-12-18 through the workbench proxy both endpoints return 200 (L1 and L2); `origin/main` (`bc66b6bd5`) registers `model-access` but not `knowledge/scopes`.

@@ -1,3 +1,8 @@
+## 0.5.2-beta9.346（2026-12-18）：秘书任务工具支持查看关注请求
+
+- `agentteams_qwenpaw_workbench_tasks` 新增 `action=attention`（task_id 必填，只读）：读取 controller `GET /api/v1/tasks/{id}/attention`，展示 attention_id/kind/question/attempt/options/suggested/timeout/resolved 状态；默认 10 条、上限 50。
+- 无记录返回“暂无关注请求”；仅读取，不改权限/动作集合；补格式化单元测试。
+
 ## 0.5.2-beta9.345（2026-12-18）：契约探测文档对齐 live 现状
 
 - 修正 `docs/07-knowledge.md` / `docs/12-config.md` / `docs/15-controller-compatibility.md` 中「`knowledge/scopes`、`model-access` 未实现」的过时表述：2026-12-18 live 实测经工作台代理两者均返回 200（L1/L2）；`origin/main`（`bc66b6bd5`）已注册 `model-access`、尚未注册 `knowledge/scopes`。
