@@ -1,6 +1,6 @@
-# AgentTeams QwenPaw Workbench（AgentTeams 团队工作台）
+# AgentTeams Workbench（AT工作台）
 
-**版本 Version**：0.5.2-alpha.1 ｜ **作者 Author**：LUOSENGWA
+**版本 Version**：0.5.2-beta1 ｜ **作者 Author**：LUOSENGWA
 **依赖要求 Requirements**：QwenPaw 2.0–2.2（`qwenpaw_version: >=2.0.0, <3.0.0`，2.1+ 解锁宿主技能详情/知识图谱/重索引；2.0 下对应功能自动降级）+ AgentTeams Controller（HiClaw 集群）
 
 > 英文版: [README-en.md](README-en.md) ｜ 更新日志: [CHANGELOG.md](CHANGELOG.md)（[en](CHANGELOG-en.md)）
@@ -26,7 +26,7 @@ A team workbench for AgentTeams (HiClaw) clusters through QwenPaw: manage teams,
 | 宿主技能 | 宿主 Agent（本机助手）技能管理（SkillPool：清单/详情/启停/新建/ZIP 上传；宿主 2.0 下详情 404 自动降级） |
 | 自检 | L0-L3 分层自检（L0 本地环境 / L1 连通性 / L2 认证与 API / L3 房间实测） |
 | 运维 | 集群负载、容器日志（L1）；模型网关路由只读目录（路由名=网关 /v1 入口、上游 provider+权重、授权 consumer，L1 可查，Controller 版本门控 404 隐藏，v0.5.0-beta.12.5） |
-| 配置 | **单一入口**（一个 AgentTeams 入口地址 + 一个 L1 管理员账号，Controller/Matrix/模型地址由入口派生；旧多地址配置收进高级兼容区）、Matrix 登录、深色主题、启动页开关 |
+| 配置 | **单一入口 + 内外网双地址**（内网入口 + 可选外网入口、地址模式 auto/lan/wan、每槽认证 none/basic/bearer；Controller/Matrix/模型地址由入口派生；旧多地址配置收进高级兼容区）、**多账号与服务器**（保存/切换，缓存会话时切换免重登）、Matrix 登录、深色主题、启动页开关 |
 
 ## 文档 Documentation
 
@@ -41,7 +41,7 @@ A team workbench for AgentTeams (HiClaw) clusters through QwenPaw: manage teams,
 
 1. 打开 QwenPaw 控制台 → **设置 → 插件管理**（Settings → Plugin Manager）
 2. 点击 **安装**（Install），选择本 ZIP 文件（`agentteams-qwenpaw-workbench-v0.5.0-beta.16.zip`）
-3. 安装完成后刷新控制台，侧边栏出现 **AgentTeams QwenPaw Workbench**（AgentTeams logo 图标）
+3. 安装完成后刷新控制台，侧边栏出现 **AgentTeams**（AgentTeams logo 图标）
 
 **方式二：CLI** / **Option 2: CLI**
 
@@ -118,13 +118,16 @@ The built ZIP is equivalent to a release ZIP — install per the Installation se
 
 ### 单一入口（默认，推荐）
 
-AgentTeams 已收敛为单一入口（Higress 统一暴露一个地址：`/api` → Controller、`/_matrix` → Matrix、`/v1` → 模型网关；Console 不对外）。设置页只需 3 个字段：
+AgentTeams 已收敛为单一入口（Higress 统一暴露一个地址：`/api` → Controller、`/_matrix` → Matrix、`/v1` → 模型网关；Console 不对外）。对齐鸿蒙 App A8/A8b/A2：入口支持**内网 + 外网双地址**、**内外网自动选择**（`auto`/`lan`/`wan`）与**每槽认证方式**（`none`/`basic`/`bearer`），并支持**多账号与服务器**（保存/切换）。
 
-1. **AgentTeams 入口地址**：内外网同一个入口（如 `http://127.0.0.1:18080` 或 `https://agentteams.example.com`）——Controller / Matrix / 模型地址由入口自动派生，无需再分别填写
-2. **管理员账号**：L1 管理员账号（通常 `admin`）
-3. **管理员密码**
+1. **AgentTeams 内网入口地址**（可选 **外网入口地址**）：如 `http://127.0.0.1:18080` 或 `https://agentteams.example.com`——Controller / Matrix / 模型地址由入口自动派生，无需再分别填写
+2. **内外网选择策略**：`auto` 自动（健康缓存地址优先）/ `lan` 固定内网 / `wan` 固定外网；每槽可配认证方式
+3. **管理员账号**：L1 管理员账号（通常 `admin`）
+4. **管理员密码**（已保存时留空 = 保持不变）
 
-点 **保存并验证入口**：插件用管理员账密在入口完成 Matrix 登录，并用 `GET /api/v1/me` 确认 L1（`permissionLevel=1`）——成功后 Controller 管理面 / 聊天 / 通知直接可用，不再需要手工粘贴 Controller token 或建立 Console 会话（单入口部署 Console 不对外，模型管理面相关功能自动降级）。
+点 **保存并验证入口**：插件用管理员账密在入口完成 Matrix 登录，并用 `GET /api/v1/me` 确认 L1（`permissionLevel=1`）——成功后 Controller 管理面 / 聊天 / 通知直接可用，不再需要手工粘贴 Controller token 或建立 Console 会话（单入口部署 Console 不对外，模型管理面相关功能自动降级）。登录失败会分类提示（网关认证 / 每槽认证覆盖 Bearer / Matrix 凭据错误 / 429 限流 + 重试时间）。
+
+**账号与服务器**：设置页可保存多个账号与服务器，切换前先验证；每个账号缓存最近一次成功登录的 Matrix 会话，切换时若仍匹配用户名则**免密码登录**，否则只登录一次。切换成功后配置页自动回填当前账号与服务器信息。详见 [docs/12-config.md](docs/12-config.md)。
 
 ### 高级 / 兼容配置（旧多地址）
 

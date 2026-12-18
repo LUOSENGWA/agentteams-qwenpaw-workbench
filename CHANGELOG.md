@@ -1,3 +1,18 @@
+## 0.5.2-beta1（登录线：统一入口双地址 + 多账号切换 + 单入口登录收口 · 2026-12-18）
+
+本分支基于 0.5.1 main，只含统一入口 / 登录相关改动（AgentTeams 1.2.8–1.2.9+ 与 1.3.0 适配在独立分支）。插件更名 **AgentTeams Workbench**（中文 **AT工作台**；QwenPaw 宿主显示名 **AgentTeams**）。
+
+**统一入口与登录**
+- 单一入口（D41）：一个入口地址 + 一个 L1 Matrix 管理员账号；Controller / Matrix / 模型地址由入口派生；旧多地址配置收进「高级 / 兼容配置」，保留读取与编辑，可清空入口回退。
+- 内外网双地址（对齐鸿蒙 A8）：`entry_url` / `entry_url_wan`；地址模式 `auto` / `lan` / `wan`（自动优先健康缓存地址；固定档只走对应槽，失败不自动切换）。
+- 每槽认证方式（对齐鸿蒙 A8b）：`entry_auth_lan` / `entry_auth_wan` = `none` / `basic` / `bearer`；派生条目为 `{url, auth}`，拨号时以该槽鉴权覆盖 Authorization；秘密本机保存，GET 脱敏 `***`。
+- 单入口登录收口：单入口下忽略旧 Controller token / Higress Console 凭据；`/config/verify-admin` 的 Console 账密路径被拒绝；旧字段不硬删。
+- 多账号与服务器（对齐鸿蒙 A2）：保存 / 切换账号与服务器、独立「添加账号与服务器」对话框、改名、改密（验证后生效）、移除当前账号被拒绝；切换前验证、失败回滚。
+- 切换后配置页自动回填当前账号与服务器信息（入口双槽、地址模式、每槽认证、Matrix 账号、密码占位符），「账号与服务器」卡头同步。
+- 账号缓存最近一次成功登录的 Matrix 会话；切换时若仍匹配用户名则复用（`sessionReused:true`，免密码登录），否则只登录一次（去掉旧的双重登录，避免触发 Matrix 429）。
+- 登录失败分类与提示：网关门认证失败、每槽认证覆盖 Bearer（`/api/v1/me` 401）、Matrix 凭据错误、Matrix 429 限流（带 `retry_after` 与重试时间）；`verify-entry` 复用仍有效的会话。
+- 测试：后端 `pytest tests/` 821 passed；前端 node 测试 10/10；a11y 13/13；tsc；i18n 缺0 重0；build。
+
 ## 0.5.2-alpha.1（D41 单一入口设置：一个入口地址 + 一个 L1 管理员账号 · 2026-11-17）
 
 AgentTeams 已收敛为单一入口（Higress 统一暴露一个地址：`/api` → Controller、`/_matrix` → Matrix、`/v1` → 模型网关，Console 不对外）。设置页从「多套地址 + 多套凭据」收敛为**一个入口地址 + 一个管理员账号**，其余地址由入口派生。

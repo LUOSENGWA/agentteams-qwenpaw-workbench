@@ -1,12 +1,16 @@
 {
   "id": "agentteams-qwenpaw-workbench",
-  "name": "AgentTeams QwenPaw Workbench",
-  "version": "0.5.2-alpha.1",
+  "name": "AgentTeams",
+  "name_i18n": {
+    "zh-CN": "AT工作台",
+    "en-US": "AgentTeams Workbench"
+  },
+  "version": "0.5.2-beta1",
   "type": "app",
-  "description": "AgentTeams team workbench: teams, workflows, projects, deliverables, worker management and knowledge graph through QwenPaw.",
+  "description": "AgentTeams Workbench: teams, workflows, projects, deliverables, worker management and knowledge graph through QwenPaw.",
   "description_i18n": {
-    "zh-CN": "AgentTeams 团队工作台：团队、工作流、项目、产物交付、Worker 管理与 3D 知识图谱，一站式接入 QwenPaw。",
-    "en-US": "AgentTeams team workbench: teams, workflows, projects, deliverables, worker management and knowledge graph through QwenPaw."
+    "zh-CN": "AT工作台（AgentTeams Workbench）：团队、工作流、项目、产物交付、Worker 管理与 3D 知识图谱，一站式接入 QwenPaw。",
+    "en-US": "AgentTeams Workbench: teams, workflows, projects, deliverables, worker management and knowledge graph through QwenPaw."
   },
   "author": "LUOSENGWA",
   "entry": {

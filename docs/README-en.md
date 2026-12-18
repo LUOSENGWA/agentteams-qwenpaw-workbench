@@ -1,6 +1,6 @@
 # AgentTeams Workbench Documentation
 
-AgentTeams QwenPaw Workbench (`agentteams-qwenpaw-workbench`) is a **one-stop team collaboration workbench** for AgentTeams (HiClaw) clusters inside QwenPaw: team management, workflow tracking, project artifacts, team knowledge base & knowledge graph, team chat, approvals & notifications, and skill/MCP management — all in a single console page (or a standalone desktop window), with zero changes to host code.
+AgentTeams Workbench (`agentteams-qwenpaw-workbench`) is a **one-stop team collaboration workbench** for AgentTeams (HiClaw) clusters inside QwenPaw: team management, workflow tracking, project artifacts, team knowledge base & knowledge graph, team chat, approvals & notifications, and skill/MCP management — all in a single console page (or a standalone desktop window), with zero changes to host code.
 
 - 中文文档：[README.md](./README.md)
 - Version: v0.5.0-beta.16 (supports QwenPaw 2.0 – 2.2)
