@@ -910,9 +910,11 @@ export default function ManagerDetailPane({
               ? tr("最近健康报告：{status} · {reason} · {checked}", {
                   status: healthReport.status,
                   reason: healthReport.reason || "—",
-                  checked: healthReport.checked_at
-                    ? String(healthReport.checked_at).slice(0, 19)
-                    : "—",
+                  checked:
+                    healthReport.checked_at &&
+                    !String(healthReport.checked_at).startsWith("0001-")
+                      ? String(healthReport.checked_at).slice(0, 19)
+                      : "—",
                 })
               : tr("暂无健康报告（旧 Controller / 镜像未回报）")}
           </div>

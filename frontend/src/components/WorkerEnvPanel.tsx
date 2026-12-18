@@ -919,9 +919,11 @@ function WorkerEnvPanel({
         {tr("最近健康报告：{status} · {reason} · {checked}", {
           status: healthReport?.status || tr("无报告"),
           reason: healthReport?.reason || "—",
-          checked: healthReport?.checked_at
-            ? String(healthReport.checked_at).slice(0, 19)
-            : "—",
+          checked:
+            healthReport?.checked_at &&
+            !String(healthReport.checked_at).startsWith("0001-")
+              ? String(healthReport.checked_at).slice(0, 19)
+              : "—",
         })}
       </div>
       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>

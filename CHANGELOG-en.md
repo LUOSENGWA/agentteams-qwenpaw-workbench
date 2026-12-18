@@ -1,3 +1,6 @@
+## 0.5.2-beta9.359 (2026-12-18): show "—" for zero-value health report timestamps
+
+- When a Worker/Manager health report has the Go zero `checked_at` (`0001-01-01T00:00:00Z`, e.g. Manager `missing_report`), show `—` instead of the meaningless date.
 ## 0.5.2-beta9.358 (2026-12-18): Harness health probing (Worker / Manager)
 
 - `crd` API: `probeWorkerHealth` (`POST /workers/{name}/health/probe`), `fetchManagerHealth` (`GET /managers/{name}/health`), `probeManagerHealth` (`POST /managers/{name}/health/probe`).

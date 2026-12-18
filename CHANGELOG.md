@@ -1,3 +1,6 @@
+## 0.5.2-beta9.359（2026-12-18）：健康报告零值时间显示为 «—»
+
+- Worker/Manager 健康报告 `checked_at` 为 Go 零值（`0001-01-01T00:00:00Z`，如 Manager `missing_report`）时显示 `—`，不显示无意义日期。
 ## 0.5.2-beta9.358（2026-12-18）：适配 Harness 健康探测（Worker / Manager）
 
 - `crd` API：`probeWorkerHealth`（`POST /workers/{name}/health/probe`）、`fetchManagerHealth`（`GET /managers/{name}/health`）、`probeManagerHealth`（`POST /managers/{name}/health/probe`）。
