@@ -172,6 +172,18 @@ def _binding_context(allow_worker: bool = False) -> tuple[dict[str, str], str]:
         else:
             message = "Phase 1 记忆/KB 只读仅 external assistant 可用。"
         return {}, f"当前绑定角色为 {role or 'unknown'}；{message}"
+    expires_at = str(binding.get("expiresAt") or "").strip()
+    if expires_at:
+        try:
+            from datetime import datetime, timezone
+
+            expires = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
+            if expires.tzinfo is None:
+                expires = expires.replace(tzinfo=timezone.utc)
+            if expires <= datetime.now(timezone.utc):
+                return {}, "当前外部绑定已过期；请重新执行 /join <接入码> 绑定。"
+        except ValueError:
+            pass
     name = str(agent.get("name") or agent.get("id") or "").strip()
     owner = str(agent.get("ownerHuman") or "").strip()
     return {
@@ -264,6 +276,9 @@ def _read_error(status: int, data: Any, text: str) -> str:
     if not detail:
         detail = str(text or "")
     detail = detail.strip()
+    if status == 401:
+        hint = "外部绑定可能已过期或已吊销；请重新执行 /join <接入码> 绑定。"
+        return f"读取失败：HTTP 401（{hint}）" + (f"：{detail[:240]}" if detail else "")
     return f"读取失败：HTTP {status}" + (f"：{detail[:240]}" if detail else "")
 
 
@@ -383,7 +398,7 @@ def _format_task_detail(task: Dict[str, Any], ctx: dict[str, str]) -> str:
         return f"AgentTeams 任务{_actor_label(ctx)}\n（无任务详情）"
     lines = [
         f"AgentTeams 任务{_actor_label(ctx)}",
-        f"- id: {task.get('id') or '?'}",
+        f"- id: {task.get('id') or task.get('task_id') or '?'}",
         f"- 标题: {str(task.get('title') or '').replace(chr(10), ' ')[:300]}",
         f"- 类型: {task.get('task_kind') or '?'}；状态: {task.get('status') or '?'}；结果: {task.get('result_status') or '—'}",
     ]

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from agentteams_connector import tools
 
 
@@ -41,3 +43,21 @@ def test_task_payload_accepts_response_wrapper():
     task = {"id": "exec-1"}
     assert tools._task_payload({"task": task}) == task
     assert tools._task_payload({"tasks": []}) == {"tasks": []}
+
+
+def test_task_detail_falls_back_to_task_id():
+    text = tools._format_task_detail({"task_id": "exec-1", "status": "submitted"}, CTX)
+    assert "exec-1" in text
+
+
+def test_task_action_allowlist_rejects_create(monkeypatch):
+    monkeypatch.setattr(
+        tools,
+        "_binding_context",
+        lambda allow_worker=False: (
+            {"agent": "e2e-secretary", "owner": "admin", "role": "assistant", "token": "hidden"},
+            "",
+        ),
+    )
+    out = asyncio.run(tools.agentteams_qwenpaw_workbench_tasks("create"))
+    assert "用法" in out

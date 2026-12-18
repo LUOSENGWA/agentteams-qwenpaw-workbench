@@ -1,3 +1,10 @@
+## 0.5.2-beta9.335（2026-12-18）：工具审查 Low 项修正
+
+- 外部绑定的 `expiresAt` 过期时，记忆/知识/任务工具直接返回“绑定已过期，请重新 /join”，不再继续拨号后只显示通用 401；401 错误文案补充绑定过期/吊销提示。
+- 任务动作（claim/progress/submit）后的详情刷新失败时，回退格式化优先读回执里的 `task_id`，避免再次出现 `id: ?`。
+- 补工具回归测试：token 不出现在输出、过期绑定拒绝、未知 action 拒绝、task_id 回退。
+- 未改进度动作的 failover 重试语义（controller 侧幂等面待后续）；知识树分页/limit 仍为服务端页内相对值。
+
 ## 0.5.2-beta9.334（2026-12-18）：秘书任务工具动作后刷新任务详情
 
 - `agentteams_qwenpaw_workbench_tasks` 的 `claim/progress/submit` 动作后补一次 GET 任务详情，修复部分控制器动作回执不含完整 task 时 Agent 只看到 `id: ?`/空标题的问题。

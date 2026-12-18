@@ -64,3 +64,49 @@ def test_worker_binding_rejected(monkeypatch):
     )
     out = asyncio.run(tools.agentteams_qwenpaw_workbench_memory("anchors"))
     assert "assistant" in out
+
+
+def test_binding_token_never_appears_in_output(monkeypatch):
+    async def fake_get(path, token):
+        assert "SECRET-TOKEN" not in path
+        return 200, {"anchors": ["human:admin"]}, ""
+
+    monkeypatch.setattr(
+        tools,
+        "_binding_context",
+        lambda: (
+            {"agent": "e2e-secretary", "owner": "admin", "role": "assistant", "token": "SECRET-TOKEN"},
+            "",
+        ),
+    )
+    monkeypatch.setattr(tools, "_controller_get", fake_get)
+    out = asyncio.run(tools.agentteams_qwenpaw_workbench_memory("anchors"))
+    assert "SECRET-TOKEN" not in out
+    assert "human:admin" in out
+
+
+def test_expired_binding_is_rejected(monkeypatch):
+    from agentteams_connector.routers import join_api
+
+    monkeypatch.setattr(
+        join_api,
+        "load_local_binding",
+        lambda: {
+            "bindingToken": "hidden",
+            "role": "assistant",
+            "agent": {"name": "e2e-secretary", "role": "assistant"},
+            "expiresAt": "2000-01-01T00:00:00Z",
+        },
+    )
+    out = asyncio.run(tools.agentteams_qwenpaw_workbench_memory("anchors"))
+    assert "过期" in out
+
+
+def test_unknown_memory_action_is_rejected(monkeypatch):
+    monkeypatch.setattr(
+        tools,
+        "_binding_context",
+        lambda: ({"agent": "e2e-secretary", "owner": "admin", "role": "assistant", "token": "hidden"}, ""),
+    )
+    out = asyncio.run(tools.agentteams_qwenpaw_workbench_memory("write"))
+    assert "用法" in out

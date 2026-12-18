@@ -1,3 +1,10 @@
+## 0.5.2-beta9.335 (2026-12-18): follow-up fixes from tool review
+
+- Memory/knowledge/task tools now detect an expired external-binding `expiresAt` and return “binding expired, run /join again” instead of dialing out and showing a generic 401; 401 errors also include the binding-expiry/revocation hint.
+- If the post-action task detail GET fails, the fallback formatter now prefers the receipt's `task_id`, avoiding `id: ?` again.
+- Adds regression tests for token non-exposure, expired-binding rejection, unknown-action rejection, and task_id fallback.
+- Progress action failover retry semantics were not changed (controller-side idempotency remains a follow-up); knowledge-tree pagination/limit remains server-page-relative.
+
 ## 0.5.2-beta9.334 (2026-12-18): refresh task detail after secretary task tool actions
 
 - After `claim/progress/submit`, `agentteams_qwenpaw_workbench_tasks` now performs one follow-up GET of the task so the Agent receives the full id/title/status/result even when the controller action receipt is only a summary.
