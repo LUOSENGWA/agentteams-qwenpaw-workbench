@@ -1,3 +1,10 @@
+## 0.5.2-beta9.372 (2026-12-18): Steer / stop single Agent (AT 1.3.0) aligned
+
+- Parse `com.agentteams.execution`; outbound text in 1:1 rooms while a run is active carries `com.agentteams.control` steer; group chats get `com.agentteams.group_control` on @mentions (or single-agent rooms).
+- Composer shows a running bar: one stop button for direct runs, per-agent stop for group runs; stop sends explicit control without auto-steer.
+- Adds 6 pure-function cases in `execution-control.test.mts`.
+- Tests: frontend node 250/250; tsc; i18n; build; backend unchanged (1036).
+
 ## 0.5.2-beta9.371 (2026-12-18): Agent display names (Dashboard #287) aligned
 
 - Worker tree forwards `workerName`/`identity`; `workerDisplayName()` prefers the explicit workerName, then parses IDENTITY.md `Name:` (skipping fenced code and the template placeholder), then falls back to the CR name; adds `worker-display-name.test.mts` (3 cases).

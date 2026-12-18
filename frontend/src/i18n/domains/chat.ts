@@ -36,7 +36,6 @@ export const chatDict: Record<string, { en: string }> = {
   "已复制": { en: "Copied" },
   "提及": { en: "Mention" },
   "发送文件/图片": { en: "Send file/image" },
-  "执行中": { en: "Running" },
   "停止执行": { en: "Stop execution" },
   "正在停止执行": { en: "Stopping execution" },
   "停止 {name}": { en: "Stop {name}" },

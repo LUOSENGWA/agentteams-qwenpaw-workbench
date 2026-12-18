@@ -1,3 +1,10 @@
+## 0.5.2-beta9.372（2026-12-18）：Steer / 停止单 Agent（AT 1.3.0）对齐
+
+- 解析消息 `com.agentteams.execution`；1:1 房间活跃执行时出站文本自动附带 `com.agentteams.control` steer；群聊按 @ 提及（或房间仅一个 Agent）附带 `com.agentteams.group_control`。
+- composer 显示「执行中」bar：直聊单按钮 stop，群聊逐个可停 Agent；stop 直发控制不重复 steer。
+- 新增 `execution-control.test.mts` 6 项纯函数测试。
+- 测试：前端 node 250/250；tsc；i18n；build；后端无改动（1036）。
+
 ## 0.5.2-beta9.371（2026-12-18）：Agent 展示名（Dashboard #287）对齐
 
 - Worker 树透传 `workerName`/`identity`；前端 `workerDisplayName()` 优先显式 workerName，其次解析 IDENTITY.md `Name:`（跳过 fenced code 与模板占位），最后回落 CR 名；新增 `worker-display-name.test.mts`（3 项）。
