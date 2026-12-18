@@ -34,6 +34,7 @@ import type * as ReactNS from "react";
 import {
   updateWorker,
   probeWorkerGateway,
+  probeWorkerHealth,
   fetchWorkerHealth,
   bindWorkerGatewayConsumer,
   fetchWorkerRuntimeEnv,
@@ -157,12 +158,14 @@ function WorkerEnvPanel({
   const [saving, setSaving] = React.useState(false);
   const [msg, setMsg] = React.useState<{ ok: boolean; text: string } | null>(null);
   // 网关探测（model / mcp 两路各自独立状态）。
-  const [probeBusy, setProbeBusy] = React.useState<"" | "model" | "mcp">("");
+  const [probeBusy, setProbeBusy] = React.useState<"" | "model" | "mcp" | "health">("");
   const [probeMcpSel, setProbeMcpSel] = React.useState<string>(
     () => worker.mcpServers?.[0]?.name ?? "",
   );
   /** 修复网关授权（幂等 bind；排障用）。 */
   const [authBusy, setAuthBusy] = React.useState(false);
+  // Harness 健康报告（GET /workers/{name}/health；旧 Controller 404 → null）。
+  const [healthReport, setHealthReport] = React.useState<WorkerHealthReport | null>(null);
   const [probeRes, setProbeRes] = React.useState<{
     kind: "model" | "mcp";
     ok: boolean;
@@ -476,6 +479,60 @@ function WorkerEnvPanel({
         ok: false,
         text: httpErrorDetail(e) || tr("探测失败"),
       });
+    } finally {
+      setProbeBusy("");
+    }
+  };
+
+  React.useEffect(() => {
+    let live = true;
+    setHealthReport(null);
+    void fetchWorkerHealth(worker.name).then((r) => {
+      if (live) setHealthReport(r);
+    });
+    return () => {
+      live = false;
+    };
+  }, [worker.name]);
+
+  /** 显式 Harness 健康探测（health/probe → 202 入队；与模型探测同队列）。
+   * 排队后复用 startHealthPoll 轮询 health 报告（request_id 匹配/到期）。 */
+  const probeHealth = async () => {
+    stopHealthPoll();
+    setProbeBusy("health");
+    setProbeRes(null);
+    try {
+      const r = await probeWorkerHealth(worker.name);
+      if (r.queued === true) {
+        setProbeRes({
+          kind: "model",
+          ok: true,
+          phase: "waiting",
+          requestId: r.request_id ?? "",
+          expiresAt: r.expires_at ?? "",
+          text: tr("健康检查已入队（request {id}），等待 Worker 镜像回报…", {
+            id: (r.request_id ?? "").slice(0, 8),
+          }),
+          sub: r.expires_at
+            ? tr("请求窗口至 {t}（harness 轮询周期 ≤30s）", {
+                t: r.expires_at.replace("T", " ").replace("Z", " UTC"),
+              })
+            : undefined,
+        });
+        startHealthPoll(r.request_id ?? "", r.expires_at ?? "");
+        return;
+      }
+      setProbeRes({
+        kind: "model",
+        ok: r.success === true,
+        text: r.message || (r.success ? tr("探测成功") : tr("探测失败")),
+        sub: tr("{consumer} · {ms} ms", {
+          consumer: r.consumer || "—",
+          ms: String(r.latencyMs ?? "—"),
+        }),
+      });
+    } catch (e) {
+      setProbeRes({ kind: "model", ok: false, text: httpErrorDetail(e) || tr("探测失败") });
     } finally {
       setProbeBusy("");
     }
@@ -858,6 +915,15 @@ function WorkerEnvPanel({
           "用该 Worker 已保存的模型/MCP 配置与身份向网关发一次最小请求，验证 Consumer 授权、路由与上游连通。不改动任何配置。",
         )}
       </div>
+      <div style={{ fontSize: 11, color: t.textSecondary }}>
+        {tr("最近健康报告：{status} · {reason} · {checked}", {
+          status: healthReport?.status || tr("无报告"),
+          reason: healthReport?.reason || "—",
+          checked: healthReport?.checked_at
+            ? String(healthReport.checked_at).slice(0, 19)
+            : "—",
+        })}
+      </div>
       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
         <antd.Button
           size="small"
@@ -866,6 +932,14 @@ function WorkerEnvPanel({
           onClick={() => void probe("model")}
         >
           {tr("探测模型网关")}
+        </antd.Button>
+        <antd.Button
+          size="small"
+          loading={probeBusy === "health"}
+          disabled={probeBusy !== "" && probeBusy !== "health"}
+          onClick={() => void probeHealth()}
+        >
+          {tr("健康探测")}
         </antd.Button>
         {worker.model ? null : (
           <span style={{ fontSize: 11, color: t.textSecondary }}>

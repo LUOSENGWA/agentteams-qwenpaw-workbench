@@ -1,3 +1,10 @@
+## 0.5.2-beta9.358 (2026-12-18): Harness health probing (Worker / Manager)
+
+- `crd` API: `probeWorkerHealth` (`POST /workers/{name}/health/probe`), `fetchManagerHealth` (`GET /managers/{name}/health`), `probeManagerHealth` (`POST /managers/{name}/health/probe`).
+- Worker env/gateway card: new "Health probe" button (202 queued → reuses the health-report poll until the request_id matches or expires); shows the latest health report (status/reason/checked); old Controller / no report degrade honestly.
+- Manager detail: new "Model health (Harness)" card (report + health probe with 202 polling + error/expiry notes; L1 gated). 11 new i18n keys.
+- Tests: frontend node 231/231; a11y 13/13; tsc rc0; i18n DICT=4249 missing=0 dup=0; build OK.
+
 ## 0.5.2-beta9.357 (2026-12-18): adapt 1.2.9+ task files / trace read surfaces (secretary tasks tool + kanban task detail)
 
 - The secretary tasks tool gains read-only actions: `files` (`GET /api/v1/tasks/{id}/files` catalog; with `file_name` reads text, with `file_offset`/`file_version` continuation and `file_limit` 4–32768) and `traces` (`GET /api/v1/tasks/{id}/traces`, optionally `include_related`; prints traces/evidence/links/gaps with gap notes).

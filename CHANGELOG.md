@@ -1,3 +1,10 @@
+## 0.5.2-beta9.358（2026-12-18）：适配 Harness 健康探测（Worker / Manager）
+
+- `crd` API：`probeWorkerHealth`（`POST /workers/{name}/health/probe`）、`fetchManagerHealth`（`GET /managers/{name}/health`）、`probeManagerHealth`（`POST /managers/{name}/health/probe`）。
+- Worker 环境/网关卡：新增「健康探测」按钮（202 入队 → 复用健康报告轮询直到 `request_id` 匹配或到期）；显示最近健康报告（status/reason/checked）；旧 Controller/无报告如实显示。
+- Manager 详情：新增「模型健康（Harness）」卡（报告 + 健康探测 202 轮询 + 错误/到期提示；L1 门控）。i18n 新增 11 键。
+- 测试：前端 node 231/231；a11y 13/13；tsc rc0；i18n DICT=4249 缺0 重0；build OK。
+
 ## 0.5.2-beta9.357（2026-12-18）：适配 1.2.9+ 任务文件 / Trace 读面（秘书 tasks 工具 + 看板任务详情）
 
 - 秘书 tasks 工具新增只读动作：`files`（`GET /api/v1/tasks/{id}/files` 文件清单；带 `file_name` 读文本，支持 `file_offset`/`file_version` 续读、`file_limit` 4–32768）、`traces`（`GET /api/v1/tasks/{id}/traces`，可带 `include_related`；输出 traces/evidence/links/gaps 摘要，含 gaps 提示）。

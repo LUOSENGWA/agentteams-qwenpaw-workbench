@@ -460,6 +460,42 @@ export const probeWorkerGateway = (
     kind === "mcp" && server ? { kind, server } : { kind },
   ) as Promise<GatewayProbeResult>;
 
+/** Harness 健康探测（POST /api/v1/workers/{name}/health/probe，PR #1721）：
+ * 202 入队（queued/request_id/expires_at）；读 GET /workers/{name}/health 直到
+ * request_id 匹配或到期。与 gateway-probe kind=model 同一契约（后者委托）。 */
+export const probeWorkerHealth = (name: string) =>
+  controllerRequest(
+    "POST",
+    `/workers/${encodeURIComponent(name)}/health/probe`,
+    {},
+  ) as Promise<GatewayProbeResult>;
+
+/** Manager Harness 健康报告（GET /api/v1/managers/{name}/health）。 */
+export async function fetchManagerHealth(
+  name: string,
+): Promise<WorkerHealthReport | null> {
+  try {
+    const r = (await controllerRequest(
+      "GET",
+      `managers/${encodeURIComponent(name)}/health`,
+    )) as unknown;
+    if (r && typeof r === "object" && "status" in (r as object)) {
+      return r as WorkerHealthReport;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** Manager Harness 健康探测（POST /api/v1/managers/{name}/health/probe；202 入队）。 */
+export const probeManagerHealth = (name: string) =>
+  controllerRequest(
+    "POST",
+    `/managers/${encodeURIComponent(name)}/health/probe`,
+    {},
+  ) as Promise<GatewayProbeResult>;
+
 /** Manager 模型网关身份探测（POST /api/v1/managers/{name}/gateway-probe，
  * AgentTeams 1.2.8 #1650，Manager/Admin only）。Manager 探测仅支持
  * kind:"model"（服务端对 mcp 恒 400：manager probes support model only）。
