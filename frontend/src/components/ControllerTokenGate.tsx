@@ -1,7 +1,8 @@
 // Controller 管理员 token 门（双认证）：新 Controller（#1573+）Matrix L1
 // 直接可用；旧 Controller 1.2.6 或 Matrix 身份被拒时才需要管理员 token。
-// 自动弹出仅限 controllerAuth.tokenRequired；L2/L3 只给非阻塞提示，
-// 网络失败只显示连接错误（绝不把网络错误伪装成 token 问题）。
+// 自动弹出仅限 controllerAuth.tokenRequired；L2/L3（matrix_scoped）不显示
+// 任何管理员提示/弹框（L1 管理面入口已在各页面隐藏）；网络失败只显示连接错误
+// （绝不把网络错误伪装成 token 问题）。
 
 import type * as ReactNS from "react";
 
@@ -114,9 +115,11 @@ export default function ControllerTokenGate({
   }, [token, tr, onVerified]);
 
   if (!auth) return null;
+  // L2/L3（Matrix 账号能力 = scoped）：不展示任何「管理员功能需要 L1/token」提示——
+  // L2 本就不该看到 L1 管理面（CRD/人员/集群日志等入口已隐藏）；只读数据面照常。
+  if (state === "matrix_scoped") return null;
 
-  const scopedNote = state === "matrix_scoped";
-  const showNote = scopedNote || (tokenRequired && dismissed) || state === "unreachable";
+  const showNote = (tokenRequired && dismissed) || state === "unreachable";
 
   return (
     <>
@@ -130,9 +133,7 @@ export default function ControllerTokenGate({
               ? tr("Controller 连接失败")
               : tokenInvalid
                 ? tr("已保存的 Controller token 已失效或无权限")
-                : scopedNote
-                  ? tr("当前 Matrix 账号是 L2/L3；管理员功能需要 L1 或 Controller token")
-                  : tr("管理功能需要 Controller 管理员 token")
+                : tr("管理功能需要 Controller 管理员 token")
           }
           description={
             state === "unreachable"
@@ -141,11 +142,7 @@ export default function ControllerTokenGate({
                 )
               : tokenInvalid
                 ? tr("已保存的 Controller token 已失效或没有管理员权限；请重新粘贴。")
-                : scopedNote
-                  ? tr(
-                      "只读数据面可继续使用；CRD 管理/全量视图/日志等管理员功能需要 L1 Matrix 账号或 Controller 管理员 token。",
-                    )
-                  : undefined
+                : undefined
           }
           action={
             state === "unreachable" ? (
@@ -185,9 +182,7 @@ export default function ControllerTokenGate({
                   ? tr(
                       "Matrix 身份未被 Controller 接受；可输入 Controller 管理员 token 继续。",
                     )
-                  : tr(
-                      "当前 Matrix 账号是 L2/L3；管理员功能需要 L1 或 Controller token。",
-                    )}
+                  : tr("管理功能需要 Controller 管理员 token")}
           </span>
           <antd.Input.Password
             value={token}

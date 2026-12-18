@@ -150,6 +150,15 @@ function ManagePage(props: ManagePageProps) {
     activeRef,
   };
 
+  // L1 管理员门：L2/L3（Matrix scoped / 未知）不展示 CRD/人员/集群（日志）等
+  // L1 专属域——直接隐藏入口；深链落到这些域时退回团队管理。
+  const isAdmin = !!(data.hasToken && data.admin);
+  const adminOnlySection =
+    nav.section === "crd" || nav.section === "people" || nav.section === "cluster";
+  React.useEffect(() => {
+    if (!isAdmin && adminOnlySection) nav.setSection("team");
+  }, [isAdmin, adminOnlySection, nav.setSection]);
+
   // ── 30s 静默刷新（旧 WorkerManage 同款：activeRef 门控 + refreshRef）──
   const refreshRef = React.useRef({ tree: onRefreshTree, admin: onRefreshAdmin });
   refreshRef.current = { tree: onRefreshTree, admin: onRefreshAdmin };
@@ -609,6 +618,7 @@ function ManagePage(props: ManagePageProps) {
                 section={section}
                 onSelect={setSection}
                 collapsed={cols === 4 && !railOpen}
+                admin={isAdmin}
               />
             </div>
           ) : null}
@@ -634,6 +644,7 @@ function ManagePage(props: ManagePageProps) {
           styles={{ body: { padding: "12px 8px", background: t.bg } }}
         >
           <ManageRail
+            admin={isAdmin}
             section={section}
             onSelect={(s) => {
               setSection(s);

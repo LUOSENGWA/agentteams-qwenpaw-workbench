@@ -160,26 +160,17 @@ export function SettingsTabView(props: {
     importText,
     setImportText,
     importing,
-    pwHas,
-    exportPwOpen,
-    setExportPwOpen,
     exportPw,
     setExportPw,
+    exportPwConfirm,
+    setExportPwConfirm,
+    exportBusy,
     importPw,
     setImportPw,
-    setPwOpen,
-    setSetPwOpen,
-    setPw,
-    setSetPw,
-    setPwConfirm,
-    setSetPwConfirm,
     exportConfig,
     importConfig,
     exportFull,
     doExportWithPw,
-    openSetPw,
-    doSetPw,
-    clearPw,
     copySettingText,
     doImportFull,
     exportDiagnostic,
@@ -1955,137 +1946,87 @@ export function SettingsTabView(props: {
           </antd.Button>
         </div>
         <div style={{ fontSize: 12, color: t.textSecondary, lineHeight: 1.7 }}>
-          {tr("导出含密码/token 的完整配置 JSON，存到安全位置；换环境/重装插件后粘贴回来导入即快速还原，不必重填。导入前会先自动备份当前配置。注意：此导出含明文凭据，勿粘贴到公开渠道。")}
-        </div>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            flexWrap: "wrap",
-            paddingTop: 8,
-            borderTop: `1px solid ${t.border}`,
-          }}
-        >
-          <span style={{ fontSize: 12, color: t.textSecondary }}>
-            {tr("完整备份密码")}:{" "}
-            {pwHas
-              ? tr("已设置")
-              : pwHas === false
-                ? tr("未设置（导出/导入暂不可用）")
-                : "…"}
-          </span>
-          <antd.Button size="small" onClick={() => openSetPw()}>
-            {pwHas ? tr("修改密码") : tr("设置密码")}
-          </antd.Button>
-          {pwHas && (
-            <antd.Button size="small" danger onClick={() => void clearPw()}>
-              {tr("清除密码")}
-            </antd.Button>
-          )}
-        </div>
-        <div style={{ fontSize: 12, color: t.textSecondary, lineHeight: 1.7 }}>
-          {tr("备份密码保护「含凭据导出/导入」通道（本机 8088 若可被局域网访问，防匿名 dump 整集群凭据）。密码仅存哈希、不出现在备份文件里；设置一次即可，导出/导入时输入。")}
+          {tr("导出时设置本次密码（至少 8 位）——文件为 AES-256-GCM 密文信封（密码不落盘）；导入同一文件时输入该密码即可还原。导入前会先自动备份当前配置。")}
         </div>
       </div>
 
-      {/* 导出前门密码输入 */}
-      <antd.Modal
-        title={tr("输入完整备份密码")}
-        open={exportPwOpen}
-        onCancel={() => setExportPwOpen(false)}
-        width={420}
-        footer={[
-          <antd.Button key="cancel" onClick={() => setExportPwOpen(false)}>
-            {tr("取消")}
-          </antd.Button>,
-          <antd.Button
-            key="ok"
-            type="primary"
-            onClick={() => void doExportWithPw()}
-          >
-            {tr("导出")}
-          </antd.Button>,
-        ]}
-      >
-        <antd.Input.Password
-          value={exportPw}
-          onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
-            setExportPw(e.target.value)
-          }
-          onPressEnter={() => void doExportWithPw()}
-          aria-label={tr("完整备份密码")}
-          placeholder={tr("完整备份密码")}
-          autoFocus
-        />
-      </antd.Modal>
-
-      {/* 设置/修改门密码 */}
-      <antd.Modal
-        title={tr("设置完整备份密码")}
-        open={setPwOpen}
-        onCancel={() => setSetPwOpen(false)}
-        width={420}
-        footer={[
-          <antd.Button key="cancel" onClick={() => setSetPwOpen(false)}>
-            {tr("取消")}
-          </antd.Button>,
-          <antd.Button key="ok" type="primary" onClick={() => void doSetPw()}>
-            {tr("保存")}
-          </antd.Button>,
-        ]}
-      >
-        <div style={{ display: "grid", gap: 10 }}>
-          <antd.Input.Password
-            value={setPw}
-            onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
-              setSetPw(e.target.value)
-            }
-            aria-label={tr("新密码（至少 8 位）")}
-            placeholder={tr("新密码（至少 8 位）")}
-            autoFocus
-          />
-          <antd.Input.Password
-            value={setPwConfirm}
-            onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
-              setSetPwConfirm(e.target.value)
-            }
-            onPressEnter={() => void doSetPw()}
-            aria-label={tr("再次输入新密码")}
-            placeholder={tr("再次输入新密码")}
-          />
-        </div>
-      </antd.Modal>
-
+      {/* 导出（含凭据）——先设本次密码，再生成 v4 自包含密文信封。 */}
       <antd.Modal
         title={tr("导出配置（含凭据）")}
         open={exportOpen}
         onCancel={() => setExportOpen(false)}
         width={720}
-        footer={[
-          <antd.Button
-            key="copy"
-            type="primary"
-            icon={<CopyIcon />}
-            onClick={() => copySettingText(exportText)}
-          >
-            {tr("复制")}
-          </antd.Button>,
-          <antd.Button key="close" onClick={() => setExportOpen(false)}>
-            {tr("关闭")}
-          </antd.Button>,
-        ]}
+        footer={
+          exportText
+            ? [
+                <antd.Button
+                  key="copy"
+                  type="primary"
+                  icon={<CopyIcon />}
+                  onClick={() => copySettingText(exportText)}
+                >
+                  {tr("复制")}
+                </antd.Button>,
+                <antd.Button key="close" onClick={() => setExportOpen(false)}>
+                  {tr("关闭")}
+                </antd.Button>,
+              ]
+            : [
+                <antd.Button key="cancel" onClick={() => setExportOpen(false)}>
+                  {tr("取消")}
+                </antd.Button>,
+                <antd.Button
+                  key="ok"
+                  type="primary"
+                  loading={exportBusy}
+                  onClick={() => void doExportWithPw()}
+                >
+                  {tr("导出")}
+                </antd.Button>,
+              ]
+        }
       >
-        <div style={{ fontSize: 12, color: t.textSecondary, marginBottom: 8 }}>
-          {tr("以下为含明文凭据的完整配置——请只保存到可信位置。")}
-        </div>
-        <antd.Input.TextArea
-          value={exportText}
-          readOnly
-          aria-label={tr("导出配置（含凭据）")}
-          autoSize={{ minRows: 10, maxRows: 24 }}
-          style={{ fontFamily: "monospace", fontSize: 12 }}
-        />
+        {exportText ? (
+          <>
+            <div style={{ fontSize: 12, color: t.textSecondary, marginBottom: 8 }}>
+              {tr("以下为加密后的配置（AES-256-GCM）；导入时需要输入本次设置的密码。请只保存到可信位置。")}
+            </div>
+            <antd.Input.TextArea
+              value={exportText}
+              readOnly
+              aria-label={tr("导出配置（含凭据）")}
+              autoSize={{ minRows: 10, maxRows: 24 }}
+              style={{ fontFamily: "monospace", fontSize: 12 }}
+            />
+          </>
+        ) : (
+          <>
+            <div style={{ fontSize: 12, color: t.textSecondary, marginBottom: 8 }}>
+              {tr("为本次导出设置一个密码（至少 8 位）。导出文件是 AES-256-GCM 加密的密文信封；密码不落盘，导入时必须输入同一密码。")}
+            </div>
+            <div style={{ display: "grid", gap: 10 }}>
+              <antd.Input.Password
+                value={exportPw}
+                onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                  setExportPw(e.target.value)
+                }
+                onPressEnter={() => void doExportWithPw()}
+                aria-label={tr("本次导出密码（至少 8 位）")}
+                placeholder={tr("本次导出密码（至少 8 位）")}
+                autoFocus
+              />
+              <antd.Input.Password
+                value={exportPwConfirm}
+                onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                  setExportPwConfirm(e.target.value)
+                }
+                onPressEnter={() => void doExportWithPw()}
+                aria-label={tr("再次输入本次导出密码")}
+                placeholder={tr("再次输入本次导出密码")}
+              />
+            </div>
+          </>
+        )}
       </antd.Modal>
       <antd.Modal
         title={tr("导入配置（含凭据）")}
@@ -2098,15 +2039,15 @@ export function SettingsTabView(props: {
         width={720}
       >
         <div style={{ fontSize: 12, color: t.textSecondary, marginBottom: 8 }}>
-          {tr("粘贴「导出配置（含凭据）」得到的 JSON 全文。导入会校验并先自动备份当前配置，再覆盖。")}
+          {tr("粘贴「导出配置（含凭据）」得到的 v4 密文信封 JSON 全文；导入时输入导出时设置的密码。导入会校验并先自动备份当前配置，再覆盖。")}
         </div>
         <antd.Input.Password
           value={importPw}
           onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
             setImportPw(e.target.value)
           }
-          aria-label={tr("完整备份密码")}
-          placeholder={tr("完整备份密码")}
+          aria-label={tr("导出时设置的密码")}
+          placeholder={tr("导出时设置的密码")}
           style={{ marginBottom: 8 }}
         />
         <antd.Input.TextArea
@@ -2116,7 +2057,7 @@ export function SettingsTabView(props: {
           }
           aria-label={tr("导入配置（含凭据）")}
           autoSize={{ minRows: 10, maxRows: 24 }}
-          placeholder={`{\n  "matrix_homeservers": []\n}`}
+          placeholder={`{\n  "v": 4,\n  "alg": "AES-256-GCM"\n}`}
           style={{ fontFamily: "monospace", fontSize: 12 }}
         />
       </antd.Modal>

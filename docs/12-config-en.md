@@ -73,7 +73,7 @@ Single-entry deployments normally need **none** of these; they are for legacy de
 
 - **Zero browser credentials**: page JS never holds Matrix/Controller credentials to call external services directly; everything goes through the in-process QwenPaw host proxy. The Matrix token from entry auto-login, legacy Controller tokens and Console sessions live only in the local plugin backend.
 - Token values **never reach the frontend**: the UI only sees source markers (e.g. `controllerTokenSource: config|env|invalid`) and redacted `***`.
-- **Full-backup gate password**: credential-bearing export/import (`GET /config/export` / `POST /config/import`) contains plaintext credentials and is denied by default; set a gate password (≥8 chars, salted SHA-256 in a separate `export_key.json`, not part of the backup file) and send the `X-Export-Password` header. The display endpoint `GET /config` is always redacted and needs no password.
+- **Full backup (self-contained v4 encrypted envelope, aligned with the Harmony App)**: `GET /config/export` requires the per-export `X-AT-Export-Password` header (≥8 chars, never stored) and returns `{v:4, alg:"AES-256-GCM", salt, iter, wrappedKey, iv, ct}` — no plaintext credentials in the response. `POST /config/import` decrypts with the same password, validates the schema, backs up the current config and overwrites (wrong password / tampering / legacy plaintext → readable 400). The password derives a KEK via PBKDF2-SHA256 (100k iterations) to wrap a random CEK; nothing is written to disk. The display endpoint `GET /config` is always redacted and needs no password.
 
 ## Deployment forms & ports (legacy multi-address reference)
 

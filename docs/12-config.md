@@ -77,7 +77,7 @@
 
 - **浏览器零凭据**：页面 JS 不直接持有 Matrix/Controller 凭据直连外部，一切经 QwenPaw 宿主进程内代理；入口自动登录得到的 Matrix token、旧 Controller token、Console 会话都只存本机插件后端。
 - token 值**永不进前端**：前端只看到来源标记（如 `controllerTokenSource: config|env|invalid`）与脱敏 `***`。
-- **完整备份门密码**：「备份与恢复」里含凭据的导出/导入（`GET /config/export` / `POST /config/import`）会带明文凭据，默认拒绝，需先设置门密码（≥8 位，salt+SHA-256 存独立 `export_key.json`，不进备份文件）；请求须带 `X-Export-Password` 头。展示面 `GET /config` 一律脱敏、不需要密码。
+- **完整备份（v4 自包含密文信封，对齐鸿蒙 App）**：`GET /config/export` 需带本次导出的 `X-AT-Export-Password` 头（≥8 位、不落盘），返回 `{v:4, alg:"AES-256-GCM", salt, iter, wrappedKey, iv, ct}` 密文信封（明文凭据不进响应）；`POST /config/import` 用同一密码解密 → schema 校验 → 自动备份当前配置 → 覆盖（错密码/篡改/旧明文格式 400 可读错误）。密码经 PBKDF2-SHA256（10 万轮）派生 KEK 包裹随机 CEK，不写任何文件。展示面 `GET /config` 一律脱敏、不需要密码。
 
 ## 部署形态与端口（旧多地址参考）
 

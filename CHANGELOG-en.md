@@ -1,3 +1,10 @@
+## 0.5.2-beta2 (2026-12-18): export/import uses a per-export encrypted v4 envelope (aligned with the Harmony App); L2 hides admin entries
+
+- Full backup export/import (aligned with the Harmony App): the export dialog asks for a per-export password (≥8 chars + confirmation) and the backend returns a self-contained v4 encrypted envelope (AES-256-GCM; PBKDF2-SHA256 100k iterations derives a KEK that wraps a random CEK; plaintext credentials never appear in the response and the password is never stored). Import asks for the same password, decrypts, validates, backs up the current config and overwrites; wrong password / tampering / legacy plaintext return readable 400 errors.
+- Removed the persistent "full backup password" chain (export_key.json, `/config/export-password*`); the settings page no longer shows the password status/set/clear UI or the "set a backup password first" prompt. The export dialog asks for a password before showing the encrypted result; the import dialog asks for the password set at export. Standalone (`local`) mode uses the same WebCrypto v4 envelope.
+- L2/L3: no more "this Matrix account is L2/L3…" / admin-feature notice or prompt; the Manage page hides L1-only domains (CRD management / People / Cluster logs+audit), and deep links to those domains fall back to Team management.
+- Tests: backend `pytest tests/` 821 passed (backup/audit tests migrated to v4 envelopes + roundtrip/wrong password/tampering/legacy plaintext/removed endpoints); frontend node 12/12; a11y 13/13; tsc; i18n missing=0 dup=0; build.
+
 ## 0.5.2-beta1 (login line: dual entry addresses + multi-account switching + single-entry login · 2026-12-18)
 
 This branch is based on 0.5.1 main and contains only the unified-entry / login work (AgentTeams 1.2.8–1.2.9+ and 1.3.0 alignment lives on a separate branch). The plugin is renamed **AgentTeams Workbench** (Chinese **AT工作台**; the QwenPaw host displays **AgentTeams**).

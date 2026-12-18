@@ -35,12 +35,6 @@ export const settingsDict: Record<string, { en: string }> = {
   "备份与恢复": { en: "Backup & Restore" },
   "导出配置（含凭据）": { en: "Export config (with credentials)" },
   "导入配置（含凭据）": { en: "Import config (with credentials)" },
-  "导出含密码/token 的完整配置 JSON，存到安全位置；换环境/重装插件后粘贴回来导入即快速还原，不必重填。导入前会先自动备份当前配置。注意：此导出含明文凭据，勿粘贴到公开渠道。": {
-    en: "Exports the full config JSON including passwords/tokens — keep it in secure storage. After switching environments or reinstalling the plugin, paste it back and import to restore in seconds, no re-entry. Import auto-backs up the current config first. Note: this export contains plaintext credentials — never paste it into public channels.",
-  },
-  "以下为含明文凭据的完整配置——请只保存到可信位置。": {
-    en: "The config below contains plaintext credentials — keep it in trusted storage only.",
-  },
   "已复制到剪贴板": { en: "Copied to clipboard" },
   "请先粘贴配置 JSON": { en: "Paste the config JSON first" },
   "配置已导入（同步已自动重启）": {
@@ -49,41 +43,12 @@ export const settingsDict: Record<string, { en: string }> = {
   "配置已导入（建议刷新页面确认生效）": {
     en: "Config imported (refresh the page to confirm it took effect)",
   },
-  "粘贴「导出配置（含凭据）」得到的 JSON 全文。导入会校验并先自动备份当前配置，再覆盖。": {
-    en: "Paste the full JSON from 'Export config (with credentials)'. Import validates it and auto-backs up the current config before overwriting.",
-  },
   "导入": { en: "Import" },
   // 完整备份门密码（P0：宿主鉴权可关 + 8088 绑 0.0.0.0 → 防匿名局域网 dump 凭据）
-  "完整备份密码": { en: "Backup password" },
-  "已设置": { en: "Set" },
-  "未设置（导出/导入暂不可用）": {
-    en: "Not set (export/import unavailable)",
-  },
-  "设置密码": { en: "Set password" },
-  "修改密码": { en: "Change password" },
-  "清除密码": { en: "Clear password" },
-  "设置完整备份密码": { en: "Set backup password" },
-  "输入完整备份密码": { en: "Enter backup password" },
-  "新密码（至少 8 位）": { en: "New password (at least 8 characters)" },
-  "再次输入新密码": { en: "Re-enter new password" },
   "两次输入的密码不一致": {
     en: "The two passwords do not match",
   },
-  "完整备份密码已设置": { en: "Backup password set" },
-  "完整备份密码已清除（导出/导入将重新要求先设置）": {
-    en: "Backup password cleared (export/import will require setting it again)",
-  },
   "清除失败": { en: "Failed to clear" },
-  "请先设置完整备份密码（见下方「备份与恢复」）": {
-    en: "Please set a backup password first (see 'Backup & Restore' below)",
-  },
-  "读取备份密码状态失败": {
-    en: "Failed to read backup password status",
-  },
-  "请输入完整备份密码": { en: "Please enter the backup password" },
-  "备份密码保护「含凭据导出/导入」通道（本机 8088 若可被局域网访问，防匿名 dump 整集群凭据）。密码仅存哈希、不出现在备份文件里；设置一次即可，导出/导入时输入。": {
-    en: "The backup password protects the 'export/import with credentials' channel (guards against anonymous LAN dumping of cluster credentials if this host's 8088 is reachable). Only a hash is stored — it never appears in the backup file. Set it once; enter it when exporting/importing.",
-  },
   // 登录态/凭据失效横幅
   "Matrix 登录已失效": { en: "Matrix login expired" },
   "你的 Matrix 访问令牌已被服务器拒绝（通常是密码修改、设备被移除或管理员重置）。@提到我、通知与任务状态更新不可用——请重新登录后恢复。": {
@@ -344,4 +309,13 @@ export const settingsDict: Record<string, { en: string }> = {
   "统一入口模式：登录只需「入口地址 + 一个 Matrix 账号/密码」——入口登录后 Controller 管理面（/api/v1/me）与网关/模型管理（/api/v1/gateway）都直接用这个 Matrix 账号（L1 可管理，L2/L3 只读），无需再填 Higress Console 地址/账号密码。Controller token 仅为旧版 Controller（无 /me 或 /api/v1/gateway）回退保留。": {
     en: "Unified-entry mode: signing in only needs the entry URL plus one Matrix account/password — after entry login, both the Controller admin API (/api/v1/me) and gateway/model management (/api/v1/gateway) use that same Matrix account (L1 manages, L2/L3 read-only); no Higress Console URL/account/password is required. Controller token is kept only as a fallback for old Controllers (no /me or /api/v1/gateway).",
   },
+  "为本次导出设置一个密码（至少 8 位）。导出文件是 AES-256-GCM 加密的密文信封；密码不落盘，导入时必须输入同一密码。": { en: "Set a password for this export (at least 8 characters). The exported file is an AES-256-GCM encrypted envelope; the password is not stored and must be entered again to import." },
+  "以下为加密后的配置（AES-256-GCM）；导入时需要输入本次设置的密码。请只保存到可信位置。": { en: "The configuration below is encrypted (AES-256-GCM); importing requires the password set above. Save it only in a trusted place." },
+  "再次输入本次导出密码": { en: "Confirm export password" },
+  "导出密码至少 8 位": { en: "Export password must be at least 8 characters" },
+  "导出时设置本次密码（至少 8 位）——文件为 AES-256-GCM 密文信封（密码不落盘）；导入同一文件时输入该密码即可还原。导入前会先自动备份当前配置。": { en: "Set a password at export (at least 8 characters) — the file is an AES-256-GCM encrypted envelope (password not stored); enter the same password when importing it. The current configuration is backed up before importing." },
+  "导出时设置的密码": { en: "Password set at export" },
+  "本次导出密码（至少 8 位）": { en: "Export password (at least 8 characters)" },
+  "粘贴「导出配置（含凭据）」得到的 v4 密文信封 JSON 全文；导入时输入导出时设置的密码。导入会校验并先自动备份当前配置，再覆盖。": { en: "Paste the v4 encrypted envelope JSON produced by \"Export configuration (with credentials)\"; enter the password set at export. Import validates and backs up the current configuration before overwriting." },
+  "请输入导出时设置的密码": { en: "Enter the password set at export" },
 };

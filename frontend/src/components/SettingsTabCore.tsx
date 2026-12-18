@@ -4,15 +4,12 @@ import { normalizeHttpUrl } from "../lib/httpUrl";
 import { validateEntryDraft } from "../lib/entryDraft";
 import { settingsBackfillKey } from "../lib/settingsBackfill";
 import {
-  clearExportPassword,
   entryUrl,
   exportFullConfig,
-  exportPasswordStatus,
   fetchControllerAuth,
   httpErrorStatus,
   importFullConfig,
   requestJson,
-  setExportPassword,
   testAddresses,
   verifyAdmin,
   verifyEntry,
@@ -268,17 +265,12 @@ export function useSettingsTabCore({
   const [importOpen, setImportOpen] = React.useState(false);
   const [importText, setImportText] = React.useState("");
   const [importing, setImporting] = React.useState(false);
-  // 完整备份门密码（P0：宿主鉴权可关 + 8088 绑 0.0.0.0 → 防匿名局域网
-  // dump 整集群凭据）。pwHas=是否已设；exportPwOpen/exportPw=导出前密码
-  // 输入弹窗；importPw=导入弹窗内的密码字段；setPwOpen/setPw/setPwConfirm=
-  // 设置/修改密码弹窗。
-  const [pwHas, setPwHas] = React.useState<boolean | null>(null);
-  const [exportPwOpen, setExportPwOpen] = React.useState(false);
+  // 完整备份 v4 自包含信封（每次导出单独设密码；导入须输入同一密码）。
+  // exportPw/exportPwConfirm = 导出弹窗内的本次密码与确认；importPw = 导入弹窗密码。
   const [exportPw, setExportPw] = React.useState("");
+  const [exportPwConfirm, setExportPwConfirm] = React.useState("");
+  const [exportBusy, setExportBusy] = React.useState(false);
   const [importPw, setImportPw] = React.useState("");
-  const [setPwOpen, setSetPwOpen] = React.useState(false);
-  const [setPw, setSetPw] = React.useState("");
-  const [setPwConfirm, setSetPwConfirm] = React.useState("");
 
   const downloadJson = React.useCallback(
     (filename: string, data: unknown) => {
@@ -333,78 +325,36 @@ export function useSettingsTabCore({
     [onConfigChange],
   );
 
-  // 完整配置导出（含凭据）→ 门密码校验 → 弹窗全文本。
-  // P0：宿主鉴权可关 + 8088 绑 0.0.0.0 → 导出含整集群明文凭据，须门密码。
-  const exportFull = React.useCallback(async () => {
-    try {
-      const st = await exportPasswordStatus();
-      setPwHas(st.has_password);
-      if (!st.has_password) {
-        message.warning(tr("请先设置完整备份密码（见下方「备份与恢复」）"));
-        return;
-      }
-      setExportPw("");
-      setExportPwOpen(true);
-    } catch (e) {
-      message.error(e instanceof Error ? e.message : tr("读取备份密码状态失败"));
-    }
-  }, [tr]);
-
-  // 输入门密码后真正执行导出。
-  const doExportWithPw = React.useCallback(async () => {
-    if (!exportPw) {
-      message.warning(tr("请输入完整备份密码"));
-      return;
-    }
-    setExportPwOpen(false);
-    try {
-      const cfg = await exportFullConfig(exportPw);
-      setExportText(JSON.stringify(cfg, null, 2));
-      setExportOpen(true);
-      setExportPw("");
-    } catch (e) {
-      message.error(e instanceof Error ? e.message : tr("导出失败"));
-    }
-  }, [exportPw, tr]);
-
-  // 设置/修改门密码（≥8 位，两次输入一致）。
-  const openSetPw = React.useCallback(() => {
-    setSetPw("");
-    setSetPwConfirm("");
-    setSetPwOpen(true);
+  // 完整配置导出：弹窗内先设本次导出密码（≥8 位 + 二次确认），
+  // 再由后端生成 v4 自包含密文信封（明文凭据不进响应、密码不落盘）。
+  const exportFull = React.useCallback(() => {
+    setExportText("");
+    setExportPw("");
+    setExportPwConfirm("");
+    setExportOpen(true);
   }, []);
 
-  const doSetPw = React.useCallback(async () => {
-    if (setPw !== setPwConfirm) {
+  const doExportWithPw = React.useCallback(async () => {
+    if (exportPw.length < 8) {
+      message.warning(tr("导出密码至少 8 位"));
+      return;
+    }
+    if (exportPw !== exportPwConfirm) {
       message.warning(tr("两次输入的密码不一致"));
       return;
     }
+    setExportBusy(true);
     try {
-      await setExportPassword(setPw);
-      setPwHas(true);
-      setSetPwOpen(false);
-      message.success(tr("完整备份密码已设置"));
+      const env = await exportFullConfig(exportPw);
+      setExportText(JSON.stringify(env, null, 2));
+      setExportPw("");
+      setExportPwConfirm("");
     } catch (e) {
-      message.error(e instanceof Error ? e.message : tr("设置失败"));
+      message.error(e instanceof Error ? e.message : tr("导出失败"));
+    } finally {
+      setExportBusy(false);
     }
-  }, [setPw, setPwConfirm, tr]);
-
-  const clearPw = React.useCallback(async () => {
-    try {
-      await clearExportPassword();
-      setPwHas(false);
-      message.success(tr("完整备份密码已清除（导出/导入将重新要求先设置）"));
-    } catch (e) {
-      message.error(e instanceof Error ? e.message : tr("清除失败"));
-    }
-  }, [tr]);
-
-  // 组件挂载时读一次门密码状态（驱动「已设置/未设置」显示）。
-  React.useEffect(() => {
-    void exportPasswordStatus()
-      .then((st) => setPwHas(st.has_password))
-      .catch(() => setPwHas(null));
-  }, []);
+  }, [exportPw, exportPwConfirm, tr]);
 
   // 复制兜底：navigator.clipboard 不可用（宿主 webview 差异）→ execCommand。
   const copySettingText = React.useCallback(
@@ -454,7 +404,7 @@ export function useSettingsTabCore({
       return;
     }
     if (!importPw) {
-      message.warning(tr("请输入完整备份密码"));
+      message.warning(tr("请输入导出时设置的密码"));
       return;
     }
     setImporting(true);
@@ -1248,28 +1198,18 @@ export function useSettingsTabCore({
     setImportText,
     importing,
     setImporting,
-    pwHas,
-    setPwHas,
-    exportPwOpen,
-    setExportPwOpen,
     exportPw,
     setExportPw,
+    exportPwConfirm,
+    setExportPwConfirm,
+    exportBusy,
     importPw,
     setImportPw,
-    setPwOpen,
-    setSetPwOpen,
-    setPw,
-    setSetPw,
-    setPwConfirm,
-    setSetPwConfirm,
     downloadJson,
     exportConfig,
     importConfig,
     exportFull,
     doExportWithPw,
-    openSetPw,
-    doSetPw,
-    clearPw,
     copySettingText,
     doImportFull,
     exportDiagnostic,
