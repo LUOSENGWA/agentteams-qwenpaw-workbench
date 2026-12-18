@@ -284,6 +284,7 @@ export const settingsDict: Record<string, { en: string }> = {
     en: "Enter the AgentTeams entry URL (LAN or WAN, at least one)",
   },
   "账号与服务器": { en: "Accounts & servers" },
+  "账号名称": { en: "Account label" },
   "管理账号": { en: "Manage accounts" },
   "尚未保存账号": { en: "No saved account yet" },
   "暂无已保存账号（保存当前入口配置后会自动生成一条）": {
