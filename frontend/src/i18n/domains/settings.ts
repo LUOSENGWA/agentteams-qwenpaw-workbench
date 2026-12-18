@@ -229,7 +229,6 @@ export const settingsDict: Record<string, { en: string }> = {
   },
   "Matrix 账号": { en: "Matrix account" },
   "Matrix 账号（通常 admin）": { en: "Matrix account (usually admin)" },
-  "Matrix 密码": { en: "Matrix password" },
   "已保存 · 留空保持不变": { en: "Saved · leave blank to keep" },
   "保存并验证入口": { en: "Save and verify entry" },
   "测试连接": { en: "Test connection" },
