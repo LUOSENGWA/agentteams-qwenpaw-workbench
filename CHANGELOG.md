@@ -1,3 +1,8 @@
+## 0.5.2-beta9.354（2026-12-18）：网关/地址认证挡住 /me 时不再重复密码登录（省 Matrix 登录配额）
+
+- `entry_auth.ensure_admin_session` / `verify_entry` 复用现有 token 时：若 `GET /api/v1/me` 返回「网关认证被拒」或「每槽地址认证覆盖了 Bearer」（`reason=gateway_auth` / `slot_auth_overrides_bearer`）→ 直接返回该诊断，不再回落密码登录（同一网关同样会挡住 /me，且会消耗 Matrix 登录配额导致 429）。
+- 影响：单入口槽配了 Basic/API Key 但网关不放行 `/api` 时，点「测试连接」/保存不会反复触发 Matrix 密码登录；提示保持为地址认证问题的定位。
+
 ## 0.5.2-beta9.353（2026-12-18）：登录限流（429）诊断 + 测试连接复用会话 + 添加账号独立对话框 + 添加不切换不改当前账号
 
 - Matrix 登录 429：识别 `M_LIMIT_EXCEEDED` / `retry_after_ms` → 明确报「Matrix 登录被限流（HTTP 429），约 N 秒后可重试——这是 Matrix homeserver 的密码登录限流，不是账号密码错误」，不再与「入口不可达」混报（旧文案为「入口地址不可达或登录失败（HTTP 429）」）。

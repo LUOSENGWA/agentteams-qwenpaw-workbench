@@ -1,3 +1,8 @@
+## 0.5.2-beta9.354 (2026-12-18): stop retrying password login when gateway/address auth blocks /me (saves Matrix login quota)
+
+- In `entry_auth.ensure_admin_session` / `verify_entry`, when reusing an existing token, if `GET /api/v1/me` reports gateway auth rejected or per-slot address auth overriding Bearer (`reason=gateway_auth` / `slot_auth_overrides_bearer`), return that diagnosis directly instead of falling back to password login (the same gateway would block /me again and the extra attempt consumes Matrix login quota, causing 429).
+- Effect: with a Basic/API key slot whose gateway does not pass `/api` through, "Test connection"/save no longer keeps triggering Matrix password logins; the message stays focused on the address-auth problem.
+
 ## 0.5.2-beta9.353 (2026-12-18): login rate-limit (429) diagnostics + session reuse for test-connection + separate add-account dialog + add-without-switch keeps current
 
 - Matrix login 429: detect `M_LIMIT_EXCEEDED` / `retry_after_ms` and report "Matrix login rate-limited (HTTP 429), retry in ~N s — a password-login rate limit, not a wrong account/password" instead of the old generic "entry unreachable or login failed (HTTP 429)".

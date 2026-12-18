@@ -408,6 +408,7 @@ async def verify_entry(
         and existing_user_id
         and _user_localpart(existing_user_id) == username
     ):
+        blocked: Optional[Dict[str, Any]] = None
         for slot in slots:
             me0 = await probe_me(
                 slot["url"],
@@ -416,6 +417,13 @@ async def verify_entry(
                 auth=slot.get("auth"),
             )
             if not me0.get("ok"):
+                # 网关认证/每槽地址认证挡住 /me 时，重新密码登录也不会改变
+                # 结果（还会消耗 Matrix 登录配额）→ 直接返回该诊断。
+                if me0.get("reason") in (
+                    "gateway_auth",
+                    "slot_auth_overrides_bearer",
+                ):
+                    blocked = me0
                 continue
             out0: Dict[str, Any] = {
                 "ok": True,
@@ -442,6 +450,13 @@ async def verify_entry(
                 "status": dash.get("status"),
             }
             return out0
+        if blocked is not None:
+            return {
+                "ok": False,
+                "base": blocked.get("base") or base,
+                "error": blocked.get("error") or "入口地址认证被拒",
+                "reason": blocked.get("reason"),
+            }
     login = await _login_any(slots, username, password, timeout)
     if not login.get("ok"):
         return {
@@ -506,6 +521,7 @@ async def ensure_admin_session(
     token = _matrix_token(cfg)
     user_id = str(matrix.get("user_id") or "").strip()
     if token and not force and _user_localpart(user_id) == username:
+        blocked = None
         for slot in slots:
             me = await probe_me(
                 slot["url"], token, auth=slot.get("auth")
@@ -520,6 +536,21 @@ async def ensure_admin_session(
                     "admin": bool(me.get("admin")),
                     "state": me.get("state") or "unknown",
                 }
+            if me.get("reason") in (
+                "gateway_auth",
+                "slot_auth_overrides_bearer",
+            ):
+                blocked = me
+        if blocked is not None:
+            # 网关/地址认证挡住 /me：不再做密码登录（也会被同一网关挡住，
+            # 且白白消耗 Matrix 登录配额 → 429）。
+            return {
+                "ok": False,
+                "logged_in": False,
+                "base": blocked.get("base") or base,
+                "error": blocked.get("error") or "入口地址认证被拒",
+                "reason": blocked.get("reason"),
+            }
     login = await _login_any(slots, username, password, _ENTRY_TIMEOUT)
     if not login.get("ok"):
         # 旧身份的 token 不能继续冒充当前账号（实测：入口账号改成 luo、
