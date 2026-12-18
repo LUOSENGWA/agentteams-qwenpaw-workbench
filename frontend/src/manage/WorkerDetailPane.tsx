@@ -32,6 +32,7 @@ import { workerDisplayName } from "../lib/workerDisplayName";
 import {
   deleteWorker,
   fetchNodeVersion,
+  fetchWorkerAvatarBlob,
   fetchWorkerDetail,
   fetchWorkerLoopStatusBySession,
   httpErrorStatus,
@@ -71,13 +72,14 @@ import {
   phaseMeta,
 } from "../components/WorkerManageShared";
 import { RuntimeNotice, isQwenpawOnlyDisabled } from "../runtimeGuard";
-import { BulbIcon, MessageIcon, PlayIcon } from "../components/icons";
+import { BulbIcon, EditIcon, MessageIcon, PlayIcon } from "../components/icons";
 import { SessionDot } from "../components/WorkerSessionDot";
 import { WbTooltip } from "../components/WbTooltip";
 import type { WorkerSessionState } from "../workerSessionState";
 import { resourceControlDeniedHint } from "../lib/resourceControl";
 import { tracingUrl } from "../lib/tracingUrl";
 import ModelEditModal, { type ModelAdvancedSave } from "./ModelEditModal";
+import WorkerAvatarEditor from "./WorkerAvatarEditor";
 import { putMemberConfig } from "../api/domains/memberConfig";
 import CheckpointCard from "./CheckpointCard";
 import RuntimeHandoffCard from "./RuntimeHandoffCard";
@@ -198,6 +200,29 @@ export default function WorkerDetailPane({
   const [ensureReadyUnsupported, setEnsureReadyUnsupported] = React.useState(false);
   // 会话弹窗（WorkerChatsModal）：关闭即卸载 WorkerChats。
   const [chatsOpen, setChatsOpen] = React.useState(false);
+  // Worker 头像：Controller 共享存储（A→B）为第一优先；未设置时回退 Matrix
+  // 成员头像。canControl（L1）才显示更换入口，与后端 admin 校验一致。
+  const [avatarOpen, setAvatarOpen] = React.useState(false);
+  const [avatarRevision, setAvatarRevision] = React.useState(0);
+  const [customAvatarSrc, setCustomAvatarSrc] = React.useState("");
+  React.useEffect(() => {
+    let alive = true;
+    let objectUrl = "";
+    setCustomAvatarSrc("");
+    fetchWorkerAvatarBlob(worker.name)
+      .then((blob) => {
+        if (!alive || !blob) return;
+        objectUrl = URL.createObjectURL(blob);
+        setCustomAvatarSrc(objectUrl);
+      })
+      .catch(() => {
+        /* 端点尚未部署/网络失败 → 静默回退 Matrix 头像 */
+      });
+    return () => {
+      alive = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [worker.name, avatarRevision]);
   const [conversationsOpen, setConversationsOpen] = React.useState(false);
   // Controller /chats 端点仅支持 QwenPaw worker（非 qwenpaw 运行时恒 400 =
   // 重试无意义）→ 入口禁用 + 不发起拨号（CheckpointCard gated 同款惯用法），
@@ -511,7 +536,7 @@ export default function WorkerDetailPane({
         <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
           <antd.Avatar
             size={36}
-            src={obj}
+            src={customAvatarSrc || obj}
             style={{ flexShrink: 0, fontSize: 14 }}
           >
             {displayName ? displayName.slice(0, 1) : "?"}
@@ -548,6 +573,17 @@ export default function WorkerDetailPane({
           >
             {tr(ROLE_BADGE[worker.role as keyof typeof ROLE_BADGE] ?? "?")}
           </span>
+          {canControl ? (
+            <WbTooltip title={tr("更换头像")}>
+              <antd.Button
+                size="small"
+                type="text"
+                icon={<EditIcon size={14} />}
+                aria-label={tr("更换头像")}
+                onClick={() => setAvatarOpen(true)}
+              />
+            </WbTooltip>
+          ) : null}
           <div style={{ flex: 1 }} />
           {/* 私聊入口（旧拓扑 WorkerRow 行尾 DM 迁入；无 MXID 隐藏）。 */}
           {dm && onDm ? (
@@ -884,6 +920,19 @@ export default function WorkerDetailPane({
         </span>
         <span style={{ color: t.textSecondary, fontSize: 15, flexShrink: 0 }}>›</span>
       </button>
+      {avatarOpen ? (
+        <WorkerAvatarEditor
+          key={worker.name}
+          workerName={worker.name}
+          displayName={displayName}
+          onClose={() => setAvatarOpen(false)}
+          onSaved={() => {
+            setAvatarRevision((value) => value + 1);
+            invalidateTags(["teams", "admin"]);
+            void onRefreshAdmin?.(true, true);
+          }}
+        />
+      ) : null}
       <WorkerChatsModal
         worker={worker}
         open={chatsOpen}

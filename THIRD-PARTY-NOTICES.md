@@ -39,6 +39,15 @@ QwenPaw 2.2 官方控制台 `console/package.json` 完全一致（3D 知识图�
   bundle **头部**保留归属 banner（列出全部组件 + 版权 + 许可），上游
   个别 license 头由 minify 部分保留——归属与许可事实以本文件为准。
 
+## Worker 头像预设（内联图片）
+
+构建产物内联了 8 张「模型娘」Worker 头像预设（`model-girl-{deepseek,gpt,qwen,claude,kimi,glm,gemini,grok}.webp`），来自 AgentTeams Dashboard PR #275 的 `public/avatars/model-girl-*.png`，为适配工作台单文件 blob 运行时压缩为 160×160 WebP。署名与许可说明见 [frontend/src/assets/avatars/README.md](frontend/src/assets/avatars/README.md)。
+
+- 插图由 ImageGen 生成，参考 zipzip 的社区角色设计；模型名称为各自商标持有者所有。
+- `model-girl-deepseek` 衍生自上善无形与 zipzip 的「大肥鱼」角色，原图/衍生图按 CC BY-NC-SA 4.0 分发：https://creativecommons.org/licenses/by-nc-sa/4.0/
+- 图标作品来自 LobeHub，© 2023，MIT 许可；许可文本见 [frontend/src/assets/avatars/LICENSE-lobe-icons.txt](frontend/src/assets/avatars/LICENSE-lobe-icons.txt)。
+- 工作台只包含上述 8 张模型娘预设；Dashboard 的动物/像素机器人/其他系列未复制到本地 bundle（shared Controller API 仍接收任意合法上传）。
+
 ## 许可全文
 
 ### MIT License

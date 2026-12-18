@@ -50,6 +50,15 @@ identical to the QwenPaw 2.2 official console's `console/package.json`
   + copyright + license); some upstream license headers are partially
   preserved by minify — this file remains authoritative.
 
+## Worker avatar presets (inlined images)
+
+The bundle inlines eight "model-girl" Worker avatar presets (`model-girl-{deepseek,gpt,qwen,claude,kimi,glm,gemini,grok}.webp`) from the AgentTeams Dashboard PR #275 `public/avatars/model-girl-*.png`, converted to 160×160 WebP for the workbench's single-file blob runtime. Attribution and license details are in [frontend/src/assets/avatars/README.md](frontend/src/assets/avatars/README.md).
+
+- The illustrations were created with ImageGen and draw on community character designs by zipzip; model names are trademarks of their respective owners.
+- `model-girl-deepseek` derives from the whale-girl character by 上善无形 and zipzip's "大肥鱼" artwork and is distributed under CC BY-NC-SA 4.0: https://creativecommons.org/licenses/by-nc-sa/4.0/
+- Icon artwork is credited to LobeHub, © 2023, under the MIT license; see [frontend/src/assets/avatars/LICENSE-lobe-icons.txt](frontend/src/assets/avatars/LICENSE-lobe-icons.txt).
+- The workbench includes only the eight model-girl presets; Dashboard's animal/pixelbot/other series are not copied into this bundle (the shared Controller API accepts any valid upload).
+
 ## Full license texts
 
 ### MIT License

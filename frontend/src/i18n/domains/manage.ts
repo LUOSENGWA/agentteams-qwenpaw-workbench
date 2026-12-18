@@ -1151,4 +1151,10 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "最近健康报告：{status} · {reason} · {checked}": { en: "Latest health report: {status} · {reason} · {checked}" },
   "模型健康（Harness）": { en: "Model health (Harness)" },
   "请求窗口已到期，Manager 镜像未回报健康报告（request {id}）": { en: "Request window expired; the Manager image did not report a health result (request {id})" },
+  "模型娘": { en: "Model girls" },
+  "头像系列": { en: "Avatar series" },
+  "头像预览": { en: "Avatar preview" },
+  "预设头像": { en: "Preset avatars" },
+  "选择预设或上传图片；保存后写入共享存储，并通过 Matrix profile 同步给其他客户端。": { en: "Pick a preset or upload an image. Saving stores it in shared storage and mirrors it to the Worker's Matrix profile for other clients." },
+  "头像已保存，Matrix 同步失败：{err}": { en: "Avatar saved, but Matrix sync failed: {err}" },
 };

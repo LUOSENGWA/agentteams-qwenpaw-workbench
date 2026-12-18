@@ -1,3 +1,9 @@
+## 0.5.2-beta9.373 (2026-12-18): shared Worker avatars (A→B)
+
+- Upstream AgentTeams branch `feat/worker-avatar-shared` (based on main `bc66b6bd5`, commit `4818bd799`): adds `GET/PUT /api/v1/workers/{name}/avatar`; the Controller stores the image in shared OSS (`agentteams-config/avatars/workers/<name>`) and, using the Worker's own Matrix token, uploads the media and sets the profile avatar_url. Writes are Controller-admin only; reads follow Worker read scope; Matrix failure still stores the image and returns `matrixSynced:false` / `matrixError`.
+- Workbench: Worker detail gets an L1 "Change avatar" entry; opening the detail reads the shared avatar (404 falls back to the Matrix avatar); the picker offers Dashboard PR #275's eight model-girl presets (inlined 160×160 WebPs with license/attribution preserved) and image upload; saving goes through the Controller's Matrix mirror. Adds the `workerAvatar` API domain and `WorkerAvatarEditor`.
+- Limits: the Controller branch is not merged into live yet (QP001 remains beta1); Manager avatars, avatar deletion/reset and a server-side preset catalog are not included; Worker only.
+- Tests: AgentTeams `go test ./internal/server` (including 6 WorkerAvatar cases) and `go build ./cmd/controller`; workbench tsc, i18n, node 250, a11y 13/13, build.
 ## 0.5.2-beta9.372 (2026-12-18): Steer / stop single Agent (AT 1.3.0) aligned
 
 - Parse `com.agentteams.execution`; outbound text in 1:1 rooms while a run is active carries `com.agentteams.control` steer; group chats get `com.agentteams.group_control` on @mentions (or single-agent rooms).

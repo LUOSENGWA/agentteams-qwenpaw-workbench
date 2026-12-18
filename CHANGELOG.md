@@ -1,3 +1,9 @@
+## 0.5.2-beta9.373（2026-12-18）：Worker 头像共享（A→B）
+
+- 上游 AgentTeams 分支 `feat/worker-avatar-shared`（基于 main `bc66b6bd5`，commit `4818bd799`）：新增 `GET/PUT /api/v1/workers/{name}/avatar`；Controller 共享 OSS 存储（`agentteams-config/avatars/workers/<name>`）+ 用 Worker 自己的 Matrix token 上传媒体并写 profile avatar_url；写入仅 Controller admin，读取沿用 Worker 读权限；Matrix 同步失败仍保留图片并返回 `matrixSynced:false` / `matrixError`。
+- 工作台：Worker 详情新增 L1「更换头像」入口；打开详情时读共享头像（404 回退 Matrix 头像）；选择器提供 Dashboard PR #275 的 8 款模型娘预设（160×160 WebP 内联，保留许可与署名）和图片上传；保存后经 Controller 同步 Matrix。新增 `workerAvatar` API 域与 `WorkerAvatarEditor`。
+- 边界：Controller 分支尚未并入 live（QP001 仍 beta1）；Manager 头像、删除/重置头像、服务端预设目录未做；仅 Worker。
+- 测试：AgentTeams `go test ./internal/server`（含 6 个 WorkerAvatar 用例）与 `go build ./cmd/controller`；工作台 tsc、i18n、node 250、a11y 13/13、build。
 ## 0.5.2-beta9.372（2026-12-18）：Steer / 停止单 Agent（AT 1.3.0）对齐
 
 - 解析消息 `com.agentteams.execution`；1:1 房间活跃执行时出站文本自动附带 `com.agentteams.control` steer；群聊按 @ 提及（或房间仅一个 Agent）附带 `com.agentteams.group_control`。
