@@ -20,6 +20,7 @@ import { RUNTIME_LABELS } from "../components/WorkerManageShared";
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
 import { canEditTaskMeta } from "../lib/metaEntry";
+import TaskFileTraceSections from "../components/TaskFileTraceSections";
 import { UserIcon } from "../components/icons";
 import {
   statusMeta,
@@ -490,6 +491,7 @@ export function TaskInspectionDrawer(props: {
               ) : null}
             </>
           )}
+          <TaskFileTraceSections taskId={taskId} teamId={teamId} />
           <div>
             <div style={{ color: t.textSecondary, fontSize: 11, marginBottom: 3 }}>{tr("tracing 过滤提示")}</div>
             <antd.Typography.Text

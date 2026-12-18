@@ -1,3 +1,9 @@
+## 0.5.2-beta9.362（2026-12-18）：任务文件 / Trace 接入现役看板巡检 Drawer
+
+- 现役任务看板（首页「任务看板」的 WorkflowBoard → 任务巡检 Drawer）新增「任务文件」「任务 Trace」两段（此前只在 KanbanPage 的旧任务详情里）。
+- 抽出共用组件 `components/TaskFileTraceSections.tsx`（巡检 Drawer 与 Kanban 任务详情复用）；`fetchTaskFiles` / `fetchTaskTraces` 移入 `api/domains/workflow.ts`（经 `../api` 导出）。
+- 测试：前端 node 233/233；a11y 13/13；tsc rc0；i18n 门通过；build OK。
+
 ## 0.5.2-beta9.361（2026-12-18）：账号切换免重登（缓存每账号 Matrix 会话）+ 不再双重登录
 
 - 账号档案新增 `matrix_user_id`/`matrix_access_token`/`matrix_device_id`（GET /accounts 对 token 脱敏为 `***`）；切换账号时若该账号缓存会话仍匹配用户名，直接用会话验证，**不再密码登录**（对齐鸿蒙 A2「切换不重登」）；会话缺失/失效才走一次登录，并把新会话回写该账号档案。

@@ -1,3 +1,9 @@
+## 0.5.2-beta9.362 (2026-12-18): task files / trace in the active task-inspection drawer
+
+- The active task board (WorkflowBoard opened from the home "Task board") task-inspection drawer now shows "Task files" and "Task trace" sections (previously only in the legacy KanbanPage task detail).
+- Extracted the shared `components/TaskFileTraceSections.tsx` (reused by the inspection drawer and the Kanban task detail); moved `fetchTaskFiles` / `fetchTaskTraces` into `api/domains/workflow.ts` (exported through `../api`).
+- Tests: frontend node 233/233; a11y 13/13; tsc rc0; i18n gate; build OK.
+
 ## 0.5.2-beta9.361 (2026-12-18): account switch reuses cached Matrix session; no double login
 
 - Account records now keep `matrix_user_id` / `matrix_access_token` / `matrix_device_id` (token redacted as `***` in GET /accounts). Switching reuses the account's cached session when it still matches the username, so no password login is made (aligned with Harmony A2 "no re-login on switch"); only a missing/invalid session falls back to one login, and the new session is written back to the account record.

@@ -1481,3 +1481,73 @@ export async function deleteProjectNode(
     { method: "DELETE" },
   );
 }
+
+/** 任务文件清单（GET /api/v1/tasks/{id}/files；Controller 1.2.9+）。
+ * 失败/旧 Controller → null（调用方显示「暂无任务文件」）。 */
+export interface TaskFileEntry {
+  name: string;
+  kind?: string;
+  version?: string;
+  size?: number;
+  sha256?: string;
+  sensitive?: boolean;
+  artifactId?: string;
+}
+
+export async function fetchTaskFiles(
+  runId: string,
+  teamId?: string,
+): Promise<TaskFileEntry[] | null> {
+  const teamQ = teamId ? `?team=${encodeURIComponent(teamId)}` : "";
+  try {
+    const r = (await requestJson(
+      `/agentteams-proxy/controller/api/v1/tasks/${encodeURIComponent(runId)}/files${teamQ}`,
+    )) as { files?: TaskFileEntry[] };
+    return Array.isArray(r?.files) ? r.files : [];
+  } catch {
+    return null;
+  }
+}
+
+/** 任务链路 Trace 摘要（GET /api/v1/tasks/{id}/traces；主任务才有）。
+ * 不可用（503 未配置 Langfuse / 400 非主任务 / 旧 Controller）→ null。 */
+export interface TaskTracesSummary {
+  taskId: string;
+  teamId?: string;
+  complete?: boolean;
+  traces: number;
+  evidence: number;
+  links: number;
+  gaps: string[];
+}
+
+export async function fetchTaskTraces(
+  runId: string,
+  teamId?: string,
+): Promise<TaskTracesSummary | null> {
+  const teamQ = teamId ? `?team=${encodeURIComponent(teamId)}` : "";
+  try {
+    const r = (await requestJson(
+      `/agentteams-proxy/controller/api/v1/tasks/${encodeURIComponent(runId)}/traces${teamQ}`,
+    )) as {
+      task_id?: string;
+      team_id?: string;
+      retrieval_complete?: boolean;
+      traces?: unknown[];
+      evidence?: unknown[];
+      causal_links?: unknown[];
+      gaps?: unknown[];
+    };
+    return {
+      taskId: String(r?.task_id || runId),
+      teamId: r?.team_id,
+      complete: Boolean(r?.retrieval_complete),
+      traces: Array.isArray(r?.traces) ? r.traces.length : 0,
+      evidence: Array.isArray(r?.evidence) ? r.evidence.length : 0,
+      links: Array.isArray(r?.causal_links) ? r.causal_links.length : 0,
+      gaps: Array.isArray(r?.gaps) ? r.gaps.map((g) => String(g)) : [],
+    };
+  } catch {
+    return null;
+  }
+}
