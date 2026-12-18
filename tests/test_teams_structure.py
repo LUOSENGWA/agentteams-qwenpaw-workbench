@@ -72,6 +72,8 @@ _WORKERS = {
             "roomID": "!leadroom:matrix.example.test",
             "runtime": "qwenpaw",
             "phase": "Running",
+            "workerName": "月见·研究助手",
+            "identity": "# IDENTITY.md\n\n- **Name:** 月见·研究助手\n",
         },
         {
             "name": "harmony-dev",
@@ -81,6 +83,7 @@ _WORKERS = {
             "roomID": "!harmonyroom:matrix.example.test",
             "runtime": "qwenpaw",
             "phase": "Running",
+            "identity": "- Name: Harmony Dev\n",
         },
     ]
 }
@@ -138,6 +141,11 @@ def test_teams_structure_with_controller_token(client):
     # 基础字段：runtime/room_id 必须从 CR 带出（实锤此前恒空）
     assert by_name["harmony-dev"]["runtime"] == "qwenpaw"
     assert by_name["harmony-dev"]["room_id"] == "!harmonyroom:matrix.example.test"
+    # #287 展示名：workerName 与 identity（IDENTITY.md）随结构树透传。
+    assert by_name["team-a-lead"]["workerName"] == "月见·研究助手"
+    assert "IDENTITY.md" in by_name["team-a-lead"]["identity"]
+    assert by_name["harmony-dev"]["workerName"] == ""
+    assert by_name["harmony-dev"]["identity"] == "- Name: Harmony Dev\n"
 
 
 def test_teams_structure_no_controller_graceful(client):

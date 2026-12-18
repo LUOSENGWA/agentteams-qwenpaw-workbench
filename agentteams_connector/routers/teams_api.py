@@ -760,6 +760,10 @@ def build_teams_router() -> APIRouter:
                         by_team.setdefault(team_name, []).append(
                             {
                                 "worker_name": worker_name,
+                                # Agent 展示名（Dashboard #287）：workerName 优先，
+                                # identity 供前端解析 IDENTITY.md 的 Name:。
+                                "workerName": str(w.get("workerName") or ""),
+                                "identity": str(w.get("identity") or ""),
                                 "mxid": str(w.get("matrixUserID") or ""),
                                 "role": role,
                                 "is_self": str(w.get("matrixUserID") or "") == user_id,
