@@ -1,19 +1,35 @@
-## 0.5.2-beta1 (2026-12-18): login line + AgentTeams 1.3.0 alignment + Dashboard gaps (alignment branch)
+## 0.5.2-beta1 (AgentTeams 1.3.0 alignment + HITL/secure-input + PDF/PPT previews · 2026-12-18)
 
-- Based on the login line (dual LAN/WAN entry, multiple accounts, v4 encrypted backup, L2 hidden admin surfaces, TeamSection hooks fix).
-- AgentTeams 1.3.0 alignment: entry admin password rotation + LAN HTTPS; Worker/Manager Harness health report & probe; task files/traces (task inspection drawer); chat context usage/compact/cancel.
-- Dashboard gaps: personal avatar (upload → Matrix profile avatar_url, shown in header/account card).
-- Avatar hardening: only the signed-in human's Matrix profile is changed (not Worker/Manager); `/matrix/upload` now validates `purpose=avatar` (≤2MB, PNG/JPEG/WebP/GIF, magic bytes); the frontend shares a profile cache (request de-dup) and refreshes after account switch/login/import.
-- Security (login line merged): credentials encrypted at rest via QwenPaw host `secret_store` (`ENC:` ciphertext; no plaintext passwords/tokens in config.json or accounts.json); stale shared `controller_token`/`console_session` cleared on Matrix user/account switch or L2 identity, with controller-auth and frontend data caches cleared.
-- The host left-navigation label is renamed from "团队工作台" to "AT工作台" (`registerRoutes`/`menu.add` label; the plugin card was already AgentTeams / AT工作台).
-- Agent display names (Dashboard #287): worker tree forwards `workerName`/`identity`; frontend `workerDisplayName()` prefers the explicit name, then IDENTITY.md `Name:`, then the CR name; wired into Worker detail/team tree/Worker chats/home task/command palette/context panel.
-- Steer / stop single Agent (AT 1.3.0): parse `com.agentteams.execution`; auto-attach `com.agentteams.control` steer to 1:1 messages while a run is active and `com.agentteams.group_control` in group chats when mentioned; composer shows running-stop controls and sends explicit stop controls; 6 pure-function tests added.
-- P1 attachment preview: PDF follows the QwenPaw host's native browser `<embed>`; PPT/PPTX use `@web-ppt/core` 0.8.0 client-side parsing + SVG (supports `.ppt`, 50MB cap, prev/next page, SVG sanitization, download fallback); files `previewable` now accepts pdf/ppt/pptx.
-- P1 HITL: `org.agentteams.approval` tool-approval card (structured `com.agentteams.answer` / legacy runtime command mapping; terminal approval and own submission merged from the timeline, never treating send success as Agent acceptance); `org.agentteams.run` confirmations support questions/options/multi-select/free text/requested_of/reply format and terminal receipts; structured attention no longer creates a legacy heuristic pending item / decision card.
-- P1 secure-input: exact single-line marker card (Matrix L1 only), browser WebCrypto AES-256-GCM + RSA-OAEP-SHA256; fixed-path BFF `GET/POST /agentteams-proxy/secure-inputs/{id}[/submit|cancel]` always uses the user's Matrix token, 32hex/no query/no-store/65s/12KiB, rejects 3xx, passes upstream statuses through; only a non-sensitive receipt goes to chat and credentials never enter messages/logs.
-- Version 0.5.2-beta1; this branch excludes the remaining beta9 features (secretary task tool/KB/artifacts etc. stay on the future branch).
+Built on the unified-entry/login line, this release adds AgentTeams 1.3.0 alignment, Dashboard gaps, and the P1 HITL/secure-input and attachment-preview work; the version remains `0.5.2-beta1`.
 
-- **Full verification after consolidating 0.5.2-beta1**: backend `pytest tests/` 847 passed; frontend node 37/37; files-actions 6/6; a11y 13/13; chat-run-blocks 18/18; hitl-protocol 3/3; tsc; i18n missing=0 dup=0; build.
+**Login-line baseline**
+- Unified-entry LAN/WAN dual addresses / per-slot authentication / multi-account switching / single-entry sign-in close-out (entry and account semantics are in the login-line entry).
+- Per-export-password v4 encrypted backup import/export, L2-hidden admin domains, TeamSection hooks fix, encrypted credential storage with identity/L2 hygiene, and the host sidebar label AT工作台.
+
+**AgentTeams 1.3.0 alignment**
+- Entry admin password rotation + LAN HTTPS; Worker/Manager Harness health report & probe; task files/traces (task inspection drawer); chat context usage/compact/cancel.
+- Agent display names (Dashboard #287): the Worker tree forwards `workerName`/`identity`; `workerDisplayName()` prefers the explicit name, then `IDENTITY.md`'s `Name:`, then the CR name; wired into Worker detail, team tree, Worker chats, home new task, command palette, and context panel.
+- Steer / stop single Agent (AT 1.3.0): parse `com.agentteams.execution`; auto-attach `com.agentteams.control` steer to 1:1 messages and `com.agentteams.group_control` in group chats when mentioned; the composer shows running-stop controls and sends explicit stop controls.
+
+**Dashboard gaps and avatars**
+- Personal avatar: upload → Matrix profile `avatar_url`, shown in the header/account card; `/matrix/upload` validates `purpose=avatar` (≤2MB, PNG/JPEG/WebP/GIF, magic bytes); the frontend shares a profile cache with request de-duplication and refreshes after account switch/login/import; only the signed-in human's Matrix profile is changed (never Worker/Manager).
+
+**P1: attachment previews**
+- PDF uses the same native browser `<embed>` as the QwenPaw host; PPT/PPTX use `@web-ppt/core` 0.8.0 for client-side parsing + SVG (supports `.ppt`, 50MB cap, previous/next page, SVG sanitization, download fallback); files `previewable` now accepts pdf/ppt/pptx.
+- Note: the QwenPaw host FilePreview supports image/PDF/md/html/csv only (no PPT and no plugin-callable preview API); PDF keeps the host's native embed and adds no pdfjs dependency, while PPT adds only the minimal client library.
+
+**P1: HITL / secure-input**
+- `org.agentteams.approval` tool-approval card: structured `com.agentteams.answer` (kind=tool_approval with context_id/agent_id/actor/tool_name) or legacy runtime command mapping; terminal approval and own submission are merged from the timeline, so send success is never shown as Agent acceptance.
+- `org.agentteams.run` confirmation: questions/options/multi-select/free text/requested_of/reply_format/status/severity/risk_details; Ask User options + free text → `com.agentteams.answer` (kind=ask_user, lossless `responses`); terminal receipts and `requested_of` gating; structured attention no longer creates the legacy heuristic pending item/decision card.
+- secure-input: exact single-line `[secure_input:<32hex>]` card (Matrix L1 only); browser WebCrypto AES-256-GCM + RSA-OAEP-SHA256; fixed-path BFF `GET/POST /agentteams-proxy/secure-inputs/{id}[/submit|cancel]` always uses the user's Matrix token, 32hex/no query/no-store/65s/12KiB, rejects 3xx, and passes upstream statuses through; only a non-sensitive receipt goes to chat and credentials never enter messages/logs.
+
+**Compatibility and version**
+- Adds `@web-ppt/core` 0.8.0 (MIT), registered in `THIRD-PARTY-NOTICES` and the bundle banner; no PDF third-party library; no schema migration.
+- This branch does not include the other features on the future development branch (secretary task tools, KB, artifacts, etc.).
+- Version carriers: `plugin.json`, `frontend/package.json`, `frontend/package-lock.json`, `README.md` / `README-en.md` = `0.5.2-beta1`; dist rebuilt.
+
+**Verification**
+- Backend `pytest tests/` 847 passed; node 37/37; files-actions 6/6; a11y 13/13; chat-run-blocks 18/18; hitl-protocol 3/3; tsc; i18n missing=0 duplicate=0; `vite build`.
 
 ## 0.5.2-alpha.1 (D41 single-entry settings: one entry URL + one L1 admin account · 2026-11-17)
 

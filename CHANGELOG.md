@@ -1,19 +1,35 @@
-## 0.5.2-beta1（2026-12-18）：登录线 + AgentTeams 1.3.0 对齐 + Dashboard 缺口（对齐分支）
+## 0.5.2-beta1（AgentTeams 1.3.0 对齐 + HITL/secure-input + PDF/PPT 预览 · 2026-12-18）
 
-- 基于登录线（统一入口双地址/多账号/v4 加密备份/L2 隐藏管理面/TeamSection hooks 修复）。
-- AgentTeams 1.3.0 对齐：入口管理员密码轮换 + LAN HTTPS；Worker/Manager Harness 健康报告与探测；任务文件/Trace（任务巡检抽屉）；聊天上下文用量/压缩/取消。
-- Dashboard 缺口：个人头像（上传 → Matrix profile avatar_url，头部/账号卡显示）。
-- 头像实现加固：只改当前登录用户（human）的 Matrix profile（非 Worker/Manager）；`/matrix/upload` 增加 `purpose=avatar` 服务端校验（≤2MB、PNG/JPEG/WebP/GIF、魔数）；前端共享 profile 缓存/去重请求，切账号/登录/导入后自动刷新。
-- 安全（登录线合入）：凭据落盘加密（复用 QwenPaw 宿主 secret_store，`ENC:` 密文；config.json 与 accounts.json 的密码/token 不再明文）；换 Matrix 用户/切账号/L2 时清旧共享 controller_token / console_session，清 controller 能力缓存与前端数据缓存。
-- 宿主左侧导航名称由「团队工作台」改为「AT工作台」（`registerRoutes`/`menu.add` label；插件卡片此前已是 AgentTeams / AT工作台）。
-- Agent 展示名（Dashboard #287）：Worker 树透传 `workerName`/`identity`；前端 `workerDisplayName()` 优先显式名、其次解析 IDENTITY.md `Name:`、最后 CR 名；已接入 Worker 详情/团队树/Worker 会话/首页新任务/命令面板/上下文面板。
-- Steer / 停止单 Agent（AT 1.3.0）：解析 `com.agentteams.execution`；1:1 房间活跃执行时自动附带 `com.agentteams.control` steer，群聊按 @ 提及附带 `com.agentteams.group_control`；composer 显示执行中停止按钮并直发 stop 控制；新增 6 项纯函数测试。
-- P1 附件预览：PDF 沿用 QwenPaw 宿主同款浏览器原生 `<embed>`；PPT/PPTX 使用 `@web-ppt/core` 0.8.0 纯前端解析 + SVG（支持 `.ppt`，50MB 上限、上一页/下一页、SVG 清理、下载兜底）；文件页 `previewable` 增加 pdf/ppt/pptx。
-- P1 HITL：`org.agentteams.approval` 工具审批卡（结构化 `com.agentteams.answer` / 旧 runtime 命令映射；审批终态与自己的提交按时间线归并，不把发送成功当 Agent 接受）；`org.agentteams.run` confirmation 支持 questions/options/多选/自由输入/requested_of/reply 格式与终态回执；结构化 attention 不再生成旧启发式 pending/决策卡。
-- P1 secure-input：精确单行 marker 卡片（仅 Matrix L1），浏览器 WebCrypto AES-256-GCM + RSA-OAEP-SHA256；BFF 固定路径 `GET/POST /agentteams-proxy/secure-inputs/{id}[/submit|cancel]`，始终使用用户 Matrix token、32hex/无 query/no-store/65s/12KiB、拒绝 3xx、状态原样透传；聊天只发非敏感回执，凭据不进消息/日志。
-- 版本 0.5.2-beta1；本分支不含 beta9 的其余功能（秘书任务工具/KB/产物等留未来分支）。
+基于统一入口/登录线，补齐 AgentTeams 1.3.0 适配、Dashboard 缺口，以及 P1 的 HITL/secure-input 与附件预览；版本号保持 `0.5.2-beta1`。
 
-- **0.5.2-beta1 合并后全量验证**：后端 `pytest tests/` 847 passed；前端 node 37/37；files-actions 6/6；a11y 13/13；chat-run-blocks 18/18；hitl-protocol 3/3；tsc；i18n 缺0 重0；build。
+**登录线基础**
+- 统一入口内外网双地址 / 每槽认证 / 多账号切换 / 单入口登录收口（入口与账号语义见登录线条目）。
+- 每次导出密码的 v4 密文信封导入导出、L2 隐藏管理域、TeamSection hooks 修复、凭据落盘加密与换人/L2 凭据卫生、宿主侧栏 AT工作台。
+
+**AgentTeams 1.3.0 对齐**
+- 入口管理员密码轮换 + LAN HTTPS；Worker/Manager Harness 健康报告与探测；任务文件/Trace（任务巡检抽屉）；聊天上下文用量/压缩/取消。
+- Agent 展示名（Dashboard #287）：Worker 树透传 `workerName`/`identity`；前端 `workerDisplayName()` 优先显式名，其次 `IDENTITY.md` 的 `Name:`，最后 CR 名；已接入 Worker 详情/团队树/Worker 会话/首页新任务/命令面板/上下文面板。
+- Steer / 停止单 Agent（AT 1.3.0）：解析 `com.agentteams.execution`；1:1 活跃执行时附带 `com.agentteams.control` steer，群聊按 @ 提及附带 `com.agentteams.group_control`；composer 显示执行中停止按钮并直发 stop 控制。
+
+**Dashboard 缺口与头像**
+- 个人头像：上传 → Matrix profile `avatar_url`，头部/账号卡显示；`/matrix/upload` 增加 `purpose=avatar` 服务端校验（≤2MB、PNG/JPEG/WebP/GIF、魔数）；前端共享 profile 缓存并去重请求，切账号/登录/导入后刷新；只改当前登录 human 的 Matrix profile（不改 Worker/Manager）。
+
+**P1：附件预览**
+- PDF 沿用 QwenPaw 宿主同款浏览器原生 `<embed>`；PPT/PPTX 使用 `@web-ppt/core` 0.8.0 纯前端解析 + SVG（支持 `.ppt`，50MB 上限，上一页/下一页，SVG 清理，下载兜底）；文件页 `previewable` 增加 pdf/ppt/pptx。
+- 说明：QwenPaw 宿主 FilePreview 仅支持 image/PDF/md/html/csv（无 PPT、无插件可调用预览 API）；PDF 复用宿主同款原生 embed，未引入 pdfjs；PPT 仅补最小前端库。
+
+**P1：HITL / secure-input**
+- `org.agentteams.approval` 工具审批卡：结构化 `com.agentteams.answer`（kind=tool_approval，带 context_id/agent_id/actor/tool_name）或旧 runtime 命令映射；审批终态与自己的提交按时间线归并，不把发送成功当 Agent 接受。
+- `org.agentteams.run` confirmation：questions/options/多选/自由输入/requested_of/reply_format/status/severity/risk_details；Ask User 选项+自由输入 → `com.agentteams.answer`（kind=ask_user，lossless `responses`）；支持终态回执与 `requested_of` 门控；结构化 attention 不再生成旧启发式 pending/决策卡。
+- secure-input：精确单行 `[secure_input:<32hex>]` 卡片（仅 Matrix L1）；浏览器 WebCrypto AES-256-GCM + RSA-OAEP-SHA256；BFF 固定路径 `GET/POST /agentteams-proxy/secure-inputs/{id}[/submit|cancel]` 始终用用户 Matrix token、32hex/无 query/no-store/65s/12KiB、拒绝 3xx、上游状态透传；聊天只发非敏感回执，凭据不进消息/日志。
+
+**兼容性与版本**
+- 新增 `@web-ppt/core` 0.8.0（MIT），`THIRD-PARTY-NOTICES` 与 bundle banner 已登记；无 PDF 第三方库；无 schema 迁移。
+- 本分支不包含未来开发分支上的其他功能（秘书任务工具/KB/产物等）。
+- 版本载体：`plugin.json`、`frontend/package.json`、`frontend/package-lock.json`、`README.md` / `README-en.md` = `0.5.2-beta1`；dist 已重建。
+
+**验证**
+- 后端 `pytest tests/` 847 passed；node 37/37；files-actions 6/6；a11y 13/13；chat-run-blocks 18/18；hitl-protocol 3/3；tsc；i18n 缺0 重0；`vite build`。
 
 ## 0.5.2-alpha.1（D41 单一入口设置：一个入口地址 + 一个 L1 管理员账号 · 2026-11-17）
 
