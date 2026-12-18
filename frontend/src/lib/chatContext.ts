@@ -11,6 +11,38 @@ export interface ChatContextUsageLike {
   read_only?: boolean;
 }
 
+/** 已用/窗口数字的紧凑显示（Dashboard #390：K/M，最多 1/2 位小数）。 */
+export function compactContextTokens(tokens: number): string {
+  if (!Number.isFinite(tokens) || tokens < 0) return "0";
+  if (tokens >= 1_000_000) {
+    return (
+      (tokens / 1_000_000).toLocaleString("en-US", {
+        maximumFractionDigits: 2,
+      }) + "M"
+    );
+  }
+  if (tokens >= 1_000) {
+    return (
+      (tokens / 1_000).toLocaleString("en-US", {
+        maximumFractionDigits: 1,
+      }) + "K"
+    );
+  }
+  return String(tokens);
+}
+
+/** 占比显示（Dashboard #390：极低占比用 <0.1%）。 */
+export function contextPercentLabel(ratio: number | null): string {
+  if (ratio == null || !Number.isFinite(ratio)) return "";
+  const percent = ratio * 100;
+  if (percent > 0 && percent < 0.1) return "<0.1%";
+  return (
+    percent.toLocaleString("en-US", {
+      maximumFractionDigits: 1,
+    }) + "%"
+  );
+}
+
 /** 已用/窗口；窗口缺失或非法 → null（调用方按 unknown 处理）。 */
 export function contextRatio(u?: ChatContextUsageLike | null): number | null {
   if (!u) return null;
@@ -41,6 +73,15 @@ export function contextRingColor(ratio: number | null): string {
 /** 需要刷新轮询的相位（仅 pending/进行中；ready/failed/unsupported/unavailable 不轮询）。 */
 export function contextNeedsPoll(status?: string): boolean {
   return status === "queued" || status === "compacting" || status === "busy";
+}
+
+/** 回复刚结束时快照可能尚未落盘：#380 只对 unavailable 再补查一次。 */
+export function shouldRetryUnavailableContext(
+  rows: Array<{ error?: string; usage?: ChatContextUsageLike | null }>,
+): boolean {
+  return rows.some(
+    (row) => !row.error && row.usage?.status === "unavailable",
+  );
 }
 
 /** 状态 → i18n 键（中文源键；en 在字典里）。未知状态原样回显。 */

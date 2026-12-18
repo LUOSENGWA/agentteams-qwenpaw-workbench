@@ -1,3 +1,9 @@
+## 0.5.2-beta9.382 (2026-12-18): Compact context usage + one late-snapshot retry (Dashboard #380/#390)
+
+- Dashboard #390: used/window token counts now render in compact K/M form (up to 1/2 decimals), percentages keep one decimal, and very low ratios show `<0.1%`. When status is `unavailable` but a valid window is present, the panel shows the `0 / window · 0%` summary instead of repeating the no-sample hint.
+- Dashboard #380: after a reply (`sending true→false`), if any agent context query is still `unavailable`, refetch exactly once after one second. Errors, room changes, unmount, and a new send clear the timer; no permanent polling is added.
+- Tests: tsc; `node --test tests/*.test.mts` **265/265**; `chat-context.test.mts` **8/8** (new K/M, percentage boundaries, late-snapshot check); default vitest gate; i18n `DICT=4327 missing=0 duplicate=0`; vite build.
+
 ## 0.5.2-beta9.381 (2026-12-18): Subagent identities and task titles (Dashboard #389)
 
 - Runtime `tool_call` blocks now retain `subagent_action` / `subagent_target`. The expanded process bar renders subagent tools as readable titles such as "Create subagent · target", supporting both native `spawn_agent` + `arguments.target` and normalized `subagent_action` payloads.

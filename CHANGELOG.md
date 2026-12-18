@@ -1,3 +1,9 @@
+## 0.5.2-beta9.382（2026-12-18）：上下文用量紧凑显示 + 晚到快照一次重试（Dashboard #380/#390）
+
+- Dashboard #390：上下文用量的已用/窗口数字改为 K/M 紧凑显示（最多 1/2 位小数），占比保留一位小数，极低占比显示 `<0.1%`；`unavailable` 但已有合法窗口时显示 `0 / window · 0%` 摘要，不再重复提示“暂无样本”。
+- Dashboard #380：回复完成（`sending true→false`）后首次上下文查询若仍有 Agent 为 `unavailable`，1 秒后只补查一次；错误行、换房/卸载/新发送会清掉定时器，不引入常驻轮询。
+- 测试：tsc 0；`node --test tests/*.test.mts` **265/265**；`chat-context.test.mts` **8/8**（新增 K/M、百分比边界、晚到快照判断）；默认 vitest 门；i18n `DICT=4327 缺=0 重=0`；vite build。
+
 ## 0.5.2-beta9.381（2026-12-18）：子智能体身份与任务标题（Dashboard #389）
 
 - 运行时 `tool_call` 块保留 `subagent_action` / `subagent_target`，过程折叠条展开行把子智能体工具显示为「创建子智能体 · 目标」等可读标题；同时兼容 native `spawn_agent` + `arguments.target` 与 normalized `subagent_action` 两种 runtime 形态。

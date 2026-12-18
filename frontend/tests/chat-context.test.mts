@@ -4,12 +4,15 @@ import { test } from "node:test";
 
 import {
   CONTEXT_RING_COLOR,
+  compactContextTokens,
   contextNeedsPoll,
+  contextPercentLabel,
   contextRatio,
   contextRingColor,
   contextStatusKey,
   parseManagerIdentities,
   pickRoomAgents,
+  shouldRetryUnavailableContext,
 } from "../src/lib/chatContext.ts";
 
 test("contextRatio: 已用/窗口；缺失或非法 → null", () => {
@@ -19,6 +22,38 @@ test("contextRatio: 已用/窗口；缺失或非法 → null", () => {
   assert.equal(contextRatio({ used_tokens: 10, window_tokens: 0 }), null);
   assert.equal(contextRatio({ used_tokens: -1, window_tokens: 10 }), null);
   assert.equal(contextRatio(null), null);
+});
+
+test("context 紧凑显示：K/M 与 <0.1% 边界", () => {
+  assert.equal(compactContextTokens(0), "0");
+  assert.equal(compactContextTokens(999), "999");
+  assert.equal(compactContextTokens(1000), "1K");
+  assert.equal(compactContextTokens(21147), "21.1K");
+  assert.equal(compactContextTokens(258400), "258.4K");
+  assert.equal(compactContextTokens(1048576), "1.05M");
+  assert.equal(contextPercentLabel(0), "0%");
+  assert.equal(contextPercentLabel(0.02), "2%");
+  assert.equal(contextPercentLabel(0.21147), "21.1%");
+  assert.equal(contextPercentLabel(0.0005), "<0.1%");
+  assert.equal(contextPercentLabel(null), "");
+});
+
+test("回复后晚到快照判断：只认无错误的 unavailable 行", () => {
+  assert.equal(
+    shouldRetryUnavailableContext([
+      { usage: { status: "ready", used_tokens: 10, window_tokens: 100 } },
+      { usage: { status: "unavailable" } },
+    ]),
+    true,
+  );
+  assert.equal(
+    shouldRetryUnavailableContext([
+      { usage: { status: "unavailable" }, error: "HTTP 503" },
+      { usage: { status: "ready", used_tokens: 10, window_tokens: 100 } },
+    ]),
+    false,
+  );
+  assert.equal(shouldRetryUnavailableContext([]), false);
 });
 
 test("contextRingColor: 50/65/80 阈值不取整", () => {
