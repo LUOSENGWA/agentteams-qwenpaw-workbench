@@ -693,6 +693,26 @@ export interface EntryTlsInfo {
   rootFingerprint?: string;
 }
 
+/** 当前 Matrix 账号资料（whoami + profile）：显示名与头像 mxc 地址。 */
+export interface MatrixProfile {
+  user_id: string;
+  display_name: string;
+  avatar_url: string;
+}
+export async function fetchMatrixProfile(): Promise<MatrixProfile> {
+  return (await requestJson("/agentteams-proxy/matrix/profile/me")) as MatrixProfile;
+}
+/** 设置当前 Matrix 账号头像（content_uri 先经 /matrix/upload 上传）。 */
+export async function setMatrixAvatar(
+  contentUri: string,
+): Promise<{ ok: boolean; avatar_url: string }> {
+  return (await requestJson("/agentteams-proxy/matrix/profile/avatar", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ content_uri: contentUri }),
+  })) as { ok: boolean; avatar_url: string };
+}
+
 export async function getEntryTls(): Promise<EntryTlsInfo> {
   return (await requestJson("/agentteams-proxy/admin/entry-tls")) as EntryTlsInfo;
 }

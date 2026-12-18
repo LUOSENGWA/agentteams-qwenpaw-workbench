@@ -1,3 +1,10 @@
+## 0.5.2-beta9.368（2026-12-18）：未来分支并入登录安全加固 + 个人头像；基于对齐分支
+
+- 合入登录线 0.5.2-beta4：凭据落盘加密（QwenPaw secret_store，`ENC:`）、换 Matrix 用户/切账号/L2 清旧共享 controller_token/console_session、读取时一次性迁移明文凭据、账号切换清前端/controller 缓存。
+- 对齐 Dashboard 个人头像：`/matrix/profile/me`、`/matrix/profile/avatar`（复用 `/matrix/upload`）；设置页「更换头像」+ 顶部头像/显示名。
+- 本分支基于 `feat/workbench-0.5.2`（0.5.2-beta1 对齐分支）并保留 beta9 全量功能（秘书任务工具/KB/产物等）。
+- 测试：后端（含登录线安全测试）通过；前端 node 全量通过（含 v4 信封/上下文测试）；tsc；i18n；build。
+
 ## 0.5.2-beta9.367（2026-12-18）：移植登录线 v4 加密备份（每次导出密码，对齐鸿蒙 App）
 
 - 完整备份导出/导入改为每次密码的 v4 自包含密文信封（AES-256-GCM；PBKDF2-SHA256 派生 KEK 包裹随机 CEK）；明文凭据不进响应、密码不落盘；旧明文/错密码/篡改 400 可读错误。

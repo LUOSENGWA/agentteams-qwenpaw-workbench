@@ -1,3 +1,10 @@
+## 0.5.2-beta9.368 (2026-12-18): future branch incorporates login security hardening + personal avatar; based on the alignment branch
+
+- Includes login line 0.5.2-beta4: credentials encrypted at rest (QwenPaw `secret_store`, `ENC:`), stale shared `controller_token`/`console_session` cleared on Matrix user/account switch or L2, one-time plaintext-to-encrypted migration on read, frontend/controller caches cleared on account switch.
+- Dashboard personal avatar aligned: `/matrix/profile/me`, `/matrix/profile/avatar` (reusing `/matrix/upload`); a "Change avatar" action in settings plus header avatar/display name.
+- This branch is based on `feat/workbench-0.5.2` (0.5.2-beta1 alignment branch) and retains the full beta9 feature set (secretary task tool/KB/artifacts etc.).
+- Tests: backend (incl. login security tests) passed; frontend node full suite (incl. v4 envelope/context tests) passed; tsc; i18n; build.
+
 ## 0.5.2-beta9.367 (2026-12-18): port the login line's v4 encrypted backup (per-export password, Harmony parity)
 
 - Full backup export/import now uses a per-export self-contained v4 encrypted envelope (AES-256-GCM; PBKDF2-SHA256 derives a KEK wrapping a random CEK); plaintext credentials never enter the response and the password is never stored; legacy plaintext / wrong password / tampering return readable 400 errors.

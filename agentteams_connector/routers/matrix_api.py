@@ -87,6 +87,23 @@ async def _registered_leader_dm_room(cfg: Dict[str, Any], target_mxid: str) -> s
     except Exception:  # noqa: BLE001 - degrade to legacy create_dm path
         return ""
     return ""
+class MatrixAvatarRequest(BaseModel):
+    """当前账号头像设置（content_uri = /matrix/upload 返回的 mxc:// 地址）。"""
+
+    content_uri: str = ""
+
+
+class MarkReadRequest(BaseModel):
+    """已读回执请求体。
+
+    必须定义在模块级：`from __future__ import annotations` 下，FastAPI 用
+    `get_type_hints`（模块 globals）解析注解；函数内局部类解析不到，会把
+    `req` 当成必填 query 参数 → 正常 JSON body 反被 422。"""
+
+    room_id: str = ""
+    event_id: str = ""
+    room_ids: List[str] = []
+
 
 def build_matrix_router() -> APIRouter:
     """matrix 域子路由（build_router 原段逐字搬移）。"""
@@ -319,6 +336,113 @@ def build_matrix_router() -> APIRouter:
             if not content_uri:
                 raise HTTPException(status_code=502, detail="Matrix 未返回 content_uri")
             return {"ok": True, "content_uri": content_uri, "filename": filename}
+        except HTTPException:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(
+                status_code=502,
+                detail=f"{selfcheck._classify_error(exc)}{_pinned_note(cfg)}",
+            ) from exc
+
+    @router.get("/matrix/profile/me")
+    async def matrix_profile_me() -> Dict[str, Any]:
+        """当前 Matrix 账号资料（whoami + profile）：显示名与头像 mxc 地址。"""
+        import urllib.parse as _urlparse_mod
+
+        cfg = config_mod.load_config()
+        homeserver = _pick_address(cfg, "matrix")
+        token = (cfg.get("matrix") or {}).get("access_token") or ""
+        if not homeserver:
+            raise HTTPException(status_code=502, detail="未配置 Matrix 地址")
+        if not token:
+            raise HTTPException(status_code=401, detail="未登录，请先在配置页登录")
+        base = homeserver.rstrip("/")
+        headers = _headers_for(
+            cfg, "matrix", homeserver, {"Authorization": f"Bearer {token}"}
+        )
+        try:
+            async with GatedAsyncClient(timeout=15.0, verify=False) as client:
+                w = await client.get(
+                    f"{base}/_matrix/client/v3/account/whoami", headers=headers
+                )
+                if w.status_code != 200:
+                    raise HTTPException(
+                        status_code=401 if w.status_code == 401 else 502,
+                        detail=f"Matrix 身份读取失败 HTTP {w.status_code}",
+                    )
+                user_id = str((w.json() or {}).get("user_id") or "")
+                if not user_id:
+                    raise HTTPException(status_code=502, detail="Matrix 未返回 user_id")
+                p = await client.get(
+                    f"{base}/_matrix/client/v3/profile/"
+                    f"{_urlparse_mod.quote(user_id, safe='')}",
+                    headers=headers,
+                )
+                if p.status_code == 404:
+                    return {"user_id": user_id, "display_name": "", "avatar_url": ""}
+                if p.status_code != 200:
+                    raise HTTPException(
+                        status_code=502,
+                        detail=f"Matrix 资料读取失败 HTTP {p.status_code}",
+                    )
+                data = p.json() or {}
+                return {
+                    "user_id": user_id,
+                    "display_name": str(data.get("display_name") or ""),
+                    "avatar_url": str(data.get("avatar_url") or ""),
+                }
+        except HTTPException:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(
+                status_code=502,
+                detail=f"{selfcheck._classify_error(exc)}{_pinned_note(cfg)}",
+            ) from exc
+
+    @router.put("/matrix/profile/avatar")
+    async def matrix_profile_avatar(req: MatrixAvatarRequest) -> Dict[str, Any]:
+        """设置当前 Matrix 账号头像（content_uri 先经 /matrix/upload 上传）。"""
+        import urllib.parse as _urlparse_mod
+
+        content_uri = (req.content_uri or "").strip()
+        if not content_uri.startswith("mxc://") or len(content_uri) <= 6:
+            raise HTTPException(status_code=400, detail="content_uri 必须是 mxc:// 地址")
+        cfg = config_mod.load_config()
+        homeserver = _pick_address(cfg, "matrix")
+        token = (cfg.get("matrix") or {}).get("access_token") or ""
+        if not homeserver:
+            raise HTTPException(status_code=502, detail="未配置 Matrix 地址")
+        if not token:
+            raise HTTPException(status_code=401, detail="未登录，请先在配置页登录")
+        base = homeserver.rstrip("/")
+        headers = _headers_for(
+            cfg, "matrix", homeserver, {"Authorization": f"Bearer {token}"}
+        )
+        try:
+            async with GatedAsyncClient(timeout=15.0, verify=False) as client:
+                w = await client.get(
+                    f"{base}/_matrix/client/v3/account/whoami", headers=headers
+                )
+                if w.status_code != 200:
+                    raise HTTPException(
+                        status_code=401 if w.status_code == 401 else 502,
+                        detail=f"Matrix 身份读取失败 HTTP {w.status_code}",
+                    )
+                user_id = str((w.json() or {}).get("user_id") or "")
+                if not user_id:
+                    raise HTTPException(status_code=502, detail="Matrix 未返回 user_id")
+                put = await client.put(
+                    f"{base}/_matrix/client/v3/profile/"
+                    f"{_urlparse_mod.quote(user_id, safe='')}/avatar_url",
+                    headers={**headers, "Content-Type": "application/json"},
+                    json={"avatar_url": content_uri},
+                )
+                if put.status_code != 200:
+                    raise HTTPException(
+                        status_code=502,
+                        detail=f"Matrix 头像设置失败 HTTP {put.status_code}",
+                    )
+                return {"ok": True, "avatar_url": content_uri}
         except HTTPException:
             raise
         except Exception as exc:  # noqa: BLE001
