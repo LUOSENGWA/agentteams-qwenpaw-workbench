@@ -1,3 +1,7 @@
+## 0.5.2-beta9.369（2026-12-18）：宿主左侧导航名称改为 AT工作台
+
+- 与登录线 beta5 / 对齐线 beta1 同步：QwenPaw 左侧菜单条目由「团队工作台」改为「AT工作台」（`registerRoutes`/`menu.add` label；英文模式仍走 translate → AgentTeams Workbench）。
+
 ## 0.5.2-beta9.368（2026-12-18）：未来分支并入登录安全加固 + 个人头像；基于对齐分支
 
 - 合入登录线 0.5.2-beta4：凭据落盘加密（QwenPaw secret_store，`ENC:`）、换 Matrix 用户/切账号/L2 清旧共享 controller_token/console_session、读取时一次性迁移明文凭据、账号切换清前端/controller 缓存。

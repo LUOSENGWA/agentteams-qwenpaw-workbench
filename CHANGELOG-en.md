@@ -1,3 +1,7 @@
+## 0.5.2-beta9.369 (2026-12-18): host sidebar label renamed to AT工作台
+
+- Synced with login beta5 / alignment beta1: the QwenPaw left-navigation label changes from "团队工作台" to "AT工作台" (`registerRoutes`/`menu.add` labels; English mode still goes through translate → AgentTeams Workbench).
+
 ## 0.5.2-beta9.368 (2026-12-18): future branch incorporates login security hardening + personal avatar; based on the alignment branch
 
 - Includes login line 0.5.2-beta4: credentials encrypted at rest (QwenPaw `secret_store`, `ENC:`), stale shared `controller_token`/`console_session` cleared on Matrix user/account switch or L2, one-time plaintext-to-encrypted migration on read, frontend/controller caches cleared on account switch.

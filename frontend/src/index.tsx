@@ -11,7 +11,7 @@
  * 宿主场景保留。plugin.json meta.pawapp.entry_page 已指 /plugin/。
  * - /plugin/agentteams-qwenpaw-workbench (plain route, via route.add) → sidebar click
  * renders the page inline in the content area (no App shell)。全模式可用
- * （web console 侧栏「团队工作台」+ meta.pawapp.entry_page 默认入口）。
+ * （web console 侧栏「AT工作台」+ meta.pawapp.entry_page 默认入口）。
  *
  * Note: registerRoutes would synthesize a "Plugins" group header for any
  * non-/apps/ path — route.add avoids that (no empty group left behind). We
@@ -617,7 +617,7 @@ window.QwenPaw.registerRoutes?.("agentteams-qwenpaw-workbench", [
     path: "/apps/agentteams-qwenpaw-workbench",
     component: WorkbenchEntry,
     // P0-6 i18n：模块级注册（无 hook）→ 非 hook translate()；en 模式不再中文。
-    label: translate("团队工作台"),
+    label: translate("AT工作台"),
     // /apps/ 路由的 icon 是死代码（宿主 shim 对 PawApp 路由只注册 route，
     // 不渲染 sidebar；类型也只收 string）——App Center 卡片 logo 走
     // plugin.json meta.pawapp.icon_url（data URI，desktop 模式生效）。
@@ -636,7 +636,7 @@ window.QwenPaw.route?.add("agentteams-qwenpaw-workbench", {
 // 菜单项**（用户指令 2026-11-24：侧边栏出现第二个「任务看板」条目 = 被误认
 // 为新插件，看板入口收口 = 工作台内首页「任务看板」按钮独立页）。路由保留
 // 仅为深链兼容（/plugin/agentteams-qwenpaw-workbench/board 直开仍可达），
-// 宿主侧边栏从此只有一个「团队工作台」条目。
+// 宿主侧边栏从此只有一个「AT工作台」条目。
 window.QwenPaw.route?.add("agentteams-qwenpaw-workbench", {
   id: "agentteams-qwenpaw-workbench.board",
   path: "/plugin/agentteams-qwenpaw-workbench/board",
@@ -655,14 +655,14 @@ window.QwenPaw.menu?.remove("legacy:agentteams-qwenpaw-workbench:plugin/agenttea
 window.QwenPaw.menu?.add("agentteams-qwenpaw-workbench", {
   id: "agentteams-qwenpaw-workbench.sidebar",
   location: "primary.agentScoped",
-  label: translate("团队工作台"),
+  label: translate("AT工作台"),
   icon: SIDEBAR_ICON,
   route: "agentteams-qwenpaw-workbench.main",
   order: 12, // right after core.inbox (10), before core.app-center (15)
 });
 
 // beta9.22：「任务看板」侧边栏菜单项移除（原 L662-672 menu.add
-// "agentteams-qwenpaw-workbench.board-entry"）——侧边栏只留「团队工作台」；
+// "agentteams-qwenpaw-workbench.board-entry"）——侧边栏只留「AT工作台」；
 // 任务看板唯一入口 = 工作台首页快捷操作行「任务看板」按钮（独立页）。
 // KanbanPage 路由保留 = 深链兼容（见上方 route.add 注释）。
 

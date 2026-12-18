@@ -10,7 +10,6 @@ export const generalDict: Record<string, { en: string }> = {
   "团队 / 成员 / Worker": { en: "Teams / members / workers" },
   "更多": { en: "More" },
   // ── P0-5 四 tab 收敛：顶栏标题 / 副标题 / 待处理状态条模板 ──
-  "团队工作台": { en: "Team Workbench" },
   "多团队工作台（首页/项目/管理/通知）": {
     en: "Multi-team workbench (home / projects / manage / inbox)",
   },
