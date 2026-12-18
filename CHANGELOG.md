@@ -1,3 +1,8 @@
+## 0.5.2-beta9.364（2026-12-18）：任务文件/Trace 区加载态（不再先闪「不可用」）
+
+- `TaskFileTraceSections`：加载中用 `undefined` 表示，显示「加载中…」；失败/旧 Controller 才显示不可用；空清单显示「暂无任务文件」。
+- 测试：前端 node 233/233；a11y 13/13；tsc rc0；i18n 门；build。
+
 ## 0.5.2-beta9.363（2026-12-18）：修复任务文件/Trace 查询误带 team_id（404）
 
 - 任务文件/Trace 读接口的 `?team=` 是**团队 CR 名**（如 `deepteam`），不是工作流事件的 `team_id`（ULID）；此前 UI 带 ULID → 404 `task not found`（现役巡检 Drawer 显示「不可用」）。

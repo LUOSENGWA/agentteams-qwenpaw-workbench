@@ -16,8 +16,9 @@ const React: typeof ReactNS = host.React;
 export default function TaskFileTraceSections({ taskId }: { taskId: string }) {
   const t = useThemeColors();
   const tr = useT();
-  const [files, setFiles] = React.useState<TaskFileEntry[] | null>(null);
-  const [traces, setTraces] = React.useState<TaskTracesSummary | null>(null);
+  // undefined = 加载中；null = 不可用（失败/旧 Controller/未启用）。
+  const [files, setFiles] = React.useState<TaskFileEntry[] | null | undefined>(undefined);
+  const [traces, setTraces] = React.useState<TaskTracesSummary | null | undefined>(undefined);
   React.useEffect(() => {
     if (!taskId) {
       setFiles(null);
@@ -25,8 +26,8 @@ export default function TaskFileTraceSections({ taskId }: { taskId: string }) {
       return;
     }
     let alive = true;
-    setFiles(null);
-    setTraces(null);
+    setFiles(undefined);
+    setTraces(undefined);
     void (async () => {
       const [f, tr2] = await Promise.all([
         fetchTaskFiles(taskId),
@@ -44,7 +45,11 @@ export default function TaskFileTraceSections({ taskId }: { taskId: string }) {
     <>
       <div style={{ margin: "10px 0" }}>
         <div style={{ fontWeight: 600, marginBottom: 4 }}>{tr("任务文件")}</div>
-        {files === null ? (
+        {files === undefined ? (
+          <div style={{ fontSize: 12, color: t.textSecondary }}>
+            {tr("加载中…")}
+          </div>
+        ) : files === null ? (
           <div style={{ fontSize: 12, color: t.textSecondary }}>
             {tr("任务文件不可用（旧 Controller 或服务不可达）")}
           </div>
@@ -65,7 +70,11 @@ export default function TaskFileTraceSections({ taskId }: { taskId: string }) {
       </div>
       <div style={{ margin: "10px 0" }}>
         <div style={{ fontWeight: 600, marginBottom: 4 }}>{tr("任务 Trace")}</div>
-        {traces === null ? (
+        {traces === undefined ? (
+          <div style={{ fontSize: 12, color: t.textSecondary }}>
+            {tr("加载中…")}
+          </div>
+        ) : traces === null ? (
           <div style={{ fontSize: 12, color: t.textSecondary }}>
             {tr("Trace 不可用（旧 Controller / 未配置 Langfuse / 非主任务）")}
           </div>

@@ -1,3 +1,8 @@
+## 0.5.2-beta9.364 (2026-12-18): loading state for the task files/trace sections
+
+- `TaskFileTraceSections` now distinguishes loading (`undefined`, shows "Loading…") from failure (`null`, unavailable) and empty (`No task files`).
+- Tests: frontend node 233/233; a11y 13/13; tsc rc0; i18n gate; build.
+
 ## 0.5.2-beta9.363 (2026-12-18): fix task files/trace queries passing team_id (404)
 
 - The `?team=` query of the task files/trace read endpoints is the **team CR name** (e.g. `deepteam`), not the workflow event `team_id` (ULID). The UI passed the ULID, which returned 404 `task not found` (the active inspection drawer showed "unavailable").
