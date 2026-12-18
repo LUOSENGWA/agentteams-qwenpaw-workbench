@@ -10,6 +10,7 @@ import {
   WarnIcon,
 } from "./icons";
 import { useSettingsTabCore } from "./SettingsTabCore";
+import ProfileAvatarEditor from "./ProfileAvatarEditor";
 import {
   AddrAuthEditor,
   ConnRow,
@@ -395,6 +396,7 @@ export function SettingsTabView(props: {
             return `${name}${host ? " @ " + host : ""}`;
           })()}
         </span>
+        <ProfileAvatarEditor />
         <antd.Button size="small" onClick={() => setAccountsOpen(true)}>
           {tr("切换账号")}
         </antd.Button>

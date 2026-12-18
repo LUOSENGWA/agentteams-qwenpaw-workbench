@@ -20,6 +20,8 @@ import HomePage from "./components/HomePage";
 import WorkflowBoard, { WfView } from "./components/WorkflowBoard";
 import Artifacts from "./components/Artifacts";
 import SettingsTab from "./components/SettingsTab";
+import { useMatrixProfile } from "./components/ProfileAvatarEditor";
+import { MxcAvatar } from "./MxcAvatar";
 import MessageSearch from "./components/MessageSearch";
 import CommandPalette, {
   useCommandPaletteHotkey,
@@ -526,6 +528,7 @@ export default function WorkbenchPage() {
     writeUiState,
   });
 
+  const matrixProfile = useMatrixProfile();
   const {
     selfDisplayName,
     roomProjectByRoom,
@@ -1039,14 +1042,16 @@ export default function WorkbenchPage() {
               }}
               onClick={() => setTab("settings")}
             >
-              <antd.Avatar
+              <MxcAvatar
+                url={matrixProfile.profile?.avatar_url || ""}
                 size="small"
- style={{ backgroundColor: "var(--app-accent, #FF7F16)", fontSize: 13 }}
+                style={{ backgroundColor: "var(--app-accent, #FF7F16)", fontSize: 13 }}
               >
-                {(selfDisplayName || config.matrix.user_id.split(":")[0].replace(/^@/, "")).slice(0, 1).toUpperCase()}
-              </antd.Avatar>
+                {(matrixProfile.profile?.display_name || selfDisplayName || config.matrix.user_id.split(":")[0].replace(/^@/, "")).slice(0, 1).toUpperCase()}
+              </MxcAvatar>
               <span style={{ fontSize: 12, color: t.textSecondary }}>
-                {selfDisplayName ||
+                {matrixProfile.profile?.display_name ||
+                  selfDisplayName ||
                   config.matrix.user_id.split(":")[0].replace(/^@/, "")}
               </span>
             </div>

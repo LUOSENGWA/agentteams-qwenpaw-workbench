@@ -350,6 +350,11 @@ interface GatewayProbeResult {
   latencyMs: number;
   consumer: string;
   kind: "model" | "mcp";
+  /** PR #1721 Harness 健康/模型探测队列响应：202 → {status:"pending", queued:true,
+   * request_id, expires_at}；随后轮询 GET /workers|managers/{name}/health。 */
+  queued?: boolean;
+  request_id?: string;
+  expires_at?: string;
 }
 export const probeWorkerGateway = (
   name: string,
@@ -698,3 +703,65 @@ export async function fetchWorkerDetail(
     { tags: ["admin"], ...(strong ? { force: true } : {}) },
   );
 }
+
+/** Harness 健康报告（GET /workers|managers/{name}/health；Controller 1.3.0）。
+ * status ∈ ok/failed/unknown + reason（machine-readable）；checked_at 可能为
+ * 零值（0001-…）由调用方渲染为「—」。旧 Controller 404 → null。 */
+export interface WorkerHealthReport {
+  version: number;
+  runtime?: string;
+  member?: string;
+  configuration?: string;
+  status: string;
+  reason?: string;
+  checked_at?: string;
+  request_id?: string;
+}
+
+export async function fetchWorkerHealth(
+  name: string,
+): Promise<WorkerHealthReport | null> {
+  try {
+    const r = (await controllerRequest(
+      "GET",
+      `workers/${encodeURIComponent(name)}/health`,
+    )) as unknown;
+    if (r && typeof r === "object" && "status" in (r as object)) {
+      return r as WorkerHealthReport;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export const probeWorkerHealth = (name: string) =>
+  controllerRequest(
+    "POST",
+    `/workers/${encodeURIComponent(name)}/health/probe`,
+    {},
+  ) as Promise<GatewayProbeResult>;
+
+export async function fetchManagerHealth(
+  name: string,
+): Promise<WorkerHealthReport | null> {
+  try {
+    const r = (await controllerRequest(
+      "GET",
+      `managers/${encodeURIComponent(name)}/health`,
+    )) as unknown;
+    if (r && typeof r === "object" && "status" in (r as object)) {
+      return r as WorkerHealthReport;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export const probeManagerHealth = (name: string) =>
+  controllerRequest(
+    "POST",
+    `/managers/${encodeURIComponent(name)}/health/probe`,
+    {},
+  ) as Promise<GatewayProbeResult>;
