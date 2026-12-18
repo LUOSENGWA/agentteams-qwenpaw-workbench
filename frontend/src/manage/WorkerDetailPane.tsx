@@ -29,6 +29,7 @@ import type * as ReactNS from "react";
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
 import { workerDisplayName } from "../lib/workerDisplayName";
+import { workerLifecycleFailure } from "../lib/workerLifecycle";
 import {
   deleteWorker,
   fetchNodeVersion,
@@ -198,6 +199,16 @@ export default function WorkerDetailPane({
   const sleeping = worker.phase === "Sleeping" || worker.phase === "Stopped";
   const restarting = (worker.containerState || "").toLowerCase() === "restarting";
   const stateInconsistent = !isStateConsistent(worker.state, worker.containerState);
+  const externalManaged = worker.containerManaged === false;
+  const lifecycleFailure = workerLifecycleFailure(worker);
+  const lifecycleDetail = lifecycleFailure?.image
+    ? tr("镜像拉取失败 · {image}{status}", {
+        image: lifecycleFailure.image,
+        status: lifecycleFailure.pullStatus
+          ? ` · HTTP ${lifecycleFailure.pullStatus}`
+          : "",
+      })
+    : lifecycleFailure?.detail;
   const [acting, setActing] = React.useState<"wake" | "sleep" | "restart" | "ensureReady" | null>(null);
   // 拉起就绪入口降级（404 = 老控制器 ensure-ready 与 ready 双路由皆无
   // → 隐藏按钮不报错，诚实降级）。
@@ -596,7 +607,29 @@ export default function WorkerDetailPane({
               {tr("容器态")}：{worker.containerState || "—"}
             </span>
           ) : null}
+          {externalManaged ? (
+            <antd.Tag style={{ margin: 0 }}>{tr("外部管理")}</antd.Tag>
+          ) : null}
         </div>
+        {lifecycleFailure ? (
+          <div
+            style={{
+              marginTop: 6,
+              padding: "6px 8px",
+              borderRadius: 6,
+              fontSize: 12,
+              color: t.mode === "dark" ? "#ff7875" : "#cf1322",
+              background:
+                t.mode === "dark"
+                  ? "rgba(245,34,45,0.12)"
+                  : "rgba(245,34,45,0.06)",
+              overflowWrap: "anywhere",
+            }}
+          >
+            <span>{tr(lifecycleFailure.labelKey)}</span>
+            {lifecycleDetail ? <span>：{lifecycleDetail}</span> : null}
+          </div>
+        ) : null}
         <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
           <span style={{ fontSize: 12, color: t.textSecondary, flexShrink: 0 }}>
             {tr("运行时")}
@@ -771,7 +804,7 @@ export default function WorkerDetailPane({
                 type="primary"
                 icon={<WakeIcon />}
                 loading={acting === "wake"}
-                disabled={acting != null}
+                disabled={acting != null || externalManaged}
                 style={{ minHeight: 44 }}
                 onClick={() => void handleLifecycle("wake")}
               >
@@ -782,7 +815,7 @@ export default function WorkerDetailPane({
                 size="large"
                 icon={<SleepIcon />}
                 loading={acting === "sleep"}
-                disabled={acting != null || restarting}
+                disabled={acting != null || restarting || externalManaged}
                 style={{ minHeight: 44 }}
                 onClick={() => void handleLifecycle("sleep")}
               >
@@ -793,7 +826,7 @@ export default function WorkerDetailPane({
               size="large"
               icon={<ReloadIcon />}
               loading={acting === "restart"}
-              disabled={acting != null || restarting}
+              disabled={acting != null || restarting || externalManaged}
               style={{ minHeight: 44 }}
               onClick={() => handleRestart()}
             >
@@ -806,7 +839,7 @@ export default function WorkerDetailPane({
                 size="large"
                 icon={<PlayIcon />}
                 loading={acting === "ensureReady"}
-                disabled={acting != null}
+                disabled={acting != null || externalManaged}
                 style={{ minHeight: 44 }}
                 onClick={() => void handleEnsureReady()}
               >

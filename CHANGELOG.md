@@ -1,3 +1,9 @@
+## 0.5.2-beta9.384（2026-12-18）：Worker 生命周期失败摘要与外部管理动作门控（Dashboard #367 对齐切片）
+
+- Worker 详情显示 `retrying` / `create_failed` / `Failed` 的生命周期失败摘要；镜像拉取错误只回显镜像名与 HTTP 状态，避免原 message 泄露 registry 凭据。
+- 外部管理 Worker（`containerManaged=false`）显示“外部管理”标签，并禁用唤醒/休眠/重启/拉起就绪等容器动作；删除仍保留。
+- 测试：tsc 0；`node --test tests/*.test.mts` **271/271**；新增 `worker-lifecycle.test.mts` 与 wiring 源码断言；默认 vitest 门 8/8；i18n `DICT=4335 缺=0 重=0`；vite build。
+
 ## 0.5.2-beta9.383（2026-12-18）：LAN 入口证书根指纹与下载（Dashboard #387）
 
 - 入口 LAN HTTPS 为本地自签证书时，在设置页显示根证书指纹并提供 `.crt` 下载；仅在安全上下文、且服务端返回生成证书时展示，避免不安全入口伪造信任信息。

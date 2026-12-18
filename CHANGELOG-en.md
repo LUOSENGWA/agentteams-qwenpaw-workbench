@@ -1,3 +1,9 @@
+## 0.5.2-beta9.384 (2026-12-18): Worker lifecycle failure summary and external-managed action gating (Dashboard #367 slice)
+
+- Worker detail now shows lifecycle failure summaries for `retrying` / `create_failed` / `Failed`; image-pull errors echo only the image and HTTP status so the raw message cannot leak registry credentials.
+- Externally managed workers (`containerManaged=false`) show an "Externally managed" tag and disable wake/sleep/restart/ensure-ready container actions; delete remains available.
+- Tests: tsc; `node --test tests/*.test.mts` **271/271**; new `worker-lifecycle.test.mts` and wiring assertion; default vitest gate 8/8; i18n `DICT=4335 missing=0 duplicate=0`; vite build.
+
 ## 0.5.2-beta9.383 (2026-12-18): LAN entry certificate root fingerprint and download (Dashboard #387)
 
 - When the entry LAN HTTPS certificate is locally self-signed, the settings page shows the root certificate fingerprint and offers a `.crt` download. It is rendered only in a secure context and when the server reports a generated certificate, so an insecure entry cannot spoof trust information.

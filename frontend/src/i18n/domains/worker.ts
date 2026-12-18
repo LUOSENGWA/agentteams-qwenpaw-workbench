@@ -1083,4 +1083,9 @@ export const workerDict: Record<string, { en: string }> = {
   },
   "探测成功：{m}": { en: "Probe succeeded: {m}" },
   "探测失败：{m}": { en: "Probe failed: {m}" },
+  "外部管理": { en: "Externally managed" },
+  "启动失败": { en: "Startup failed" },
+  "运行异常": { en: "Runtime error" },
+  "镜像拉取失败 · {image}{status}": { en: "Image pull failed · {image}{status}" },
+  "未上报可展示的错误详情": { en: "No displayable error detail was reported" },
 };

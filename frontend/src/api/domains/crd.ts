@@ -61,6 +61,13 @@ export interface WorkerInfo {
    * 取 tag 用 imageTag()；旧 Controller 无字段 = undefined）。 */
   image?: string;
   containerState: string;
+  /** Controller WorkerResponse：false=容器由外部管理（不提供容器生命周期动作）。 */
+  containerManaged?: boolean;
+  /** 控制器正在更新/重试中（生命周期诊断）。 */
+  updating?: boolean;
+  retrying?: boolean;
+  /** 最近任务摘要（任务视图，生命周期叙述）。 */
+  lastTaskSummary?: string;
   matrixUserID: string;
   roomID: string;
   team: string;
