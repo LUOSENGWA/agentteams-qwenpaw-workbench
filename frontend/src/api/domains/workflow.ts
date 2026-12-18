@@ -1496,12 +1496,12 @@ export interface TaskFileEntry {
 
 export async function fetchTaskFiles(
   runId: string,
-  teamId?: string,
 ): Promise<TaskFileEntry[] | null> {
-  const teamQ = teamId ? `?team=${encodeURIComponent(teamId)}` : "";
+  // ?team= 是团队 CR 名（如 deepteam），不是工作流事件里的 team_id（ULID）；
+  // 传错会 404 task not found。任务 id 唯一时省略即可（跨团队重名才会 409）。
   try {
     const r = (await requestJson(
-      `/agentteams-proxy/controller/api/v1/tasks/${encodeURIComponent(runId)}/files${teamQ}`,
+      `/agentteams-proxy/controller/api/v1/tasks/${encodeURIComponent(runId)}/files`,
     )) as { files?: TaskFileEntry[] };
     return Array.isArray(r?.files) ? r.files : [];
   } catch {
@@ -1523,12 +1523,10 @@ export interface TaskTracesSummary {
 
 export async function fetchTaskTraces(
   runId: string,
-  teamId?: string,
 ): Promise<TaskTracesSummary | null> {
-  const teamQ = teamId ? `?team=${encodeURIComponent(teamId)}` : "";
   try {
     const r = (await requestJson(
-      `/agentteams-proxy/controller/api/v1/tasks/${encodeURIComponent(runId)}/traces${teamQ}`,
+      `/agentteams-proxy/controller/api/v1/tasks/${encodeURIComponent(runId)}/traces`,
     )) as {
       task_id?: string;
       team_id?: string;

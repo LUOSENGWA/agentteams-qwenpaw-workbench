@@ -491,7 +491,7 @@ export function TaskInspectionDrawer(props: {
               ) : null}
             </>
           )}
-          <TaskFileTraceSections taskId={taskId} teamId={teamId} />
+          <TaskFileTraceSections taskId={taskId} />
           <div>
             <div style={{ color: t.textSecondary, fontSize: 11, marginBottom: 3 }}>{tr("tracing 过滤提示")}</div>
             <antd.Typography.Text

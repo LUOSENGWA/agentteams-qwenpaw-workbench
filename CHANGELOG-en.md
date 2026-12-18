@@ -1,3 +1,9 @@
+## 0.5.2-beta9.363 (2026-12-18): fix task files/trace queries passing team_id (404)
+
+- The `?team=` query of the task files/trace read endpoints is the **team CR name** (e.g. `deepteam`), not the workflow event `team_id` (ULID). The UI passed the ULID, which returned 404 `task not found` (the active inspection drawer showed "unavailable").
+- `fetchTaskFiles` / `fetchTaskTraces` no longer send team (unique task ids resolve without it; cross-team duplicates return 409). `TaskFileTraceSections` now takes only taskId. Verified on QP003's board inspection drawer: files shows "No task files"; trace shows "unavailable" (exec tasks return 400 main task required).
+- Tests: frontend node 233/233; a11y 13/13; tsc rc0; i18n gate; build.
+
 ## 0.5.2-beta9.362 (2026-12-18): task files / trace in the active task-inspection drawer
 
 - The active task board (WorkflowBoard opened from the home "Task board") task-inspection drawer now shows "Task files" and "Task trace" sections (previously only in the legacy KanbanPage task detail).

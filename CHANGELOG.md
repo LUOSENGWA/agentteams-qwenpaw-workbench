@@ -1,3 +1,9 @@
+## 0.5.2-beta9.363（2026-12-18）：修复任务文件/Trace 查询误带 team_id（404）
+
+- 任务文件/Trace 读接口的 `?team=` 是**团队 CR 名**（如 `deepteam`），不是工作流事件的 `team_id`（ULID）；此前 UI 带 ULID → 404 `task not found`（现役巡检 Drawer 显示「不可用」）。
+- `fetchTaskFiles`/`fetchTaskTraces` 改为不带 team（任务 id 唯一即可；跨团队重名才会 409）；`TaskFileTraceSections` 只接收 taskId。实测（QP003 看板巡检 Drawer）：任务文件正常显示「暂无任务文件」，Trace 显示「不可用」（exec 任务 400 main task required）。
+- 测试：前端 node 233/233；a11y 13/13；tsc rc0；i18n 门；build。
+
 ## 0.5.2-beta9.362（2026-12-18）：任务文件 / Trace 接入现役看板巡检 Drawer
 
 - 现役任务看板（首页「任务看板」的 WorkflowBoard → 任务巡检 Drawer）新增「任务文件」「任务 Trace」两段（此前只在 KanbanPage 的旧任务详情里）。

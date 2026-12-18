@@ -13,13 +13,7 @@ import { useThemeColors } from "../theme";
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
 
-export default function TaskFileTraceSections({
-  taskId,
-  teamId,
-}: {
-  taskId: string;
-  teamId?: string;
-}) {
+export default function TaskFileTraceSections({ taskId }: { taskId: string }) {
   const t = useThemeColors();
   const tr = useT();
   const [files, setFiles] = React.useState<TaskFileEntry[] | null>(null);
@@ -35,8 +29,8 @@ export default function TaskFileTraceSections({
     setTraces(null);
     void (async () => {
       const [f, tr2] = await Promise.all([
-        fetchTaskFiles(taskId, teamId),
-        fetchTaskTraces(taskId, teamId),
+        fetchTaskFiles(taskId),
+        fetchTaskTraces(taskId),
       ]);
       if (!alive) return;
       setFiles(f);
@@ -45,7 +39,7 @@ export default function TaskFileTraceSections({
     return () => {
       alive = false;
     };
-  }, [taskId, teamId]);
+  }, [taskId]);
   return (
     <>
       <div style={{ margin: "10px 0" }}>

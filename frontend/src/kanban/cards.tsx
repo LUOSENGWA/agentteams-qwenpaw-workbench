@@ -727,7 +727,7 @@ export function TaskDetailSheet({
               ))}
             </div>
           ) : null}
-          <TaskFileTraceSections taskId={task.runId} teamId={task.teamId} />
+          <TaskFileTraceSections taskId={task.runId} />
           <div style={{ marginTop: 16, display: "flex", gap: 8, flexWrap: "wrap" }}>
             <TaskRoomActions task={task} tasks={tasks} compact={false} />
             {onOpenProject && task.projectId ? (
