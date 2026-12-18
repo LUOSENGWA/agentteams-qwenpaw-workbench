@@ -1,3 +1,8 @@
+## 0.5.2-beta5 (2026-12-18): host sidebar label renamed to AT工作台
+
+- The QwenPaw left navigation entry (`registerRoutes` label + `menu.add` label) is renamed from "团队工作台" to "AT工作台"; the plugin card/host display name was already AgentTeams / AT工作台.
+- The alignment branch 0.5.2-beta1 includes this change as well.
+
 ## 0.5.2-beta4 (2026-12-18): credentials encrypted at rest + identity/L2 credential hygiene (Harmony security parity)
 
 - Encryption at rest (reuses QwenPaw host `secret_store`: keyring / 0600 master key → Fernet, ciphertext carries `ENC:`): config.json `admin_password`/`controller_token`/`console_session`/`matrix.access_token`, `entry_auth_*` and address-entry auth `password`/`token`; accounts.json `admin_password`/`matrix_access_token`. Transparent decryption on read; legacy plaintext still loads and is encrypted on the next write; `ENC:` is idempotent.

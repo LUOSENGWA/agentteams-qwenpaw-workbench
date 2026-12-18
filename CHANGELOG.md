@@ -1,3 +1,8 @@
+## 0.5.2-beta5（2026-12-18）：宿主左侧导航名称改为 AT工作台
+
+- QwenPaw 左侧菜单条目（`registerRoutes` label + `menu.add` label）由「团队工作台」改为「AT工作台」；插件卡片/宿主显示名此前已是 AgentTeams / AT工作台。
+- 对齐分支 0.5.2-beta1 同步纳入本改动。
+
 ## 0.5.2-beta4（2026-12-18）：凭据落盘加密 + 换人/L2 凭据卫生（对齐鸿蒙 App 安全口径）
 
 - 落盘加密（复用 QwenPaw 宿主 secret_store：keyring/0600 master key → Fernet，密文带 `ENC:`）：config.json 的 admin_password/controller_token/console_session/matrix.access_token、entry_auth_* 与地址条目 auth 的 password/token；accounts.json 的 admin_password/matrix_access_token。读取透明解密；明文旧配置兼容、写盘转密文；`ENC:` 幂等不重复加密。

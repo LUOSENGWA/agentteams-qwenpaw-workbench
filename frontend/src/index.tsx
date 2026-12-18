@@ -11,7 +11,7 @@
  * 宿主场景保留。plugin.json meta.pawapp.entry_page 已指 /plugin/。
  * - /plugin/agentteams-qwenpaw-workbench (plain route, via route.add) → sidebar click
  * renders the page inline in the content area (no App shell)。全模式可用
- * （web console 侧栏「团队工作台」+ meta.pawapp.entry_page 默认入口）。
+ * （web console 侧栏「AT工作台」+ meta.pawapp.entry_page 默认入口）。
  *
  * Note: registerRoutes would synthesize a "Plugins" group header for any
  * non-/apps/ path — route.add avoids that (no empty group left behind). We
@@ -624,7 +624,7 @@ window.QwenPaw.registerRoutes?.("agentteams-qwenpaw-workbench", [
   {
     path: "/apps/agentteams-qwenpaw-workbench",
     component: WorkbenchEntry,
-    label: "团队工作台",
+    label: "AT工作台",
     // /apps/ 路由的 icon 是死代码（宿主 shim 对 PawApp 路由只注册 route，
     // 不渲染 sidebar；类型也只收 string）——App Center 卡片 logo 走
     // plugin.json meta.pawapp.icon_url（data URI，desktop 模式生效）。
@@ -648,7 +648,7 @@ window.QwenPaw.menu?.remove("legacy:agentteams-qwenpaw-workbench:plugin/agenttea
 window.QwenPaw.menu?.add("agentteams-qwenpaw-workbench", {
   id: "agentteams-qwenpaw-workbench.sidebar",
   location: "primary.agentScoped",
-  label: "团队工作台",
+  label: "AT工作台",
   icon: SIDEBAR_ICON,
   route: "agentteams-qwenpaw-workbench.main",
   order: 12, // right after core.inbox (10), before core.app-center (15)
