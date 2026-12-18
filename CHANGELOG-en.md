@@ -1,3 +1,9 @@
+## 0.5.2-beta9.333 (2026-12-18): QwenPaw secretary AgentTeams task tool
+
+- Adds agent tool `agentteams_qwenpaw_workbench_tasks` with `action=list|get|claim|progress|submit` for tasks assigned to the bound external agent; `task_id` is required except for list, progress accepts notes, submit accepts summary/result_status.
+- Reuses the local external binding token and controller failover client; the token is never exposed. Task permissions remain enforced by the controller's external task API (no create/approve/accept/cancel actions are offered).
+- Disabled by default; live QP002/QP003 verification after enabling. Adds task-format/boundary tests.
+
 ## 0.5.2-beta9.332 (2026-12-18): QwenPaw secretary memory/KB tools (Phase 1 owner anchors)
 
 - Adds agent tools `agentteams_qwenpaw_workbench_memory` (action=anchors|entries) and `agentteams_qwenpaw_workbench_knowledge` (action=scopes|tree). They reuse the local external-assistant binding token and read the owner's human/team/project anchors; binding and access control stay on the controller.

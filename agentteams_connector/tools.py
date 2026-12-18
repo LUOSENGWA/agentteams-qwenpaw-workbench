@@ -150,8 +150,13 @@ def _bounded_limit(limit: Any, default: int = 8, maximum: int = 20) -> int:
     return max(1, min(value, maximum))
 
 
-def _binding_context() -> tuple[dict[str, str], str]:
-    """Return the local assistant binding or a user-facing error string."""
+def _binding_context(allow_worker: bool = False) -> tuple[dict[str, str], str]:
+    """Return the local external-agent binding or a user-facing error string.
+
+    Memory/KB tools call this without ``allow_worker`` and therefore remain
+    assistant-only. Task tools allow both external roles, matching the
+    controller's external task API.
+    """
     from agentteams_connector.routers import join_api
 
     binding = join_api.load_local_binding()
@@ -160,8 +165,13 @@ def _binding_context() -> tuple[dict[str, str], str]:
         return {}, "当前工作台尚未绑定外部秘书身份；请先通过 /join <接入码> 完成绑定。"
     agent = binding.get("agent") if isinstance(binding.get("agent"), dict) else {}
     role = str(binding.get("role") or agent.get("role") or "").strip()
-    if role != "assistant":
-        return {}, f"当前绑定角色为 {role or 'unknown'}；Phase 1 记忆/KB 只读仅 assistant 可用。"
+    allowed = role == "assistant" or (allow_worker and role == "worker")
+    if not allowed:
+        if allow_worker:
+            message = "该工具要求 external assistant 或 external worker 绑定。"
+        else:
+            message = "Phase 1 记忆/KB 只读仅 external assistant 可用。"
+        return {}, f"当前绑定角色为 {role or 'unknown'}；{message}"
     name = str(agent.get("name") or agent.get("id") or "").strip()
     owner = str(agent.get("ownerHuman") or "").strip()
     return {
@@ -322,3 +332,158 @@ async def agentteams_qwenpaw_workbench_knowledge(action: str = "scopes", scope: 
     if status != 200:
         return _read_error(status, data, text)
     return _format_knowledge_tree(data, scope, ctx, _bounded_limit(limit))
+
+
+# ---------------------------------------------------------------------------
+# External-agent task tools.
+# ---------------------------------------------------------------------------
+
+_TASKS_TOOL_USAGE = (
+    "用法：action=list（默认，列出分配给当前绑定 Agent 的任务）；"
+    "action=get|claim|progress|submit 需要 task_id；"
+    "progress 可带 notes；submit 可带 summary/result_status。"
+)
+
+
+def _task_payload(data: Any) -> Dict[str, Any]:
+    if isinstance(data, dict):
+        task = data.get("task")
+        if isinstance(task, dict):
+            return task
+        return data
+    return {}
+
+
+def _format_task_line(task: Dict[str, Any]) -> str:
+    status = str(task.get("status") or "?")
+    result = str(task.get("result_status") or "")
+    kind = str(task.get("task_kind") or "task")
+    title = str(task.get("title") or "").replace("\n", " ").strip()
+    project = str(task.get("project_uid") or "")
+    suffix = f"（项目 {project}）" if project else ""
+    state = f"{kind}/{status}" + (f"/{result}" if result else "")
+    return f"- {task.get('id') or '?'} [{state}] {title}{suffix}"
+
+
+def _format_task_list(data: Dict[str, Any], ctx: dict[str, str], limit: int = 5) -> str:
+    tasks = data.get("tasks") if isinstance(data, dict) else None
+    tasks = [task for task in tasks if isinstance(task, dict)] if isinstance(tasks, list) else []
+    if not tasks:
+        return f"AgentTeams 任务{_actor_label(ctx)}\n（当前没有分配给该绑定的任务）"
+    lines = [f"AgentTeams 任务{_actor_label(ctx)}（{len(tasks)} 条）"]
+    shown = tasks[:limit]
+    lines.extend(_format_task_line(task) for task in shown)
+    if len(tasks) > len(shown):
+        lines.append(f"…另有 {len(tasks) - len(shown)} 条")
+    return "\n".join(lines)
+
+
+def _format_task_detail(task: Dict[str, Any], ctx: dict[str, str]) -> str:
+    if not task:
+        return f"AgentTeams 任务{_actor_label(ctx)}\n（无任务详情）"
+    lines = [
+        f"AgentTeams 任务{_actor_label(ctx)}",
+        f"- id: {task.get('id') or '?'}",
+        f"- 标题: {str(task.get('title') or '').replace(chr(10), ' ')[:300]}",
+        f"- 类型: {task.get('task_kind') or '?'}；状态: {task.get('status') or '?'}；结果: {task.get('result_status') or '—'}",
+    ]
+    for key in ("assignee_id", "project_uid", "team_id", "submission_id"):
+        if task.get(key):
+            lines.append(f"- {key}: {task[key]}")
+    spec = str(task.get("spec") or task.get("description") or "").replace("\n", " ").strip()
+    if spec:
+        lines.append(f"- spec: {spec[:500]}{'…' if len(spec) > 500 else ''}")
+    result = task.get("result")
+    if result is not None:
+        import json
+
+        try:
+            rendered = json.dumps(result, ensure_ascii=False)
+        except TypeError:
+            rendered = str(result)
+        rendered = rendered.replace("\n", " ")
+        lines.append(f"- result: {rendered[:500]}{'…' if len(rendered) > 500 else ''}")
+    return "\n".join(lines)
+
+
+async def _controller_call(method: str, path: str, token: str, body: Any = None) -> tuple[int, Any, str]:
+    from agentteams_connector.ctl_client import ctl_json
+
+    return await ctl_json(method, path, token, body)
+
+
+async def agentteams_qwenpaw_workbench_tasks(
+    action: str = "list",
+    task_id: str = "",
+    summary: str = "",
+    notes: str = "",
+    result_status: str = "SUCCESS",
+    limit: int = 5,
+) -> str:
+    """List or act on AgentTeams tasks assigned to the bound external agent.
+
+    Args:
+        action: ``list``, ``get``, ``claim``, ``progress`` or ``submit``.
+        task_id: Required for all actions except ``list``.
+        summary: Short result summary for ``submit``.
+        notes: Progress note for ``progress``.
+        result_status: ``SUCCESS`` (default) or failure status for ``submit``.
+        limit: Maximum tasks shown for ``list`` (1-20).
+    """
+    ctx, error = _binding_context(allow_worker=True)
+    if error:
+        return error
+    action = (action or "list").strip().lower()
+    if action not in ("list", "get", "claim", "progress", "submit"):
+        return _TASKS_TOOL_USAGE
+    from urllib.parse import quote
+    from urllib.parse import urlencode
+
+    if action == "list":
+        if not ctx.get("agent"):
+            return "当前绑定缺少 agent 名称，无法按 assignee 查询任务。"
+        query = urlencode({"assignee_id": ctx["agent"], "limit": _bounded_limit(limit, 5)})
+        status, data, text = await _controller_get("/api/v1/tasks?" + query, ctx["token"])
+        if status != 200:
+            return _read_error(status, data, text)
+        return _format_task_list(data, ctx, _bounded_limit(limit, 5))
+    task_id = (task_id or "").strip()
+    if not task_id:
+        return _TASKS_TOOL_USAGE
+    task_path = "/api/v1/tasks/" + quote(task_id, safe="")
+    if action == "get":
+        status, data, text = await _controller_get(task_path, ctx["token"])
+        if status != 200:
+            return _read_error(status, data, text)
+        return _format_task_detail(_task_payload(data), ctx)
+    if action == "claim":
+        status, data, text = await _controller_call(
+            "POST",
+            task_path + "/claim",
+            ctx["token"],
+            {
+                "holder_type": "external",
+                "holder_id": ctx["agent"],
+                "ttl_seconds": 600,
+            },
+        )
+    elif action == "progress":
+        status, data, text = await _controller_call(
+            "POST",
+            task_path + "/progress",
+            ctx["token"],
+            {"status": "in_progress", "notes": (notes or "working").strip()},
+        )
+    else:  # submit
+        status, data, text = await _controller_call(
+            "POST",
+            task_path + "/submit",
+            ctx["token"],
+            {
+                "result_status": (result_status or "SUCCESS").strip().upper(),
+                "result": {"summary": (summary or "completed by QwenPaw assistant").strip()},
+            },
+        )
+    if status != 200:
+        return _read_error(status, data, text)
+    return _format_task_detail(_task_payload(data), ctx)

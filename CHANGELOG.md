@@ -1,3 +1,9 @@
+## 0.5.2-beta9.333（2026-12-18）：QwenPaw 秘书 AgentTeams 任务工具
+
+- 新增 agent 工具 `agentteams_qwenpaw_workbench_tasks`：支持 `action=list|get|claim|progress|submit`，按当前外部绑定身份查询/推进分配给自己的 AgentTeams 任务；task_id 必填（除 list），progress 可带 notes，submit 可带 summary/result_status。
+- 复用本地 external binding token 和 controller failover client；不暴露 token；任务权限仍由 controller 的 external task API 裁定（不提供 create/approve/accept/cancel）。
+- 默认关闭；QP002/QP003 启用后可自然语言查询任务。补任务格式化/边界测试。
+
 ## 0.5.2-beta9.332（2026-12-18）：QwenPaw 秘书记忆/KB 工具（Phase 1 owner 锚点）
 
 - 新增 agent 工具 `agentteams_qwenpaw_workbench_memory`（action=anchors|entries）和 `agentteams_qwenpaw_workbench_knowledge`（action=scopes|tree）；复用本地 external assistant binding token，读取 owner 的 human/team/project 锚点，绑定/权限由 controller 裁定。

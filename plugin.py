@@ -207,6 +207,19 @@ class AgentTeamsWorkbenchPlugin:
             tool_type="network",
         )
 
+        api.register_tool(
+            tool_name="agentteams_qwenpaw_workbench_tasks",
+            tool_func=tools.agentteams_qwenpaw_workbench_tasks,
+            description=(
+                "List or act on AgentTeams tasks assigned to the bound external "
+                "agent. action: list|get|claim|progress|submit; task_id required "
+                "except list; summary/notes optional for submit/progress."
+            ),
+            icon="✅",
+            enabled=False,
+            tool_type="network",
+        )
+
         # IM 式事件触发（30s 轮询太笨）：后台 /sync 长轮询
         # 循环，@提到我 → 写宿主收件箱 + SSE 推前端（events）。
         api.register_startup_hook(
