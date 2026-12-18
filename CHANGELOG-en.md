@@ -1,3 +1,9 @@
+## 0.5.2-beta9.371 (2026-12-18): Agent display names (Dashboard #287) aligned
+
+- Worker tree forwards `workerName`/`identity`; `workerDisplayName()` prefers the explicit workerName, then parses IDENTITY.md `Name:` (skipping fenced code and the template placeholder), then falls back to the CR name; adds `worker-display-name.test.mts` (3 cases).
+- Wired into Worker detail title/toasts, team tree rows/search, Worker chats selector, home new-task leader targets, command palette and context panel.
+- Tests: backend 1036 (identity assertions added to teams/structure); frontend node 244/244; tsc; i18n; build.
+
 ## 0.5.2-beta9.370 (2026-12-18): avatar audit & hardening (human Matrix profile + validation + shared cache)
 
 - Scope clarified: only the signed-in human's Matrix profile is changed (not Worker/Manager; upstream Worker/Manager avatars live only in Dashboard local storage with no shared channel).

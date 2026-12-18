@@ -1,3 +1,9 @@
+## 0.5.2-beta9.371（2026-12-18）：Agent 展示名（Dashboard #287）对齐
+
+- Worker 树透传 `workerName`/`identity`；前端 `workerDisplayName()` 优先显式 workerName，其次解析 IDENTITY.md `Name:`（跳过 fenced code 与模板占位），最后回落 CR 名；新增 `worker-display-name.test.mts`（3 项）。
+- 接入：Worker 详情标题/通知、团队树成员行与搜索、Worker 会话下拉、首页新任务 leader、命令面板、上下文面板。
+- 测试：后端 1036（teams/structure 增加 identity 断言）；前端 node 244/244；tsc；i18n；build。
+
 ## 0.5.2-beta9.370（2026-12-18）：头像功能审计加固（Human Matrix profile + 校验 + 共享缓存）
 
 - 明确范围：只改当前登录 human 的 Matrix profile（非 Worker/Manager；上游 Worker/Manager 头像仅 Dashboard 本地存储，无共享通道）。
