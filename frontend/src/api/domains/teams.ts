@@ -116,6 +116,8 @@ export interface WorkerSpawnGroup {
  私聊直跳）+ runtime（CR 字段，runtime 徽章）。room-fallback 源无此二字段。 */
   room_id?: string;
   runtime?: string;
+  /** Controller WorkerSpec.containerManaged=false：外部管理，容器动作由外部负责。 */
+  containerManaged?: boolean;
   /** ：legacy 角标（admin 源有；tree 源无=undefined）。 */
   runtimeDeprecated?: boolean;
 }
@@ -433,7 +435,7 @@ export function fetchRoomInfo(
       requestJson(
         `/agentteams-proxy/matrix/rooms/${encodeURIComponent(roomId)}/info`,
       ) as Promise<RoomInfo>,
-    { tags: ["rooms"], force },
+    { tags: ["rooms"], force, dedup: !force },
   );
 }
 

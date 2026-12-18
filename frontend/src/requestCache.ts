@@ -10,8 +10,8 @@
 // - 命中未过期且非 force → 返回缓存值 hits++，不调 fetcher；
 // - 未命中/过期/force → 调 fetcher，成功才写（expiry=now+ttl）misses++，
 // 失败原样抛、不写缓存；
-// - 在飞去重：同 key 未完成 Promise 直接复用 deduped++（force 同样参与，
-// 防同刻双发）；
+// - 在飞去重：同 key 未完成 Promise 直接复用 deduped++（force 默认同样参与，
+// 防同刻双发；dedup:false 可跳过旧的在飞 Promise）；
 // - maxEntries LRU：命中或写入刷新 recency，超限淘汰最旧；过期惰性删；
 // - invalidateTags 删任一 tag 命中的条目；invalidateKey 删单键。
 // - 条件再验证（批次 4）：条目过期不立即删，保留为 stale 并调
@@ -27,6 +27,8 @@
 interface RequestCacheOptions {
   /** true=跳过读缓存（仍参与在飞去重；完成后覆盖写缓存） */
   force?: boolean;
+  /** 默认 true；false=跳过同 key 在飞去重（force 刷新最新状态时用） */
+  dedup?: boolean;
   /** 失效标签 */
   tags?: string[];
   /** 默认 300；超限 LRU 淘汰 */
@@ -140,10 +142,12 @@ export function cachedRequest<T>(
 
   // 在飞去重（先于 force/命中判定）：同 key 有未完成 Promise → 直接复用，
   // force 同样参与，防止同刻双发。
-  const existing = inflight.get(key);
-  if (existing) {
-    stats.deduped += 1;
-    return existing as Promise<T>;
+  if (opts?.dedup !== false) {
+    const existing = inflight.get(key);
+    if (existing) {
+      stats.deduped += 1;
+      return existing as Promise<T>;
+    }
   }
 
   let stale: CacheEntry<T> | null = null;
@@ -164,7 +168,8 @@ export function cachedRequest<T>(
 
   // 未命中/过期/force → 调 fetcher；成功才写缓存，misses++。
   stats.misses += 1;
-  const p: Promise<T> = (async () => {
+  let p!: Promise<T>;
+  p = (async () => {
     const raw = await fetcher(stale?.etag);
     if (raw === NOT_MODIFIED) {
       // 304：不覆盖本地缓存——返回旧值；条目若未被失效删除 → 续 expiry
@@ -197,7 +202,7 @@ export function cachedRequest<T>(
     evictOverflow(maxEntries);
     return value;
   })().finally(() => {
-    inflight.delete(key);
+    if (inflight.get(key) === p) inflight.delete(key);
   }) as Promise<T>;
 
   inflight.set(key, p);

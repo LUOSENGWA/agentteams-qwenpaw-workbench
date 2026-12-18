@@ -490,6 +490,7 @@ export default function ResourceCards({
                 runtime={worker.runtime ?? ""}
                 l1={!!canManage || !!hasToken}
                 sheet
+                externalManaged={worker.containerManaged === false}
                 onChanged={() => invalidateTags(["admin", "teams"])}
               />
               {(worker.runtime ?? "").trim().toLowerCase() === "deepseek-harness" &&
@@ -558,6 +559,7 @@ export default function ResourceCards({
               l1={!!canManage || !!hasToken}
               sheet
               bucket="mcp"
+              externalManaged={worker.containerManaged === false}
               onChanged={() => invalidateTags(["admin", "teams"])}
             />
           ) : (
@@ -629,6 +631,7 @@ export default function ResourceCards({
               l1={!!canManage || !!hasToken}
               sheet
               bucket="skills"
+              externalManaged={worker.containerManaged === false}
               onChanged={() => invalidateTags(["admin", "teams"])}
             />
           ) : (
@@ -679,6 +682,7 @@ export default function ResourceCards({
               l1={!!canManage || !!hasToken}
               sheet
               bucket="tools"
+              externalManaged={worker.containerManaged === false}
               onChanged={() => invalidateTags(["admin", "teams"])}
             />
           ) : (
@@ -693,6 +697,7 @@ export default function ResourceCards({
               l1={!!canManage || !!hasToken}
               sheet
               bucket="channels"
+              externalManaged={worker.containerManaged === false}
               onChanged={() => invalidateTags(["admin", "teams"])}
             />
           ) : (
@@ -707,6 +712,7 @@ export default function ResourceCards({
               l1={!!canManage || !!hasToken}
               sheet
               bucket="approval"
+              externalManaged={worker.containerManaged === false}
               onChanged={() => invalidateTags(["admin", "teams"])}
             />
           ) : (

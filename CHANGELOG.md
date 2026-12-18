@@ -1,3 +1,10 @@
+## 0.5.2-beta9.385（2026-12-18）：Worker 失败信息脱敏与外部管理门控补齐 + 成员刷新缓存竞态
+
+- Dashboard #367 对齐补齐：`retrying` / `create_failed` 不再展示原始 registry `message`，仅保留安全的镜像拉取摘要；失败/外部管理限制覆盖 Worker 详情、运行配置面板、团队列表的 ensure-ready 与独立 Worker 模型弹窗，避免通过 toast 链接或其它入口绕过。
+- 成员实时刷新修复：`requestCache` 增加可选 `dedup:false`；`fetchRoomInfo(roomId, true)` 强制刷时不再复用旧的在飞 `/info` Promise，旧请求的 finally 也不会误删新请求。
+- 清理：删除脆弱的 `worker-lifecycle-wiring` 源码 grep 测试、移除未使用字段 `WorkerInfo.lastTaskSummary` 与 `SubagentDisplay.action`。
+- 测试：tsc 0；`node --test tests/*.test.mts` **271/271**；新增 `request-cache-dedup.test.mts`，更新 worker-lifecycle 脱敏用例；默认 vitest 门 8/8；i18n `DICT=4335 缺=0 重=0`；vite build。
+
 ## 0.5.2-beta9.384（2026-12-18）：Worker 生命周期失败摘要与外部管理动作门控（Dashboard #367 对齐切片）
 
 - Worker 详情显示 `retrying` / `create_failed` / `Failed` 的生命周期失败摘要；镜像拉取错误只回显镜像名与 HTTP 状态，避免原 message 泄露 registry 凭据。

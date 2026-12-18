@@ -13,7 +13,6 @@ export const SUBAGENT_LABEL_KEYS: Record<string, string> = {
 };
 
 export interface SubagentDisplay {
-  action: string;
   labelKey: string;
   target?: string;
 }
@@ -39,7 +38,6 @@ export function resolveSubagentDisplay(
     (isRecord(args) && typeof args.target === "string" ? args.target : "");
   const target = value.split("\n", 1)[0].trim().slice(0, 512);
   return {
-    action,
     labelKey: SUBAGENT_LABEL_KEYS[action],
     ...(target ? { target } : {}),
   };

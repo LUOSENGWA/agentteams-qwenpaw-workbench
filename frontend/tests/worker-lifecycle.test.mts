@@ -30,7 +30,7 @@ test("workerLifecycleFailure 对齐启动失败/重试/外部管理", () => {
   );
   assert.deepEqual(
     workerLifecycleFailure({ phase: "Running", retrying: true, message: "runtime restarting" }),
-    { labelKey: "运行异常", detail: "runtime restarting" },
+    { labelKey: "运行异常", detail: "未上报可展示的错误详情" },
   );
   assert.deepEqual(
     workerLifecycleFailure({ phase: "Running", retrying: true }),

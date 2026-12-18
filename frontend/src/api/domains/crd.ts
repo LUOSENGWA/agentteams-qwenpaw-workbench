@@ -66,8 +66,6 @@ export interface WorkerInfo {
   /** 控制器正在更新/重试中（生命周期诊断）。 */
   updating?: boolean;
   retrying?: boolean;
-  /** 最近任务摘要（任务视图，生命周期叙述）。 */
-  lastTaskSummary?: string;
   matrixUserID: string;
   roomID: string;
   team: string;

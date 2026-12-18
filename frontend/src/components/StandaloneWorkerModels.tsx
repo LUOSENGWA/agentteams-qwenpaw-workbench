@@ -81,6 +81,9 @@ export function StandaloneWorkerModels({
 
   const confirmRestart = React.useCallback(
     (name: string) => {
+      if (standalone.find((w) => w.name === name)?.containerManaged === false) {
+        return;
+      }
       antd.Modal.confirm({
         title: tr("重启 Worker {name}？", { name }),
         content: tr("停止并重新启动容器：运行中的进程重新读配置；进行中的任务会被中断。"),
@@ -97,7 +100,7 @@ export function StandaloneWorkerModels({
         },
       });
     },
-    [tr, onRefreshAdmin],
+    [tr, onRefreshAdmin, standalone],
   );
 
   const save = React.useCallback(
@@ -132,7 +135,7 @@ export function StandaloneWorkerModels({
                 t: modelVerdictText(tr, verdict, value, union.candidates),
               })
             : tr(modelSaveCopyKey(target?.runtime ?? ""));
-        if (modelSaveNeedsRestart(target?.runtime ?? "")) {
+        if (modelSaveNeedsRestart(target?.runtime ?? "") && target?.containerManaged !== false) {
           antd.message.success({
             content: (
               <span>

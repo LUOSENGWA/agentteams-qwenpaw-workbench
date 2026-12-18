@@ -1,3 +1,10 @@
+## 0.5.2-beta9.385 (2026-12-18): Worker failure redaction and external-control coverage + member refresh cache race
+
+- Completed the Dashboard #367 slice: `retrying` / `create_failed` no longer expose raw registry `message` values, only safe image-pull summaries; external-control restrictions now cover Worker detail, runtime config panels, team-list ensure-ready, and the standalone Worker model dialog so toast links or other entry points cannot bypass them.
+- Fixed live member refresh: `requestCache` now supports an optional `dedup:false`; forced `fetchRoomInfo(roomId, true)` no longer reuses a stale in-flight `/info` Promise, and an old request's `finally` cannot delete the newer request.
+- Cleanup: removed the brittle `worker-lifecycle-wiring` source-grep test and unused fields `WorkerInfo.lastTaskSummary` / `SubagentDisplay.action`.
+- Tests: tsc; `node --test tests/*.test.mts` **271/271**; new `request-cache-dedup.test.mts`, updated worker-lifecycle redaction case; default vitest gate 8/8; i18n `DICT=4335 missing=0 duplicate=0`; vite build.
+
 ## 0.5.2-beta9.384 (2026-12-18): Worker lifecycle failure summary and external-managed action gating (Dashboard #367 slice)
 
 - Worker detail now shows lifecycle failure summaries for `retrying` / `create_failed` / `Failed`; image-pull errors echo only the image and HTTP status so the raw message cannot leak registry credentials.

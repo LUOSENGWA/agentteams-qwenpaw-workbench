@@ -56,11 +56,13 @@ export default function WorkerRuntimeConfigSurface(props: {
   runtime: string;
   l1?: boolean;
   sheet?: boolean;
+  /** Controller 标记该 worker 的容器由外部管理；不提供本地容器动作。 */
+  externalManaged?: boolean;
   onChanged?: () => void;
   /** 渲染哪个能力桶（默认 config；能力卡片传 mcp/tools/…）。 */
   bucket?: CapabilityBucket;
 }): JSX.Element | null {
-  const { name, runtime, l1, sheet, onChanged, bucket = "config" } = props;
+  const { name, runtime, l1, sheet, externalManaged, onChanged, bucket = "config" } = props;
   const tr = useT();
   const t = useThemeColors();
 
@@ -289,6 +291,7 @@ export default function WorkerRuntimeConfigSurface(props: {
   // /workers/{name}/restart（#1473）→ 成功重读配置（复用 load：重读后
   // pendingRestart 清空、提示行与按钮消失）；失败后端文本原样透出。
   const handleRestartNow = React.useCallback(() => {
+    if (externalManaged) return;
     antd.Modal.confirm({
       title: tr("重启 Worker {name}？", { name }),
       content: tr("停止并重新启动容器：运行中的进程重新读配置；进行中的任务会被中断。"),
@@ -307,7 +310,7 @@ export default function WorkerRuntimeConfigSurface(props: {
         }
       },
     });
-  }, [name, tr, load]);
+  }, [name, tr, load, externalManaged]);
 
   // O4（#1494 hermes surface 已合）：标题按运行时映射——openclaw 品牌标题；
   // hermes 无品牌资产 → 通用标题 + 通用 SettingsIcon（图标行不特化，不硬造）。
@@ -416,7 +419,8 @@ export default function WorkerRuntimeConfigSurface(props: {
             <antd.Button
               size="small"
               loading={restarting}
-              disabled={noWrite || restarting}
+              disabled={noWrite || restarting || externalManaged}
+              title={externalManaged ? tr("外部管理") : undefined}
               onClick={() => handleRestartNow()}
             >
               {tr("立即重启")}

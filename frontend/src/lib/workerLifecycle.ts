@@ -48,6 +48,9 @@ export function workerLifecycleFailure(
   }
   return {
     labelKey,
-    detail: worker.message || "未上报可展示的错误详情",
+    detail:
+      worker.retrying || worker.containerState === "create_failed"
+        ? "未上报可展示的错误详情"
+        : worker.message || "未上报可展示的错误详情",
   };
 }

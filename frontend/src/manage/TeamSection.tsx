@@ -562,6 +562,9 @@ function TeamTopologyPane({
     React.useState<Record<string, boolean>>({});
   const handleEnsureReady = React.useCallback(
     async (name: string) => {
+      if (team.workers.find((w) => w.worker_name === name)?.containerManaged === false) {
+        return;
+      }
       setEnsuring((m) => ({ ...m, [name]: true }));
       try {
         await ensureWorkerReadyWithFallback(name);
@@ -578,7 +581,7 @@ function TeamTopologyPane({
         setEnsuring((m) => ({ ...m, [name]: false }));
       }
     },
-    [data.onRefreshAdmin, tr],
+    [data.onRefreshAdmin, tr, team.workers],
   );
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: 4 }}>
@@ -661,6 +664,7 @@ function TeamTopologyPane({
           const spawnCount = countSpawnNodes(w.spawns);
           const showReady =
             l1 &&
+            w.containerManaged !== false &&
             shouldShowEnsureReady(w.phase) &&
             !ensureUnsupported[w.worker_name];
           return (
