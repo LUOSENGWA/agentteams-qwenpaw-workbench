@@ -1,3 +1,9 @@
+## 0.5.2-beta9.337 (2026-12-18): status tool reuses teams/sync cache (T-15 efficiency item 1)
+
+- `agentteams_qwenpaw_workbench_status` now reuses fresh (60s, same user) teams/sync rooms/worker_tree data instead of running a full Matrix /sync + direct_rooms on every call; falls back to the one-shot sync when the cache is absent/stale.
+- Account switches clear the cache via router.invalidate_data_caches(); tool output shapes are unchanged.
+- Baseline: direct container status ≈3.2s, memory/knowledge/tasks ≈0.01–0.02s; cache-hit path verified live.
+
 ## 0.5.2-beta9.336 (2026-12-18): knowledge search/content reads
 
 - `agentteams_qwenpaw_workbench_knowledge` adds `action=search` (requires `scope` + `query`; optional `mode=keyword|hybrid`) and `action=content` (requires `scope` + `path`); returns hit snippets/scores/degraded flag or one node's content (within 2000 chars, with truncation note).

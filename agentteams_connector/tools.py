@@ -76,20 +76,41 @@ async def agentteams_qwenpaw_workbench_status(scope: str = "overview") -> str:
     if not homeserver:
         return "未配置 Matrix 地址（插件配置页 matrix_homeservers 为空）。"
 
+    # Reuse the teams/sync 60s cache when the workbench UI (or another
+    # caller) already fetched the same account snapshot; otherwise do the
+    # one-shot sync as before. Cache invalidation on login/account switch is
+    # handled by router.invalidate_data_caches().
+    parsed = None
     try:
-        # timeout_ms=0 立即返回快照（同 router /teams/sync 调用方式；
-        # 注意 sync() 第三位置参是 since(str)，不能传 0）。
-        sync_resp = await asyncio.to_thread(
-            matrix_client.sync,
-            homeserver,
-            token,
-            timeout_ms=0,
-            sync_filter=router_mod._SYNC_FILTER,
-        )
-        dm_peers = await asyncio.to_thread(
-            matrix_client.direct_rooms, homeserver, token, user_id
-        )
-        parsed = router_mod._parse_sync_rooms(sync_resp, user_id, dm_peers)
+        import time as time_mod
+
+        with router_mod._rooms_cache_lock:
+            cached = router_mod._rooms_cache.get("data")
+            cached_ts = router_mod._rooms_cache.get("ts") or 0.0
+            cached_uid = str((cached or {}).get("user_id") or "")
+            if (
+                cached
+                and time_mod.time() - cached_ts < router_mod._ROOMS_CACHE_TTL
+                and (not cached_uid or cached_uid == user_id)
+            ):
+                parsed = {
+                    "rooms": cached.get("rooms") or [],
+                    "worker_tree": cached.get("worker_tree") or [],
+                }
+        if parsed is None:
+            # timeout_ms=0 立即返回快照（同 router /teams/sync 调用方式；
+            # 注意 sync() 第三位置参是 since(str)，不能传 0）。
+            sync_resp = await asyncio.to_thread(
+                matrix_client.sync,
+                homeserver,
+                token,
+                timeout_ms=0,
+                sync_filter=router_mod._SYNC_FILTER,
+            )
+            dm_peers = await asyncio.to_thread(
+                matrix_client.direct_rooms, homeserver, token, user_id
+            )
+            parsed = router_mod._parse_sync_rooms(sync_resp, user_id, dm_peers)
     except Exception as exc:  # noqa: BLE001 —— 工具返回文本而非 HTTP
         return f"查询失败：{type(exc).__name__}: {exc}"
 

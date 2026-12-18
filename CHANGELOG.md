@@ -1,3 +1,9 @@
+## 0.5.2-beta9.337（2026-12-18）：状态工具复用 teams/sync 缓存（T-15 效率首项）
+
+- `agentteams_qwenpaw_workbench_status` 在缓存新鲜（60s、同用户）时直接复用 teams/sync 的 rooms/worker_tree 数据，不再每次自己打一整轮 Matrix /sync + direct_rooms；缓存无效/过期时仍走原一次性同步。
+- 账号切换由 router.invalidate_data_caches() 清理缓存；工具仍返回原有 overview/rooms/teams 格式。
+- 效率基线：容器内直调 status ≈3.2s，memory/knowledge/tasks ≈0.01–0.02s；缓存命中路径在 live 验证。
+
 ## 0.5.2-beta9.336（2026-12-18）：知识库搜索/内容读取
 
 - `agentteams_qwenpaw_workbench_knowledge` 新增 `action=search`（需 `scope` + `query`，可选 `mode=keyword|hybrid`）与 `action=content`（需 `scope` + `path`）；返回命中片段/分数/降级标记，或单节点内容（2000 字符内，超长标注截断）。
