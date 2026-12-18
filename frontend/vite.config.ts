@@ -75,6 +75,7 @@ const THIRD_PARTY_BANNER = `/*!
  * 3d-force-graph 1.80.0 - Copyright (c) 2017 Vasco Asturiano - MIT
  * three-spritetext 1.10.0 - Copyright (c) 2018 Vasco Asturiano - MIT
  * fflate 0.8.3 - Copyright (c) 2026 Arjun Barrett - MIT
+ * @web-ppt/core 0.8.0 - Copyright (c) 2026 unStone - MIT
  * lucide icon path data - Copyright (c) lucide contributors - ISC
  * Full license texts: THIRD-PARTY-NOTICES.md (shipped with this plugin).
  */`;

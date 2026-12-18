@@ -8,9 +8,12 @@
 - 宿主左侧导航名称由「团队工作台」改为「AT工作台」（`registerRoutes`/`menu.add` label；插件卡片此前已是 AgentTeams / AT工作台）。
 - Agent 展示名（Dashboard #287）：Worker 树透传 `workerName`/`identity`；前端 `workerDisplayName()` 优先显式名、其次解析 IDENTITY.md `Name:`、最后 CR 名；已接入 Worker 详情/团队树/Worker 会话/首页新任务/命令面板/上下文面板。
 - Steer / 停止单 Agent（AT 1.3.0）：解析 `com.agentteams.execution`；1:1 房间活跃执行时自动附带 `com.agentteams.control` steer，群聊按 @ 提及附带 `com.agentteams.group_control`；composer 显示执行中停止按钮并直发 stop 控制；新增 6 项纯函数测试。
+- P1 附件预览：PDF 沿用 QwenPaw 宿主同款浏览器原生 `<embed>`；PPT/PPTX 使用 `@web-ppt/core` 0.8.0 纯前端解析 + SVG（支持 `.ppt`，50MB 上限、上一页/下一页、SVG 清理、下载兜底）；文件页 `previewable` 增加 pdf/ppt/pptx。
+- P1 HITL：`org.agentteams.approval` 工具审批卡（结构化 `com.agentteams.answer` / 旧 runtime 命令映射；审批终态与自己的提交按时间线归并，不把发送成功当 Agent 接受）；`org.agentteams.run` confirmation 支持 questions/options/多选/自由输入/requested_of/reply 格式与终态回执；结构化 attention 不再生成旧启发式 pending/决策卡。
+- P1 secure-input：精确单行 marker 卡片（仅 Matrix L1），浏览器 WebCrypto AES-256-GCM + RSA-OAEP-SHA256；BFF 固定路径 `GET/POST /agentteams-proxy/secure-inputs/{id}[/submit|cancel]`，始终使用用户 Matrix token、32hex/无 query/no-store/65s/12KiB、拒绝 3xx、状态原样透传；聊天只发非敏感回执，凭据不进消息/日志。
 - 版本 0.5.2-beta1；本分支不含 beta9 的其余功能（秘书任务工具/KB/产物等留未来分支）。
 
-- **0.5.2-beta1 合并后全量验证**：后端 `pytest tests/` 840 passed；前端 node 27/27；a11y 13/13；tsc；i18n 缺0 重0；build。
+- **0.5.2-beta1 合并后全量验证**：后端 `pytest tests/` 847 passed；前端 node 37/37；files-actions 6/6；a11y 13/13；chat-run-blocks 18/18；hitl-protocol 3/3；tsc；i18n 缺0 重0；build。
 
 ## 0.5.2-alpha.1（D41 单一入口设置：一个入口地址 + 一个 L1 管理员账号 · 2026-11-17）
 

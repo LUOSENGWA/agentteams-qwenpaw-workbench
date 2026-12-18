@@ -660,6 +660,9 @@ def build_router() -> APIRouter:
     router.include_router(runtime_env_api.build_runtime_env_router())
     # attention 决策域（读聚合 + 人类身份答回；固定路径，须在 catch-all 前）。
     router.include_router(attention_api.build_attention_router())
+    # 安全输入域（Controller secure-input；固定路径，须在 catch-all 前）。
+    from .routers import secure_input_api
+    router.include_router(secure_input_api.build_secure_input_router())
     # 千锻模板导入域（git clone templates → 本地 pack 浏览/预览/删除；
     # 固定路径，须在 catch-all 前）。
     router.include_router(templates_api.build_templates_router())

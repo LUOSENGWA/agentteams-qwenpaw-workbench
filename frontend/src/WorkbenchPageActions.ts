@@ -11,6 +11,7 @@ import {
   leaveRoom,
   forgetRoom,
   sendRoomMessage,
+  sendAddressedMessage,
   sendApprovalCommand,
   sendRoomMessageEdit,
   sendRoomFile,
@@ -132,6 +133,33 @@ export function useWorkbenchChatActions(ctx: WorkbenchPageActionsCtx) {
       } catch (e) {
         message.error(e instanceof Error ? e.message : tr("发送失败"));
         throw e;
+      }
+    },
+    [activeRoom, refreshMessages],
+  );
+
+  // 结构化 HITL 答复 / 安全输入回执：目标 Agent 的 @提及 + 自定义 content。
+  const handleSendAddressed = React.useCallback(
+    async (
+      targetMxid: string,
+      body: string,
+      extraContent?: Record<string, unknown>,
+      replyTo?: { event_id: string; sender: string; body: string },
+    ): Promise<boolean> => {
+      if (!activeRoom || !targetMxid) return false;
+      try {
+        await sendAddressedMessage(
+          activeRoom.room_id,
+          targetMxid,
+          body,
+          extraContent,
+          replyTo,
+        );
+        await refreshMessages(activeRoom);
+        return true;
+      } catch (e) {
+        message.error(e instanceof Error ? e.message : tr("发送失败"));
+        return false;
       }
     },
     [activeRoom, refreshMessages],
@@ -389,6 +417,7 @@ export function useWorkbenchChatActions(ctx: WorkbenchPageActionsCtx) {
   return {
     handleSend,
     handleSendApproval,
+    handleSendAddressed,
     handleReact,
     handleSendFiles,
     handleSendEdit,

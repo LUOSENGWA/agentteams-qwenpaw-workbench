@@ -213,7 +213,7 @@ try {
   ok(`② touchTargets：行 ≥44 / 按钮 ≥40 / 间距 ≥8；coarse +10%；行 ${rowVarUses} 处 + 按钮 ${btnVarUses} 处引用变量`);
 
   // ── ③ 预览：previewable 类型集 + FilePreview 复用 + 回收站不预览 ──
-  for (const ext of ["md", "png", "csv", "xlsx"]) {
+  for (const ext of ["md", "png", "csv", "xlsx", "pdf", "ppt", "pptx"]) {
     assert.equal(previewable(ext), true, `previewable(${ext}) = true`);
   }
   assert.equal(previewable("bin"), false, "previewable(bin) = false");
@@ -228,10 +228,10 @@ try {
   const tdEnd = src.indexOf("function SyncCard");
   assert.ok(tdStart > 0 && tdEnd > tdStart, "定位 TrashDetail 区间");
   assert.ok(!src.slice(tdStart, tdEnd).includes("FilePreview"), "TrashDetail 不挂载预览（回收站条目不预览）");
-  ok("③ previewable：md/png/csv/xlsx → true；bin → false；FilePreview 复用 + 回收站不预览");
+  ok("③ previewable：md/png/csv/xlsx/pdf/ppt/pptx → true；bin → false；FilePreview 复用 + 回收站不预览");
 
   // ── ④ 上传成功后强制刷新接线（时间戳 + no-store）─────────────
-  assert.ok(src.includes("inp.load(true, { force: true })"), "工具条/空态 CTA 上传成功 → load(true,{force:true})");
+  assert.ok(src.includes("inpRef.current.load(true, { force: true })"), "工具条/空态 CTA 上传成功 → load(true,{force:true})");
   assert.ok(src.includes("fs.load(true, { force: true })"), "详情覆盖上传成功 → load(true,{force:true})");
   assert.ok(src.includes('cache: "no-store"'), "forceList 带 cache:\"no-store\"");
   // forceListUrl 确定性：与 legacy 端点同形态（尾斜杠）+ 时间戳 + 逐段编码。

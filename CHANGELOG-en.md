@@ -8,9 +8,12 @@
 - The host left-navigation label is renamed from "团队工作台" to "AT工作台" (`registerRoutes`/`menu.add` label; the plugin card was already AgentTeams / AT工作台).
 - Agent display names (Dashboard #287): worker tree forwards `workerName`/`identity`; frontend `workerDisplayName()` prefers the explicit name, then IDENTITY.md `Name:`, then the CR name; wired into Worker detail/team tree/Worker chats/home task/command palette/context panel.
 - Steer / stop single Agent (AT 1.3.0): parse `com.agentteams.execution`; auto-attach `com.agentteams.control` steer to 1:1 messages while a run is active and `com.agentteams.group_control` in group chats when mentioned; composer shows running-stop controls and sends explicit stop controls; 6 pure-function tests added.
+- P1 attachment preview: PDF follows the QwenPaw host's native browser `<embed>`; PPT/PPTX use `@web-ppt/core` 0.8.0 client-side parsing + SVG (supports `.ppt`, 50MB cap, prev/next page, SVG sanitization, download fallback); files `previewable` now accepts pdf/ppt/pptx.
+- P1 HITL: `org.agentteams.approval` tool-approval card (structured `com.agentteams.answer` / legacy runtime command mapping; terminal approval and own submission merged from the timeline, never treating send success as Agent acceptance); `org.agentteams.run` confirmations support questions/options/multi-select/free text/requested_of/reply format and terminal receipts; structured attention no longer creates a legacy heuristic pending item / decision card.
+- P1 secure-input: exact single-line marker card (Matrix L1 only), browser WebCrypto AES-256-GCM + RSA-OAEP-SHA256; fixed-path BFF `GET/POST /agentteams-proxy/secure-inputs/{id}[/submit|cancel]` always uses the user's Matrix token, 32hex/no query/no-store/65s/12KiB, rejects 3xx, passes upstream statuses through; only a non-sensitive receipt goes to chat and credentials never enter messages/logs.
 - Version 0.5.2-beta1; this branch excludes the remaining beta9 features (secretary task tool/KB/artifacts etc. stay on the future branch).
 
-- **Full verification after consolidating 0.5.2-beta1**: backend `pytest tests/` 840 passed; frontend node 27/27; a11y 13/13; tsc; i18n missing=0 dup=0; build.
+- **Full verification after consolidating 0.5.2-beta1**: backend `pytest tests/` 847 passed; frontend node 37/37; files-actions 6/6; a11y 13/13; chat-run-blocks 18/18; hitl-protocol 3/3; tsc; i18n missing=0 dup=0; build.
 
 ## 0.5.2-alpha.1 (D41 single-entry settings: one entry URL + one L1 admin account · 2026-11-17)
 
