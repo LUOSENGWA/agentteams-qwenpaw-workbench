@@ -1,3 +1,10 @@
+## 0.5.2-beta9.349（2026-12-18）：统一入口登录收口——只需一个 Matrix 账号/密码（不再要求 Higress Console 地址/凭据）
+
+- 登录链路核对：统一入口后登录 = 入口地址（±外网槽/每槽鉴权）+ 一个 Matrix 账号/密码 → `POST {entry}/_matrix/client/v3/login` 换 token → `GET {entry}/api/v1/me` 得 `permissionLevel`（1=L1 管理，2/3 只读）；该 token 同时用于 Controller 管理面（Bearer）与 Matrix 数据面。网关/模型管理走 Controller `/api/v1/gateway/ai/*`（同一 L1 Matrix token）；Higress Console 地址/账号/会话仅为旧版 Controller（无 `/api/v1/gateway`，回退 404/405/501）保留。
+- 设置页：统一入口模式下隐藏「Higress Console 地址」「② Higress Console 认证」与凭据总览里的两条 Higress 行；高级折叠标题/说明改为单入口口径（入口 + Matrix 账号即可；Controller token 仅旧版回退）。
+- 后端：单入口模式下 `/config/verify-admin` 的「账号+密码」Higress Console 验证路径直接拒绝（提示用入口 Matrix 登录），避免该路径把 `admin_username`/`admin_password`（即入口登录账号）覆写成 Console 账号；controller token 路径与旧多地址模式不变。
+- 验证：QP002（L1 admin）`/gateway/ai-providers` 返回 `available:true`（走 Controller），且 `console_session` 空、`gateway_admin_urls` 空；`/controller-auth` = `matrix_l1` / `credentialSource=matrix`；QP003（L2）gateway 403（预期）；页面不再出现 Higress Console 认证段。
+
 ## 0.5.2-beta9.348（2026-12-18）：多账号保存与一键切换（对齐鸿蒙 App A2）
 
 - 新增本地账号档案 `accounts.json`（与 config.json 同目录、600 权限）：账号 = 统一入口双槽（内/外网）+ 每槽鉴权 + 地址模式 + 管理员账号/密码；`serverKey` = 地址集短指纹 + 账号名；秘密仅本机保存，GET 一律 `***`。

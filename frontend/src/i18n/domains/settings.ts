@@ -304,4 +304,10 @@ export const settingsDict: Record<string, { en: string }> = {
   "账号已切换，但入口登录失败：{err}": {
     en: "Account switched, but entry login failed: {err}",
   },
+  "高级 / 兼容配置（旧多地址、Controller token、SGLang、Matrix 手工登录）": {
+    en: "Advanced / compatibility (legacy multi-address, Controller token, SGLang, manual Matrix login)",
+  },
+  "统一入口模式：登录只需「入口地址 + 一个 Matrix 账号/密码」——入口登录后 Controller 管理面（/api/v1/me）与网关/模型管理（/api/v1/gateway）都直接用这个 Matrix 账号（L1 可管理，L2/L3 只读），无需再填 Higress Console 地址/账号密码。Controller token 仅为旧版 Controller（无 /me 或 /api/v1/gateway）回退保留。": {
+    en: "Unified-entry mode: signing in only needs the entry URL plus one Matrix account/password — after entry login, both the Controller admin API (/api/v1/me) and gateway/model management (/api/v1/gateway) use that same Matrix account (L1 manages, L2/L3 read-only); no Higress Console URL/account/password is required. Controller token is kept only as a fallback for old Controllers (no /me or /api/v1/gateway).",
+  },
 };

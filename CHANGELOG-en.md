@@ -1,3 +1,10 @@
+## 0.5.2-beta9.349 (2026-12-18): unified-entry login cleanup — one Matrix account/password only (no Higress Console URL/credentials required)
+
+- Login chain: with the unified entry, signing in = entry URL (± WAN slot / per-slot auth) + one Matrix account/password → `POST {entry}/_matrix/client/v3/login` → `GET {entry}/api/v1/me` yields `permissionLevel` (1 = L1 admin, 2/3 read-only); the same token serves the Controller admin API (Bearer) and the Matrix data plane. Gateway/model management uses Controller `/api/v1/gateway/ai/*` with that L1 Matrix token; Higress Console URL/account/session are kept only as a fallback for old Controllers (no `/api/v1/gateway`, 404/405/501).
+- Settings: in unified-entry mode hide "Higress Console URL", the "② Higress Console auth" section and the two Higress rows in the credential overview; the advanced-section title/notes switch to unified-entry wording (entry + Matrix account suffice; Controller token only for old-Controller fallback).
+- Backend: in unified-entry mode the username+password Higress Console path of `/config/verify-admin` is rejected (pointing to entry Matrix login), so it can no longer overwrite `admin_username`/`admin_password` (= the entry login account) with Console credentials; the controller-token path and legacy multi-address mode are unchanged.
+- Verified: QP002 (L1 admin) `/gateway/ai-providers` returns `available:true` via Controller with empty `console_session` and `gateway_admin_urls`; `/controller-auth` = `matrix_l1` / `credentialSource=matrix`; QP003 (L2) gateway 403 as expected; the settings page no longer shows the Higress Console auth section.
+
 ## 0.5.2-beta9.348 (2026-12-18): saved accounts with one-click switching (aligned with Harmony App A2)
 
 - New local account store `accounts.json` (same directory as config.json, 0600): an account = unified entry dual slots (LAN/WAN) + per-slot auth + address mode + admin username/password; `serverKey` = short fingerprint of the address set + account name; secrets stay local and GET always returns `***`.
