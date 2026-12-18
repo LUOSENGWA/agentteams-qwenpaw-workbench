@@ -582,6 +582,7 @@ from .router_parse import (  # noqa: E402
 # 域子路由装配。此导入须位于上方全部模块级名之后（域模块反向导入本模块
 # 共享名，循环导入解析时本模块须已具备这些名）。
 from .routers import (  # noqa: E402
+    admin_api,
     approval_api,
     cluster_info_api,
     coding_cli_latest_api,
@@ -635,6 +636,9 @@ def build_router() -> APIRouter:
     router.include_router(teams_api.build_teams_router())
     router.include_router(config_api.build_config_router())
     router.include_router(gateway_api.build_gateway_router())
+    # 入口管理域（Controller 1.3.0+ 管理员密码轮换 / 入口 LAN HTTPS；
+    # 固定路径须在 catch-all 之前）。
+    router.include_router(admin_api.build_admin_router())
     router.include_router(matrix_api.build_matrix_router())
     router.include_router(projects_api.build_projects_router())
     _kb_router, _kb_shared = kb_api.build_kb_router(

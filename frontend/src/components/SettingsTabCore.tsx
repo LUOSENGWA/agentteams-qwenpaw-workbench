@@ -20,13 +20,19 @@ import {
   activateWorkbenchAccount,
   deleteWorkbenchAccount,
   updateWorkbenchAccount,
+  getAdminPassword,
+  changeAdminPassword,
+  getEntryTls,
+  setEntryTls,
 } from "../api";
 import type {
   AddressEntry,
   AddressTestResult,
   ConfigTestResponse,
   AccountItem,
+  AdminPasswordInfo,
   ControllerAuthStatus,
+  EntryTlsInfo,
   VerifyAdminResult,
   VerifyEntryResult,
   WorkbenchConfig,
@@ -120,6 +126,24 @@ export function useSettingsTabCore({
   const [accMode, setAccMode] = React.useState<"auto" | "lan" | "wan">("auto");
   const [accountEditId, setAccountEditId] = React.useState("");
   const [accountEditLabel, setAccountEditLabel] = React.useState("");
+  // 入口管理员安全（Controller 1.3.0+）：管理员密码轮换 + 入口 LAN HTTPS。
+  const [adminPwInfo, setAdminPwInfo] =
+    React.useState<AdminPasswordInfo | null>(null);
+  const [adminCurPw, setAdminCurPw] = React.useState("");
+  const [adminNewPw, setAdminNewPw] = React.useState("");
+  const [adminNewPw2, setAdminNewPw2] = React.useState("");
+  const [adminPwBusy, setAdminPwBusy] = React.useState(false);
+  const [adminPwError, setAdminPwError] = React.useState("");
+  const [adminPwOk, setAdminPwOk] = React.useState("");
+  const [entryTlsInfo, setEntryTlsInfo] =
+    React.useState<EntryTlsInfo | null>(null);
+  const [tlsIp, setTlsIp] = React.useState("");
+  const [tlsGenerate, setTlsGenerate] = React.useState(true);
+  const [tlsCert, setTlsCert] = React.useState("");
+  const [tlsKey, setTlsKey] = React.useState("");
+  const [tlsBusy, setTlsBusy] = React.useState(false);
+  const [tlsError, setTlsError] = React.useState("");
+  const [tlsOk, setTlsOk] = React.useState("");
   const [entryTesting, setEntryTesting] = React.useState(false);
   const [entryResult, setEntryResult] = React.useState<VerifyEntryResult | null>(
     null,
@@ -1083,6 +1107,122 @@ export function useSettingsTabCore({
     tr,
   ]);
 
+  // ── 入口管理员安全（Controller 1.3.0+）─────────────────────
+  const loadEntrySecurity = React.useCallback(async () => {
+    try {
+      setAdminPwInfo(await getAdminPassword());
+    } catch {
+      setAdminPwInfo({ available: false, reason: "unreachable" });
+    }
+    try {
+      const tls = await getEntryTls();
+      setEntryTlsInfo(tls);
+      if (tls && tls.ip) {
+        setTlsIp((prev) => prev || String(tls.ip));
+      }
+    } catch {
+      setEntryTlsInfo({ available: false, reason: "unreachable" });
+    }
+  }, []);
+
+  React.useEffect(() => {
+    void loadEntrySecurity();
+  }, [loadEntrySecurity, config?.config_rev]);
+
+  const doChangeAdminPassword = React.useCallback(async () => {
+    setAdminPwError("");
+    setAdminPwOk("");
+    if (!adminCurPw || !adminNewPw) {
+      setAdminPwError(tr("请填写当前密码和新密码"));
+      return;
+    }
+    if (adminNewPw !== adminNewPw2) {
+      setAdminPwError(tr("两次输入的新密码不一致"));
+      return;
+    }
+    if (adminNewPw.length < 8 || adminNewPw.length > 128) {
+      setAdminPwError(tr("新密码需为 8–128 个字符"));
+      return;
+    }
+    if (adminNewPw === adminCurPw) {
+      setAdminPwError(tr("新密码不能与当前密码相同"));
+      return;
+    }
+    setAdminPwBusy(true);
+    try {
+      const res = await changeAdminPassword({
+        currentPassword: adminCurPw,
+        newPassword: adminNewPw,
+      });
+      if (res.ok === false) {
+        setAdminPwError(String(res.warning || tr("修改失败")));
+        return;
+      }
+      setAdminCurPw("");
+      setAdminNewPw("");
+      setAdminNewPw2("");
+      const note = res.localCredentialUpdated
+        ? tr("本地入口账号密码已同步并重新登录")
+        : tr("本地入口账号不是该管理员账号，未改本地密码");
+      setAdminPwOk(res.warning || tr("管理员密码已修改（{note}）", { note }));
+      message.success(tr("管理员密码已修改"));
+      await loadEntrySecurity();
+      onConfigChange();
+    } catch (e) {
+      const err = e instanceof Error ? e.message : String(e);
+      setAdminPwError(err);
+      message.error(err);
+    } finally {
+      setAdminPwBusy(false);
+    }
+  }, [
+    adminCurPw,
+    adminNewPw,
+    adminNewPw2,
+    loadEntrySecurity,
+    onConfigChange,
+    tr,
+  ]);
+
+  const doApplyEntryTls = React.useCallback(async () => {
+    setTlsError("");
+    setTlsOk("");
+    if (!tlsIp.trim()) {
+      setTlsError(tr("请填写入口 IP"));
+      return;
+    }
+    if (!tlsGenerate && (!tlsCert.trim() || !tlsKey.trim())) {
+      setTlsError(tr("上传证书需同时填写证书和私钥"));
+      return;
+    }
+    setTlsBusy(true);
+    try {
+      const res = await setEntryTls({
+        ip: tlsIp.trim(),
+        generate: tlsGenerate,
+        ...(tlsGenerate
+          ? {}
+          : { certificate: tlsCert, privateKey: tlsKey }),
+      });
+      setEntryTlsInfo(res);
+      if (res.available === false) {
+        setTlsError(tr("该部署未启用入口 LAN HTTPS"));
+        return;
+      }
+      setTlsOk(tr("入口 LAN HTTPS 证书已应用"));
+      message.success(tr("入口 LAN HTTPS 证书已应用"));
+      setTlsCert("");
+      setTlsKey("");
+      await loadEntrySecurity();
+    } catch (e) {
+      const err = e instanceof Error ? e.message : String(e);
+      setTlsError(err);
+      message.error(err);
+    } finally {
+      setTlsBusy(false);
+    }
+  }, [tlsIp, tlsGenerate, tlsCert, tlsKey, loadEntrySecurity, tr]);
+
   // 地址模式变更即落盘（auto/lan/wan 对统一入口双槽与旧多地址列表同时生效）。
   const changeAddressMode = React.useCallback(
     (v: "auto" | "lan" | "wan") => {
@@ -1203,6 +1343,30 @@ export function useSettingsTabCore({
     doSwitchAccount,
     doDeleteAccount,
     doAddAccount,
+    adminPwInfo,
+    adminCurPw,
+    setAdminCurPw,
+    adminNewPw,
+    setAdminNewPw,
+    adminNewPw2,
+    setAdminNewPw2,
+    adminPwBusy,
+    adminPwError,
+    adminPwOk,
+    doChangeAdminPassword,
+    entryTlsInfo,
+    tlsIp,
+    setTlsIp,
+    tlsGenerate,
+    setTlsGenerate,
+    tlsCert,
+    setTlsCert,
+    tlsKey,
+    setTlsKey,
+    tlsBusy,
+    tlsError,
+    tlsOk,
+    doApplyEntryTls,
     entryTesting,
     entryResult,
     setEntryResult,

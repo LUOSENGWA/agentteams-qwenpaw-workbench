@@ -1,3 +1,10 @@
+## 0.5.2-beta9.356 (2026-12-18): AgentTeams 1.3.0 entry administration — admin password rotation + entry LAN HTTPS
+
+- New entry-admin routes: `GET/POST /admin/password` and `GET/POST /admin/entry-tls` proxy to Controller `/api/v1/admin/*` (using the Matrix/Controller credential; old Controller 404 → honest `available:false`; LAN HTTPS not enabled → `not_enabled`).
+- Admin password rotation: validates 8–128 chars and a different new password; on success, when the local entry account is the rotated administrator, it syncs the local `admin_password` and account store and forces a re-login (old tokens may be invalidated by the rotation).
+- Settings gains an "Entry administrator & HTTPS" card (unified-entry mode): password rotation (current/new/confirm with inline errors/success) and entry LAN HTTPS certificate (IP + local-CA generation or PEM upload; shows port/IP/expiry/fingerprint; shows the reason when disabled).
+- Tests: full backend `pytest tests/` **1015 passed** (new `tests/test_admin_api.py`, 8 cases); frontend node 231/231; a11y 13/13; tsc rc0; i18n DICT=4231 missing=0 dup=0; build OK.
+
 ## 0.5.2-beta9.355 (2026-12-18): propagate login failure reasons/rate-limit details + regression tests
 
 - `entry_auth.verify_entry` failure results now carry `reason` (`rate_limited` / `gateway_auth` / `matrix_auth` / `slot_auth_overrides_bearer`, etc.) and `retry_after`, so callers can tailor prompts/backoff.

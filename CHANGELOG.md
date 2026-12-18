@@ -1,3 +1,10 @@
+## 0.5.2-beta9.356（2026-12-18）：适配 AgentTeams 1.3.0 入口管理——管理员密码轮换 + 入口 LAN HTTPS
+
+- 后端新增入口管理域：`GET/POST /admin/password`、`GET/POST /admin/entry-tls` 代理到 Controller `/api/v1/admin/*`（缺省用 Matrix/Controller 凭据；旧 Controller 404 → `available:false` 诚实降级；未启用 LAN HTTPS → `not_enabled`）。
+- 管理员密码轮换：校验 8–128 位/新旧不同；成功且本地入口账号就是被轮换的管理员账号时，自动同步本地 `admin_password` 与账号档案并强制重登（轮换后旧 token 可能失效）。
+- 设置页新增「入口管理员与 HTTPS」卡（单入口模式）：密码轮换（当前/新/确认 + 就地错误与成功回执）；入口 LAN HTTPS 证书（IP + 自动生成本地 CA 或上传证书/私钥 PEM；显示端口/IP/到期/指纹；未启用时显示原因）。
+- 测试：后端全量 `pytest tests/` **1015 passed**（新增 `tests/test_admin_api.py` 8 例）；前端 node 231/231；a11y 13/13；tsc rc0；i18n DICT=4231 缺0 重0；build OK。
+
 ## 0.5.2-beta9.355（2026-12-18）：登录失败分类/限流原因透传 + 回归单测
 
 - `entry_auth.verify_entry` 失败结果透传 `reason`（`rate_limited` / `gateway_auth` / `matrix_auth` / `slot_auth_overrides_bearer` 等）与 `retry_after`，调用方可按原因做提示/冷却。
