@@ -108,6 +108,9 @@ function CallRow({ call }: { call: AggregatedCall }) {
   const t = useThemeColors();
   const tr = useT();
   const [open, setOpen] = React.useState(false);
+  const name = call.subagentLabelKey
+    ? `${tr(call.subagentLabelKey)}${call.subagentTarget ? ` · ${call.subagentTarget}` : ""}`
+    : call.name;
   const nameColor =
     call.status === "fail"
       ? "#e5484d"
@@ -133,15 +136,24 @@ function CallRow({ call }: { call: AggregatedCall }) {
       >
         <span style={{ flexShrink: 0, fontSize: 12 }}>{statusIcon(call.status)}</span>
         <span
+          title={name}
           style={{
             fontFamily: "monospace",
             fontSize: 12,
             fontWeight: 600,
             color: nameColor,
             flexShrink: 0,
+            ...(call.subagentLabelKey
+              ? {
+                  maxWidth: "45%",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }
+              : {}),
           }}
         >
-          {call.name}
+          {name}
         </span>
         <span
           style={{

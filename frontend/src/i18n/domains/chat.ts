@@ -242,6 +242,13 @@ export const chatDict: Record<string, { en: string }> = {
   "外部文件": { en: "External files" },
   "运行失败": { en: "Run failed" },
   "静默结束": { en: "Ended quietly" },
+  // ── Dashboard #389：子智能体身份/任务标题 ──
+  "创建子智能体": { en: "Create subagent" },
+  "向子智能体发送消息": { en: "Message subagent" },
+  "恢复子智能体": { en: "Resume subagent" },
+  "等待子智能体": { en: "Wait for subagent" },
+  "关闭子智能体": { en: "Close subagent" },
+  "子智能体操作": { en: "Subagent action" },
   "进行中…": { en: "In progress…" },
   "点击展开思考过程": { en: "Click to expand thinking" },
   "点击展开思考过程与工具调用详情": {

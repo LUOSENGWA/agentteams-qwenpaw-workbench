@@ -10,7 +10,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { parseRunBlocks } from "../src/api/domains/chat";
-import type { RunBlock } from "../src/api";
+import type { RunBlock, RunBlockToolCall } from "../src/api";
 import {
   buildTurns,
   mapTurnRanges,
@@ -105,6 +105,26 @@ describe("parseRunBlocks v1（严格归一化）", () => {
         status: "running",
       },
     ]);
+  });
+
+  it("tool_call 保留 Dashboard #389 子智能体字段", () => {
+    const blocks = parseRunBlocks(
+      envelope([
+        {
+          type: "tool_call",
+          tool_name: "delegate_task",
+          status: "running",
+          subagent_action: "spawn_agent",
+          subagent_target: "检查测试",
+        },
+      ], "1"),
+    );
+    expect(blocks?.[0]).toMatchObject({
+      type: "tool_call",
+      tool_name: "delegate_task",
+      subagent_action: "spawn_agent",
+      subagent_target: "检查测试",
+    });
   });
 
   it("两类结束块：end 接受四类 kind，error 保持旧三类", () => {
@@ -293,6 +313,36 @@ describe("splitTurn 消费结构化块", () => {
     }
     const withReply = splitTurn(turnOf([ending("completed", "块里的答复")]));
     expect(withReply.answers.map((m) => m.body)).toEqual(["块里的答复"]);
+  });
+
+  it("子智能体工具从 tool_name/arguments 或 subagent_action 解析显示标题", () => {
+    const call = (id: string, block: RunBlockToolCall): ChatMessage => ({
+      id,
+      sender: WORKER,
+      ts: T0,
+      body: "",
+      runBlocks: [block],
+    });
+    const split = splitTurn(turnOf([
+      call("sub-1", {
+        type: "tool_call",
+        tool_name: "spawn_agent",
+        arguments: { target: "Laplace · 扫描目录" },
+        status: "succeeded",
+      }),
+      call("sub-2", {
+        type: "tool_call",
+        tool_name: "delegate_task",
+        subagent_action: "spawn_agent",
+        subagent_target: "检查测试",
+        arguments: {},
+        status: "running",
+      }),
+    ]));
+    expect(split.calls.map((c) => [c.name, c.subagentLabelKey, c.subagentTarget])).toEqual([
+      ["spawn_agent", "创建子智能体", "Laplace · 扫描目录"],
+      ["delegate_task", "创建子智能体", "检查测试"],
+    ]);
   });
 
   it("tool_call 状态映射：pending/running → call，failed → fail", () => {
@@ -557,6 +607,30 @@ describe("结构化块渲染", () => {
       expect(html).toContain(kind === "failed" ? "运行失败" : "已取消");
       expect(html).toContain("结束标题");
     }
+  });
+
+  it("子智能体工具调用在过程条显示动作 + 目标", () => {
+    const html = render([
+      roomMsg("subagent-1", WORKER, T0, "", {
+        runBlocks: [
+          {
+            type: "tool_call",
+            tool_name: "spawn_agent",
+            arguments: { target: "Laplace · 扫描目录" },
+            status: "succeeded",
+          },
+          {
+            type: "tool_call",
+            tool_name: "delegate_task",
+            subagent_action: "spawn_agent",
+            subagent_target: "检查测试",
+            status: "running",
+          },
+        ],
+      }),
+    ]);
+    expect(html).toContain("创建子智能体 · Laplace · 扫描目录");
+    expect(html).toContain("创建子智能体 · 检查测试");
   });
 
   it("text 块替代 body：块文本渲染、原正文不渲染", () => {

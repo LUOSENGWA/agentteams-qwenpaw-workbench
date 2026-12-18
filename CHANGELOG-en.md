@@ -1,3 +1,9 @@
+## 0.5.2-beta9.381 (2026-12-18): Subagent identities and task titles (Dashboard #389)
+
+- Runtime `tool_call` blocks now retain `subagent_action` / `subagent_target`. The expanded process bar renders subagent tools as readable titles such as "Create subagent · target", supporting both native `spawn_agent` + `arguments.target` and normalized `subagent_action` payloads.
+- Unknown tools still render by their original tool name. Added six i18n labels (create/message/resume/wait/close subagent and generic subagent action); long titles truncate with the full value in the title attribute.
+- Tests: tsc; `node --test tests/*.test.mts` 263/263; `chat-run-blocks.vitest.test.ts` 25/25 (new parse/classification/render cases); i18n `DICT=4327 missing=0 duplicate=0`; vite build.
+
 ## 0.5.2-beta9.380 (2026-12-18): Typed run-ending dedupe + live task-room member refresh
 
 - Dashboard #388 alignment: runtime blocks now accept typed `end` (`completed`/`quiet`/`failed`/`cancelled`). `completed`/`quiet` no longer fall back to body text or create duplicate ending bubbles; `failed`/`cancelled` use the existing run-ending bar. Legacy `error` still accepts only `cancelled`/`failed`/`quiet`, with `message` and nested payload titles supported.

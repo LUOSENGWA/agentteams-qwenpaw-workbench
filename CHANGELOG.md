@@ -1,3 +1,9 @@
+## 0.5.2-beta9.381（2026-12-18）：子智能体身份与任务标题（Dashboard #389）
+
+- 运行时 `tool_call` 块保留 `subagent_action` / `subagent_target`，过程折叠条展开行把子智能体工具显示为「创建子智能体 · 目标」等可读标题；同时兼容 native `spawn_agent` + `arguments.target` 与 normalized `subagent_action` 两种 runtime 形态。
+- 未识别的工具继续显示原工具名；补充 6 个子智能体动作 i18n 词条（创建/发送消息/恢复/等待/关闭/通用操作）。新标题长文本截断并用 title 展示完整值。
+- 测试：tsc 0；`node --test tests/*.test.mts` 263/263；`chat-run-blocks.vitest.test.ts` 25/25（新增解析、分类和渲染用例）；i18n `DICT=4327 缺=0 重=0`；vite build。
+
 ## 0.5.2-beta9.380（2026-12-18）：typed run ending 去重 + 任务房成员实时刷新
 
 - 对齐 Dashboard #388：运行时块新增 `end`（`completed`/`quiet`/`failed`/`cancelled`）；`completed`/`quiet` 不再回落正文，也不生成重复结束气泡；`failed`/`cancelled` 走现有运行结束条。旧 `error` 仍只接受 `cancelled`/`failed`/`quiet`，并兼容 `message` 与嵌套 payload 标题。

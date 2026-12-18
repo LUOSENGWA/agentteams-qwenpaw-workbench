@@ -13,6 +13,7 @@
  *   同时保留在 turn.messages 原序（渲染层决定工具帧是否独立成行）。
  */
 import { isToolMessage } from "../components/RoomChatShared";
+import { resolveSubagentDisplay } from "./subagentTools";
 import type {
   RunBlock,
   RunBlockConfirmation,
@@ -33,6 +34,9 @@ export interface ToolCall {
   status: "call" | "ok" | "fail";
   /** 帧 origin_server_ts（毫秒）。 */
   ts?: number;
+  /** Dashboard #389：子智能体操作的可读标签键/目标。 */
+  subagentLabelKey?: string;
+  subagentTarget?: string;
 }
 
 /** 聊天消息 IR（渲染数据源与 RoomMessage 解耦的最小面）。 */
@@ -258,6 +262,12 @@ function toolCallFromRunBlock(
   const argsJson = jsonText(block.arguments);
   const resultJson = block.result === undefined ? "" : jsonText(block.result);
   const detail = [argsJson, resultJson].filter((s) => s.length > 0).join("\n");
+  const subagent = resolveSubagentDisplay(
+    block.tool_name,
+    block.subagent_action,
+    block.subagent_target,
+    block.arguments,
+  );
   return {
     id: block.tool_call_id || msg.id,
     name: block.tool_name,
@@ -270,6 +280,12 @@ function toolCallFromRunBlock(
           ? "fail"
           : "call",
     ts: block.started_at ?? msg.ts,
+    ...(subagent
+      ? {
+          subagentLabelKey: subagent.labelKey,
+          ...(subagent.target ? { subagentTarget: subagent.target } : {}),
+        }
+      : {}),
   };
 }
 
@@ -374,6 +390,8 @@ export interface AggregatedCall {
   endTs?: number;
   /** 耗时（秒）；未闭合 = undefined（进行中）。 */
   durationSec?: number;
+  subagentLabelKey?: string;
+  subagentTarget?: string;
 }
 
 /**
@@ -392,6 +410,8 @@ export function aggregateToolCalls(calls: ToolCall[]): AggregatedCall[] {
         argsSummary: c.argsSummary,
         detail: c.detail,
         startTs: c.ts,
+        ...(c.subagentLabelKey ? { subagentLabelKey: c.subagentLabelKey } : {}),
+        ...(c.subagentTarget ? { subagentTarget: c.subagentTarget } : {}),
       });
     } else {
       let slot: AggregatedCall | null = null;
@@ -406,6 +426,12 @@ export function aggregateToolCalls(calls: ToolCall[]): AggregatedCall[] {
         slot.endTs = c.ts;
         if (c.detail) slot.detail = c.detail;
         if (c.argsSummary && !slot.argsSummary) slot.argsSummary = c.argsSummary;
+        if (!slot.subagentLabelKey && c.subagentLabelKey) {
+          slot.subagentLabelKey = c.subagentLabelKey;
+        }
+        if (!slot.subagentTarget && c.subagentTarget) {
+          slot.subagentTarget = c.subagentTarget;
+        }
       } else {
         // 仅结果帧（无对应 call 帧）：独立槽，自始自终。
         out.push({
@@ -416,6 +442,8 @@ export function aggregateToolCalls(calls: ToolCall[]): AggregatedCall[] {
           detail: c.detail,
           startTs: c.ts,
           endTs: c.ts,
+          ...(c.subagentLabelKey ? { subagentLabelKey: c.subagentLabelKey } : {}),
+          ...(c.subagentTarget ? { subagentTarget: c.subagentTarget } : {}),
         });
       }
     }

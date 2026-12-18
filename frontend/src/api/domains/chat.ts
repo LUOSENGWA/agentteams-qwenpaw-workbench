@@ -128,6 +128,9 @@ export interface RunBlockToolCall {
   started_at?: number;
   finished_at?: number;
   result?: unknown;
+  /** AgentTeams runtime #389：子智能体操作类型与目标。 */
+  subagent_action?: string;
+  subagent_target?: string;
 }
 
 export interface RunBlockConfirmation {
@@ -263,6 +266,12 @@ function normalizeV1Block(raw: unknown): RunBlock | null {
           ? { finished_at: raw.finished_at }
           : {}),
         ...("result" in raw ? { result: raw.result } : {}),
+        ...(isNonEmptyString(raw.subagent_action)
+          ? { subagent_action: raw.subagent_action }
+          : {}),
+        ...(isNonEmptyString(raw.subagent_target)
+          ? { subagent_target: raw.subagent_target }
+          : {}),
       };
     case "confirmation": {
       if (!isNonEmptyString(raw.tool_name) || !isNonEmptyString(raw.confirmation_id)) {
