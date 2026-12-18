@@ -440,6 +440,9 @@ export const chatDict: Record<string, { en: string }> = {
   "原始地址：{u}": { en: "Original URL: {u}" },
   "新窗口打开原链接": { en: "Open original link in a new window" },
   "加载预览…": { en: "Loading preview…" },
+  "PDF 预览": { en: "PDF preview" },
+  "PPT 预览": { en: "PPT preview" },
+  "文档超过 50MB，请直接下载": { en: "Document exceeds 50MB; please download directly" },
   "列{n}": { en: "Column {n}" },
   "@{name} 你好，我想发起一个新任务：\n\n【任务目标】\n（在这里描述你要做什么，例如：调研竞品 X 的定价策略并输出报告）\n\n【期望产出】\n（例如：一份 Markdown 报告，周五前）\n\n请先确认需求，有不清楚的直接问我。": {
     en: "@{name} Hi, I'd like to start a new task:\n\n[Goal]\n(Describe what you want done, e.g. research competitor X's pricing and produce a report)\n\n[Expected output]\n(e.g. a Markdown report by Friday)\n\nPlease confirm the requirements first — ask me directly if anything is unclear.",

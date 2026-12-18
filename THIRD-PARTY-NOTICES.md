@@ -16,6 +16,7 @@
 | 3d-force-graph | 1.80.0 | MIT | © 2017 Vasco Asturiano | 3D 力导向布局 + orbit 交互（缩放/拖拽/旋转） | [vasturiano/3d-force-graph](https://github.com/vasturiano/3d-force-graph) |
 | three-spritetext | 1.10.0 | MIT | © 2018 Vasco Asturiano | 3D 节点文字标注（SpriteText） | [vasturiano/three-spritetext](https://github.com/vasturiano/three-spritetext) |
 | fflate | 0.8.3 | MIT | © 2026 Arjun Barrett | xlsx 文件预览（zlib inflate 解包，替代 400KB 级 SheetJS 重依赖） | [nodeca/fflate](https://github.com/nodeca/fflate) |
+| @web-ppt/core | 0.8.0 | MIT | © 2026 unStone | PPT/PPTX 文件预览（纯前端解析 + SVG 渲染） | [unStone/web-ppt](https://github.com/unStone/web-ppt) |
 
 <!-- mermaid（12.0.0，MIT，13.21  引入）v0.5.0-beta.13.24 随「DAG/Mermaid
 合并」退役移除——两图同结构、快照非交互，保自绘 DAG（交互）且主包 −5.1MB。 -->
@@ -32,6 +33,7 @@ QwenPaw 2.2 官方控制台 `console/package.json` 完全一致（3D 知识图�
 - 3D 图谱界面在卡片内标注引擎出处（「引擎：3d-force-graph (MIT) +
   three.js (MIT)」）。
 - 2D 知识图谱为自研 SVG 力导向实现，无第三方依赖。
+- PDF 预览直接使用宿主同款浏览器原生 `<embed type="application/pdf">`，不引入额外 PDF 库。
 - lucide 仅取 SVG 路径数据（等价于官方 lucide-react 组件渲染结果），
   未引入其运行时。
 - 注意：0.5.0-beta.8 及之前的 bundle 因构建期 minify 剥离了第三方
@@ -52,7 +54,7 @@ QwenPaw 2.2 官方控制台 `console/package.json` 完全一致（3D 知识图�
 
 ### MIT License
 
-three.js / 3d-force-graph / three-spritetext / fflate 四个
+three.js / 3d-force-graph / three-spritetext / fflate / @web-ppt/core 五个
 组件均为 MIT 许可，版权人分别为上表所列。MIT 许可全文（各组件通用）：
 
 ```

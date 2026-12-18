@@ -1,3 +1,8 @@
+## 0.5.2-beta9.375 (2026-12-18): attachment PDF/PPT/PPTX preview
+
+- FilePreview gains PDF/PPT/PPTX branches (50MB cap): PDF uses the same native browser `<embed type="application/pdf">` as the QwenPaw host; PPT/PPTX use client-side `@web-ppt/core` 0.8.0 (MIT) parsing + SVG rendering, supporting both .ppt and .pptx without LibreOffice/server conversion.
+- The PPT renderer is inlined into the single-file bundle (no dynamic import) with prev/next page controls; SVG is sanitized before injection (script/foreignObject/event attributes/external navigation removed); parse failures keep the download fallback. Files `previewable` now includes pdf/ppt/pptx.
+- Note: the QwenPaw host exposes no plugin-callable file-preview API and its FilePreview has no PPT support; PDF follows the host's native embed, so no extra PDF library was added.
 ## 0.5.2-beta9.374 (2026-12-18): L2 team owners can edit Workers in their teams
 
 - The workbench Worker-avatar entry is now gated by `canManage` (L1 or an L2 team they own) instead of L1-only `canControl`, matching the Controller's new L2 scoped check; an L2 user's own avatar continues through the Matrix profile.

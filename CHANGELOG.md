@@ -1,3 +1,8 @@
+## 0.5.2-beta9.375（2026-12-18）：附件 PDF/PPT/PPTX 预览
+
+- FilePreview 新增 PDF / PPT / PPTX 分支（50MB 上限）：PDF 沿用 QwenPaw 宿主同款浏览器原生 `<embed type="application/pdf">`；PPT/PPTX 使用纯前端 `@web-ppt/core`（0.8.0，MIT）解析并以 SVG 渲染，支持 .ppt 与 .pptx，不依赖 LibreOffice / 服务端转换。
+- 单文件 bundle 内联 PPT 渲染器（无动态 import），PPT 页可上一页/下一页；SVG 注入前移除 script/foreignObject/事件属性/外链导航；解析失败保留下载兜底。文件页 previewable 新增 pdf/ppt/pptx。
+- 说明：QwenPaw 宿主当前没有插件可调用的文件预览 API，且其 FilePreview 不支持 PPT；PDF 使用宿主同款原生 embed，未新增 PDF 第三方库。
 ## 0.5.2-beta9.374（2026-12-18）：L2 团队所有者可改自有团队 Worker 头像
 
 - 工作台 Worker 头像入口门控从 L1-only `canControl` 改为 `canManage`（L1 或 L2 自有团队），与 Controller 新的 L2 作用域校验对齐；L2 的本人头像继续走 Matrix profile。

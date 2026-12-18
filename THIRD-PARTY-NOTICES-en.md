@@ -20,6 +20,7 @@
 | 3d-force-graph | 1.80.0 | MIT | © 2017 Vasco Asturiano | 3D force-directed layout + orbit interaction (zoom / drag / rotate) | [vasturiano/3d-force-graph](https://github.com/vasturiano/3d-force-graph) |
 | three-spritetext | 1.10.0 | MIT | © 2018 Vasco Asturiano | 3D node text labels (SpriteText) | [vasturiano/three-spritetext](https://github.com/vasturiano/three-spritetext) |
 | fflate | 0.8.3 | MIT | © 2026 Arjun Barrett | xlsx file preview (zlib inflate, replacing a 400KB-class SheetJS dependency) | [nodeca/fflate](https://github.com/nodeca/fflate) |
+| @web-ppt/core | 0.8.0 | MIT | © 2026 unStone | PPT/PPTX preview (client-side parsing + SVG rendering) | [unStone/web-ppt](https://github.com/unStone/web-ppt) |
 
 <!-- mermaid (12.0.0, MIT, added for 13.21 ) removed in v0.5.0-beta.13.24
 with the DAG/Mermaid merge — same structure as the self-drawn DAG but
@@ -63,9 +64,9 @@ The bundle inlines eight "model-girl" Worker avatar presets (`model-girl-{deepse
 
 ### MIT License
 
-three.js / 3d-force-graph / three-spritetext / fflate are all
+three.js / 3d-force-graph / three-spritetext / fflate / @web-ppt/core are all
 MIT-licensed, with the copyright holders listed in the table above. MIT
-license full text (common to all four components):
+license full text (common to all five components):
 
 ```
 The MIT License (MIT)
