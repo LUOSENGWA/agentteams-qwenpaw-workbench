@@ -10,7 +10,7 @@
 | **AgentTeams 外网入口**（`entry_url_wan`） | 可选（对齐鸿蒙 App A8）：同一部署的外网入口地址；为空=只有内网槽。派生 controller/matrix 列表 = `[内网, 外网]` 非空保序去重。 |
 | **每槽认证方式**（`entry_auth_lan` / `entry_auth_wan`） | 对齐鸿蒙 App A8b：`none`=服务自身认证（默认）/ `basic`=用户名+密码 / `bearer`=API Key；该槽派生条目以 `{url, auth}` 输出，拨号时以该鉴权覆盖 Authorization；秘密只在本机 config（GET 脱敏 `***`）。 |
 | **内外网选择策略**（`address_mode`） | `auto`=自动（健康缓存地址优先）/ `lan`=固定内网（第 0 槽）/ `wan`=固定外网（第 1 槽）；固定档只走对应槽、失败诚实报错不自动切换；槽空回退首个非空。单入口时代同样生效。 |
-| **管理员账号** | L1 管理员账号（通常 `admin`）——**就是 Matrix 账号**（Controller 的 Human L1），不是另建的系统账号。 |
+| **管理员账号** | L1 管理员账号（通常 `admin`）——**就是 Matrix 账号**（Controller 的 Human L1），不是另建的系统账号；L2/L3 账号也能登录（只读）。 |
 | **管理员密码** | 上述账号的密码。密码从不回显：已保存时输入框留空 = 保持不变。 |
 
 ### 保存并验证入口（按钮）
@@ -18,7 +18,8 @@
 1. 保存配置（入口地址 + 管理员账号/密码）；
 2. 插件用该账密在入口执行 Matrix 登录（`POST {入口}/_matrix/client/v3/login`）换取访问 token，token 只落盘在本机插件后端（前端只见脱敏 `***`，永不进浏览器）；
 3. 用 token 调 `GET {入口}/api/v1/me`，确认 `permissionLevel=1` = L1 管理员；
-4. 成功后 Controller 管理面（CRD 管理 / 全量视图 / 日志）、聊天、通知等直接可用——**无需再手工粘贴 Controller token，也无需建立 Higress Console 会话**（单入口部署 Console 不对外）。
+4. 成功后 Controller 管理面（CRD 管理 / 全量视图 / 日志）、网关/模型管理（`/api/v1/gateway`，同一 L1 Matrix token）、聊天、通知等直接可用——**无需再手工粘贴 Controller token，也无需建立 Higress Console 会话**（单入口部署 Console 不对外）。
+5. 设置页在单入口模式下**不再显示**「Higress Console 地址」「② Higress Console 认证」及对应凭据行；`/config/verify-admin` 的 Higress 账密路径也会被拒绝（防止覆盖入口登录账号）。仅旧版 Controller（无 `/me` 或 `/api/v1/gateway`）才需要高级区里的 Controller token / Higress Console 回退凭据。
 
 「测试连接」按钮可用**未保存的草稿值**做同样验证（不落盘），用于先验证再保存。
 
@@ -47,9 +48,9 @@
 | Matrix 地址（内网/外网） | 旧多地址模式：同一 homeserver 的多条访问路径，自动测延迟切最快；每地址可配 Basic/Bearer 覆盖凭据 |
 | Controller 地址（多地址） | 旧多地址模式：Controller API 地址列表（主备/内外网），保存时逐个测延迟 |
 | Controller token | 旧版 Controller（1.2.6）管理面 token；新版 Controller 的 L1 Matrix 账号不需要 |
-| Higress Console 地址/账密 | 旧部署模型管理面（alias/providers 数据源）；单入口部署 Console 不对外，相关页面自动降级 |
+| Higress Console 地址/账密 | **仅旧版 Controller 回退**（无 `/api/v1/gateway`）：现代 Controller 的模型管理面（alias/提供商/路由）走 Controller `/api/v1/gateway/*`，同一 Matrix L1 账号即可；单入口模式下此段与凭据已隐藏 |
 | SGLang 集群负载 | 可选模块（L1 专属，本地 SGLang 推理集群才需要） |
-| 地址模式（auto/lan/wan） | 旧多地址模式的固定档策略（固定内网/固定外网/自动），单入口下无意义 |
+| 地址模式（auto/lan/wan） | 内外网固定档策略（自动/固定内网/固定外网）；单入口双槽与旧多地址列表同用（入口卡片里也有选择器） |
 | Matrix 手工登录 | 按 Matrix 账号密码手工登录（L2 或非单入口场景）；单入口保存时自动完成 |
 
 ## L1 / L2 权限矩阵（完整）
@@ -64,12 +65,12 @@
 | Worker 模型内联编辑 | 限本团队 | ✅ |
 | 频道配置写 / 技能与 MCP 矩阵写 | 限本团队 | ✅ |
 | 集群负载（SGLang/GPU） | ❌ | ✅ |
-| 模型下拉网关 alias（网关面） | ❌ | ✅（旧部署需 Higress Console 会话） |
+| 模型下拉网关 alias（网关面） | ❌ | ✅（现代 Controller 走 `/api/v1/gateway`，同一 Matrix 账号；仅旧版 Controller 需 Higress Console 会话） |
 
 ## 自检与模型网关
 
 - 装完先看 **自检 tab**：L0（后端存活）→ L1（连通性）→ L2（认证与 API）→ L3（房间实测）；单入口下 L1/L2 探测的就是派生后的地址。
-- 单入口部署 Console 不对外 → **模型网关页**（providers/alias 浏览与写操作）自动降级；旧部署仍可在高级区配置 Higress Console 地址/账密恢复该能力。
+- 模型网关页（providers/alias 浏览与写操作）：现代 Controller 走 `/api/v1/gateway`（L1 Matrix token，单入口下即用 Matrix 账号，无需 Higress Console 会话）；仅旧版 Controller（404/405/501 回退）才需要 Higress Console 地址/账密，单入口模式下设置页已隐藏该段。
 - **模型授权探测（诚实降级）**：单 Worker 模型授权信息经 `GET /api/v1/model-access?worker=` 探测；404 时前端 by-design 降级为「无授权信息」（不抛错、UI 不炸）。**2026-12-18 实测**：`origin/main`（`bc66b6bd5`）与集成分支控制器（live r182 `extperm-20261227`）均已注册该端点；经工作台代理返回 200（live QP002/QP003 分别为 709 B / 754 B）。共享模型授权表清单 `GET /api/v1/model-access-tables` 为真实端点（两线控制器均有）。详见 [Controller 版本兼容](./15-controller-compatibility.md)「契约缺口探测」。
 
 ## 凭据安全
