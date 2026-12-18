@@ -50,6 +50,21 @@ def address_url(entry: Any) -> str:
 # 保留读取（config_schema=legacy），迁移后旧字段不硬删（回退/老版本可读）。
 
 
+def is_single_entry(cfg: Any) -> bool:
+    """统一入口形态判定：entry_url 或 entry_url_wan 任一非空。
+
+ 统一入口与旧多地址是二选一的两套登录形态：单入口激活时，旧多地址/
+ 每槽之外的 controller_token、Higress Console 等旧凭据一律忽略（不删除，
+ 清空入口地址后可回退旧模式）。
+ """
+    if not isinstance(cfg, dict):
+        return False
+    return bool(
+        str(cfg.get("entry_url") or "").strip()
+        or str(cfg.get("entry_url_wan") or "").strip()
+    )
+
+
 def normalize_entry_url(raw: Any) -> str:
     """入口地址归一：去首尾空白 + 去尾斜杠（无协议原样保留——保存时统一
  解析协议，与其它地址条目同路径）。"""

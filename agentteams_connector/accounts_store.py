@@ -166,15 +166,25 @@ def listed() -> Dict[str, Any]:
 def remove(account_id: str) -> Dict[str, Any]:
     with _lock:
         store = load_store()
+        if store.get("current") == account_id:
+            # 当前账号不允许直接移除（先切到别的账号）——避免「移除后当前
+            # 配置无主又不知道从哪恢复」。
+            return {
+                "removed": False,
+                "reason": "current",
+                "current": store.get("current") or "",
+            }
         before = len(store["accounts"])
         store["accounts"] = [
             a for a in store["accounts"] if a.get("id") != account_id
         ]
         removed = before - len(store["accounts"])
-        if removed and store.get("current") == account_id:
-            store["current"] = ""
         _save(store)
-    return {"removed": bool(removed), "current": store.get("current") or ""}
+    return {
+        "removed": bool(removed),
+        "reason": "" if removed else "not_found",
+        "current": store.get("current") or "",
+    }
 
 
 def get_account(account_id: str) -> Optional[Dict[str, Any]]:
@@ -197,15 +207,61 @@ def _account_patch(rec: Dict[str, Any]) -> Dict[str, Any]:
 
 
 async def activate(account_id: str) -> Dict[str, Any]:
-    """切换到指定账号：写 config → 自动登录（ensure_admin_session）→ 清缓存。"""
+    """切换到指定账号：先验证登录 → 写 config → 自动登录 → 清缓存。
+
+ 先验证（verify_entry，不落盘）：验证失败不切换、不改 config、不覆盖当前
+ 账号——避免把用户留在「已切到新账号但登录失败」的半坏状态（实测：旧
+ 实现先写 config 再登录失败，界面还显示旧身份 @admin）。
+ """
     rec = get_account(account_id)
     if rec is None:
         raise KeyError(account_id)
-    prev = config_mod.load_config()
-    merged = config_mod.update_config(_account_patch(rec), source="accounts.activate")
     from . import entry_auth  # noqa: PLC0415 - 避免循环导入
 
+    verify = await entry_auth.verify_entry(
+        str(rec.get("entry_url") or ""),
+        str(rec.get("admin_username") or ""),
+        str(rec.get("admin_password") or ""),
+        timeout=8.0,
+        entry_url_wan=str(rec.get("entry_url_wan") or ""),
+        auth_lan=rec.get("entry_auth_lan"),
+        auth_wan=rec.get("entry_auth_wan"),
+        address_mode=str(rec.get("address_mode") or "auto"),
+    )
+    if not verify.get("ok"):
+        return {
+            "ok": False,
+            "switched": False,
+            "current": load_store().get("current") or "",
+            "error": verify.get("error") or "登录验证失败",
+        }
+    prev = config_mod.load_config()
+    merged = config_mod.update_config(_account_patch(rec), source="accounts.activate")
     session = await entry_auth.ensure_admin_session(merged, force=True)
+    if not session.get("ok"):
+        # 极端兜底（验证通过后又失败，例如网络瞬断）：回滚入口/账密字段，
+        # 不把当前账号留在半切状态。
+        try:
+            config_mod.update_config(
+                {
+                    "entry_url": prev.get("entry_url") or "",
+                    "entry_url_wan": prev.get("entry_url_wan") or "",
+                    "entry_auth_lan": prev.get("entry_auth_lan"),
+                    "entry_auth_wan": prev.get("entry_auth_wan"),
+                    "address_mode": prev.get("address_mode") or "auto",
+                    "admin_username": prev.get("admin_username") or "",
+                    "admin_password": prev.get("admin_password") or "",
+                },
+                source="accounts.activate-rollback",
+            )
+        except Exception as exc:  # noqa: BLE001 - 回滚失败仍报告登录失败
+            logger.warning("accounts.activate rollback failed: %s", exc)
+        return {
+            "ok": False,
+            "switched": False,
+            "current": load_store().get("current") or "",
+            "error": session.get("error") or "入口登录失败",
+        }
     merged = config_mod.load_config()
     try:
         from .router import invalidate_data_caches  # noqa: PLC0415
@@ -226,4 +282,50 @@ async def activate(account_id: str) -> Dict[str, Any]:
         store = load_store()
         store["current"] = account_id
         _save(store)
-    return {"ok": bool(session.get("ok")), "current": account_id, "login": session}
+    return {
+        "ok": True,
+        "switched": True,
+        "current": account_id,
+        "login": session,
+    }
+
+
+async def update_account(account_id: str, patch: Dict[str, Any]) -> Dict[str, Any]:
+    """改账号档案（label / 密码）。改密码需先验证新密码可登录。"""
+    rec = get_account(account_id)
+    if rec is None:
+        return {"ok": False, "error": "账号不存在"}
+    new_label: Optional[str] = None
+    if "label" in patch:
+        new_label = str(patch.get("label") or "").strip()
+    new_password: Optional[str] = None
+    if "admin_password" in patch:
+        new_password = str(patch.get("admin_password") or "")
+        if not new_password:
+            return {"ok": False, "error": "密码不能为空"}
+        from . import entry_auth  # noqa: PLC0415
+
+        verify = await entry_auth.verify_entry(
+            str(rec.get("entry_url") or ""),
+            str(rec.get("admin_username") or ""),
+            new_password,
+            timeout=8.0,
+            entry_url_wan=str(rec.get("entry_url_wan") or ""),
+            auth_lan=rec.get("entry_auth_lan"),
+            auth_wan=rec.get("entry_auth_wan"),
+            address_mode=str(rec.get("address_mode") or "auto"),
+        )
+        if not verify.get("ok"):
+            return {"ok": False, "error": verify.get("error") or "登录验证失败"}
+    with _lock:
+        store = load_store()
+        for acc in store["accounts"]:
+            if acc.get("id") != account_id:
+                continue
+            if new_label is not None:
+                acc["label"] = new_label
+            if new_password is not None:
+                acc["admin_password"] = new_password
+            _save(store)
+            return {"ok": True, "account": redact_account(acc)}
+    return {"ok": False, "error": "账号不存在"}

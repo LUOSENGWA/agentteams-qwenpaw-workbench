@@ -183,6 +183,18 @@ def build_config_router() -> APIRouter:
             # effective 补 gateway（固定档同源）。
             "gateway": _pick_address(cfg, "gateway"),
         }
+        # 统一入口模式：旧多地址/凭据（Controller token、Higress Console
+        # 会话/地址）一律忽略——不回给前端、不参与判定（文件里的旧值保留，
+        # 清空入口地址后可回退旧模式）。
+        if config_mod.is_single_entry(cfg):
+            out["controller_token"] = ""
+            out["console_session"] = ""
+            out["gateway_admin_url"] = ""
+            out["gateway_admin_urls"] = []
+            out["controllerTokenSource"] = ""
+            out["effective"]["gateway"] = ""
+            if isinstance(out.get("credential_state"), dict):
+                out["credential_state"]["gateway_admin_urls"] = []
         # 持久化诊断——路径/挂载可见性/
         # 上次写盘时间（帮助定位"设置不落盘"的环境问题）。
         out["configPath"] = str(config_mod._CONFIG_PATH)
@@ -227,11 +239,12 @@ def build_config_router() -> APIRouter:
         cfg = config_mod.load_config()
         matrix = cfg.get("matrix") or {}
         has_matrix = bool(str(matrix.get("access_token") or "").strip())
+        _single = config_mod.is_single_entry(cfg)
         out: Dict[str, Any] = {
             "matrix_token": ("none" if not has_matrix else _sw.auth_status()),
             "console_session": (
                 "none"
-                if not str(cfg.get("console_session") or "").strip()
+                if _single or not str(cfg.get("console_session") or "").strip()
                 # 跨域共享状态，经 router 模块属性访问（勿改回局部绑定）
                 else ("expired" if router_mod._console_session_expired else "active")
             ),
@@ -389,6 +402,19 @@ def build_config_router() -> APIRouter:
                 )
             _pw_patch = str(incoming.get("admin_password") or "").strip()
             _has_saved_pw = bool(str(prev.get("admin_password") or "").strip())
+            _prev_user = str(prev.get("admin_username") or "").strip()
+            if (
+                _prev_user
+                and _entry_user != _prev_user
+                and not (_pw_patch and _pw_patch != "***")
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        f"管理员账号已变更（{_prev_user} → {_entry_user}）："
+                        "已保存的密码属于旧账号，请填写新账号的密码"
+                    ),
+                )
             if not ((_pw_patch and _pw_patch != "***") or _has_saved_pw):
                 raise HTTPException(
                     status_code=400,
@@ -689,10 +715,15 @@ def build_config_router() -> APIRouter:
         )
         sglang_list = _urls(sg_entries)
         # Higress 双地址（传草稿列表则测草稿，否则测已配置）。
-        gw_entries, gateway_infos = await _resolve_address_entries(
-            patch.gateway if patch.gateway else cfg.get("gateway_admin_urls")
-        )
-        gateway_list = _urls(gw_entries)
+        # 统一入口模式：旧 Higress 地址/凭据被忽略（不探测）。
+        if config_mod.is_single_entry(cfg):
+            gw_entries, gateway_infos = [], {}
+            gateway_list = []
+        else:
+            gw_entries, gateway_infos = await _resolve_address_entries(
+                patch.gateway if patch.gateway else cfg.get("gateway_admin_urls")
+            )
+            gateway_list = _urls(gw_entries)
         # 草稿凭据随测——条目级 auth 图（未保存也能验）。
         # 键用**解析后**的 URL（探测句柄同源），否则无协议条目的凭据查不到。
         auth_maps = {
@@ -702,7 +733,11 @@ def build_config_router() -> APIRouter:
             # Higress 覆盖凭据（同口径）。
             "gateway": config_mod.build_auth_map(gw_entries),
         }
-        token = (cfg.get("controller_token") or "").strip()
+        # 统一入口模式：Controller 探测用 Matrix token（旧 token 已忽略）。
+        if config_mod.is_single_entry(cfg):
+            token = str((cfg.get("matrix") or {}).get("access_token") or "").strip()
+        else:
+            token = (cfg.get("controller_token") or "").strip()
 
         prev = {
             "matrix": _pick_address(cfg, "matrix"),
@@ -855,13 +890,24 @@ def build_config_router() -> APIRouter:
         # 统一入口（D41）模式：登录 = 入口地址 + 一个 Matrix 账号/密码。
         # 网关/模型管理（alias/提供商/路由）现代 Controller 已提供
         # /api/v1/gateway（Bearer=Matrix L1 token）；Higress Console 地址/账号
-        # 密码是旧版 Controller（无该端点）回退才需要的遗留凭据。单入口模式下
-        # 不允许再用「Higress 账号+密码」验证路径，避免它把 admin_username/
-        # admin_password（= 入口 Matrix 登录账号）覆写成 Console 账号。
+        # 密码与 Controller token 都是旧多地址形态的遗留凭据。两种登录方式是
+        # 二选一：单入口模式下这一验证端点整体关闭（不再回退旧凭据），避免
+        # 旧路径把 admin_username/admin_password（= 入口 Matrix 登录账号）
+        # 覆写成 Console 账号。
         _entry_single = bool(
             str(cfg.get("entry_url") or "").strip()
             or str(cfg.get("entry_url_wan") or "").strip()
         )
+        if _entry_single:
+            return {
+                "ok": False,
+                "mode": "entry",
+                "error": (
+                    "统一入口模式：旧多地址登录方式（Higress Console 账号 / Controller "
+                    "token）已忽略。请直接在「AgentTeams 单一入口」用 Matrix 账号+密码登录"
+                    "（Controller 管理面与网关/模型管理都用该 Matrix 账号凭据）。"
+                ),
+            }
 
         username = (body.admin_username or "").strip()
         password = (body.admin_password or "").strip()
@@ -1136,19 +1182,28 @@ def build_config_router() -> APIRouter:
             raise HTTPException(status_code=400, detail="请求体不是合法 JSON")
         if not isinstance(body, dict):
             raise HTTPException(status_code=400, detail="请求体必须是 JSON 对象")
-        lan = config_mod.normalize_entry_url(body.get("entry_url"))
-        wan = config_mod.normalize_entry_url(body.get("entry_url_wan"))
+        cfg_now = await asyncio.to_thread(config_mod.load_config)
+
+        def _pick(name: str) -> Any:
+            # 缺键=用当前配置的服务器槽（在「当前服务器」上加账号只需账密）；
+            # 显式给出（含空串/None）=新服务器草稿值，不回落。
+            if name in body:
+                return body.get(name)
+            return cfg_now.get(name)
+
+        lan = config_mod.normalize_entry_url(_pick("entry_url"))
+        wan = config_mod.normalize_entry_url(_pick("entry_url_wan"))
         username = str(body.get("admin_username") or "").strip()
         password = str(body.get("admin_password") or "")
         if not (lan or wan):
             raise HTTPException(status_code=400, detail="账号必须填写内网或外网入口地址")
         if not username or not password:
             raise HTTPException(status_code=400, detail="账号必须填写管理员账号和密码")
-        mode = str(body.get("address_mode") or "auto")
+        mode = str(_pick("address_mode") or "auto")
         if mode not in ("auto", "lan", "wan"):
             mode = "auto"
-        auth_lan = config_mod.normalize_entry_auth(body.get("entry_auth_lan"))
-        auth_wan = config_mod.normalize_entry_auth(body.get("entry_auth_wan"))
+        auth_lan = config_mod.normalize_entry_auth(_pick("entry_auth_lan"))
+        auth_wan = config_mod.normalize_entry_auth(_pick("entry_auth_wan"))
         result = await entry_auth.verify_entry(
             lan,
             username,
@@ -1174,7 +1229,7 @@ def build_config_router() -> APIRouter:
                 "admin_username": username,
                 "admin_password": password,
             },
-            label=str(body.get("label") or ""),
+            label=str(body.get("label") or "").strip(),
         )
         if body.get("activate") and rec_id:
             await accounts_store.activate(rec_id)
@@ -1191,6 +1246,21 @@ def build_config_router() -> APIRouter:
             res = await accounts_store.activate(account_id)
         except KeyError:
             raise HTTPException(status_code=404, detail="账号不存在")
+        res["accounts"] = accounts_store.listed()
+        return res
+
+    @router.patch("/accounts/{account_id}")
+    async def update_account(account_id: str, request: Request) -> Dict[str, Any]:
+        """改账号档案（label / 密码）。改密码前先验证新密码可登录。"""
+        from .. import accounts_store  # noqa: PLC0415
+
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(status_code=400, detail="请求体不是合法 JSON")
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=400, detail="请求体必须是 JSON 对象")
+        res = await accounts_store.update_account(account_id, body)
         res["accounts"] = accounts_store.listed()
         return res
 

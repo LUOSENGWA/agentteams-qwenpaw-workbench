@@ -19,6 +19,7 @@ import {
   addWorkbenchAccount,
   activateWorkbenchAccount,
   deleteWorkbenchAccount,
+  updateWorkbenchAccount,
 } from "../api";
 import type {
   AddressEntry,
@@ -112,6 +113,12 @@ export function useSettingsTabCore({
   const [accWan, setAccWan] = React.useState("");
   const [accUser, setAccUser] = React.useState("");
   const [accPass, setAccPass] = React.useState("");
+  const [accountsError, setAccountsError] = React.useState("");
+  // 添加账号的服务器选择：默认=当前服务器（只需账密）；其他=自定义入口双槽。
+  const [accUseCustomServer, setAccUseCustomServer] = React.useState(false);
+  const [accMode, setAccMode] = React.useState<"auto" | "lan" | "wan">("auto");
+  const [accountEditId, setAccountEditId] = React.useState("");
+  const [accountEditLabel, setAccountEditLabel] = React.useState("");
   const [entryTesting, setEntryTesting] = React.useState(false);
   const [entryResult, setEntryResult] = React.useState<VerifyEntryResult | null>(
     null,
@@ -140,6 +147,8 @@ export function useSettingsTabCore({
       "matrix:1": EMPTY_ADDR_AUTH,
       "entry:0": EMPTY_ADDR_AUTH,
       "entry:1": EMPTY_ADDR_AUTH,
+      "accserver:0": EMPTY_ADDR_AUTH,
+      "accserver:1": EMPTY_ADDR_AUTH,
       "controller:0": EMPTY_ADDR_AUTH,
       "controller:1": EMPTY_ADDR_AUTH,
       "sglang:0": EMPTY_ADDR_AUTH,
@@ -572,7 +581,13 @@ export function useSettingsTabCore({
         entryWan: entryAddressWan,
         username: adminUsername,
         password: adminPassword,
-        hasSavedPassword: Boolean(config?.admin_password),
+        // 已存密码只属于「同一个已存账号」——改了账号名还留空=沿用旧账号
+        // 密码（实测：改成 luo 登录失败，报管理员账号或密码不正确）。
+        hasSavedPassword:
+          Boolean(config?.admin_password) &&
+          Boolean(String(config?.admin_username || "").trim()) &&
+          String(config?.admin_username || "").trim() ===
+            adminUsername.trim(),
       });
       if (draftErr) {
         message.warning(tr(draftErr));
@@ -718,6 +733,9 @@ export function useSettingsTabCore({
       // 密码不回显：保存成功后清空输入框（空=留空保持不变）。
       setAdminPassword("");
       onConfigChange();
+      // 账号档案随配置同步（PUT /config 已 upsert_current）→ 刷新列表，
+      // 否则「账号与服务器」摘要/当前标记还是保存前的旧 id。
+      void loadAccounts();
       // 保存后立即连通性测试——用户当场看到两条路径的延迟与状态。
       // 草稿凭据随测（未保存也能当场验证公网门）。
       // gateway=Higress 探测（诊断面）。
@@ -842,7 +860,10 @@ export function useSettingsTabCore({
       entryWan: entryAddressWan,
       username: adminUsername,
       password: adminPassword,
-      hasSavedPassword: Boolean(config?.admin_password),
+      hasSavedPassword:
+        Boolean(config?.admin_password) &&
+        Boolean(String(config?.admin_username || "").trim()) &&
+        String(config?.admin_username || "").trim() === adminUsername.trim(),
     });
     if (draftErr) {
       message.warning(tr(draftErr));
@@ -907,27 +928,29 @@ export function useSettingsTabCore({
 
   React.useEffect(() => {
     void loadAccounts();
-  }, [loadAccounts, accountsOpen]);
+  }, [loadAccounts, accountsOpen, config?.config_rev]);
 
   const doSwitchAccount = React.useCallback(
     async (id: string) => {
       if (!id || accountBusy) return;
       setAccountBusy(id);
+      setAccountsError("");
       try {
         const res = await activateWorkbenchAccount(id);
         await loadAccounts();
-        onConfigChange();
-        if (res.login && res.login.ok === false) {
-          message.warning(
-            tr("账号已切换，但入口登录失败：{err}", {
-              err: String(res.login.error || ""),
-            }),
-          );
-        } else {
-          message.success(tr("已切换账号"));
+        if (res.switched === false || res.ok === false) {
+          // 先验证后切换：验证失败时 config 未变、当前账号不变。
+          const err = String(res.error || tr("切换失败"));
+          setAccountsError(err);
+          message.error(err);
+          return;
         }
+        onConfigChange();
+        message.success(tr("已切换账号"));
       } catch (e) {
-        message.error(e instanceof Error ? e.message : String(e));
+        const err = e instanceof Error ? e.message : String(e);
+        setAccountsError(err);
+        message.error(err);
       } finally {
         setAccountBusy("");
       }
@@ -939,9 +962,16 @@ export function useSettingsTabCore({
     async (id: string) => {
       if (!id || accountBusy) return;
       setAccountBusy(id);
+      setAccountsError("");
       try {
-        await deleteWorkbenchAccount(id);
+        const res = await deleteWorkbenchAccount(id);
         await loadAccounts();
+        if (res.removed === false) {
+          const err = tr("当前账号不能移除，请先切换到其他账号");
+          setAccountsError(err);
+          message.warning(err);
+          return;
+        }
         message.success(tr("账号已移除"));
       } catch (e) {
         message.error(e instanceof Error ? e.message : String(e));
@@ -952,41 +982,101 @@ export function useSettingsTabCore({
     [accountBusy, loadAccounts, tr],
   );
 
+  const beginEditAccount = React.useCallback(
+    (id: string, label: string) => {
+      setAccountsError("");
+      setAccountEditId(id);
+      setAccountEditLabel(label);
+    },
+    [],
+  );
+
+  const doRenameAccount = React.useCallback(
+    async (id: string) => {
+      if (!id || accountBusy) return;
+      setAccountBusy(id);
+      setAccountsError("");
+      try {
+        const res = await updateWorkbenchAccount(id, { label: accountEditLabel.trim() });
+        setAccountEditId("");
+        await loadAccounts();
+        if (res.ok === false) {
+          message.error(String(res.error || tr("改名失败")));
+          return;
+        }
+        message.success(tr("账号名称已更新"));
+      } catch (e) {
+        message.error(e instanceof Error ? e.message : String(e));
+      } finally {
+        setAccountBusy("");
+      }
+    },
+    [accountBusy, accountEditLabel, loadAccounts, tr],
+  );
+
   const doAddAccount = React.useCallback(async () => {
     const lan = normalizeHttpUrl(accLan);
     const wan = normalizeHttpUrl(accWan);
-    if (!lan && !wan) {
-      message.warning(tr("请填写入口地址（内网或外网至少一个）"));
+    if (accUseCustomServer && !lan && !wan) {
+      const err = tr("请填写入口地址（内网或外网至少一个）");
+      setAccountsError(err);
+      message.warning(err);
       return;
     }
     if (!accUser.trim() || !accPass.trim()) {
-      message.warning(tr("请填写管理员账号和密码"));
+      const err = tr("请填写管理员账号和密码");
+      setAccountsError(err);
+      message.warning(err);
       return;
     }
     setAccountBusy("add");
+    setAccountsError("");
     try {
-      await addWorkbenchAccount({
+      const body: Parameters<typeof addWorkbenchAccount>[0] = {
         label: accLabel.trim(),
-        entry_url: lan,
-        entry_url_wan: wan,
         admin_username: accUser.trim(),
         admin_password: accPass.trim(),
         activate: true,
-      });
+      };
+      if (accUseCustomServer) {
+        // 自定义服务器：带入口双槽 + 地址模式 + 每槽鉴权。
+        body.entry_url = lan;
+        body.entry_url_wan = wan;
+        body.address_mode = accMode;
+        body.entry_auth_lan = buildEntryAuth(addrAuth["accserver:0"]);
+        body.entry_auth_wan = buildEntryAuth(addrAuth["accserver:1"]);
+      }
+      await addWorkbenchAccount(body);
       setAccLabel("");
       setAccLan("");
       setAccWan("");
       setAccUser("");
       setAccPass("");
+      setAccUseCustomServer(false);
       await loadAccounts();
       onConfigChange();
       message.success(tr("账号已添加并切换"));
     } catch (e) {
-      message.error(e instanceof Error ? e.message : String(e));
+      // 后端验证失败的具体原因（网关认证被拒/账号密码不对）就地显形。
+      const err = e instanceof Error ? e.message : String(e);
+      setAccountsError(err);
+      message.error(err);
     } finally {
       setAccountBusy("");
     }
-  }, [accLabel, accLan, accWan, accUser, accPass, loadAccounts, onConfigChange, tr]);
+  }, [
+    accLabel,
+    accLan,
+    accWan,
+    accUser,
+    accPass,
+    accUseCustomServer,
+    accMode,
+    addrAuth,
+    loadAccounts,
+    onConfigChange,
+    tr,
+  ]);
 
   // 地址模式变更即落盘（auto/lan/wan 对统一入口双槽与旧多地址列表同时生效）。
   const changeAddressMode = React.useCallback(
@@ -1091,6 +1181,18 @@ export function useSettingsTabCore({
     setAccUser,
     accPass,
     setAccPass,
+    accountsError,
+    setAccountsError,
+    accUseCustomServer,
+    setAccUseCustomServer,
+    accMode,
+    setAccMode,
+    accountEditId,
+    accountEditLabel,
+    setAccountEditLabel,
+    beginEditAccount,
+    doRenameAccount,
+    setAccountEditId,
     doSwitchAccount,
     doDeleteAccount,
     doAddAccount,
