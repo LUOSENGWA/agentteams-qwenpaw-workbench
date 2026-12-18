@@ -16,7 +16,7 @@ import { isToolMessage } from "../components/RoomChatShared";
 import type {
   RunBlock,
   RunBlockConfirmation,
-  RunBlockError,
+  RunEndingBlock,
   RunBlockToolCall,
 } from "../api";
 
@@ -234,8 +234,8 @@ export interface SplitTurn {
   answers: ChatMessage[];
   /** confirmation 块（只读审批卡片，不折进过程条；按 Matrix 回复审批）。 */
   confirmations: RunBlockConfirmation[];
-  /** error 块（run 结束哨兵，一行状态条）。 */
-  errors: RunBlockError[];
+  /** error / end 块（run 结束哨兵，一行状态条）。 */
+  errors: RunEndingBlock[];
 }
 
 /** 块内参数/结果 → JSON 文本（字符串原样；不可序列化退 String）。 */
@@ -310,7 +310,7 @@ export function splitTurn(
   const answers: ChatMessage[] = [];
   const calls: ToolCall[] = [];
   const confirmations: RunBlockConfirmation[] = [];
-  const errors: RunBlockError[] = [];
+  const errors: RunEndingBlock[] = [];
   for (const msg of turn.messages) {
     const blocks = msg.runBlocks;
     if (blocks && blocks.length > 0) {
@@ -332,6 +332,11 @@ export function splitTurn(
         } else if (block.type === "confirmation") {
           confirmations.push(block);
         } else if (block.type === "error") {
+          errors.push(block);
+        } else if (
+          block.type === "end" &&
+          (block.kind === "failed" || block.kind === "cancelled")
+        ) {
           errors.push(block);
         }
       }

@@ -1,3 +1,9 @@
+## 0.5.2-beta9.380 (2026-12-18): Typed run-ending dedupe + live task-room member refresh
+
+- Dashboard #388 alignment: runtime blocks now accept typed `end` (`completed`/`quiet`/`failed`/`cancelled`). `completed`/`quiet` no longer fall back to body text or create duplicate ending bubbles; `failed`/`cancelled` use the existing run-ending bar. Legacy `error` still accepts only `cancelled`/`failed`/`quiet`, with `message` and nested payload titles supported.
+- Dashboard #399 alignment: when SSE `room_list_update` reports a changed `member_count`, fetch `/matrix/rooms/{id}/info` with a forced refresh and update member maps in both the room list and the active room. A per-room request sequence drops stale responses during room switches. Member rows, @ mentions, and context usage see new workers immediately.
+- Tests: tsc; `node --test tests/*.test.mts` 263/263; `chat-run-blocks.vitest.test.ts` 22/22; default vitest gate; i18n `DICT=4321 missing=0 duplicate=0`; vite build; new `room-membership.test.mts` 3 cases.
+
 ## 0.5.2-beta9.379 (2026-12-18): Home identity line follows the resolved Controller permission level
 
 - The home identity line now follows the resolved Controller level (L1 full / L2 authorized scope) instead of inferring it solely from whether `controller_token` is configured. A Matrix L1 admin (e.g. QP002) now shows "Controller L1 full"; L2 keeps "Controller L2 (authorized scope)".

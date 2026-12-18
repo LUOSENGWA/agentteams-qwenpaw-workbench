@@ -424,6 +424,7 @@ export interface RoomInfo {
  * 成功后 invalidateTags(["rooms"]) 覆盖）。 */
 export function fetchRoomInfo(
   roomId: string,
+  force = false,
 ): Promise<RoomInfo> {
   return cachedRequest(
     `room-info:${roomId}`,
@@ -432,7 +433,7 @@ export function fetchRoomInfo(
       requestJson(
         `/agentteams-proxy/matrix/rooms/${encodeURIComponent(roomId)}/info`,
       ) as Promise<RoomInfo>,
-    { tags: ["rooms"] },
+    { tags: ["rooms"], force },
   );
 }
 

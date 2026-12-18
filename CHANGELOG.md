@@ -1,3 +1,9 @@
+## 0.5.2-beta9.380（2026-12-18）：typed run ending 去重 + 任务房成员实时刷新
+
+- 对齐 Dashboard #388：运行时块新增 `end`（`completed`/`quiet`/`failed`/`cancelled`）；`completed`/`quiet` 不再回落正文，也不生成重复结束气泡；`failed`/`cancelled` 走现有运行结束条。旧 `error` 仍只接受 `cancelled`/`failed`/`quiet`，并兼容 `message` 与嵌套 payload 标题。
+- 对齐 Dashboard #399：SSE `room_list_update` 检测到 `member_count` 变化时，按需强制重取 `/matrix/rooms/{id}/info`，同步房间列表与当前 `activeRoom` 的成员表；切换房间时用房间级请求序号丢弃过期响应。成员条、@ 提及和上下文用量即时看到新 Worker。
+- 测试：tsc；`node --test tests/*.test.mts` 263/263；`chat-run-blocks.vitest.test.ts` 22/22；默认 vitest 门；i18n `DICT=4321 缺=0 重=0`；vite build；新增 `room-membership.test.mts` 3 项。
+
 ## 0.5.2-beta9.379（2026-12-18）：首页身份行按真实 Controller 认证级别显示
 
 - 首页身份行改为使用已解析的 Controller 权限级别（L1 全量 / L2 授权范围），不再只根据是否配置 `controller_token` 推断；Matrix L1 管理员（如 QP002）显示「Controller L1 全量」，L2 保持「Controller L2 授权范围」。

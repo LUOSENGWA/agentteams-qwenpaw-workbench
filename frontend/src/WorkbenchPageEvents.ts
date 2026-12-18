@@ -4,10 +4,15 @@
 
 import {
   appendCachedMessage,
+  fetchRoomInfo,
   type RoomMessage,
   type TeamRoom,
 } from "./api";
 import { mergeForward } from "./roomHistory";
+import {
+  mergeRoomMembers,
+  roomIdsWithMemberCountChange,
+} from "./lib/roomMembership";
 import {
   CHAT_CACHE_DEFAULT_ACCOUNT,
   putMessages as putCachedMessages,
@@ -29,6 +34,8 @@ export interface WorkbenchPageEventsCtx {
   refreshRooms: (silent?: boolean, force?: boolean) => Promise<void>;
   refreshWorkflow: (silent?: boolean) => Promise<void>;
   setRooms: React.Dispatch<React.SetStateAction<TeamRoom[]>>;
+  setActiveRoom: React.Dispatch<React.SetStateAction<TeamRoom | null>>;
+  rooms: TeamRoom[];
   messagesRef: React.MutableRefObject<RoomMessage[]>;
   setMessages: React.Dispatch<React.SetStateAction<RoomMessage[]>>;
   /** 当前 Matrix 账号（config.matrix.user_id）——本地消息缓存的账号键。 */
@@ -36,7 +43,7 @@ export interface WorkbenchPageEventsCtx {
 }
 
 export function useWorkbenchEvents(ctx: WorkbenchPageEventsCtx) {
-  const { tab, activeRoom, pollMessages, markCurrentRead, refreshRooms, refreshWorkflow, setRooms, messagesRef, setMessages, matrixUserId } = ctx;
+  const { tab, activeRoom, pollMessages, markCurrentRead, refreshRooms, refreshWorkflow, setRooms, setActiveRoom, rooms, messagesRef, setMessages, matrixUserId } = ctx;
   const cacheAccount = matrixUserId || CHAT_CACHE_DEFAULT_ACCOUNT;
   // SSE effect deps=[] 一次连接 → 账号走 ref（登录/切账号后即取最新）。
   const cacheAccountRef = React.useRef(cacheAccount);
@@ -134,6 +141,16 @@ export function useWorkbenchEvents(ctx: WorkbenchPageEventsCtx) {
   React.useEffect(() => {
     activeRoomRef.current = activeRoom;
   }, [activeRoom]);
+  const roomsRef = React.useRef<TeamRoom[]>([]);
+  React.useEffect(() => {
+    roomsRef.current = rooms;
+  }, [rooms]);
+  const setActiveRoomRef = React.useRef(setActiveRoom);
+  React.useEffect(() => {
+    setActiveRoomRef.current = setActiveRoom;
+  }, [setActiveRoom]);
+  // 房间级序号：同一房间连续成员变化时，较晚的请求结果才允许落盘。
+  const roomMembershipSeqRef = React.useRef(new Map<string, number>());
   const pollMessagesRef = React.useRef<() => Promise<void>>(async () => {});
   React.useEffect(() => {
     pollMessagesRef.current = pollMessages;
@@ -216,6 +233,37 @@ export function useWorkbenchEvents(ctx: WorkbenchPageEventsCtx) {
     let closed = false;
     let retryDelay = 1000;
     let lastDownSince = 0; // (S1-1)：最近一次断连开始时刻（0=当前连着）
+
+    // Worker 加入/离开房间后，SSE 房间元数据只会带新的 member_count。
+    // 需要时再取一次房间信息，把成员表同步到列表与当前房间（@提及/上下文
+    // 用量依赖 members），同时按房间序号丢弃过期响应。
+    const refreshRoomMembers = (roomIds: string[]) => {
+      for (const roomId of roomIds) {
+        const seq = (roomMembershipSeqRef.current.get(roomId) ?? 0) + 1;
+        roomMembershipSeqRef.current.set(roomId, seq);
+        void fetchRoomInfo(roomId, true)
+          .then((info) => {
+            if (closed || roomMembershipSeqRef.current.get(roomId) !== seq) {
+              return;
+            }
+            setRooms((prev) =>
+              prev.map((room) =>
+                room.room_id === roomId
+                  ? mergeRoomMembers(room, info)
+                  : room,
+              ),
+            );
+            setActiveRoomRef.current((current) =>
+              current && current.room_id === roomId
+                ? mergeRoomMembers(current, info)
+                : current,
+            );
+          })
+          .catch(() => {
+            /* 成员刷新失败不阻塞房间列表；后续同步/重连会再补齐 */
+          });
+      }
+    };
 
     const bootFallback = () => {
       if (!fallback) {
@@ -377,6 +425,10 @@ export function useWorkbenchEvents(ctx: WorkbenchPageEventsCtx) {
                   Partial<TeamRoom> & { room_id: string; new?: boolean }
                 >;
                 const left: string[] = (data as { left?: string[] }).left || [];
+                const memberChanged = roomIdsWithMemberCountChange(
+                  roomsRef.current,
+                  upd,
+                ).filter((roomId) => !left.includes(roomId));
                 setRooms((prev) => {
                   let next = left.length
                     ? prev.filter((r) => !left.includes(r.room_id))
@@ -431,6 +483,9 @@ export function useWorkbenchEvents(ctx: WorkbenchPageEventsCtx) {
                   }
                   return next;
                 });
+                if (memberChanged.length > 0) {
+                  refreshRoomMembers(memberChanged);
+                }
               } else if (data.type === "room_message") {
                 // P6：/sync 事件驱动消息刷新（IM 式主路；RoomChat 12s 轮询
                 // 降为断连兜底）。当前房间 → 立即拉新（内容源=拉取，附件/

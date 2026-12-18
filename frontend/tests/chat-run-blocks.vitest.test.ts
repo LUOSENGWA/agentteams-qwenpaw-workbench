@@ -107,6 +107,27 @@ describe("parseRunBlocks v1（严格归一化）", () => {
     ]);
   });
 
+  it("两类结束块：end 接受四类 kind，error 保持旧三类", () => {
+    const kinds = ["completed", "quiet", "failed", "cancelled"];
+    const blocks = parseRunBlocks(
+      envelope(
+        [
+          ...kinds.map((kind) => ({ type: "end", kind, title: kind })),
+          { type: "end", payload: { kind: "completed", title: "嵌套完成" } },
+          { type: "end", kind: "unknown", title: "非法结束" },
+          { type: "error", kind: "completed", title: "旧 error 不接受 completed" },
+          { type: "error", kind: "failed", message: "旧 message 标题" },
+        ],
+        "1",
+      ),
+    );
+    expect(blocks).toEqual([
+      ...kinds.map((kind) => ({ type: "end", kind, title: kind })),
+      { type: "end", kind: "completed", title: "嵌套完成" },
+      { type: "error", kind: "failed", title: "旧 message 标题" },
+    ]);
+  });
+
   it("必填字段缺失/非法的块跳过（不修复）", () => {
     const blocks = parseRunBlocks(
       envelope([
@@ -247,6 +268,31 @@ describe("splitTurn 消费结构化块", () => {
   it("有 text 块时不再用原 body（不重复）", () => {
     const split = splitTurn(turnOf([msg]));
     expect(split.answers.every((m) => !m.body.includes("审计用正文"))).toBe(true);
+  });
+
+  it("end completed/quiet 不产生答案或状态条；failed/cancelled 进状态条", () => {
+    const ending = (kind: string, text?: string): ChatMessage => ({
+      id: `end-${kind}`,
+      sender: WORKER,
+      ts: T0,
+      body: "不应回退的正文",
+      runBlocks: [
+        ...(text ? [{ type: "text" as const, text }] : []),
+        { type: "end", kind, title: `${kind} title` },
+      ] as RunBlock[],
+    });
+    for (const kind of ["completed", "quiet"]) {
+      const split = splitTurn(turnOf([ending(kind)]));
+      expect(split.answers).toEqual([]);
+      expect(split.errors).toEqual([]);
+    }
+    for (const kind of ["failed", "cancelled"]) {
+      const split = splitTurn(turnOf([ending(kind)]));
+      expect(split.answers).toEqual([]);
+      expect(split.errors.map((e) => e.kind)).toEqual([kind]);
+    }
+    const withReply = splitTurn(turnOf([ending("completed", "块里的答复")]));
+    expect(withReply.answers.map((m) => m.body)).toEqual(["块里的答复"]);
   });
 
   it("tool_call 状态映射：pending/running → call，failed → fail", () => {
@@ -486,6 +532,33 @@ function count(html: string, needle: string): number {
 }
 
 describe("结构化块渲染", () => {
+  it("end completed/quiet 不回落正文，也不渲染结束条", () => {
+    for (const kind of ["completed", "quiet"]) {
+      const html = render([
+        roomMsg(`e-${kind}`, WORKER, T0, "不应重复的正文", {
+          runBlocks: [{ type: "end", kind, title: "结束标题" }],
+        }),
+      ]);
+      expect(html).not.toContain("不应重复的正文");
+      expect(html).not.toContain("结束标题");
+    }
+  });
+
+  it("end failed/cancelled 走现有结束条", () => {
+    for (const kind of ["failed", "cancelled"]) {
+      const html = render([
+        roomMsg(`e-${kind}`, WORKER, T0, "答案", {
+          runBlocks: [
+            { type: "text", text: "答案" },
+            { type: "end", kind, title: "结束标题" },
+          ],
+        }),
+      ]);
+      expect(html).toContain(kind === "failed" ? "运行失败" : "已取消");
+      expect(html).toContain("结束标题");
+    }
+  });
+
   it("text 块替代 body：块文本渲染、原正文不渲染", () => {
     const html = render([
       roomMsg("b1", WORKER, T0, "审计用正文", {

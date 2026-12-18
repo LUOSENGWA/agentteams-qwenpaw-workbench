@@ -4,7 +4,7 @@
 // 单一实现：RoomChatMessageRow（组首行）与 RoomChatMessages（turn 级
 // header，过程条之上）共用同一个 TurnHeader——不复制两份头像逻辑。
 import type * as ReactNS from "react";
-import type { RoomMessage, RunBlockConfirmation, RunBlockError, TeamRoom } from "../api";
+import type { RoomMessage, RunBlockConfirmation, RunEndingBlock, TeamRoom } from "../api";
 import { type WorkerSessionState } from "../workerSessionState";
 import { WbTooltip } from "./WbTooltip";
 import { PRIMARY, senderShortName, formatTime, dateLabel } from "./RoomChatShared";
@@ -530,19 +530,20 @@ export function RunConfirmationCard({
   );
 }
 
-const RUN_ERROR_LABEL: Record<RunBlockError["kind"], string> = {
+const RUN_END_LABEL: Record<RunEndingBlock["kind"], string> = {
+  completed: "已完成",
   cancelled: "已取消",
   failed: "运行失败",
   quiet: "静默结束",
 };
 
-/** run 结束哨兵（error 块）：一行状态条，不折进思考过程。 */
+/** run 结束哨兵（failed/cancelled 的 error/end 块）：一行状态条，不折进思考过程。 */
 export function RunErrorBar({
   block,
   t,
   tr,
 }: {
-  block: RunBlockError;
+  block: RunEndingBlock;
   t: ThemeColors;
   tr: (text: string, vars?: Record<string, string | number>) => string;
 }) {
@@ -562,7 +563,7 @@ export function RunErrorBar({
         <WarnIcon size={13} />
       </span>
       <span style={{ fontWeight: 600, flexShrink: 0 }}>
-        {tr(RUN_ERROR_LABEL[block.kind])}
+        {tr(RUN_END_LABEL[block.kind])}
       </span>
       <span style={{ color: t.textSecondary, wordBreak: "break-word" }}>
         {block.title}
