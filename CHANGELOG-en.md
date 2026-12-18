@@ -1,3 +1,8 @@
+## 0.5.2-beta9.344 (2026-12-18): task review lookup in the secretary task tool
+
+- `agentteams_qwenpaw_workbench_tasks` adds `action=reviews` (requires task_id, read-only): reads controller `GET /api/v1/tasks/{id}/reviews` and shows review verdict/reviewer/note/review_id/time; default 10, max 50.
+- Handles both controller response shapes (`{review: {...}}` and `{reviews: [...]}`); returns "暂无评审记录" when none. Read-only; permissions/action set unchanged; formatter unit test added.
+
 ## 0.5.2-beta9.343 (2026-12-18): status filter for the task list
 
 - `agentteams_qwenpaw_workbench_tasks` `action=list` adds an optional `status` parameter (for example `in_progress`, `submitted` or `completed`); it only filters the list returned by the tool — controller permissions and the fetched set are unchanged, and omitting it keeps the previous behaviour.

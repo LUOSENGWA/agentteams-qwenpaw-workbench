@@ -1,3 +1,8 @@
+## 0.5.2-beta9.344（2026-12-18）：秘书任务工具支持查看评审
+
+- `agentteams_qwenpaw_workbench_tasks` 新增 `action=reviews`（task_id 必填，只读）：读取 controller `GET /api/v1/tasks/{id}/reviews`，展示评审 verdict/reviewer/note/review_id/时间；默认 10 条、上限 50。
+- 支持 controller 的 `{review: {...}}` 单条与 `{reviews: [...]}` 列表两种响应形状；无记录返回“暂无评审记录”。仅读取，不改权限/动作集合；补格式化单元测试。
+
 ## 0.5.2-beta9.343（2026-12-18）：任务列表支持状态过滤
 
 - `agentteams_qwenpaw_workbench_tasks` 的 `action=list` 新增可选 `status` 参数（如 `in_progress`、`submitted`、`completed`）；只过滤工具返回的任务列表，controller 权限/返回集合不变，不传时行为不变。

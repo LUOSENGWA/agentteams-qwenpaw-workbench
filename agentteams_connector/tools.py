@@ -468,9 +468,10 @@ async def agentteams_qwenpaw_workbench_knowledge(
 
 _TASKS_TOOL_USAGE = (
     "用法：action=list（默认，列出分配给当前绑定 Agent 的任务）；"
-    "action=get|claim|progress|submit|artifacts|timeline|artifact_register 需要 task_id；"
+    "action=get|claim|progress|submit|artifacts|timeline|artifact_register|reviews 需要 task_id；"
     "progress 可带 notes；submit 可带 summary/result_status；artifacts 只读列出任务产物；"
-    "timeline 只读最近任务事件；artifact_register 登记任务产物引用；"
+    "timeline 只读最近任务事件；reviews 只读任务评审记录（verdict/reviewer/note）；"
+    "artifact_register 登记任务产物引用；"
     "list 可带 status（如 in_progress/submitted/completed）按状态过滤"
     "（需要 artifact_name/artifact_key/artifact_sha256，可带 artifact_size）。"
 )
@@ -552,6 +553,38 @@ def _format_task_timeline(
         lines.append(line)
     if len(events) > limit:
         lines.append(f"…另有 {len(events) - limit} 条历史事件")
+    return "\n".join(lines)
+
+
+def _format_task_reviews(
+    data: Any, task_id: str, ctx: dict[str, str], limit: int = 10
+) -> str:
+    reviews: List[Dict[str, Any]] = []
+    if isinstance(data, dict):
+        single = data.get("review")
+        if isinstance(single, dict):
+            reviews = [single]
+        items = data.get("reviews")
+        if isinstance(items, list):
+            reviews = [r for r in items if isinstance(r, dict)] or reviews
+    header = f"AgentTeams 任务评审 {task_id}{_actor_label(ctx)}"
+    if not reviews:
+        return header + "\n（暂无评审记录）"
+    lines = [header + f"（{min(len(reviews), limit)} 条）"]
+    for review in reviews[:limit]:
+        verdict = review.get("verdict") or review.get("Verdict") or "?"
+        reviewer = review.get("reviewer") or review.get("Reviewer") or "?"
+        review_id = review.get("review_id") or review.get("ReviewID") or review.get("id") or "?"
+        created = str(review.get("created_at") or review.get("CreatedAt") or "")[:19]
+        note = str(review.get("note") or review.get("Note") or "").replace("\n", " ").strip()
+        line = f"- {review_id} [{verdict}] {reviewer}"
+        if created:
+            line += f" at {created}"
+        if note:
+            line += f"：{note[:300]}"
+        lines.append(line)
+    if len(reviews) > limit:
+        lines.append(f"…另有 {len(reviews) - limit} 条评审记录")
     return "\n".join(lines)
 
 
@@ -639,7 +672,7 @@ async def agentteams_qwenpaw_workbench_tasks(
     """List or act on AgentTeams tasks assigned to the bound external agent.
 
     Args:
-        action: ``list``, ``get``, ``claim``, ``progress``, ``submit``, ``artifacts`` or ``timeline``.
+        action: ``list``, ``get``, ``claim``, ``progress``, ``submit``, ``artifacts``, ``timeline``, ``artifact_register`` or ``reviews``.
         task_id: Required for all actions except ``list``.
         summary: Short result summary for ``submit``.
         notes: Progress note for ``progress``.
@@ -664,6 +697,7 @@ async def agentteams_qwenpaw_workbench_tasks(
         "artifacts",
         "timeline",
         "artifact_register",
+        "reviews",
     ):
         return _TASKS_TOOL_USAGE
     from urllib.parse import quote
@@ -706,6 +740,11 @@ async def agentteams_qwenpaw_workbench_tasks(
         if status != 200:
             return _read_error(status, data, text)
         return _format_task_timeline(data, task_id, ctx, _bounded_limit(limit, 10, maximum=50))
+    if action == "reviews":
+        status, data, text = await _controller_get(task_path + "/reviews", ctx["token"])
+        if status != 200:
+            return _read_error(status, data, text)
+        return _format_task_reviews(data, task_id, ctx, _bounded_limit(limit, 10, maximum=50))
     if action == "artifact_register":
         return await _register_task_artifact(
             task_path, task_id, ctx,

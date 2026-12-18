@@ -148,3 +148,26 @@ def test_task_list_status_filter(monkeypatch):
     assert "exec-1" not in out
     empty = asyncio.run(tools.agentteams_qwenpaw_workbench_tasks("list", status="completed"))
     assert "无匹配" in empty
+
+
+def test_task_reviews_format():
+    data = {
+        "review": {
+            "review_id": "rev-1",
+            "verdict": "pass",
+            "reviewer": "leader:deepworker",
+            "note": "artifact verified",
+            "created_at": "2026-12-18T04:06:50.12213Z",
+        }
+    }
+    text = tools._format_task_reviews(data, "exec-1", CTX)
+    assert "rev-1" in text
+    assert "pass" in text
+    assert "leader:deepworker" in text
+    assert "artifact verified" in text
+    assert "暂无评审记录" not in text
+
+
+def test_task_reviews_empty():
+    text = tools._format_task_reviews({}, "exec-1", CTX)
+    assert "暂无评审记录" in text
