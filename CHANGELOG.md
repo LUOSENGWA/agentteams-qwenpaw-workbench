@@ -1,3 +1,9 @@
+## 0.5.2-beta9.357（2026-12-18）：适配 1.2.9+ 任务文件 / Trace 读面（秘书 tasks 工具 + 看板任务详情）
+
+- 秘书 tasks 工具新增只读动作：`files`（`GET /api/v1/tasks/{id}/files` 文件清单；带 `file_name` 读文本，支持 `file_offset`/`file_version` 续读、`file_limit` 4–32768）、`traces`（`GET /api/v1/tasks/{id}/traces`，可带 `include_related`；输出 traces/evidence/links/gaps 摘要，含 gaps 提示）。
+- 看板任务详情抽屉新增「任务文件」「任务 Trace」两段（打开即加载；旧 Controller / 服务不可达 / 非主任务诚实降级显示；Trace 显示 traces/evidence/links/gaps）。
+- 测试：后端全量 **1021 passed**（新增 6 例 tasks 工具测试）；前端 node 231/231；a11y 13/13；tsc rc0；i18n DICT=4238 缺0 重0；build OK。
+
 ## 0.5.2-beta9.356（2026-12-18）：适配 AgentTeams 1.3.0 入口管理——管理员密码轮换 + 入口 LAN HTTPS
 
 - 后端新增入口管理域：`GET/POST /admin/password`、`GET/POST /admin/entry-tls` 代理到 Controller `/api/v1/admin/*`（缺省用 Matrix/Controller 凭据；旧 Controller 404 → `available:false` 诚实降级；未启用 LAN HTTPS → `not_enabled`）。

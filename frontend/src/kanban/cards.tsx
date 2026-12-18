@@ -41,7 +41,13 @@ import {
   PROJECT_STATUS_COLOR,
   PROJECT_STATUS_LABEL,
 } from "./types";
-import { useTaskMeta } from "./api";
+import {
+  fetchTaskFiles,
+  fetchTaskTraces,
+  useTaskMeta,
+  type TaskFileEntry,
+  type TaskTracesSummary,
+} from "./api";
 import { emitPendingNav, setPendingChatRoomId } from "../pending/store";
 
 const host = window.QwenPaw.host;
@@ -628,6 +634,29 @@ export function TaskDetailSheet({
   const tr = useT();
   const descendants = task ? subtasksOf(task, tasks) : [];
   const { meta } = useTaskMeta(task?.runId ?? null, task?.teamId);
+  // 任务文件 / Trace（Controller 1.2.9+ 新读面；失败诚实降级为空/不可用）。
+  const [files, setFiles] = React.useState<TaskFileEntry[] | null>(null);
+  const [traces, setTraces] = React.useState<TaskTracesSummary | null>(null);
+  React.useEffect(() => {
+    if (!task?.runId) {
+      setFiles(null);
+      setTraces(null);
+      return;
+    }
+    let alive = true;
+    void (async () => {
+      const [f, tr] = await Promise.all([
+        fetchTaskFiles(task.runId, task.teamId),
+        fetchTaskTraces(task.runId, task.teamId),
+      ]);
+      if (!alive) return;
+      setFiles(f);
+      setTraces(tr);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [task?.runId, task?.teamId]);
   const description =
     meta?.description || meta?.summary || task?.spec || "";
   const result = meta?.result_summary || meta?.result_path || "";
@@ -726,6 +755,49 @@ export function TaskDetailSheet({
               ))}
             </div>
           ) : null}
+          <div style={{ margin: "10px 0" }}>
+            <div style={{ fontWeight: 600, marginBottom: 4 }}>{tr("任务文件")}</div>
+            {files === null ? (
+              <div style={{ fontSize: 12, color: t.textSecondary }}>
+                {tr("任务文件不可用（旧 Controller 或服务不可达）")}
+              </div>
+            ) : files.length === 0 ? (
+              <div style={{ fontSize: 12, color: t.textSecondary }}>
+                {tr("暂无任务文件")}
+              </div>
+            ) : (
+              files.map((f, i) => (
+                <div key={i} style={{ fontSize: 12, padding: "2px 0" }}>
+                  {f.name}
+                  {f.kind ? ` · ${f.kind}` : ""}
+                  {typeof f.size === "number" ? ` · ${f.size} B` : ""}
+                  {f.sensitive ? ` · ${tr("敏感")}` : ""}
+                </div>
+              ))
+            )}
+          </div>
+          <div style={{ margin: "10px 0" }}>
+            <div style={{ fontWeight: 600, marginBottom: 4 }}>{tr("任务 Trace")}</div>
+            {traces === null ? (
+              <div style={{ fontSize: 12, color: t.textSecondary }}>
+                {tr("Trace 不可用（旧 Controller / 未配置 Langfuse / 非主任务）")}
+              </div>
+            ) : (
+              <div style={{ fontSize: 12 }}>
+                {tr("traces {n} · evidence {e} · links {l} · gaps {g}", {
+                  n: String(traces.traces),
+                  e: String(traces.evidence),
+                  l: String(traces.links),
+                  g: String(traces.gaps.length),
+                })}
+                {traces.gaps.length > 0 ? (
+                  <div style={{ color: t.textSecondary }}>
+                    {traces.gaps.slice(0, 3).join("; ")}
+                  </div>
+                ) : null}
+              </div>
+            )}
+          </div>
           <div style={{ marginTop: 16, display: "flex", gap: 8, flexWrap: "wrap" }}>
             <TaskRoomActions task={task} tasks={tasks} compact={false} />
             {onOpenProject && task.projectId ? (

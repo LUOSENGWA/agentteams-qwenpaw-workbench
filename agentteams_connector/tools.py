@@ -468,10 +468,12 @@ async def agentteams_qwenpaw_workbench_knowledge(
 
 _TASKS_TOOL_USAGE = (
     "用法：action=list（默认，列出分配给当前绑定 Agent 的任务）；"
-    "action=get|claim|progress|submit|artifacts|timeline|artifact_register|reviews|attention 需要 task_id；"
+    "action=get|claim|progress|submit|artifacts|timeline|artifact_register|reviews|attention|files|traces 需要 task_id；"
     "progress 可带 notes；submit 可带 summary/result_status；artifacts 只读列出任务产物；"
     "timeline 只读最近任务事件；reviews 只读任务评审记录（verdict/reviewer/note）；"
     "attention 只读任务关注请求（kind/question/options/suggested/resolved）；"
+    "files 只读任务文件清单（带 file_name 读文本，file_offset/file_version 续读，file_limit 4-32768）；"
+    "traces 只读任务链路 Trace（可带 include_related）；"
     "artifact_register 登记任务产物引用；"
     "list 可带 status（如 in_progress/submitted/completed）按状态过滤"
     "（需要 artifact_name/artifact_key/artifact_sha256，可带 artifact_size）。"
@@ -673,6 +675,90 @@ async def _register_task_artifact(
     return "\n".join(lines)
 
 
+
+def _format_task_files(data: Any, task_id: str, limit: int = 20) -> str:
+    files = data.get("files") if isinstance(data, dict) else None
+    files = [f for f in files if isinstance(f, dict)] if isinstance(files, list) else []
+    header = f"AgentTeams 任务文件 {task_id}"
+    if not files:
+        return header + "\n（暂无任务文件）"
+    lines = [header + f"（{min(len(files), limit)} 个）"]
+    for f in files[:limit]:
+        name = f.get("name") or f.get("Name") or "?"
+        kind = f.get("kind") or f.get("Kind") or ""
+        size = f.get("size", f.get("Size"))
+        version = str(f.get("version") or f.get("Version") or "")
+        sha = str(f.get("sha256") or f.get("Sha256") or "")
+        sensitive = bool(f.get("sensitive") or f.get("Sensitive"))
+        parts = [f"- {name}"]
+        if kind:
+            parts.append(f"kind={kind}")
+        if size not in (None, ""):
+            parts.append(f"size={size}")
+        if version:
+            parts.append("v=" + version[:16])
+        if sha:
+            parts.append("sha256=" + sha[:16])
+        if sensitive:
+            parts.append("敏感")
+        lines.append(" · ".join(parts))
+    if len(files) > limit:
+        lines.append(f"…另有 {len(files) - limit} 个文件")
+    return "\n".join(lines)
+
+
+def _format_task_file_text(data: Any, task_id: str, name: str = "") -> str:
+    if not isinstance(data, dict):
+        return f"AgentTeams 任务文件内容 {task_id}\n（无内容）"
+    fname = data.get("name") or name or "?"
+    version = str(data.get("version") or "")
+    text = str(data.get("text") or "")
+    truncated = bool(data.get("truncated"))
+    next_offset = data.get("nextOffset")
+    lines = [
+        f"AgentTeams 任务文件内容 {task_id} · {fname}"
+        + (f" · version={version}" if version else "")
+    ]
+    if data.get("sensitive"):
+        lines.append("（敏感文件：谨慎引用/转发）")
+    if truncated:
+        lines.append(
+            f"…已截断，nextOffset={next_offset}"
+            + (f"（续读：file_offset={next_offset}、file_version={version}）" if version else "")
+        )
+    lines.append("")
+    lines.append(text)
+    return "\n".join(lines)
+
+
+def _format_task_traces(data: Any, task_id: str, limit: int = 5) -> str:
+    if not isinstance(data, dict):
+        return f"AgentTeams 任务 Trace {task_id}\n（无数据）"
+    traces = [t for t in (data.get("traces") or []) if isinstance(t, dict)]
+    evidence = data.get("evidence") or []
+    links = data.get("causal_links") or []
+    gaps = data.get("gaps") or []
+    lines = [
+        f"AgentTeams 任务 Trace {task_id} · team={data.get('team_id') or '?'} · complete={bool(data.get('retrieval_complete'))}",
+        f"traces={len(traces)} · evidence={len(evidence)} · causal_links={len(links)} · gaps={len(gaps)}",
+    ]
+    for t in traces[:limit]:
+        tr = t.get("trace") if isinstance(t.get("trace"), dict) else {}
+        name = tr.get("name") or t.get("correlation") or "?"
+        trace_id = tr.get("id") or tr.get("traceId") or ""
+        obs = t.get("observations") or []
+        line = f"- {t.get('task_id') or '?'} · {name}"
+        if trace_id:
+            line += f" · id={str(trace_id)[:24]}"
+        if isinstance(obs, list):
+            line += f" · observations={len(obs)}"
+        lines.append(line)
+    if len(traces) > limit:
+        lines.append(f"…另有 {len(traces) - limit} 条 trace")
+    if gaps:
+        lines.append("gaps: " + "; ".join(str(g)[:160] for g in gaps[:5]))
+    return "\n".join(lines)
+
 def _format_task_detail(task: Dict[str, Any], ctx: dict[str, str]) -> str:
     if not task:
         return f"AgentTeams 任务{_actor_label(ctx)}\n（无任务详情）"
@@ -719,11 +805,16 @@ async def agentteams_qwenpaw_workbench_tasks(
     artifact_key: str = "",
     artifact_sha256: str = "",
     artifact_size: int = 0,
+    file_name: str = "",
+    file_version: str = "",
+    file_offset: int = 0,
+    file_limit: int = 8192,
+    include_related: bool = False,
 ) -> str:
     """List or act on AgentTeams tasks assigned to the bound external agent.
 
     Args:
-        action: ``list``, ``get``, ``claim``, ``progress``, ``submit``, ``artifacts``, ``timeline``, ``artifact_register``, ``reviews`` or ``attention``.
+        action: ``list``, ``get``, ``claim``, ``progress``, ``submit``, ``artifacts``, ``timeline``, ``artifact_register``, ``reviews``, ``attention``, ``files`` or ``traces``.
         task_id: Required for all actions except ``list``.
         summary: Short result summary for ``submit``.
         notes: Progress note for ``progress``.
@@ -734,6 +825,11 @@ async def agentteams_qwenpaw_workbench_tasks(
         artifact_key: Relative object-storage key for ``artifact_register``.
         artifact_sha256: 64-hex sha256 of the artifact bytes for ``artifact_register``.
         artifact_size: Optional artifact size in bytes for ``artifact_register``.
+        file_name: Task file name for ``files`` (empty lists the catalog; set to read text).
+        file_version: Task file version for ``files`` text reads past offset 0.
+        file_offset: Text read offset in bytes for ``files`` (default 0).
+        file_limit: Text read length in bytes for ``files`` (4-32768, default 8192).
+        include_related: Include related task traces for ``traces`` (default false).
     """
     ctx, error = _binding_context(allow_worker=True)
     if error:
@@ -750,6 +846,8 @@ async def agentteams_qwenpaw_workbench_tasks(
         "artifact_register",
         "reviews",
         "attention",
+        "files",
+        "traces",
     ):
         return _TASKS_TOOL_USAGE
     from urllib.parse import quote
@@ -802,6 +900,43 @@ async def agentteams_qwenpaw_workbench_tasks(
         if status != 200:
             return _read_error(status, data, text)
         return _format_task_attention(data, task_id, ctx, _bounded_limit(limit, 10, maximum=50))
+    if action == "files":
+        if (file_name or "").strip():
+            try:
+                limit_bytes = int(file_limit)
+            except (TypeError, ValueError):
+                limit_bytes = 8192
+            limit_bytes = max(4, min(32768, limit_bytes))
+            query: Dict[str, str] = {
+                "name": file_name.strip(),
+                "view": "text",
+                "limit": str(limit_bytes),
+            }
+            if file_offset and file_offset > 0:
+                if not (file_version or "").strip():
+                    return "读取任务文件 offset>0 时必须带 file_version（上一次返回的 version）。"
+                query["offset"] = str(int(file_offset))
+                query["version"] = file_version.strip()
+            status, data, text = await _controller_get(
+                task_path + "/files?" + urlencode(query), ctx["token"]
+            )
+            if status != 200:
+                return _read_error(status, data, text)
+            return _format_task_file_text(data, task_id, file_name.strip())
+        status, data, text = await _controller_get(
+            task_path + "/files", ctx["token"]
+        )
+        if status != 200:
+            return _read_error(status, data, text)
+        return _format_task_files(data, task_id, _bounded_limit(limit, 20, maximum=50))
+    if action == "traces":
+        query_suffix = "?includeRelated=true" if include_related else ""
+        status, data, text = await _controller_get(
+            task_path + "/traces" + query_suffix, ctx["token"]
+        )
+        if status != 200:
+            return _read_error(status, data, text)
+        return _format_task_traces(data, task_id, _bounded_limit(limit, 5, maximum=20))
     if action == "artifact_register":
         return await _register_task_artifact(
             task_path, task_id, ctx,

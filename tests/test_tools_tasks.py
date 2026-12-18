@@ -200,3 +200,108 @@ def test_task_attention_format():
 def test_task_attention_empty():
     text = tools._format_task_attention({"attention": []}, "exec-1", CTX)
     assert "暂无关注请求" in text
+
+
+def test_task_files_format():
+    data = {
+        "taskId": "exec-1",
+        "files": [
+            {
+                "name": "out.txt",
+                "kind": "artifact",
+                "version": "v" * 64,
+                "size": 10,
+                "sha256": "a" * 64,
+                "sensitive": True,
+            }
+        ],
+    }
+    text = tools._format_task_files(data, "exec-1")
+    assert "out.txt" in text
+    assert "size=10" in text
+    assert "sensitive" not in text.lower() and "敏感" in text
+    assert "v=" in text
+    assert "暂无任务文件" in tools._format_task_files({"files": []}, "exec-1")
+
+
+def test_task_file_text_format():
+    data = {
+        "name": "out.txt",
+        "version": "abc123",
+        "text": "hello",
+        "truncated": True,
+        "nextOffset": 5,
+        "sensitive": True,
+    }
+    text = tools._format_task_file_text(data, "exec-1")
+    assert "hello" in text
+    assert "nextOffset=5" in text
+    assert "敏感" in text
+    assert "file_version=abc123" in text
+
+
+def test_task_traces_format():
+    data = {
+        "task_id": "main-1",
+        "team_id": "t",
+        "retrieval_complete": True,
+        "traces": [
+            {
+                "task_id": "exec-1",
+                "trace": {"name": "worker-run", "id": "trace-abc"},
+                "observations": [1, 2],
+            }
+        ],
+        "evidence": [{}],
+        "causal_links": [],
+        "gaps": ["gap one"],
+    }
+    text = tools._format_task_traces(data, "main-1")
+    assert "worker-run" in text
+    assert "observations=2" in text
+    assert "gaps=1" in text
+    assert "gap one" in text
+
+
+def test_task_files_action_calls_controller(monkeypatch):
+    monkeypatch.setattr(tools, "_binding_context", lambda allow_worker=False: (CTX, ""))
+    calls = []
+
+    async def fake_get(path, token):
+        calls.append(path)
+        return 200, {"files": [{"name": "out.txt", "size": 1}]}, ""
+
+    monkeypatch.setattr(tools, "_controller_get", fake_get)
+    out = asyncio.run(
+        tools.agentteams_qwenpaw_workbench_tasks(action="files", task_id="exec-1")
+    )
+    assert "out.txt" in out
+    assert calls and calls[0].endswith("/api/v1/tasks/exec-1/files")
+
+
+def test_task_files_text_requires_version_for_offset(monkeypatch):
+    monkeypatch.setattr(tools, "_binding_context", lambda allow_worker=False: (CTX, ""))
+    out = asyncio.run(
+        tools.agentteams_qwenpaw_workbench_tasks(
+            action="files", task_id="exec-1", file_name="out.txt", file_offset=10
+        )
+    )
+    assert "file_version" in out
+
+
+def test_task_traces_action_calls_controller(monkeypatch):
+    monkeypatch.setattr(tools, "_binding_context", lambda allow_worker=False: (CTX, ""))
+    calls = []
+
+    async def fake_get(path, token):
+        calls.append(path)
+        return 200, {"task_id": "main-1", "traces": [], "gaps": ["task state unavailable"]}, ""
+
+    monkeypatch.setattr(tools, "_controller_get", fake_get)
+    out = asyncio.run(
+        tools.agentteams_qwenpaw_workbench_tasks(
+            action="traces", task_id="main-1", include_related=True
+        )
+    )
+    assert calls and calls[0].endswith("/api/v1/tasks/main-1/traces?includeRelated=true")
+    assert "task state unavailable" in out

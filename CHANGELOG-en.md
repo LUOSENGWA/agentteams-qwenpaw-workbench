@@ -1,3 +1,9 @@
+## 0.5.2-beta9.357 (2026-12-18): adapt 1.2.9+ task files / trace read surfaces (secretary tasks tool + kanban task detail)
+
+- The secretary tasks tool gains read-only actions: `files` (`GET /api/v1/tasks/{id}/files` catalog; with `file_name` reads text, with `file_offset`/`file_version` continuation and `file_limit` 4–32768) and `traces` (`GET /api/v1/tasks/{id}/traces`, optionally `include_related`; prints traces/evidence/links/gaps with gap notes).
+- Kanban task detail drawer gains "Task files" and "Task trace" sections (loaded on open; honest degradation for old Controllers / unreachable service / non-main tasks; trace shows traces/evidence/links/gaps).
+- Tests: full backend **1021 passed** (6 new tasks-tool tests); frontend node 231/231; a11y 13/13; tsc rc0; i18n DICT=4238 missing=0 dup=0; build OK.
+
 ## 0.5.2-beta9.356 (2026-12-18): AgentTeams 1.3.0 entry administration — admin password rotation + entry LAN HTTPS
 
 - New entry-admin routes: `GET/POST /admin/password` and `GET/POST /admin/entry-tls` proxy to Controller `/api/v1/admin/*` (using the Matrix/Controller credential; old Controller 404 → honest `available:false`; LAN HTTPS not enabled → `not_enabled`).
