@@ -194,6 +194,17 @@ def get_account(account_id: str) -> Optional[Dict[str, Any]]:
     return None
 
 
+def set_current(account_id: str) -> bool:
+    """仅把当前标记指向已存在的账号（不改配置、不登录）。"""
+    with _lock:
+        store = load_store()
+        if not any(a.get("id") == account_id for a in store["accounts"]):
+            return False
+        store["current"] = account_id
+        _save(store)
+    return True
+
+
 def _account_patch(rec: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "entry_url": rec.get("entry_url") or "",

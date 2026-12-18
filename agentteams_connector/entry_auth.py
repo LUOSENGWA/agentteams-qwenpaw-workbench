@@ -163,6 +163,28 @@ async def login_admin(
         except Exception as exc:  # noqa: BLE001 - 逐候选降级
             last_error = f"{type(exc).__name__}: {exc}"
             continue
+        if resp.status_code == 429:
+            # Matrix homeserver 的密码登录限流（M_LIMIT_EXCEEDED）——连续
+            # 尝试/失败过多会 429，等 retry_after 再试；与账号密码无关。
+            retry_s = 0
+            try:
+                j = resp.json() if callable(getattr(resp, "json", None)) else {}
+                ms = (j or {}).get("retry_after_ms")
+                if isinstance(ms, (int, float)) and ms > 0:
+                    retry_s = int(ms // 1000) + 1
+            except Exception:  # noqa: BLE001 - 非 JSON 响应无 retry_after
+                retry_s = 0
+            hint = f"，约 {retry_s} 秒后可重试" if retry_s else "，请稍后再试"
+            return {
+                "ok": False,
+                "base": candidate.rstrip("/"),
+                "error": (
+                    f"Matrix 登录被限流（HTTP 429）{hint}——这是 Matrix homeserver "
+                    "的密码登录限流（连续尝试/失败过多），不是账号密码错误"
+                ),
+                "reason": "rate_limited",
+                "retry_after": retry_s,
+            }
         if resp.status_code in (401, 403):
             # 先分清是「网关/地址层认证」还是「Matrix 账号密码」：两者都
             # 返回 401，旧口径一律说账号密码不正确，会让人反复重填 Matrix
@@ -363,11 +385,17 @@ async def verify_entry(
     auth_lan: Optional[Dict[str, Any]] = None,
     auth_wan: Optional[Dict[str, Any]] = None,
     address_mode: str = "auto",
+    existing_token: str = "",
+    existing_user_id: str = "",
 ) -> Dict[str, Any]:
     """验证草稿入口双槽 + 管理员账密（登录 + /api/v1/me），不落盘。
 
  对齐鸿蒙 A8/A8b：草稿内/外网双槽按地址模式取候选；每槽按自己的地址鉴权
  附带 Authorization；固定档只验证该槽（失败不静默切另一槽）。
+
+ existing_token/existing_user_id：与已存配置同一账号/入口且 token 仍在时，
+ 先用现有 token 调 GET {entry}/api/v1/me 验证（不重新做密码登录）→ 连续点
+ 「测试连接」不会触发 Matrix 登录限流（429）。
  """
     slots = _slots_from(
         entry_url, entry_url_wan, auth_lan, auth_wan, address_mode
@@ -375,6 +403,45 @@ async def verify_entry(
     if not slots:
         return {"ok": False, "error": "请填写 AgentTeams 入口地址"}
     base = slots[0]["url"]
+    if (
+        existing_token
+        and existing_user_id
+        and _user_localpart(existing_user_id) == username
+    ):
+        for slot in slots:
+            me0 = await probe_me(
+                slot["url"],
+                existing_token,
+                timeout=timeout,
+                auth=slot.get("auth"),
+            )
+            if not me0.get("ok"):
+                continue
+            out0: Dict[str, Any] = {
+                "ok": True,
+                "mode": "entry",
+                "base": me0.get("base") or slot["url"],
+                "user_id": existing_user_id or me0.get("user_id") or "",
+                "permissionLevel": me0.get("permissionLevel", 0),
+                "admin": bool(me0.get("admin")),
+                "state": me0.get("state") or "unknown",
+                "error": None,
+                "reused_session": True,
+            }
+            if not out0["admin"]:
+                out0["note"] = (
+                    "L2/L3 只读账号，单入口登录成功（权限等级 {level}）——"
+                    "管理面按 Controller /me 授权范围开放".format(
+                        level=out0["permissionLevel"]
+                    )
+                )
+            dash = await probe_dashboard(out0["base"], auth=slot.get("auth"))
+            out0["dashboard"] = {
+                "url": out0["base"] + "/dashboard",
+                "available": dash.get("available"),
+                "status": dash.get("status"),
+            }
+            return out0
     login = await _login_any(slots, username, password, timeout)
     if not login.get("ok"):
         return {

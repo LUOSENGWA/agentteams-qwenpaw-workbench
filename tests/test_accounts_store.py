@@ -116,3 +116,17 @@ def test_activate_switches_config_and_current(monkeypatch, tmp_path):
     assert cfg2["admin_username"] == "other"
     assert cfg2["address_mode"] == "wan"
     assert accounts_store.listed()["current"] == second
+
+
+def test_set_current_only_points_to_existing(monkeypatch, tmp_path):
+    _write_cfg(monkeypatch, tmp_path, {
+        "entry_url": LAN, "admin_username": "admin", "admin_password": "pw"
+    })
+    first = accounts_store.upsert_current(config_mod.load_config())
+    second = accounts_store.upsert_current({
+        "entry_url": WAN, "admin_username": "other", "admin_password": "pw2"
+    })
+    assert accounts_store.set_current(first) is True
+    assert accounts_store.listed()["current"] == first
+    assert accounts_store.set_current("acct-missing") is False
+    assert accounts_store.listed()["current"] == first
