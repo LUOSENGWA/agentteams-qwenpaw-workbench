@@ -76,6 +76,9 @@ const THIRD_PARTY_BANNER = `/*!
  * three-spritetext 1.10.0 - Copyright (c) 2018 Vasco Asturiano - MIT
  * fflate 0.8.3 - Copyright (c) 2026 Arjun Barrett - MIT
  * lucide icon path data - Copyright (c) lucide contributors - ISC
+ * model-girl Worker avatar presets - ImageGen after zipzip community designs;
+ *   model-girl-deepseek variant CC BY-NC-SA 4.0; icons LobeHub (c) 2023 MIT;
+ *   model names are trademarks of their respective owners.
  * Full license texts: THIRD-PARTY-NOTICES.md (shipped with this plugin).
  */`;
 
