@@ -846,9 +846,13 @@ export async function fetchRoomMessages(
 }
 
 /** 上传文件到 Matrix media → 返回 mxc:// content_uri。 */
-export async function uploadMedia(file: File): Promise<string> {
+export async function uploadMedia(
+  file: File,
+  opts: { purpose?: string } = {},
+): Promise<string> {
   const form = new FormData();
   form.append("file", file);
+  if (opts.purpose) form.append("purpose", opts.purpose);
   // 裸路径 POST 会落 SPA 兜底（200 + index.html 壳）→ resp.json()
   // 抛错 = 反向交付（文件发送）静默失败。必须 getApiUrl + token
   //（与 WorkbenchPage SSE /events 同款正确模式）。

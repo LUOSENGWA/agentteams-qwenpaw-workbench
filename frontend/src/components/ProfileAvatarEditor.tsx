@@ -12,40 +12,59 @@ import {
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
 import { MxcAvatar } from "../MxcAvatar";
+import {
+  MATRIX_PROFILE_EVENT,
+  notifyMatrixProfileChanged,
+} from "../lib/matrixProfileEvents";
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
 const antd = host.antd;
 
-export const MATRIX_PROFILE_EVENT = "agentteams-matrix-profile-updated";
+// 模块级缓存 + in-flight 去重：头部与设置页各挂一个 hook 也只会发一次
+// /matrix/profile/me；切账号/登录/头像变更由 MATRIX_PROFILE_EVENT 统一刷新。
+let profileCache: MatrixProfile | null = null;
+let profileLoaded = false;
+let profileInflight: Promise<MatrixProfile> | null = null;
 
-/** 当前账号资料 hook（挂载 + 头像变更事件后刷新）。未登录/失败 → null。 */
-export function useMatrixProfile(): {
-  profile: MatrixProfile | null;
-  reload: () => void;
-} {
-  const [profile, setProfile] = React.useState<MatrixProfile | null>(null);
-  const [tick, setTick] = React.useState(0);
+function loadMatrixProfile(force = false): Promise<MatrixProfile> {
+  if (!force && profileLoaded && profileCache) {
+    return Promise.resolve(profileCache);
+  }
+  if (profileInflight) return profileInflight;
+  profileInflight = fetchMatrixProfile()
+    .then((p) => {
+      profileCache = p;
+      profileLoaded = true;
+      return p;
+    })
+    .finally(() => {
+      profileInflight = null;
+    });
+  return profileInflight;
+}
+
+/** 当前账号资料 hook（缓存 + 头像/账号变更事件刷新）。未登录/失败 → null。 */
+export function useMatrixProfile(): { profile: MatrixProfile | null } {
+  const [profile, setProfile] = React.useState<MatrixProfile | null>(profileCache);
   React.useEffect(() => {
     let live = true;
-    void fetchMatrixProfile()
-      .then((p) => {
-        if (live) setProfile(p);
-      })
-      .catch(() => {
-        if (live) setProfile(null);
-      });
+    const apply = (p: MatrixProfile | null) => {
+      if (live) setProfile(p);
+    };
+    const onEvent = () => {
+      loadMatrixProfile(true).then(apply).catch(() => apply(null));
+    };
+    loadMatrixProfile()
+      .then(apply)
+      .catch(() => apply(null));
+    window.addEventListener(MATRIX_PROFILE_EVENT, onEvent);
     return () => {
       live = false;
+      window.removeEventListener(MATRIX_PROFILE_EVENT, onEvent);
     };
-  }, [tick]);
-  React.useEffect(() => {
-    const on = () => setTick((x) => x + 1);
-    window.addEventListener(MATRIX_PROFILE_EVENT, on);
-    return () => window.removeEventListener(MATRIX_PROFILE_EVENT, on);
   }, []);
-  const reload = React.useCallback(() => setTick((x) => x + 1), []);
-  return { profile, reload };
+  return { profile };
 }
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
@@ -54,7 +73,7 @@ const AVATAR_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 export default function ProfileAvatarEditor() {
   const t = useThemeColors();
   const tr = useT();
-  const { profile, reload } = useMatrixProfile();
+  const { profile } = useMatrixProfile();
   const [open, setOpen] = React.useState(false);
   const [file, setFile] = React.useState<File | null>(null);
   const [preview, setPreview] = React.useState("");
@@ -103,14 +122,14 @@ export default function ProfileAvatarEditor() {
     setSaving(true);
     setError("");
     try {
-      const contentUri = await uploadMedia(file);
+      const contentUri = await uploadMedia(file, { purpose: "avatar" });
       if (!contentUri) throw new Error(tr("头像上传失败"));
       await setMatrixAvatar(contentUri);
       antd.message.success(tr("头像已更新"));
       setOpen(false);
       setFile(null);
-      window.dispatchEvent(new Event(MATRIX_PROFILE_EVENT));
-      reload();
+      // 事件通知头部与设置页的共享缓存刷新（事件处理内已合并 in-flight）。
+      notifyMatrixProfileChanged();
     } catch (e) {
       setError(e instanceof Error ? e.message : tr("头像上传失败"));
     } finally {

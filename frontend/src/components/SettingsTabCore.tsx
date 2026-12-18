@@ -3,6 +3,7 @@ import type * as ReactNS from "react";
 import { normalizeHttpUrl } from "../lib/httpUrl";
 import { validateEntryDraft } from "../lib/entryDraft";
 import { settingsBackfillKey } from "../lib/settingsBackfill";
+import { notifyMatrixProfileChanged } from "../lib/matrixProfileEvents";
 import {
   entryUrl,
   exportFullConfig,
@@ -710,6 +711,7 @@ export function useSettingsTabCore({
       // 密码不回显：保存成功后清空输入框（空=留空保持不变）。
       setAdminPassword("");
       onConfigChange();
+      notifyMatrixProfileChanged();
       // 账号档案随配置同步（PUT /config 已 upsert_current）→ 刷新列表，
       // 否则「账号与服务器」摘要/当前标记还是保存前的旧 id。
       void loadAccounts();
@@ -1217,6 +1219,7 @@ export function useSettingsTabCore({
       // L1 Matrix 账号会直接拿到管理能力）。
       void refreshControllerAuth();
       onConfigChange();
+      notifyMatrixProfileChanged();
       // 切账号 = 数据源切换。后端 /login 已同步清 60s 聚合缓存 +
       // 重置 sync 游标；前端本地旧账号的房间/树/管理数据必须清掉并重取，
       // 否则切完账号屏幕还挂着上一个账号的内容（真机反馈）。
