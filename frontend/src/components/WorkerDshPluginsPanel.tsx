@@ -219,11 +219,6 @@ function WorkerDshPluginsPanel({
     () => enrichDshEntrySurface(surface?.entries ?? [], schema?.schema),
     [surface, schema],
   );
-  const modelManagedEntries = React.useMemo(
-    () => surfaceEntries.filter((entry) => dshEntryIsModelManaged(entry)),
-    [surfaceEntries],
-  );
-
   // ── 异步任务轮询（POST 202 之后开始；unmount 清理定时器）──
   const pollRef = React.useRef<{ timer: number; attempts: number } | null>(
     null,
@@ -989,20 +984,6 @@ function WorkerDshPluginsPanel({
       ) : null}
       {!pluginsOnly && surface?.available ? (
         <>
-          {modelManagedEntries.length > 0 ? (
-            <div
-              style={{
-                marginTop: 8,
-                fontSize: 11,
-                color: t.textSecondary,
-              }}
-            >
-              {tr(
-                "模型/Provider 条目由 Worker「模型配置」统一选择器管理；动态表单不重复展示 {n} 个模型条目。",
-                { n: modelManagedEntries.length },
-              )}
-            </div>
-          ) : null}
           <WorkerDshEntryCatalog
             entries={surfaceEntries.filter((entry) => !dshEntryIsModelManaged(entry))}
             patchLayer={data?.patchLayer}

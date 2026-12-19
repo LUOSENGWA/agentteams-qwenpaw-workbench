@@ -220,4 +220,48 @@ export const runtimeConfigDict: Record<string, { en: string }> = {
   "配置面已随插件集合刷新：inventory hash {prev} → {next}（条目与表单已重载）": {
     en: "Config surface refreshed with the plugin set: inventory hash {prev} → {next} (entries and forms reloaded)",
   },
+
+  "DSH 原生模型（高级）": { en: "DSH native models (advanced)" },
+  "模型/Provider 默认由 Worker「模型配置」选择；这里提供 DSH 原生后端条目的 baseURL、模型表、推理/重试与 Pi provider 表。API key 仍由网关/环境注入，不在动态表单回显。": {
+    en: "Model/provider selection stays in Worker Model Config; this group exposes DSH native backend entries for baseURL, model table, reasoning/retry, and Pi providers. API keys remain injected by the gateway/environment and are not shown in the dynamic form.",
+  },
+  "DeepSeek 模型后端": { en: "DeepSeek model backend" },
+  "DSH 原生 llm-deepseek 的 baseURL、模型表、推理与重试设置；模型/Provider 仍由 Worker「模型配置」选择。": {
+    en: "DSH native llm-deepseek baseURL, model table, reasoning, and retry settings; model/provider selection stays in Worker Model Config.",
+  },
+  "Base URL": { en: "Base URL" },
+  "DSH 调用模型网关的 baseURL；留空使用运行时默认值。": {
+    en: "baseURL used by DSH to call the model gateway; leave blank to use the runtime default.",
+  },
+  "模型表": { en: "Model table" },
+  "DSH 原生模型表（按后端 schema 填写 JS 值）。": {
+    en: "DSH native model table (JS value following the backend schema).",
+  },
+  "推理强度": { en: "Reasoning effort" },
+  "推理强度（如 low/medium/high）；留空使用运行时默认。": {
+    en: "Reasoning effort (such as low/medium/high); leave blank for the runtime default.",
+  },
+  "重试策略": { en: "Retry policy" },
+  "DSH 原生重试策略对象；留空使用运行时默认。": {
+    en: "DSH native retry-policy object; leave blank for the runtime default.",
+  },
+  "默认上下文窗口": { en: "Default context window" },
+  "未命中模型表时的默认上下文窗口（token）。": {
+    en: "Default context window (tokens) when the model table has no match.",
+  },
+  "流空闲超时（毫秒）": { en: "Stream idle timeout (ms)" },
+  "流式响应空闲超时，0 表示禁用。": {
+    en: "Idle timeout for streaming responses; 0 disables it.",
+  },
+  "Pi AI provider 表": { en: "Pi AI provider table" },
+  "DSH 原生 llm-pi-ai providers；API key 由环境/网关注入，不在表单内保存。": {
+    en: "DSH native llm-pi-ai providers; API keys are injected by the environment/gateway and are not stored in this form.",
+  },
+  "Pi providers（JSON）": { en: "Pi providers (JSON)" },
+  "Pi AI provider 定义表（JSON object）；API key 请走环境变量/网关。": {
+    en: "Pi AI provider definition table (JSON object); supply API keys through environment variables or the gateway.",
+  },
+  "模型/Provider 默认由 Worker「模型配置」选择；DSH 原生高级模型项见「DSH 原生模型（高级）」，其余可写/只读条目见下方「全部插件配置」。API key 由网关/环境注入。": {
+    en: "Model/provider selection defaults to Worker Model Config; DSH native advanced model items are under “DSH native models (advanced)”, and all other entries are under “All plugin config” below. API keys are injected by the gateway/environment.",
+  },
 };

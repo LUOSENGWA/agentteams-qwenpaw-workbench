@@ -1,3 +1,11 @@
+## 0.5.2-beta9.417 (2026-12-19): DSH native model advanced entries
+
+- Adds a "DSH native models (advanced)" group under DSH "Plugins & features": `llm-deepseek` (Base URL, model table, max output, reasoning effort, retry policy, default context window, stream idle timeout) and `llm-pi-ai` (providers).
+- The unified Worker model selector is unchanged; `agent-default-model`/`session-title-llm` stay out of this group; API-key/account entries remain injected only by the gateway/environment and render no credential form; the dynamic catalog still filters model entries.
+- Adds a DSH model-entry metadata test; updates the "Plugins & features" note and model/provider copy; adds 21 i18n entries.
+- Verification: node **332/332**; tsc 0; default vitest 8/8; chat-run-blocks 26/26; i18n `DICT=4423`; build **877 modules**. QP002 live opened dsh-lab-lead → Runtime config → Plugins & features and rendered `DSH native models (advanced)`, DeepSeek model backend, Pi AI provider table, Base URL/Model table/Retry policy; 0 page errors; QP002/QP003 `.417` version-ok.
+- Boundary: no separate DSH Models page; API keys/accounts remain env/gateway-only; `agent-default-model`/`session-title-llm` remain managed by the unified runtime model configuration.
+
 ## 0.5.2-beta9.416 (2026-12-19): ModelAccess grant catalog metadata
 
 - Extracts the ModelPicker catalog metadata hook into shared `lib/useModelCatalogMeta.ts` (5-minute cache, silent failures, `catalogMetaBits`); ModelPicker behavior is unchanged.

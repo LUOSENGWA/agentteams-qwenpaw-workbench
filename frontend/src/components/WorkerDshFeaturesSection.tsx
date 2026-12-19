@@ -295,7 +295,7 @@ export default function WorkerDshFeaturesSection({
             <div style={{ display: "grid", gap: 12 }}>
               <span style={{ fontSize: 11, color: t.textSecondary }}>
                 {tr(
-                  "模型与 Provider 统一在 Worker「模型配置」中设置；这里的常用项只是子集，全部可写/只读条目按提供插件分组列在下方「全部插件配置」。",
+                  "模型/Provider 默认由 Worker「模型配置」选择；DSH 原生高级模型项见「DSH 原生模型（高级）」，其余可写/只读条目见下方「全部插件配置」。API key 由网关/环境注入。",
                 )}
               </span>
               {groups.map(({ group, cards }) => (

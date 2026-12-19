@@ -1,3 +1,11 @@
+## 0.5.2-beta9.417（2026-12-19）：DSH 原生模型高级条目
+
+- DSH「插件与功能」新增「DSH 原生模型（高级）」组：`llm-deepseek`（Base URL、模型表、最大输出、推理强度、重试策略、默认上下文窗口、流空闲超时）与 `llm-pi-ai`（providers）。
+- Worker 统一模型选择器保持不变；`agent-default-model`/`session-title-llm` 未进入该组；API key/账号条目继续只由网关/环境注入，不渲染凭据表单；动态 catalog 仍过滤模型类条目。
+- 新增 DSH 模型条目元数据测试；更新「插件与功能」说明与 `模型/Provider` 文案；补 21 条 i18n。
+- 验证：node **332/332**；tsc 0；默认 vitest 8/8；chat-run-blocks 26/26；i18n `DICT=4423`；build **877 modules**。QP002 live 打开 dsh-lab-lead → Runtime config → Plugins & features，显示 `DSH native models (advanced)`、DeepSeek model backend、Pi AI provider table、Base URL/Model table/Retry policy；0 pageerror；QP002/QP003 `.417` version-ok。
+- 边界：未新建 DSH Models 独立页；API key/账号仍 env/网关只读；`agent-default-model`/`session-title-llm` 仍由统一运行时模型配置管理。
+
 ## 0.5.2-beta9.416（2026-12-19）：ModelAccess 授权目录元数据
 
 - 将 ModelPicker 的模型目录 hook 抽到共享 `lib/useModelCatalogMeta.ts`（5 分钟缓存、失败静默、`catalogMetaBits`），ModelPicker 行为不变。

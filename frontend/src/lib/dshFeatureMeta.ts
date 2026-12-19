@@ -1,9 +1,9 @@
 // DSH native runtime settings shown in the structured "Plugins & features"
-// section. Entries here deliberately exclude model/provider entries
-// (agent-default-model, llm-deepseek, llm-pi-ai, session-title-llm):
-// model/provider selection is the shared Worker model picker
-// (WorkerDetailPane → ModelEditModal → ModelPicker → PUT /workers/{name}),
-// and every other entry stays reachable through "Native entries (all)".
+// section. Model/provider selection stays with the shared Worker model picker
+// (agent-default-model, session-title-llm). DSH's own advanced model backend
+// entries (llm-deepseek, llm-pi-ai) are grouped here; API-key/account entries
+// remain env/gateway-only and are never rendered as a credential form. Every
+// other entry stays reachable through "Native entries (all)".
 
 export interface DshFieldMeta {
   /** i18n key (zh) for the field label. */
@@ -295,6 +295,65 @@ export const DSH_FEATURE_GROUPS: DshFeatureGroupMeta[] = [
           toolOrder: {
             label: "工具顺序",
             help: "系统提示词中工具列表的排序（JSON 字符串数组）。",
+          },
+        },
+      },
+    ],
+  },
+
+  {
+    title: "DSH 原生模型（高级）",
+    help: "模型/Provider 默认由 Worker「模型配置」选择；这里提供 DSH 原生后端条目的 baseURL、模型表、推理/重试与 Pi provider 表。API key 仍由网关/环境注入，不在动态表单回显。",
+    entries: [
+      {
+        id: "llm-deepseek",
+        title: "DeepSeek 模型后端",
+        help: "DSH 原生 llm-deepseek 的 baseURL、模型表、推理与重试设置；模型/Provider 仍由 Worker「模型配置」选择。",
+        primary: [
+          "baseURL",
+          "models",
+          "maxTokens",
+          "reasoningEffort",
+          "retryPolicy",
+          "defaultContextWindow",
+          "streamIdleTimeoutMs",
+        ],
+        fields: {
+          baseURL: {
+            label: "Base URL",
+            help: "DSH 调用模型网关的 baseURL；留空使用运行时默认值。",
+          },
+          models: {
+            label: "模型表",
+            help: "DSH 原生模型表（按后端 schema 填写 JS 值）。",
+          },
+          reasoningEffort: {
+            label: "推理强度",
+            help: "推理强度（如 low/medium/high）；留空使用运行时默认。",
+          },
+          retryPolicy: {
+            label: "重试策略",
+            help: "DSH 原生重试策略对象；留空使用运行时默认。",
+          },
+          defaultContextWindow: {
+            label: "默认上下文窗口",
+            help: "未命中模型表时的默认上下文窗口（token）。",
+          },
+          streamIdleTimeoutMs: {
+            label: "流空闲超时（毫秒）",
+            help: "流式响应空闲超时，0 表示禁用。",
+          },
+        },
+      },
+      {
+        id: "llm-pi-ai",
+        title: "Pi AI provider 表",
+        help: "DSH 原生 llm-pi-ai providers；API key 由环境/网关注入，不在表单内保存。",
+        primary: ["providers"],
+        fields: {
+          providers: {
+            label: "Pi providers（JSON）",
+            help: "Pi AI provider 定义表（JSON object）；API key 请走环境变量/网关。",
           },
         },
       },

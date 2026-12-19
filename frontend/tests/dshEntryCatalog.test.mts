@@ -187,7 +187,6 @@ test("panel/API wiring uses the catalog, enrichment and full-surface invalidatio
   assert.match(panel, /invalidateTags\(\[\.\.\.DSH_PLUGIN_OPERATION_TAGS\]\)/);
   assert.match(panel, /const surfaceEntries = React\.useMemo/);
   assert.match(panel, /dshEntryIsModelManaged/);
-  assert.match(panel, /modelManagedEntries/);
   const api = read("src/api/domains/worker.ts");
   assert.match(api, /DSH_PLUGIN_OPERATION_TAGS/);
   assert.match(api, /DSH_ENTRY_WRITE_TAGS/);
