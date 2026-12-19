@@ -1,3 +1,9 @@
+## 0.5.2-beta9.424 (2026-12-19): centered L2 limits + password change semantics
+
+- The L2 creation limit inputs (team limit / Worker limit) are now centered in both the creation form and the person access modal.
+- Admin password rotation keeps its semantics: the current local entry account syncs the new password and re-authenticates; passwords reset for other accounts invalidate their old sessions, so a fresh login with the new password is required.
+- The system-admin account stays out of the people-list reset path and uses admin password rotation; non-system-admin L1/L2 accounts remain resettable from the people list.
+
 ## 0.5.2-beta9.423 (2026-12-19): port L2 creation grants onto 9.422
 
 - Ports the four L1-controlled L2 creation fields (`canCreateTeams`/`maxTeams`/`canCreateWorkers`/`maxWorkers`) onto the current 9.422 baseline: `CrdHumanForm` shows them for L2 only, and `HumanAccessModal` edits/submits them.
