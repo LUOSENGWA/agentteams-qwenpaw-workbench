@@ -1,3 +1,11 @@
+## 0.5.2-beta9.400 (2026-12-19): full-MXID @mention detection + /board ledger correction
+
+- Extracted outbound `detectMentions` into `lib/mentions.ts` (pure, node-testable) and added full Matrix ID matching (including domains with ports) alongside localpart/display-name matching; word boundaries still keep `@sys` from matching `@sys-dev`.
+- Fixes the gapscan secondary item "detectMentions only matches localpart"; added 3 cases in `tests/mentions.test.mts`.
+- Ledger audit: the `/board` second Kanban's `parentTaskId` was already restored in `.393` (covered by `kanban-task-source.vitest`); this round verified the QP002 deep link `/plugin/agentteams-qwenpaw-workbench/board` live with HTTP 200, 140 task-room cards and 0 page errors; removed the stale gap from YELLOW/Y-18, the gapscan report and the map. No `/board` code change was needed.
+- Verification: tsc 0; node 311/311; default vitest 8/8; i18n `DICT=4371 missing=0 duplicate=0`; build 865 modules; board live verified.
+- Boundary: HITL audit backend write path, other `/board` Dashboard alignment items, and ModelPicker/L2 catalog entry remain open; detectMentions covers the send side only (server still treats `m.mentions` as authoritative).
+
 ## 0.5.2-beta9.399 (2026-12-19): Inline handling for pending room approvals
 
 - Unified pending rows for `room_message` approvals now have a "Handle approval" expand action:

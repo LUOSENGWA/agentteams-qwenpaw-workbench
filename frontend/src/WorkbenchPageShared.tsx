@@ -17,6 +17,7 @@ const host = window.QwenPaw.host;
 const React = host.React;
 const antd = host.antd;
 const { message } = antd;
+export { detectMentions, escapeRe } from "./lib/mentions";
 
 export const PRIMARY = "var(--app-accent, #FF7F16)"; // 品牌主色
 
@@ -352,29 +353,6 @@ export function isWideLayout(win: number, cont: number): boolean {
 // 无 formatted_body → 标准客户端不认。Element 口径：body 保留人类可读短名，
 // formatted_body 用 matrix.to 链接，`m.mentions.user_ids` 三元组负责通知
 // （服务端 _require_mention 也认三元组——13.7 已实证）。
-export function escapeRe(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-/** 从文本提取被 @ 的房间成员（localpart 精确 / displayname 精确，与 @ 弹层同口径；
- * 词边界防 @sys 误中 @sys-dev）。 */
-export function detectMentions(
-  text: string,
-  members?: Record<string, { display_name?: string }>,
-): string[] {
-  const out: string[] = [];
-  if (!members) return out;
-  const lower = text.toLowerCase();
-  for (const [mxid, member] of Object.entries(members)) {
-    const local = (mxid.split(":")[0] || mxid).replace(/^@/, "").toLowerCase();
-    const disp = (member?.display_name || "").trim().toLowerCase();
-    const reLocal = new RegExp(`@${escapeRe(local)}(?![\\w.=-])`, "i");
-    const reDisp = disp
-      ? new RegExp(`@${escapeRe(disp)}(?![\\w.=-])`, "i")
-      : null;
-    if (reLocal.test(lower) || (reDisp && reDisp.test(lower))) out.push(mxid);
-  }
-  return out;
-}
 
 export const WB_MAIN_CSS = `
         /* 宽元素防撑链（全视口，）：flex/grid 项默认 min-width:auto，

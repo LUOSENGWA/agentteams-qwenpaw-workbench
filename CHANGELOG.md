@@ -1,3 +1,11 @@
+## 0.5.2-beta9.400（2026-12-19）：@mention 全 MXID 识别 + /board 台账纠偏
+
+- 发送侧 `detectMentions` 抽到 `lib/mentions.ts`（纯函数，node 可测），在 localpart/displayname 基础上补齐完整 Matrix ID（含带端口域名）匹配；保留词边界，`@sys` 不会误中 `@sys-dev`。
+- 修复 gapscan 次级项“detectMentions 仍 localpart 匹配”；新增 `tests/mentions.test.mts` 3 项。
+- 台账审计：`/board` 第二套 Kanban 的 `parentTaskId` 已在 `.393` 恢复（`kanban-task-source.vitest` 覆盖）；本轮 QP002 深链 live 验证 `/plugin/agentteams-qwenpaw-workbench/board` HTTP 200，140 个 task room 卡、0 pageerror；从 YELLOW/Y-18、gapscan 与地图残余项移除该陈旧缺口。无新增 /board 代码改动。
+- 验证：tsc 0；node 311/311；默认 vitest 8/8；i18n `DICT=4371 缺=0 重=0`；build 865 modules；board live 通过。
+- 边界：仍未做 HITL audit 后端写面、`/board` 其他 Dashboard 对齐项、ModelPicker/L2 目录入口；detectMentions 只覆盖发送侧，服务端仍以 `m.mentions` 为权威。
+
 ## 0.5.2-beta9.399（2026-12-19）：待处理审批行内展开处理
 
 - 统一待处理的 `room_message` 审批行新增“处理审批”展开：
