@@ -190,6 +190,7 @@ export function PendingApprovalActions({
               sender={sender}
               myUserId={myUserId}
               eventId={effectiveEventId}
+              roomId={roomId}
               onSendAddressed={sendToRoom}
               t={t}
               tr={tr}

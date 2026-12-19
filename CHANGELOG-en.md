@@ -1,3 +1,11 @@
+## 0.5.2-beta9.408 (2026-12-19): local HITL audit trail + dual-source Audit Log
+
+- Connector adds `hitl_audit.py` and `/agentteams-proxy/hitl/audit` GET/POST: local per-Matrix-account JSONL; actor is derived from `config.matrix.user_id`; only whitelisted fields (action/request_key/confirmation_id/room_id/agent_id/runtime/tool_name/answer/elapsed_ms); idempotent by `actor|action|request_key`; no parameters or raw message bodies; GET supports from/to/kind/limit and skips malformed lines.
+- Frontend: pending store records `request` for approval items and `expire` on `resolve(expired)`; legacy `sendApprovalCommand` records `answer` (approve/deny) after success; `RuntimeApprovalCard` records `answer` (approved/rejected) after success with roomId from callers.
+- AuditLog now merges controller events with local HITL events; local rows show a `Local HITL` marker, kind includes HITL, and controller 404/403 keeps local events visible; new i18n keys.
+- Verification: 7 new connector tests; full `pytest -q` **1073 passed**; tsc 0; node **321/321**; default vitest 8/8; i18n `DICT=4384 missing=0 duplicate=0`; build **870 modules**. QP002 live: opening the workbench auto-recorded `hitl.request` for the pending approval and Audit showed `hitl` + Local HITL; with controller audit route-mocked to 404, the local row remained visible; clicking Approve with both send and audit endpoints route-mocked produced a legacy `hitl.answer` payload (approve) without a real send; 0 page errors.
+- Boundary: local audit is an observational trail for the current account on this host, not Controller/Dashboard governance audit; legacy approvals have no native expiry signal, so `expire` only covers explicit expired terminal states; runtime-answer live verification was not run separately (builder tests cover it); approval sending was mocked.
+
 ## 0.5.2-beta9.407 (2026-12-19): assistant reminder notifications + jump to reminder event
 
 - Connector `sync_watcher`: added `assistant_reminder_from_content`/`_notify_reminder`; reminders addressed to the current user are written to the host inbox with a payload (`room_id`/`event_id`/sender/recipient/title/request_id/kind) and broadcast as `assistant_reminder`; same event_id is deduped; baseline rounds, edit events and muted rooms are skipped; `_append_inbox` accepts optional payload.

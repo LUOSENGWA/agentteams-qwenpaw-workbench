@@ -1033,6 +1033,7 @@ function MessageBody({
         sender={msg.sender}
         myUserId={myUserId}
         eventId={msg.event_id}
+        roomId={room?.room_id}
         onSendAddressed={onSendAddressed}
         t={t}
         tr={tr}

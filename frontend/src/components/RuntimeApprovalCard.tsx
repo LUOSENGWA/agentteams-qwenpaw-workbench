@@ -1,4 +1,6 @@
 import type { ThemeColors } from "../theme";
+import { hitlAuditForRuntimeAnswer } from "../lib/hitlAudit";
+import { recordHitlAudit } from "../api/domains/audit";
 import { ShieldIcon } from "./icons";
 import {
   buildAnswerContent,
@@ -20,6 +22,7 @@ interface RuntimeApprovalCardProps {
   sender: string;
   myUserId?: string;
   eventId: string;
+  roomId?: string;
   onSendAddressed?: AddressedSend;
   t: ThemeColors;
   tr: (text: string, vars?: Record<string, string | number>) => string;
@@ -41,6 +44,7 @@ export function RuntimeApprovalCard({
   sender,
   myUserId,
   eventId,
+  roomId,
   onSendAddressed,
   t,
   tr,
@@ -86,7 +90,14 @@ export function RuntimeApprovalCard({
           body: approval.tool_name || "",
         }),
       );
-      if (ok !== false) setSent(true);
+      if (ok !== false) {
+        setSent(true);
+        if (roomId) {
+          void recordHitlAudit(
+            hitlAuditForRuntimeAnswer(roomId, sender, approval, decision),
+          );
+        }
+      }
     } finally {
       setSending(false);
     }

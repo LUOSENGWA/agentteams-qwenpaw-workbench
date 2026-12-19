@@ -6,16 +6,17 @@
 // 由 Controller 服务端强制（L1 全量 / L2 ?team= 必填且跨团队 404 反探测）。
 //
 // 与 dashboard B6（audit-section）语义对齐但数据路径不同：dashboard 走
-// 自家 BFF（controller + 本地 JSONL 双源归一化）；插件只有 controller
-// 单源（无本地 JSONL），故无 source 徽标，404=旧 Controller 无端点的
-// 版本门诚实占位（插件既有模式）。
-import { HistoryIcon, RefreshIcon, WarnIcon } from "./icons";
+// 自家 BFF；插件 controller 事件 + connector 本地 HITL JSONL 两个来源。
+// 本地事件只作当前账号的 HITL 观测轨迹（带 source 标识），不是 controller
+// 治理审计；Controller 404/403 不会遮掉本地事件。
+import { HistoryIcon, RefreshIcon } from "./icons";
 import type * as ReactNS from "react";
 
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
 import {
   fetchAuditEvents,
+  fetchLocalHitlAudit,
   fetchControllerJson,
   httpErrorStatus,
   httpErrorDetail,
@@ -37,6 +38,7 @@ const KIND_OPTIONS = [
   { value: "approval_level", label: "审批级别" },
   { value: "channel", label: "频道" },
   { value: "source", label: "来源" },
+  { value: "hitl", label: "HITL" },
 ];
 
 // ── 时间范围（from=now−range，to=now；"all"=不带时间界）──
@@ -83,6 +85,7 @@ function severityOf(ev: AuditEvent): "info" | "warning" | "error" {
     a.includes("remove")
   )
     return "error";
+  if (a === "hitl.expire") return "warning";
   // 授权/增改/写入 = 警告（治理变更，如 capability grant、凭据写入、级别变更）。
   if (
     a.includes("grant") ||
@@ -118,6 +121,7 @@ function AuditLog({
   const [team, setTeam] = React.useState("");
   const [teamOptions, setTeamOptions] = React.useState<string[]>([]);
   const [events, setEvents] = React.useState<AuditEvent[]>([]);
+  const [localEvents, setLocalEvents] = React.useState<AuditEvent[]>([]);
   // 分页游标走 ref（不进依赖链）：cursor 进 state 会让 fetchPage 身份变化
   // → 首屏 effect 重跑 → 「加载更多」后又被重置回首页。hasMore=纯 UI 触发器。
   const cursorRef = React.useRef<string | undefined>(undefined);
@@ -173,16 +177,35 @@ function AuditLog({
         if (st === 404) {
           setNotFound(true);
           setEvents([]);
+          setHasMore(false);
         } else if (st === 403) {
           setDenied(true);
           setEvents([]);
+          setHasMore(false);
         } else {
           setErrText(httpErrorDetail(e) || `HTTP ${st ?? "?"}`);
         }
-      } finally {
-        setLoading(false);
-        setLoadingMore(false);
       }
+      const localKind = !kind || kind === "hitl" ? "hitl" : "";
+      try {
+        const local = localKind
+          ? await fetchLocalHitlAudit({
+              from: rangeFrom(range),
+              kind: localKind,
+              limit: 500,
+            })
+          : { source: "local", events: [] };
+        setLocalEvents(
+          (local.events ?? []).map((ev) => ({
+            ...ev,
+            source: ev.source || "workbench-local",
+          })),
+        );
+      } catch {
+        if (!isMore) setLocalEvents([]);
+      }
+      setLoading(false);
+      setLoadingMore(false);
     },
     [team, kind, range],
   );
@@ -200,56 +223,30 @@ function AuditLog({
   React.useEffect(() => {
     cursorRef.current = undefined;
     setHasMore(false);
-    if (notFound || denied) return; // 版本门/权限门不再轮询
     void fetchPage(false);
-  }, [fetchPage, notFound, denied]);
+  }, [fetchPage]);
 
   // 30s 自动刷新（tab 激活门控，切走即停；P6 起宿主显式激活优先）。
   usePoller({
     fn: () => {
-      if (!notFound && !denied) void fetchPage(false);
+      void fetchPage(false);
     },
     intervalMs: 30000,
     active: auditActive,
   });
 
-  if (notFound) {
-    return (
-      <div style={{ padding: 24 }}>
-        <antd.Alert
-          type="info"
-          showIcon
-          icon={<HistoryIcon size={15} style={{ transform: "translateY(2px)" }} />}
-          message={tr("当前 Controller 版本暂无审计端点")}
-          description={tr(
-            "审计读取依赖上游 GET /api/v1/audit（#1270，MinIO 持久审计存储）。升级 Controller 后本页自动可用，无需插件改动。",
-          )}
-        />
-      </div>
-    );
-  }
-
-  if (denied) {
-    return (
-      <div style={{ padding: 24 }}>
-        <antd.Alert
-          type="warning"
-          showIcon
-          icon={<WarnIcon size={15} style={{ transform: "translateY(2px)" }} />}
-          message={tr("当前身份无权读取审计事件")}
-          description={tr(
-            "审计读取要求 L1（admin/manager）或 L2（团队负责人/本团队 human）。worker 身份被 Controller 默认拒绝。",
-          )}
-        />
-      </div>
-    );
-  }
 
   const SEV_META = {
     info: { label: tr("信息"), color: "#389e0d", bg: "rgba(82,196,26,.12)" },
     warning: { label: tr("警告"), color: "#d48806", bg: "rgba(250,173,20,.14)" },
     error: { label: tr("错误"), color: "#cf1322", bg: "rgba(255,77,79,.12)" },
   } as const;
+
+  const mergedEvents = React.useMemo(() => {
+    const merged = [...events, ...localEvents];
+    merged.sort((a, b) => String(b.ts || "").localeCompare(String(a.ts || "")));
+    return merged;
+  }, [events, localEvents]);
 
   const columns = [
     {
@@ -272,8 +269,13 @@ function AuditLog({
       title: tr("类型"),
       dataIndex: "kind",
       width: 100,
-      render: (v: string) => (
-        <antd.Tag style={{ marginInlineEnd: 0 }}>{v || "—"}</antd.Tag>
+      render: (v: string, ev: AuditEvent) => (
+        <div style={{ display: "grid", gap: 2 }}>
+          <antd.Tag style={{ marginInlineEnd: 0 }}>{v || "—"}</antd.Tag>
+          {ev.source === "workbench-local" ? (
+            <span style={{ fontSize: 10, color: t.textSecondary }}>{tr("本地 HITL")}</span>
+          ) : null}
+        </div>
       ),
     },
     {
@@ -412,17 +414,31 @@ function AuditLog({
         </div>
       </div>
 
-      {errText ? (
+      {notFound ? (
+        <antd.Alert
+          type="info"
+          showIcon
+          message={tr("当前 Controller 版本暂无审计端点")}
+          description={tr("本地 HITL 事件仍可在本页查看；Controller 治理审计需升级后可用。")}
+        />
+      ) : denied ? (
+        <antd.Alert
+          type="warning"
+          showIcon
+          message={tr("当前身份无权读取 Controller 审计事件")}
+          description={tr("本地 HITL 事件仍可在本页查看；Controller 审计要求 L1 或 L2 团队范围。")}
+        />
+      ) : errText ? (
         <antd.Alert type="error" showIcon message={errText} />
       ) : null}
 
       {/* 事件表 */}
       <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
-        {loading && events.length === 0 ? (
+        {loading && mergedEvents.length === 0 ? (
           <div style={{ padding: 24, textAlign: "center", color: t.textSecondary }}>
             <antd.Spin />
           </div>
-        ) : events.length === 0 ? (
+        ) : mergedEvents.length === 0 ? (
           <div style={{ padding: 24, textAlign: "center", color: t.textSecondary, fontSize: 13 }}>
             {tr("暂无审计事件")}
             {!hasToken ? (
@@ -434,11 +450,11 @@ function AuditLog({
         ) : (
           <>
             <antd.Table
-              rowKey={(ev: AuditEvent) => `${ev.ts}-${ev.actor}-${ev.action}-${ev.target}`}
+              rowKey={(ev: AuditEvent) => ev.id || `${ev.source || "controller"}-${ev.ts}-${ev.actor}-${ev.action}-${ev.target}`}
               size="small"
               pagination={false}
               columns={columns as never}
-              dataSource={events}
+              dataSource={mergedEvents}
               scroll={{ x: "max-content" }}
             />
             {hasMore ? (

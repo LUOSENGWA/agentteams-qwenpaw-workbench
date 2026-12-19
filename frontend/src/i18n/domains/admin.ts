@@ -5,6 +5,17 @@ export const adminDict: Record<string, { en: string; zh?: string }> = {
   "审计": { en: "Audit" },
   "审计日志": { en: "Audit Log" },
   "视图限定本团队": { en: "Scoped to your team" },
+  "HITL": { en: "HITL" },
+  "本地 HITL": { en: "Local HITL" },
+  "本地 HITL 事件仍可在本页查看；Controller 治理审计需升级后可用。": {
+    en: "Local HITL events remain visible here; Controller governance audit becomes available after an upgrade.",
+  },
+  "当前身份无权读取 Controller 审计事件": {
+    en: "Current identity cannot read Controller audit events",
+  },
+  "本地 HITL 事件仍可在本页查看；Controller 审计要求 L1 或 L2 团队范围。": {
+    en: "Local HITL events remain visible here; Controller audit requires L1 or L2 team scope.",
+  },
   "全部类型": { en: "All types" },
   "能力授权": { en: "Capability" },
   "最近 1 天": { en: "Last 1 day" },

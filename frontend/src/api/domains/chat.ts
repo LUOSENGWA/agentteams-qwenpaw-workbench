@@ -13,6 +13,8 @@ import {
   type ApprovalEventSnapshot,
 } from "../../lib/approvalEvent.ts";
 import { FILE_REFS_CONTENT_KEY, parseFileRefs } from "../../lib/file-refs";
+import { hitlAuditForLegacyAnswer } from "../../lib/hitlAudit";
+import { recordHitlAudit } from "./audit";
 import { isAgentInternalProjection } from "../../lib/coordinationProjection";
 import type { FileRef } from "../../lib/file-refs";
 import {
@@ -1241,7 +1243,13 @@ export async function sendApprovalCommand(
       },
     };
   }
-  return sendMatrixMessage(roomId, content, { txnPrefix: "wb-apr" });
+  const result = await sendMatrixMessage(roomId, content, { txnPrefix: "wb-apr" });
+  if (replyTo?.event_id) {
+    void recordHitlAudit(
+      hitlAuditForLegacyAnswer(roomId, replyTo.event_id, targetMxid, cmd),
+    );
+  }
+  return result;
 }
 
 /** 编辑自己的消息（Element 同款标注编辑，CS-API m.replace）：

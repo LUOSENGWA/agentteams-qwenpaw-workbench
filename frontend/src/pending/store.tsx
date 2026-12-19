@@ -15,6 +15,8 @@
 
 import type * as ReactNS from "react";
 import { approvalUpsertGuard } from "./approvalIds.ts";
+import { hitlAuditForPendingItem } from "../lib/hitlAudit.ts";
+import { recordHitlAudit } from "../api/domains/audit";
 import type { PendingItem, PendingResolution } from "./types";
 
 const host = window.QwenPaw.host;
@@ -166,12 +168,32 @@ const PendingCtx = React.createContext<PendingStore | null>(null);
 
 export function PendingProvider({ children }: { children: ReactNS.ReactNode }) {
   const [data, setData] = React.useState<PersistedData>(loadStored);
+  const auditRequestedRef = React.useRef<Set<string>>(new Set());
 
   React.useEffect(() => {
     persist(data);
   }, [data]);
 
+  React.useEffect(() => {
+    for (const item of data.items) {
+      if (item.kind !== "approval" || auditRequestedRef.current.has(item.id)) {
+        continue;
+      }
+      auditRequestedRef.current.add(item.id);
+      const payload = hitlAuditForPendingItem(item, "request");
+      if (payload) void recordHitlAudit(payload);
+    }
+  }, [data.items]);
+
   const store = React.useMemo<PendingStore>(() => {
+    const recordExpire = (items: PendingItem[], ids: string[]) => {
+      for (const id of ids) {
+        const item = items.find((it) => it.id === id);
+        if (!item || item.kind !== "approval") continue;
+        const payload = hitlAuditForPendingItem(item, "expire");
+        if (payload) void recordHitlAudit(payload);
+      }
+    };
     const resolvedIds = new Set<string>();
     for (const r of data.resolutions) resolvedIds.add(r.id);
 
@@ -227,8 +249,11 @@ export function PendingProvider({ children }: { children: ReactNS.ReactNode }) {
           const next = cur.items.filter((it) => !drop.has(it.id));
           return next.length === cur.items.length ? cur : { ...cur, items: next };
         }),
-      resolve: (id, input) => setData((cur) => applyResolution(cur, id, input)),
-      expire: (ids) =>
+      resolve: (id, input) => {
+        if (input.status === "expired") recordExpire(data.items, [id]);
+        setData((cur) => applyResolution(cur, id, input));
+      },
+      expire: (ids) => {
         setData((cur) => {
           if (ids.length === 0) return cur;
           let next = cur;
@@ -237,7 +262,8 @@ export function PendingProvider({ children }: { children: ReactNS.ReactNode }) {
             next = applyResolution(next, id, { status: "expired" });
           }
           return next;
-        }),
+        });
+      },
       clear: () => setData(EMPTY),
     };
   }, [data]);

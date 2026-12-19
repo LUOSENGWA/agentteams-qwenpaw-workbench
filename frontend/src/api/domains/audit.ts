@@ -2,6 +2,7 @@
 
 import { requestJson } from "../shared";
 import { cachedRequest } from "../../requestCache";
+import type { HitlAuditWrite } from "../../lib/hitlAudit";
 
 // ── 审计事件（A7；上游 #1270 GET /api/v1/audit，Controller 持久审计存储
 // 读侧，MinIO JSONL 追加式，覆盖全部入口：dashboard / CLI / API）──────
@@ -10,6 +11,8 @@ import { cachedRequest } from "../../requestCache";
 //   L2（team leader / L2 human）= ?team= 必填（400），跨团队读=404 反探测；
 //   worker 身份 = 403 默认拒绝（插件以 human 身份运行，不会命中）。
 export interface AuditEvent {
+  id?: string;
+  source?: string;
   ts: string;
   kind: string; // capability | approval_level | channel | source | <action>
   actor: string;
@@ -20,6 +23,11 @@ export interface AuditEvent {
   before?: string[];
   after?: string[];
   detail?: string;
+}
+
+export interface LocalHitlAuditPage {
+  source: string;
+  events: AuditEvent[];
 }
 
 interface AuditPage {
@@ -61,4 +69,35 @@ export function fetchAuditEvents(
       ) as Promise<AuditPage>,
     { tags: ["audit"] },
   );
+}
+
+/** 工作台 connector 本地 HITL 审计（按当前 Matrix 账号隔离；非 controller 治理审计）。 */
+export async function fetchLocalHitlAudit(params: {
+  from?: string;
+  to?: string;
+  kind?: string;
+  limit?: number;
+} = {}): Promise<LocalHitlAuditPage> {
+  const q = new URLSearchParams();
+  if (params.from) q.set("from", params.from);
+  if (params.to) q.set("to", params.to);
+  if (params.kind) q.set("kind", params.kind);
+  q.set("limit", String(params.limit ?? 200));
+  return (await requestJson(
+    `/agentteams-proxy/hitl/audit?${q.toString()}`,
+  )) as LocalHitlAuditPage;
+}
+
+/** 记录工作台本地 HITL 观测事件（actor 由 connector 从当前 Matrix 账号派生）。 */
+export async function recordHitlAudit(input: HitlAuditWrite): Promise<boolean> {
+  try {
+    await requestJson("/agentteams-proxy/hitl/audit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }

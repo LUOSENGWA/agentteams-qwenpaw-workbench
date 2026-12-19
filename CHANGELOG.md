@@ -1,3 +1,11 @@
+## 0.5.2-beta9.408（2026-12-19）：本地 HITL audit 观测记录 + AuditLog 双源合并
+
+- Connector 新增 `hitl_audit.py` 与 `/agentteams-proxy/hitl/audit` GET/POST：本地 JSONL 按当前 Matrix 账号隔离，actor 从 `config.matrix.user_id` 派生；只接受 action/request_key/confirmation_id/room_id/agent_id/runtime/tool_name/answer/elapsed_ms 白名单字段；按 `actor|action|request_key` 幂等；不存 parameters/原始消息；GET 支持 from/to/kind/limit，坏行跳过。
+- 前端：pending store 对 approval 项记录 `request`，`resolve(expired)` 记录 `expire`；legacy `sendApprovalCommand` 成功后记录 `answer`（approve/deny）；`RuntimeApprovalCard` 成功后记录 `answer`（approved/rejected，roomId 由调用方传入）。
+- AuditLog 改为 controller 事件 + 本地 HITL 事件双源合并：本地行带 `Local HITL` 标识，kind 增加 HITL，controller 404/403 时仍显示本地事件；新增 i18n 键。
+- 验证：connector 新增 7 项测试；全量 `pytest -q` **1073 passed**；tsc 0；node **321/321**；默认 vitest 8/8；i18n `DICT=4384 缺=0 重=0`；build **870 modules**。QP002 live：打开工作台后 pending 审批自动写入 `hitl.request`，Audit 表显示 `hitl` + Local HITL；为 controller audit 注入 404 时本地行仍显示；入口 Approve 用 send/audit 双端点 route mock，验证 `hitl.answer` 请求（legacy key/approve），未真实发送；0 pageerror。
+- 边界：本地 audit 是当前账号的本机观测轨迹，不进入 Controller/Dashboard 治理审计；legacy 无原生过期信号，`expire` 只覆盖显式 expired 终态；runtime answer 的 live 验证未单独做（builder 测试覆盖），审批发送用 mock。
+
 ## 0.5.2-beta9.407（2026-12-19）：助理提醒通知入队 + 通知跳转提醒事件
 
 - Connector `sync_watcher`：新增 `assistant_reminder_from_content`/`_notify_reminder`；对发给当前用户的 `org.agentteams.assistant_reminder` 写入宿主收件箱（payload 含 `room_id`/`event_id`/sender/recipient/title/request_id/kind），SSE 广播 `assistant_reminder`；同 event_id 去重；基线轮、编辑事件、静音房间跳过；`_append_inbox` 增加可选 payload。
