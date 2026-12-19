@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import json as _json
 import logging
+import re
 import time as _time
 import urllib.parse as _urlparse
 from collections import deque
@@ -334,6 +335,125 @@ def parse_approval_request(body: str):
     if "⏳" in body and "Waiting for approval" in body:
         return ("legacy", "/approve", "拒绝")
     return None
+
+
+_APPROVAL_STATUSES = frozenset(
+    ("pending", "approved", "rejected", "cancelled", "expired")
+)
+_APPROVAL_LEGACY_RUNTIMES = frozenset(
+    ("openclaw", "qwenpaw", "hermes", "deepseek-harness", "openhuman", "codex")
+)
+_APPROVAL_ID_RE = re.compile(r"^[A-Za-z0-9_.:-]+$")
+_APPROVAL_LEGACY_CONTEXT_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
+
+
+def approval_summary_from_content(content: Any) -> Optional[Dict[str, Any]]:
+    """Project ``org.agentteams.approval`` to the safe fields the inbox needs.
+
+    The Matrix event carries the full runtime approval (including tool
+    ``parameters``).  The workbench SSE only needs identity / status / display
+    fields so the frontend can show pending approvals and resolve receipts.
+    Field validation mirrors the frontend ``parseRuntimeApproval`` shape; any
+    malformed or unrelated content yields ``None``.  For edit events the
+    approval is taken from ``m.new_content`` when present.
+    """
+    if not isinstance(content, dict):
+        return None
+    raw = content.get("org.agentteams.approval")
+    new_content = content.get("m.new_content")
+    if isinstance(new_content, dict) and "org.agentteams.approval" in new_content:
+        raw = new_content.get("org.agentteams.approval")
+    if not isinstance(raw, dict):
+        return None
+
+    version = raw.get("version")
+    if isinstance(version, bool) or not isinstance(version, int) or version != 1:
+        return None
+    runtime = raw.get("runtime")
+    if not isinstance(runtime, str) or not runtime:
+        return None
+    request_id = raw.get("request_id")
+    if (
+        not isinstance(request_id, str)
+        or not request_id
+        or not _APPROVAL_ID_RE.match(request_id)
+    ):
+        return None
+    status = raw.get("status")
+    if status not in _APPROVAL_STATUSES:
+        return None
+
+    reply_format = raw.get("reply_format")
+    if reply_format is not None:
+        if reply_format != "com.agentteams.answer":
+            return None
+    elif runtime not in _APPROVAL_LEGACY_RUNTIMES:
+        return None
+    context_id = raw.get("context_id")
+    if reply_format == "com.agentteams.answer" or runtime == "codex":
+        if (
+            not isinstance(context_id, str)
+            or not context_id
+            or not _APPROVAL_ID_RE.match(context_id)
+        ):
+            return None
+    elif runtime in ("hermes", "deepseek-harness", "openhuman"):
+        if (
+            not isinstance(context_id, str)
+            or not context_id
+            or not _APPROVAL_LEGACY_CONTEXT_RE.match(context_id)
+        ):
+            return None
+    tool_name = raw.get("tool_name")
+    if status == "pending" and (
+        not isinstance(tool_name, str) or not tool_name
+    ):
+        return None
+
+    summary: Dict[str, Any] = {
+        "version": 1,
+        "runtime": runtime,
+        "request_id": request_id,
+        "status": status,
+    }
+    if isinstance(context_id, str) and context_id:
+        summary["context_id"] = context_id
+    if isinstance(reply_format, str) and reply_format:
+        summary["reply_format"] = reply_format
+    if isinstance(tool_name, str) and tool_name:
+        summary["tool_name"] = tool_name
+    for field in ("severity", "risk_details"):
+        value = raw.get(field)
+        if isinstance(value, str) and value:
+            summary[field] = value
+    expires_at = raw.get("expires_at")
+    if isinstance(expires_at, (int, float)) and not isinstance(expires_at, bool):
+        summary["expires_at"] = expires_at
+    return summary
+
+
+def room_message_event_payload(
+    content: Dict[str, Any],
+    event_id: str,
+    sender: str,
+    ts: int,
+) -> Dict[str, Any]:
+    """Build the minimal ``event`` payload of a room_message SSE trigger."""
+    payload: Dict[str, Any] = {
+        "event_id": event_id,
+        "sender": sender,
+        "ts": ts,
+        "body": str(content.get("body") or ""),
+        "msgtype": str(content.get("msgtype") or ""),
+        "relates_to": content.get("m.relates_to"),
+        "formatted": content.get("formatted")
+        if content.get("format") == "org.matrix.custom.html"
+        else None,
+    }
+    approval = approval_summary_from_content(content)
+    if approval is not None:
+        payload["approval"] = approval
+    return payload
 
 
 def _approval_command_body(body: str) -> str:
@@ -1198,18 +1318,12 @@ async def _run() -> None:
                                 "event_id": eid,
                                 "sender": sender,
                                 "ts": int(ev.get("origin_server_ts") or 0),
-                                "event": {
-                                    "event_id": eid,
-                                    "sender": sender,
-                                    "ts": int(ev.get("origin_server_ts") or 0),
-                                    "body": str(content.get("body") or ""),
-                                    "msgtype": str(content.get("msgtype") or ""),
-                                    "relates_to": content.get("m.relates_to"),
-                                    "formatted": content.get("formatted")
-                                    if content.get("format")
-                                    == "org.matrix.custom.html"
-                                    else None,
-                                },
+                                "event": room_message_event_payload(
+                                    content=content,
+                                    event_id=eid,
+                                    sender=sender,
+                                    ts=int(ev.get("origin_server_ts") or 0),
+                                ),
                             }
                         )
                     # ① 任务状态变化：agentteams.workflow payload（基线轮跳过）。
