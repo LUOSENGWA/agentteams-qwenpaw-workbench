@@ -684,6 +684,9 @@ def build_router() -> APIRouter:
     # 安全输入域（Controller secure-input；固定路径，须在 catch-all 前）。
     from .routers import secure_input_api
     router.include_router(secure_input_api.build_secure_input_router())
+    # 宿主收件箱批量清理（服务端扫描 cutoff；固定路径，须在 catch-all 前）。
+    from .routers import inbox_cleanup_api
+    router.include_router(inbox_cleanup_api.build_inbox_cleanup_router())
     # 官方小队清单（服务端抓取 agentteams.cloud；固定路径，须在 catch-all 前）。
     from .routers import development_squad_api
     router.include_router(development_squad_api.build_development_squad_router())

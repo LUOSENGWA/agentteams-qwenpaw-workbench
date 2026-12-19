@@ -1,3 +1,10 @@
+## 0.5.2-beta9.413（2026-12-19）：inbox 服务端批量清理
+
+- Connector 新增 `/agentteams-proxy/inbox/cleanup`：服务端扫描宿主收件箱，按 `before` cutoff（可选 `source_id` 精确匹配）批量删除，返回 `deleted/failed`；宿主无 `inbox_store` 或失败返回 `available:false`。
+- 前端 NotificationCenter 的「清理陈旧（3 天）」优先调用服务端批量端点；旧 connector/不可用时回退原逐条 DELETE。
+- 验证：connector 新增 2 项测试；全量 `pytest -q` **1077 passed**；node **329/329**；tsc 0；i18n 4402；build 875。QP002 live：写入带 `source_id=workbench-cleanup-test-413` 的测试宿主通知，调用 `/inbox/cleanup`（before=now+30）返回 `available:true, deleted:1`，该通知随后不在列表；未影响其他通知；QP002/QP003 `.413` version-ok；0 pageerror。
+- 边界：服务端增量游标仍未实现；批量端点只清理命中 cutoff/source_id 的宿主收件箱事件。
+
 ## 0.5.2-beta9.412（2026-12-19）：开发小队 Launcher/Dialog（#398）
 
 - Connector 新增 `/agentteams-proxy/development-squad`：服务端抓取 `agentteams.cloud/skills/squads.json` 与官方 manifest，过滤官方 id；失败返回 `available:false`（UI 隐藏）。

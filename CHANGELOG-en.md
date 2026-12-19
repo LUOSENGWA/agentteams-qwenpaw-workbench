@@ -1,3 +1,10 @@
+## 0.5.2-beta9.413 (2026-12-19): server-side inbox batch cleanup
+
+- Connector adds `/agentteams-proxy/inbox/cleanup`: server-side scan of the host inbox and batch delete by `before` cutoff (optional exact `source_id` match), returning `deleted/failed`; when the host has no `inbox_store` or the operation fails it returns `available:false`.
+- Frontend NotificationCenter "Clean up stale (3 days)" now uses the server batch endpoint first and falls back to the legacy per-event DELETE for old connectors/unavailable hosts.
+- Verification: 2 new connector tests; full `pytest -q` **1077 passed**; node **329/329**; tsc 0; i18n 4402; build 875. QP002 live: appended a test host notification with `source_id=workbench-cleanup-test-413`; `/inbox/cleanup` (before=now+30) returned `available:true, deleted:1`; the notification was gone from the list; other notifications untouched; QP002/QP003 `.413` version-ok; 0 page errors.
+- Boundary: the server-side incremental cursor is still unimplemented; the batch endpoint only deletes host-inbox events matching cutoff/source_id.
+
 ## 0.5.2-beta9.412 (2026-12-19): development squad launcher/dialog (#398)
 
 - Connector adds `/agentteams-proxy/development-squad`: server-side fetch of the official `agentteams.cloud/skills/squads.json` and manifests with official id filtering; failure returns `available:false` (launcher hidden).

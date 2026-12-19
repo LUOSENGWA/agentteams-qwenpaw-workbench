@@ -3,6 +3,7 @@ import type * as ReactNS from "react";
 
 import {
   deleteInboxEvent,
+  cleanupInboxEvents,
   fetchInboxEvents,
   fetchRoomApprovals,
   fetchRoomMentions,
@@ -382,12 +383,24 @@ function NotificationCenter(props: {
     }
     setStaleCleaning(true);
     let ok = 0;
-    for (const ev of stale) {
-      try {
-        await deleteInboxEvent(ev.id);
-        ok += 1;
-      } catch {
-        /* 单条失败继续 */
+    let serverDone = false;
+    try {
+      const result = await cleanupInboxEvents(cutoff);
+      if (result.available) {
+        ok = result.deleted ?? 0;
+        serverDone = true;
+      }
+    } catch {
+      /* 旧 connector/宿主不支持下走逐条回退 */
+    }
+    if (!serverDone) {
+      for (const ev of stale) {
+        try {
+          await deleteInboxEvent(ev.id);
+          ok += 1;
+        } catch {
+          /* 单条失败继续 */
+        }
       }
     }
     setEvents((prev) => prev.filter((e) => (e.created_at || 0) >= cutoff));

@@ -58,6 +58,26 @@ export async function markInboxRead(payload: {
   return r;
 }
 
+export interface InboxCleanupResult {
+  ok?: boolean;
+  available?: boolean;
+  deleted?: number;
+  failed?: number;
+}
+
+/** 服务端批量清理宿主收件箱：按 cutoff 扫描并删除，返回 deleted/failed；
+ * available=false 表示当前 connector/宿主不支持，调用方回退逐条删除。 */
+export async function cleanupInboxEvents(
+  before: number,
+  limit = 5000,
+): Promise<InboxCleanupResult> {
+  return (await requestJson("/agentteams-proxy/inbox/cleanup", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ before, limit }),
+  })) as InboxCleanupResult;
+}
+
 export async function deleteInboxEvent(eventId: string): Promise<unknown> {
   const r = await requestJson(`/console/inbox/events/${encodeURIComponent(eventId)}`, {
     method: "DELETE",
