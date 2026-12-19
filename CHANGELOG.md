@@ -1,3 +1,10 @@
+## 0.5.2-beta9.409（2026-12-19）：Manager credential 卡限定 Manager 私聊
+
+- 新增 `lib/secureInputRoom.ts`：`managerCredentialSender`/`isManagerCredentialRoom` 校验房间 ID 与唯一 Manager.roomID 一致、成员恰好 2 人、当前用户与 Manager 都在成员内；WorkbenchPage 的 `secureInputEnabled` 由 `matrix_l1` 改为 `matrix_l1 && isManagerCredentialRoom(activeRoom, adminData.managers, matrix.user_id)`。
+- 修复 #393 安全尾项：此前任意 L1 房间出现 marker 都会渲染安全输入卡；现在只允许 Manager 私聊（2 人、当前用户 + 唯一 Manager）渲染。
+- 验证：node **323/323**；tsc 0；i18n `DICT=4384`；build **871 modules**。QP002 live：`Manager: default`（2 成员）显示既有安全输入过期卡；另一房间 `DSH Lab助手` 注入 Manager 发送的 `[secure_input:…]` marker 后只显示原文、无安全卡；QP002/QP003 `.409` version-ok；0 pageerror。
+- 边界：Manager 发送者由「2 人房间 + 唯一 Manager 成员」等价约束，不新增逐消息 sender prop；Manager 不在管理员列表/重名/房间人数不符时不渲染。
+
 ## 0.5.2-beta9.408（2026-12-19）：本地 HITL audit 观测记录 + AuditLog 双源合并
 
 - Connector 新增 `hitl_audit.py` 与 `/agentteams-proxy/hitl/audit` GET/POST：本地 JSONL 按当前 Matrix 账号隔离，actor 从 `config.matrix.user_id` 派生；只接受 action/request_key/confirmation_id/room_id/agent_id/runtime/tool_name/answer/elapsed_ms 白名单字段；按 `actor|action|request_key` 幂等；不存 parameters/原始消息；GET 支持 from/to/kind/limit，坏行跳过。

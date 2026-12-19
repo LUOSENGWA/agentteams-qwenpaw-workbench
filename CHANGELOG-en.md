@@ -1,3 +1,10 @@
+## 0.5.2-beta9.409 (2026-12-19): restrict Manager credential cards to the private Manager room
+
+- Added `lib/secureInputRoom.ts` (`managerCredentialSender`/`isManagerCredentialRoom`): the room must match the unique Manager.roomID, have exactly two members, and include both the current user and that Manager. WorkbenchPage `secureInputEnabled` is now `matrix_l1 && isManagerCredentialRoom(activeRoom, adminData.managers, matrix.user_id)` instead of `matrix_l1` alone.
+- Fixes the #393 security tail: any L1 room with a marker previously rendered a secure input card; now only the private Manager room qualifies.
+- Verification: node **323/323**; tsc 0; i18n `DICT=4384`; build **871 modules**. QP002 live: `Manager: default` (2 members) showed the existing expired secure-input card; in `DSH Lab助手`, a Manager-sent `[secure_input:…]` marker injected into messages rendered as plain text with no card; QP002/QP003 `.409` version-ok; 0 page errors.
+- Boundary: Manager sender is constrained equivalently by the 2-person room + unique Manager member; no per-message sender prop was added. Cards are not rendered when the Manager is not in the manager list, the room match is ambiguous, or the member count differs.
+
 ## 0.5.2-beta9.408 (2026-12-19): local HITL audit trail + dual-source Audit Log
 
 - Connector adds `hitl_audit.py` and `/agentteams-proxy/hitl/audit` GET/POST: local per-Matrix-account JSONL; actor is derived from `config.matrix.user_id`; only whitelisted fields (action/request_key/confirmation_id/room_id/agent_id/runtime/tool_name/answer/elapsed_ms); idempotent by `actor|action|request_key`; no parameters or raw message bodies; GET supports from/to/kind/limit and skips malformed lines.
