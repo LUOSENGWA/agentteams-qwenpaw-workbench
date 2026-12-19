@@ -1,3 +1,10 @@
+## 0.5.2-beta9.415 (2026-12-19): ModelPicker platform model-catalog metadata
+
+- Adds `frontend/src/lib/modelCatalogMeta.ts`: builds a lookup from `/model-catalog` entries/templates; exact `(provider, model)` wins, template name/alias/prefixed model name is the fallback; exposes context window, max output, tool calling, reasoning, input modalities, and billing.
+- ModelPicker reads the catalog through a shared 5-minute cached hook (failures silent); a selected model shows `Context · Tool call · Reasoning · Input` metadata below the picker in non-inline mode; L2/old-controller behavior is unchanged when the catalog is unavailable.
+- Adds 2 node tests covering entry precedence, alias/template fallback, empty selection, and unknown models.
+- Verification: node **331/331**; tsc 0; i18n 4402; build **876 modules**; QP002 live with a route-mocked catalog (qwen3.6-27b-fp8 template) opened the Manager model-config modal and rendered `Context: 262,144 · Tool call: ✓ · Reasoning: ✓ · Input: text/image`; 0 page errors; QP002/QP003 `.415` version-ok. The real catalog currently has 197 templates/0 entries; current models have no template match.
+
 ## 0.5.2-beta9.414 (2026-12-19): inbox incremental cursor
 
 - Connector adds `GET /agentteams-proxy/inbox/events?since=<seconds>`: reads the host `inbox_store` and returns only events with `created_at >= since` plus `total/unread_count`; invalid `since` is 400; unavailable host returns `available:false`.

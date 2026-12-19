@@ -1,3 +1,10 @@
+## 0.5.2-beta9.415（2026-12-19）：ModelPicker 平台模型目录元数据
+
+- 新增 `frontend/src/lib/modelCatalogMeta.ts`：从 `/model-catalog` 的 entries/templates 构建查找表；`(provider, model)` 精确项优先，模板名称/alias/带前缀模型名兜底；输出上下文窗口、最大输出、工具调用、推理、输入类型、计费信息。
+- ModelPicker 通过 5 分钟共享缓存的 hook（失败静默）读取目录；选中模型后在非 inline 模式下方展示 `上下文 · 工具调用 · 推理 · 输入` 元数据；无需目录权限的 L2/旧 controller 行为不变。
+- 新增 2 项 node 测试覆盖 entry 优先、alias/模板兜底、空选择与未知模型。
+- 验证：node **331/331**；tsc 0；i18n 4402；build **876 modules**；QP002 live 使用 route mock 目录（qwen3.6-27b-fp8 模板）打开 Manager 模型配置弹窗，显示 `Context: 262,144 · Tool call: ✓ · Reasoning: ✓ · Input: text/image`，0 pageerror；QP002/QP003 `.415` version-ok。真实目录当前 197 templates/0 entries，现有模型无模板匹配。
+
 ## 0.5.2-beta9.414（2026-12-19）：inbox 服务端增量游标
 
 - Connector 新增 `GET /agentteams-proxy/inbox/events?since=<秒>`：读取宿主 `inbox_store`，只返回 `created_at >= since` 的事件并带回 `total/unread_count`；`since` 非法返回 400；宿主不可用返回 `available:false`。
