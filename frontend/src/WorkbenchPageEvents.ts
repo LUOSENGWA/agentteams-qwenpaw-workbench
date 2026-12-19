@@ -405,7 +405,7 @@ export function useWorkbenchEvents(ctx: WorkbenchPageEventsCtx) {
               const data = JSON.parse(line.slice(6)) as {
                 type?: string;
               };
-              if (data.type === "mention") {
+              if (data.type === "mention" || data.type === "assistant_reminder") {
                 // 房间列表元数据由
                 // room_list_update 增量覆盖（未读/预览/排序），不再全量重拉。
                 setNotifyTick((t) => t + 1);

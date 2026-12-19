@@ -864,7 +864,12 @@ function NotificationCenter(props: {
                           style={{ fontSize: 11, padding: "0 4px" }}
                           onClick={(e: ReactNS.MouseEvent) => {
                             e.stopPropagation();
-                            onGotoRoom?.(String(ev.payload?.room_id));
+                            onGotoRoom?.(
+                              String(ev.payload?.room_id),
+                              typeof ev.payload?.event_id === "string"
+                                ? ev.payload.event_id
+                                : undefined,
+                            );
                           }}
                           title={tr("去房间")}
                         >

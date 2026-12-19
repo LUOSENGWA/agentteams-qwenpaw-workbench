@@ -99,6 +99,7 @@ def reset_state() -> None:
     _mention_buffer.clear()  # @我缓冲是账号级状态
     _room_meta.clear()  # 房间列表增量基线随账号重建
     _mention_eids.clear()
+    _reminder_eids.clear()
     _approval_buffer.clear()  # 审批缓冲是账号级状态
     _approval_eids.clear()
     _invited_rooms.clear()  # 邀请基线是账号级状态
@@ -158,6 +159,7 @@ from collections import OrderedDict
 
 _mention_buffer: "deque[Dict[str, Any]]" = deque(maxlen=50)
 _mention_eids: "OrderedDict[str, None]" = OrderedDict()
+_reminder_eids: "OrderedDict[str, None]" = OrderedDict()
 
 
 def get_mention_buffer(limit: int = 30) -> List[Dict[str, Any]]:
@@ -672,6 +674,7 @@ async def _append_inbox(
     body: str,
     severity: str,
     source_id: str = "agentteams-qwenpaw-workbench",
+    payload: Optional[Dict[str, Any]] = None,
 ) -> None:
     """写宿主收件箱（os_notify → 白名单 source_type → 桌面 toast + 铃铛）。"""
     try:
@@ -686,6 +689,7 @@ async def _append_inbox(
             title=title,
             body=body,
             severity=severity,
+            payload=payload,
         )
     except Exception as exc:  # noqa: BLE001 - 非 QwenPaw 宿主/IO 失败不阻塞
         logger.debug("inbox append failed: %s", exc)
@@ -733,6 +737,71 @@ async def _notify_mention(
         "body": _mention_body(sender, body),
     }
     await _append_inbox("@ 提到你", payload["body"], "warning")
+    await _broadcast(payload)
+
+
+def assistant_reminder_from_content(content: Any) -> Optional[Dict[str, str]]:
+    """Extract the human-addressed assistant reminder marker (root event only)."""
+    if not isinstance(content, dict):
+        return None
+    raw = content.get("org.agentteams.assistant_reminder")
+    if not isinstance(raw, dict):
+        return None
+    recipient = str(raw.get("recipient") or "").strip()
+    if not recipient:
+        return None
+    return {
+        "recipient": recipient,
+        "title": str(raw.get("title") or "助理提醒").strip() or "助理提醒",
+        "kind": str(raw.get("kind") or "").strip(),
+        "request_id": str(raw.get("requestId") or "").strip(),
+    }
+
+
+def _reminder_summary(body: str) -> str:
+    first = re.split(r"\r?\n\s*\r?\n", body or "", maxsplit=1)[0]
+    first = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", first)
+    first = re.sub(r"[*_`]", "", first)
+    return re.sub(r"\s+", " ", first).strip()[:180]
+
+
+async def _notify_reminder(
+    *,
+    title: str,
+    recipient: str,
+    body: str,
+    room_id: str,
+    event_id: str,
+    sender: str,
+    kind: str = "",
+    request_id: str = "",
+) -> None:
+    """Human-addressed assistant reminder -> host inbox + SSE (deduped)."""
+    if _is_muted(room_id):
+        return
+    if event_id and event_id in _reminder_eids:
+        return
+    if event_id:
+        _reminder_eids[event_id] = None
+        while len(_reminder_eids) > 200:
+            _reminder_eids.popitem(last=False)
+    payload = {
+        "type": "assistant_reminder",
+        "room_id": room_id,
+        "event_id": event_id,
+        "sender": sender,
+        "recipient": recipient,
+        "title": title,
+        "kind": kind,
+        "request_id": request_id,
+    }
+    await _append_inbox(
+        f"{title} 发来一条提醒",
+        _reminder_summary(body),
+        "info",
+        source_id="agentteams-qwenpaw-workbench-assistant-reminder",
+        payload=payload,
+    )
     await _broadcast(payload)
 
 
@@ -1371,6 +1440,26 @@ async def _run() -> None:
                                 ),
                                 thread_root=str(_relates.get("event_id") or ""),
                                 approved=_approval_command_kind(body0) == "approve",
+                            )
+                            continue
+                    # 助理提醒：marker 明确面向人类，收件箱带 room/event 供跳转。
+                    if (
+                        not baseline
+                        and sender
+                        and sender != me
+                        and not content.get("m.new_content")
+                    ):
+                        _rem = assistant_reminder_from_content(content)
+                        if _rem and _rem["recipient"] == me:
+                            await _notify_reminder(
+                                title=_rem["title"],
+                                recipient=_rem["recipient"],
+                                body=body0,
+                                room_id=str(room_id),
+                                event_id=eid,
+                                sender=sender,
+                                kind=_rem["kind"],
+                                request_id=_rem["request_id"],
                             )
                             continue
                     # ② @提到我（沿用主判据 m.mentions.user_ids + 正文兜底；

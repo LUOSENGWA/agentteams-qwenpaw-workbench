@@ -1,3 +1,10 @@
+## 0.5.2-beta9.407 (2026-12-19): assistant reminder notifications + jump to reminder event
+
+- Connector `sync_watcher`: added `assistant_reminder_from_content`/`_notify_reminder`; reminders addressed to the current user are written to the host inbox with a payload (`room_id`/`event_id`/sender/recipient/title/request_id/kind) and broadcast as `assistant_reminder`; same event_id is deduped; baseline rounds, edit events and muted rooms are skipped; `_append_inbox` accepts optional payload.
+- Frontend: SSE `assistant_reminder` refreshes the notification center; NotificationCenter `Open room` now passes `payload.event_id` to `onGotoRoom`, jumping to the reminder event.
+- Verification: 6 new connector tests; full `pytest -q` **1066 passed**; tsc 0; node 319/319; i18n `DICT=4379`; build 869 modules. QP002 live: wrote a test host-inbox notification with payload; Notification Center showed `DSH Lab助手 发来一条提醒`; `Open room` switched to Projects and jumped to the DSH Lab reminder with its 3-choice card; the test notification was deleted; 0 page errors.
+- Boundary: the live connector path from a new reminder event to inbox is covered by unit tests only (no real reminder was emitted); the live check covered host inbox → frontend jump → reminder card.
+
 ## 0.5.2-beta9.406 (2026-12-19): assistant reminder choice card + global search navigation fix
 
 - Added `lib/assistantReminder.ts` to parse `org.agentteams.assistant_reminder` (kind/recipient/requestId/title); RoomMessage mapping now retains the marker.

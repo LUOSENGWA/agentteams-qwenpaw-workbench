@@ -1,3 +1,10 @@
+## 0.5.2-beta9.407（2026-12-19）：助理提醒通知入队 + 通知跳转提醒事件
+
+- Connector `sync_watcher`：新增 `assistant_reminder_from_content`/`_notify_reminder`；对发给当前用户的 `org.agentteams.assistant_reminder` 写入宿主收件箱（payload 含 `room_id`/`event_id`/sender/recipient/title/request_id/kind），SSE 广播 `assistant_reminder`；同 event_id 去重；基线轮、编辑事件、静音房间跳过；`_append_inbox` 增加可选 payload。
+- 前端：SSE 收到 `assistant_reminder` 刷新通知中心；NotificationCenter 的「Open room」把 `payload.event_id` 传给 `onGotoRoom`，可直接跳到提醒原事件。
+- 验证：connector 新增 6 项测试；全量 `pytest -q` **1066 passed**；tsc 0；node 319/319；i18n `DICT=4379`；build 869 modules。QP002 live：通过宿主收件箱写入带 payload 的测试通知，通知中心显示“DSH Lab助手 发来一条提醒”；点击「Open room」切 Projects 并跳到 DSH Lab助手提醒（3 选项卡片可见）；测试通知已删除；0 pageerror。
+- 边界：connector 的“新提醒事件 → 收件箱”实时路径仅单测覆盖（未构造真实提醒发送）；本次 live 验证覆盖宿主收件箱通知→前端跳转→提醒卡。
+
 ## 0.5.2-beta9.406（2026-12-19）：助理提醒选择卡 + 全局搜索跳转修复
 
 - 新增 `lib/assistantReminder.ts` 解析 `org.agentteams.assistant_reminder`（kind/recipient/requestId/title）；`RoomMessage` 映射保留 marker。
