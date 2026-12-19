@@ -1,3 +1,13 @@
+## 0.5.2-beta9.399 (2026-12-19): Inline handling for pending room approvals
+
+- Unified pending rows for `room_message` approvals now have a "Handle approval" expand action:
+  - The original Matrix event is fetched only on expand (`GET /matrix/rooms/{room}/event/{event}`) and kept only in component state, never in the pending store or localStorage.
+  - Structured runtime approvals reuse `RuntimeApprovalCard` (`org.agentteams.approval`, keeping the full request/context/answer protocol); legacy text approvals reuse canonical `/approval approve|deny` / `/approve|拒绝` commands sent as @-addressed replies.
+  - After a successful send the row stays "submitted, waiting for Agent confirmation"; sent is not treated as answered. Existing `approval_resolved` / runtime terminal events close it. Missing sender/event/room metadata fails closed.
+  - Added `fetchRoomEventSnapshot` (normalizes `m.replace` carriers to the root event id and `m.new_content`) and `lib/approvalEvent.ts`; `RoomChatShared.parseApproval` now reuses the same command parser.
+- Verification: tsc 0; node 308/308 (3 approval-event cases); default vitest 8/8; i18n `DICT=4371 missing=0 duplicate=0`; build 864 modules. QP002 live: the existing legacy approval expands to show its body and Approve/Deny buttons with no recognition/read error and 0 page error; additionally, with the send endpoint intercepted in Playwright, clicking Approve verified the PUT command (@ + m.in_reply_to root event) and submitted UI state; the real backend received no send request. The pending store was unchanged by expansion and contains no `org.agentteams.approval`.
+- Boundary: no HITL audit backend write path yet (no BFF endpoint); no live approval command sent; structured runtime approval was not present live, its protocol reuses the already-tested card.
+
 ## 0.5.2-beta9.398 (2026-12-19): Inbox event pagination and local count sync
 
 - NotificationCenter's event feed now supports "Load more" instead of a fixed 50-row window: it reads `total`/`offset`, fetches 50-row pages, appends by id without duplicates, and shows `Loaded {n} / {m}` plus a Load more button.

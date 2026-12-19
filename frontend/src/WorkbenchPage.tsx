@@ -2100,6 +2100,7 @@ export default function WorkbenchPage() {
                 onRefreshAttention={() => void refreshAttention(true)}
                 tally={pendingTally}
                 onOpenProject={openProject}
+                myUserId={config?.matrix?.user_id || ""}
               />
             ),
           },

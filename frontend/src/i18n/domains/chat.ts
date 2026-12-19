@@ -3,6 +3,9 @@
 export const chatDict: Record<string, { en: string }> = {
   // ── ──
   "收藏（{n}）": { en: "Favourites ({n})" },
+  "处理审批": { en: "Handle approval" },
+  "无法识别该审批事件": { en: "Could not recognize this approval event" },
+  "审批事件读取失败": { en: "Failed to load the approval event" },
   // ── 第三批：线程面板 / 动画相关 ──
   "话题": { en: "Thread" },
   "回复此话题…（Enter 发送，Shift+Enter 换行）": {

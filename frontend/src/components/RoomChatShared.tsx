@@ -1,3 +1,4 @@
+import { parseApprovalCommands } from "../lib/approvalEvent.ts";
 import {
   type RoomMessage,
   type TeamMember,
@@ -143,14 +144,7 @@ export function wantsDateSeparator(prev: RoomMessage | null, cur: RoomMessage): 
 export function parseApproval(
   body: string,
 ): { approveCmd: string; denyCmd: string } | null {
-  if (body.includes("🛡️") && body.includes("Approval Required")) {
-    return { approveCmd: "/approval approve", denyCmd: "/approval deny" };
-  }
-  if (body.includes("⏳") && body.includes("Waiting for approval")) {
-    // 旧版语义：/approve 批准，任意其他消息=拒绝（发「拒绝」最明确）。
-    return { approveCmd: "/approve", denyCmd: "拒绝" };
-  }
-  return null;
+  return parseApprovalCommands(body);
 }
 
 /** loop 状态语义相等（引用稳定化用）——

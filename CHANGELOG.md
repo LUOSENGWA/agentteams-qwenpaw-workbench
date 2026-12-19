@@ -1,3 +1,13 @@
+## 0.5.2-beta9.399（2026-12-19）：待处理审批行内展开处理
+
+- 统一待处理的 `room_message` 审批行新增“处理审批”展开：
+  - 展开时才按 roomId/eventId 读取原 Matrix 事件（`GET /matrix/rooms/{room}/event/{event}`），结果只存在组件 state，不写 pending store/localStorage。
+  - runtime 结构化审批复用 `RuntimeApprovalCard`（`org.agentteams.approval`，保留完整 request/context/answer 协议）；legacy 文本审批复用规范 `/approval approve|deny` / `/approve|拒绝` 命令，发带 @ 与 reply-to 的消息。
+  - 发送成功后保持“已提交，等待 Agent 确认”，不把 sent 当成已处理；由现有 `approval_resolved`/runtime 终态事件关闭项。缺 sender/event/room 时 fail-closed。
+  - 新增 `fetchRoomEventSnapshot`（含 `m.replace` 载体重归一到根事件 id + `m.new_content`）和 `lib/approvalEvent.ts`；`RoomChatShared.parseApproval` 改为复用同一命令解析。
+- 验证：tsc 0；node 308/308（approval-event 3 项）；默认 vitest 8/8；i18n `DICT=4371 缺=0 重=0`；build 864 modules。QP002 live：现有 legacy 审批展开后显示正文与 Approve/Deny 按钮，无识别/读取错误、0 pageerror；另在 Playwright 拦截 send 端点下点击 Approve，验证发出 PUT 命令（@ + m.in_reply_to 根事件）、UI 显示已提交；真实后端未收到发送请求。pending store 展开前后长度一致且不含 `org.agentteams.approval`。
+- 边界：未做 HITL audit 后端写路径（现无 BFF 端点）；未在 live 上发真实审批命令；runtime 结构化审批尚未在 live 有实项，协议复用现有已测卡片。
+
 ## 0.5.2-beta9.398（2026-12-19）：通知中心 inbox 分页与本地计数同步
 
 - `NotificationCenter` 通知事件流从固定 50 条改为可“加载更多”：读取 `total`/`offset`，每页 50，追加时按 id 去重；底部显示 `已加载 {n} / {m}` 与加载更多按钮。

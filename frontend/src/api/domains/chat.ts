@@ -3,6 +3,10 @@
 import { requestJson } from "../shared";
 import { translate } from "../../i18n";
 import { cachedRequest, invalidateTags } from "../../requestCache";
+import {
+  normalizeApprovalEvent,
+  type ApprovalEventSnapshot,
+} from "../../lib/approvalEvent.ts";
 import { FILE_REFS_CONTENT_KEY, parseFileRefs } from "../../lib/file-refs";
 import { isAgentInternalProjection } from "../../lib/coordinationProjection";
 import type { FileRef } from "../../lib/file-refs";
@@ -656,6 +660,22 @@ export async function fetchEventContext(
       .map(mapContextEvent)
       .filter((m): m is RoomMessage => m !== null),
   };
+}
+
+/** Fetch one Matrix event for the pending approval action panel. Returns the
+ * root request id (m.replace carriers normalize to their target) and the
+ * effective content. Callers keep the result transient and never persist
+ * approval parameters. */
+export async function fetchRoomEventSnapshot(
+  roomId: string,
+  eventId: string,
+): Promise<ApprovalEventSnapshot> {
+  const raw = await requestJson(
+    `/agentteams-proxy/matrix/rooms/${encodeURIComponent(roomId)}/event/${encodeURIComponent(eventId)}`,
+  );
+  const snapshot = normalizeApprovalEvent(raw, eventId);
+  if (!snapshot) throw new Error("invalid Matrix event response");
+  return snapshot;
 }
 
 interface MarkReadResult {
