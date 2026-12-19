@@ -703,6 +703,31 @@ export async function changeAdminPassword(body: {
   };
 }
 
+/** 当前登录账号自助改密（POST /agentteams-proxy/me/password）。 */
+export async function changeMyPassword(body: {
+  currentPassword: string;
+  newPassword: string;
+}): Promise<{
+  ok?: boolean;
+  changed?: boolean;
+  username?: string;
+  localCredentialUpdated?: boolean;
+  warning?: string;
+}> {
+  invalidateTags(["auth-status"]);
+  return (await requestJson("/agentteams-proxy/me/password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })) as {
+    ok?: boolean;
+    changed?: boolean;
+    username?: string;
+    localCredentialUpdated?: boolean;
+    warning?: string;
+  };
+}
+
 /** 入口 LAN HTTPS 证书状态（GET /admin/entry-tls；未启用 → available=false）。 */
 export interface EntryTlsInfo {
   available: boolean;

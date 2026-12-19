@@ -375,4 +375,11 @@ export const settingsDict: Record<string, { en: string }> = {
   "请选择头像图片": { en: "Choose an avatar image" },
   "选择图片": { en: "Choose image" },
   "选择头像图片": { en: "Choose avatar image" },
+  "修改我的密码": { en: "Change my password" },
+  "当前账号自助改密；成功后旧会话失效，当前入口账号会自动用新密码重新登录。": { en: "Change the current account password. Existing sessions are revoked; the local entry account signs in again with the new password." },
+  "当前入口账号已同步新密码并重新登录": { en: "The local entry account synced the new password and signed in again" },
+  "本地入口账号不是当前账号，未更新本地密码": { en: "The local entry account is not the current account; its local password was not updated" },
+  "密码已修改": { en: "Password changed" },
+  "密码已修改（{note}）": { en: "Password changed ({note})" },
+
 };

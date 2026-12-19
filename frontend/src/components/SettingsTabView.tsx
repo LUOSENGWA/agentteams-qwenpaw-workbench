@@ -136,6 +136,16 @@ export function SettingsTabView(props: {
     adminPwError,
     adminPwOk,
     doChangeAdminPassword,
+    myPwCur,
+    setMyPwCur,
+    myPwNew,
+    setMyPwNew,
+    myPwNew2,
+    setMyPwNew2,
+    myPwBusy,
+    myPwError,
+    myPwOk,
+    doChangeMyPassword,
     entryTlsInfo,
     tlsIp,
     setTlsIp,
@@ -1148,6 +1158,69 @@ export function SettingsTabView(props: {
           </div>
         </div>
       )}
+      {controllerAuth?.name &&
+      !(adminPwInfo && adminPwInfo.username === controllerAuth.name) ? (
+        <div
+          style={{
+            gridColumn: "1 / -1",
+            ...cardBox,
+            display: "grid",
+            gap: 12,
+          }}
+        >
+          <div style={{ fontWeight: 700 }}>{tr("修改我的密码")}</div>
+          <div style={{ fontSize: 12, color: t.textSecondary, lineHeight: 1.6 }}>
+            {tr(
+              "当前账号自助改密；成功后旧会话失效，当前入口账号会自动用新密码重新登录。",
+            )}
+          </div>
+          {myPwError ? (
+            <div style={{ fontSize: 12, color: t.mode === "dark" ? "#ff7875" : "#cf1322", background: "rgba(245,34,45,0.08)", padding: "6px 10px", borderRadius: 6 }}>
+              {myPwError}
+            </div>
+          ) : null}
+          {myPwOk ? (
+            <div style={{ fontSize: 12, color: t.mode === "dark" ? "#95de64" : "#389e0d", background: "rgba(82,196,26,0.08)", padding: "6px 10px", borderRadius: 6 }}>
+              {myPwOk}
+            </div>
+          ) : null}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(220px, 100%), 1fr))", gap: 8 }}>
+            <antd.Input.Password
+              placeholder={tr("当前密码")}
+              aria-label={tr("当前密码")}
+              value={myPwCur}
+              onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                setMyPwCur(e.target.value)
+              }
+            />
+            <antd.Input.Password
+              placeholder={tr("新密码（8–128 位）")}
+              aria-label={tr("新密码")}
+              value={myPwNew}
+              onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                setMyPwNew(e.target.value)
+              }
+            />
+            <antd.Input.Password
+              placeholder={tr("确认新密码")}
+              aria-label={tr("确认新密码")}
+              value={myPwNew2}
+              onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
+                setMyPwNew2(e.target.value)
+              }
+            />
+          </div>
+          <div>
+            <antd.Button
+              type="primary"
+              loading={myPwBusy}
+              onClick={() => void doChangeMyPassword()}
+            >
+              {tr("修改我的密码")}
+            </antd.Button>
+          </div>
+        </div>
+      ) : null}
       {/* 旧多地址/凭据配置收进「高级 / 兼容配置」——默认收起。
  老用户仍可在这里维护旧字段（含 Controller token、Higress Console、
  SGLang、地址模式、Matrix 手工登录）；字段与保存逻辑完全保留。 */}

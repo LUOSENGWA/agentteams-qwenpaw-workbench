@@ -1,3 +1,10 @@
+## 0.5.2-beta9.428 (2026-12-19): self-service password change for the signed-in account
+
+- Settings gains “Change my password”: current account enters its current password, a new password and confirmation. L2 and non-system-admin L1 can use it; root Admin still uses administrator password rotation.
+- Controller adds `POST /api/v1/me/password`: verifies the current Matrix password, then resets via Matrix (revoking old sessions); system-admin and external identities are rejected.
+- QP connector adds `/me/password`: when the local entry account is this user, it updates the local password and forces re-login.
+- Administrator reset in People remains unchanged; the Admin `logout_devices=false` policy is not changed.
+
 ## 0.5.2-beta9.427 (2026-12-19): admin password guidance in People
 
 - The people detail shows a clear hint for system-admin accounts: use Settings → Entry administrator & HTTPS to rotate the administrator password; the people list does not provide reset.

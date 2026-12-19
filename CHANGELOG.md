@@ -1,3 +1,10 @@
+## 0.5.2-beta9.428（2026-12-19）：当前登录账号自助改密
+
+- Settings 新增「修改我的密码」：当前账号输入当前密码、新密码并确认；L2/非 systemAdmin L1 可用，root Admin 仍走管理员密码轮换。
+- Controller 新增 `POST /api/v1/me/password`：校验当前 Matrix 密码，成功后调用 Matrix reset（吊销旧会话）；systemAdmin/外部身份被拒绝。
+- QP connector 新增 `/me/password`：成功后若当前入口账号就是该账号，更新本地密码并 force re-login。
+- 普通人员 reset 仍由管理员在 People 操作；本轮不改变 Admin `logout_devices=false` 策略。
+
 ## 0.5.2-beta9.427（2026-12-19）：Admin 人员列表改密指引
 
 - People 人员详情对 systemAdmin 账号显示明确指引：系统管理员密码请在「设置」→「入口管理员与 HTTPS」中修改，人员列表不提供密码重置。

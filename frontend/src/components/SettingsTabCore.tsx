@@ -22,6 +22,7 @@ import {
   updateWorkbenchAccount,
   getAdminPassword,
   changeAdminPassword,
+  changeMyPassword,
   getEntryTls,
   setEntryTls,
 } from "../api";
@@ -136,6 +137,12 @@ export function useSettingsTabCore({
   const [adminPwBusy, setAdminPwBusy] = React.useState(false);
   const [adminPwError, setAdminPwError] = React.useState("");
   const [adminPwOk, setAdminPwOk] = React.useState("");
+  const [myPwCur, setMyPwCur] = React.useState("");
+  const [myPwNew, setMyPwNew] = React.useState("");
+  const [myPwNew2, setMyPwNew2] = React.useState("");
+  const [myPwBusy, setMyPwBusy] = React.useState(false);
+  const [myPwError, setMyPwError] = React.useState("");
+  const [myPwOk, setMyPwOk] = React.useState("");
   const [entryTlsInfo, setEntryTlsInfo] =
     React.useState<EntryTlsInfo | null>(null);
   const [tlsIp, setTlsIp] = React.useState("");
@@ -1145,6 +1152,54 @@ export function useSettingsTabCore({
     tr,
   ]);
 
+  const doChangeMyPassword = React.useCallback(async () => {
+    setMyPwError("");
+    setMyPwOk("");
+    if (!myPwCur || !myPwNew) {
+      setMyPwError(tr("请填写当前密码和新密码"));
+      return;
+    }
+    if (myPwNew !== myPwNew2) {
+      setMyPwError(tr("两次输入的新密码不一致"));
+      return;
+    }
+    if (myPwNew.length < 8 || myPwNew.length > 128) {
+      setMyPwError(tr("新密码需为 8–128 个字符"));
+      return;
+    }
+    if (myPwNew === myPwCur) {
+      setMyPwError(tr("新密码不能与当前密码相同"));
+      return;
+    }
+    setMyPwBusy(true);
+    try {
+      const res = await changeMyPassword({
+        currentPassword: myPwCur,
+        newPassword: myPwNew,
+      });
+      if (res.ok === false) {
+        setMyPwError(String(res.warning || tr("修改失败")));
+        return;
+      }
+      setMyPwCur("");
+      setMyPwNew("");
+      setMyPwNew2("");
+      const note = res.localCredentialUpdated
+        ? tr("当前入口账号已同步新密码并重新登录")
+        : tr("本地入口账号不是当前账号，未更新本地密码");
+      setMyPwOk(res.warning || tr("密码已修改（{note}）", { note }));
+      message.success(tr("密码已修改"));
+      await refreshControllerAuth();
+      onConfigChange();
+    } catch (e) {
+      const err = e instanceof Error ? e.message : String(e);
+      setMyPwError(err);
+      message.error(err);
+    } finally {
+      setMyPwBusy(false);
+    }
+  }, [myPwCur, myPwNew, myPwNew2, tr, refreshControllerAuth, onConfigChange]);
+
   const doApplyEntryTls = React.useCallback(async () => {
     setTlsError("");
     setTlsOk("");
@@ -1311,6 +1366,16 @@ export function useSettingsTabCore({
     adminPwError,
     adminPwOk,
     doChangeAdminPassword,
+    myPwCur,
+    setMyPwCur,
+    myPwNew,
+    setMyPwNew,
+    myPwNew2,
+    setMyPwNew2,
+    myPwBusy,
+    myPwError,
+    myPwOk,
+    doChangeMyPassword,
     entryTlsInfo,
     tlsIp,
     setTlsIp,
