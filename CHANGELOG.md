@@ -1,3 +1,10 @@
+## 0.5.2-beta9.414（2026-12-19）：inbox 服务端增量游标
+
+- Connector 新增 `GET /agentteams-proxy/inbox/events?since=<秒>`：读取宿主 `inbox_store`，只返回 `created_at >= since` 的事件并带回 `total/unread_count`；`since` 非法返回 400；宿主不可用返回 `available:false`。
+- 前端 NotificationCenter 的 30s 轮询改走增量端点：首次、过滤切换、增量不可用/失败回退全量 `load`；SSE 刷新与手动刷新仍走全量以保证读状态/删除状态收敛。
+- 验证：connector 新增 2 项测试；全量 `pytest -q` **1079 passed**；node **329/329**；tsc 0；i18n 4402；build 875。QP002 live：写入 `source_id=workbench-incremental-test-414` 的测试通知，`/inbox/events?since=now-10` 能查到该通知并返回 total/unread；随后测试通知清理为 0；Playwright 实测 Inbox 轮询发出 `/agentteams-proxy/inbox/events?since=…`；0 pageerror；QP002/QP003 `.414` version-ok。
+- 边界：游标为时间戳而非 opaque cursor，同一秒的边界事件会重拉但前端按 id 去重；SSE/手动刷新仍用全量；宿主不可用走全量回退。
+
 ## 0.5.2-beta9.413（2026-12-19）：inbox 服务端批量清理
 
 - Connector 新增 `/agentteams-proxy/inbox/cleanup`：服务端扫描宿主收件箱，按 `before` cutoff（可选 `source_id` 精确匹配）批量删除，返回 `deleted/failed`；宿主无 `inbox_store` 或失败返回 `available:false`。

@@ -45,6 +45,24 @@ export function fetchInboxEvents(params: {
   }, { tags: ["inbox"] });
 }
 
+export interface InboxIncrementalPage extends InboxPage {
+  available?: boolean;
+}
+
+/** 服务端增量读取（since 游标）：只返回 created_at >= since 的事件，
+ * 同时带回 total/unread_count；available=false 时调用方回退全量读取。 */
+export async function fetchInboxEventsIncremental(
+  since: number,
+  unreadOnly = false,
+): Promise<InboxIncrementalPage> {
+  const query = new URLSearchParams();
+  query.set("since", String(since));
+  if (unreadOnly) query.set("unread_only", "true");
+  return (await requestJson(
+    `/agentteams-proxy/inbox/events?${query.toString()}`,
+  )) as InboxIncrementalPage;
+}
+
 export async function markInboxRead(payload: {
   event_ids?: string[];
   all?: boolean;

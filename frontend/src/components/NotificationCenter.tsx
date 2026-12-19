@@ -5,6 +5,7 @@ import {
   deleteInboxEvent,
   cleanupInboxEvents,
   fetchInboxEvents,
+  fetchInboxEventsIncremental,
   fetchRoomApprovals,
   fetchRoomMentions,
   fetchTeamAttention,
@@ -118,6 +119,8 @@ function NotificationCenter(props: {
   const [marking, setMarking] = React.useState(false);
   const [loadingMore, setLoadingMore] = React.useState(false);
   const filterRef = React.useRef(unreadOnly);
+  /** 最新已见 created_at（秒）；增量轮询的 since 游标。 */
+  const newestRef = React.useRef(0);
   // 房间级 Worker Tool Guard 审批请求——
   // 与上面「宿主待审批」（本机 QwenPaw 原生队列）不同源：Worker 的受控
   // 工具调用在 Matrix 房间发「🛡️ Approval Required」，不带 @人类，
@@ -194,6 +197,9 @@ function NotificationCenter(props: {
         unread_only: unreadOnly,
       });
       const first = page.events || [];
+      const newest = first.reduce((max, ev) => Math.max(max, ev.created_at || 0), 0);
+      if (filterChanged) newestRef.current = newest;
+      else if (newest > newestRef.current) newestRef.current = newest;
       setEvents((prev) =>
         mergeInboxFirstPage(
           prev,
@@ -214,6 +220,40 @@ function NotificationCenter(props: {
     void loadMentions(true);
     void loadApprovals();
   }, [unreadOnly, onUnreadCount, loadMentions, loadApprovals]);
+
+  /** 30s 轮询的增量路径：已有游标时只拉新事件；首次/过滤变化/增量不可用、
+   * 或请求失败时回退全量 load（SSE 与手动刷新仍走全量）。 */
+  const loadIncremental = React.useCallback(async () => {
+    if (filterRef.current !== unreadOnly || newestRef.current <= 0) {
+      await load();
+      return;
+    }
+    try {
+      const page = await fetchInboxEventsIncremental(newestRef.current, unreadOnly);
+      if (!page.available) {
+        await load();
+        return;
+      }
+      const fresh = page.events || [];
+      if (fresh.length) {
+        setEvents((prev) => mergeInboxFirstPage(prev, fresh, page.total, false));
+        const newest = fresh.reduce(
+          (max, ev) => Math.max(max, ev.created_at || 0),
+          newestRef.current,
+        );
+        newestRef.current = newest;
+      }
+      setUnread(page.unread_count ?? 0);
+      setTotal(page.total ?? fresh.length);
+      setError("");
+      onUnreadCount?.(page.unread_count ?? 0);
+      setLoading(false);
+      void loadMentions(true);
+      void loadApprovals();
+    } catch {
+      await load();
+    }
+  }, [unreadOnly, onUnreadCount, load, loadMentions, loadApprovals]);
 
   const loadMoreInbox = React.useCallback(async () => {
     if (loadingMore || events.length >= total) return;
@@ -254,7 +294,7 @@ function NotificationCenter(props: {
   React.useEffect(() => {
     void load();
   }, [load]);
-  usePoller({ fn: load, intervalMs: 30000, active: inboxActive });
+  usePoller({ fn: loadIncremental, intervalMs: 30000, active: inboxActive });
 
   // SSE 事件触发（IM 式）：refreshTick 变化 → 刷新（不等轮询）。
   // 加 500ms 合并窗 + 可见性门——此前 5 类 SSE

@@ -1,3 +1,10 @@
+## 0.5.2-beta9.414 (2026-12-19): inbox incremental cursor
+
+- Connector adds `GET /agentteams-proxy/inbox/events?since=<seconds>`: reads the host `inbox_store` and returns only events with `created_at >= since` plus `total/unread_count`; invalid `since` is 400; unavailable host returns `available:false`.
+- NotificationCenter's 30s poll uses the incremental endpoint; first load, filter changes, and incremental failures fall back to the full `load`; SSE and manual refresh stay full so read/delete state converges.
+- Verification: 2 new connector tests; full `pytest -q` **1079 passed**; node **329/329**; tsc 0; i18n 4402; build 875. QP002 live: appended a test notification with `source_id=workbench-incremental-test-414`, `/inbox/events?since=now-10` returned it with total/unread, then cleaned it up; Playwright observed the Inbox poll hitting `/agentteams-proxy/inbox/events?since=…`; 0 page errors; QP002/QP003 `.414` version-ok.
+- Boundary: the cursor is a timestamp, not an opaque token; same-second boundary events may be re-fetched and are deduped by id; SSE/manual refresh remain full; unavailable host falls back to full.
+
 ## 0.5.2-beta9.413 (2026-12-19): server-side inbox batch cleanup
 
 - Connector adds `/agentteams-proxy/inbox/cleanup`: server-side scan of the host inbox and batch delete by `before` cutoff (optional exact `source_id` match), returning `deleted/failed`; when the host has no `inbox_store` or the operation fails it returns `available:false`.

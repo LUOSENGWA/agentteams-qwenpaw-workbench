@@ -687,6 +687,9 @@ def build_router() -> APIRouter:
     # 宿主收件箱批量清理（服务端扫描 cutoff；固定路径，须在 catch-all 前）。
     from .routers import inbox_cleanup_api
     router.include_router(inbox_cleanup_api.build_inbox_cleanup_router())
+    # 宿主收件箱增量读取（since 游标；固定路径，须在 catch-all 前）。
+    from .routers import inbox_events_api
+    router.include_router(inbox_events_api.build_inbox_events_router())
     # 官方小队清单（服务端抓取 agentteams.cloud；固定路径，须在 catch-all 前）。
     from .routers import development_squad_api
     router.include_router(development_squad_api.build_development_squad_router())
