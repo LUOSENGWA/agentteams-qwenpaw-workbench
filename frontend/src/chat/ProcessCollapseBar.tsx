@@ -28,7 +28,8 @@ import type { AggregatedCall, ToolCall } from "./ChatIR";
 import { aggregateToolCalls } from "./ChatIR";
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
-import { BrainIcon, CheckIcon, CloseIcon, WrenchIcon } from "../components/icons";
+import { BrainIcon, CheckIcon, CloseIcon, RobotIcon, WrenchIcon } from "../components/icons";
+import { subagentRows, type ProcessRow } from "./subagentRows";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -205,6 +206,110 @@ function CallRow({ call }: { call: AggregatedCall }) {
   );
 }
 
+function ChildRunRow({
+  row,
+  calls,
+}: {
+  row: ProcessRow;
+  calls: AggregatedCall[];
+}) {
+  const t = useThemeColors();
+  const tr = useT();
+  const [open, setOpen] = React.useState(false);
+  const child = row.child;
+  if (!child) return null;
+  const statusColor =
+    child.statusKey === "失败" || child.statusKey === "已停止"
+      ? "#e5484d"
+      : child.statusKey === "已完成"
+        ? "#30a46c"
+        : t.textSecondary;
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 6,
+          width: "100%",
+          padding: "3px 0",
+          border: 0,
+          background: "transparent",
+          color: t.text,
+          textAlign: "left",
+          cursor: "pointer",
+        }}
+      >
+        <span
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            width: 18,
+            height: 18,
+            flexShrink: 0,
+            borderRadius: 999,
+            background: t.border,
+            color: t.textSecondary,
+          }}
+        >
+          <RobotIcon size={11} />
+        </span>
+        <span
+          title={child.name}
+          style={{
+            maxWidth: "35%",
+            flexShrink: 0,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+            fontSize: 12,
+            fontWeight: 600,
+          }}
+        >
+          {child.name}
+        </span>
+        <span
+          title={child.task}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+            color: t.textSecondary,
+            fontSize: 12,
+          }}
+        >
+          {child.task}
+        </span>
+        <span style={{ flexShrink: 0, fontSize: 11, color: statusColor }}>
+          {tr(child.statusKey)}
+        </span>
+        <span style={{ flexShrink: 0, color: "#bbb", fontSize: 10 }}>
+          {open ? "▲" : "▼"}
+        </span>
+      </button>
+      {open ? (
+        <div
+          style={{
+            marginLeft: 18,
+            paddingLeft: 8,
+            borderLeft: `1px solid ${t.border}`,
+          }}
+        >
+          {child.indices.map((i) => (
+            <CallRow key={i} call={calls[i]} />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** 过程条总耗时（秒）：首帧 → 末帧 ts 跨度；无 ts 返回 null。 */
 function barSpanSec(agg: AggregatedCall[]): number | null {
   const first = agg.length > 0 ? agg[0].startTs : null;
@@ -235,6 +340,11 @@ export function ProcessCollapseBar({
   const [userOpen, setUserOpen] = React.useState<boolean | null>(null);
   const open = userOpen === null ? active : userOpen;
   const agg = React.useMemo(() => aggregateToolCalls(calls), [calls]);
+  const rows = React.useMemo(() => subagentRows(agg), [agg]);
+  const childRows = rows.filter((row) => row.child);
+  const workingChildren = active
+    ? childRows.filter((row) => row.child?.statusKey === "工作中" || row.child?.statusKey === "创建中").length
+    : 0;
   const span = React.useMemo(() => barSpanSec(agg), [agg]);
   const notes = thoughts ?? [];
   const hasThoughts = notes.length > 0;
@@ -314,6 +424,16 @@ export function ProcessCollapseBar({
             </span>
           </span>
         ) : null}
+        {childRows.length > 0 ? (
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+            <span style={{ color: "#bbb", flexShrink: 0 }}>·</span>
+            <span style={{ whiteSpace: "nowrap" }}>
+              {workingChildren > 0
+                ? tr("{n} 个子智能体工作中", { n: workingChildren })
+                : tr("{n} 个子智能体", { n: childRows.length })}
+            </span>
+          </span>
+        ) : null}
         {active ? (
           <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
             {hasThoughts || hasCalls ? (
@@ -355,9 +475,13 @@ export function ProcessCollapseBar({
                 ))}
               </div>
             ) : null}
-            {agg.map((call) => (
-              <CallRow key={call.key} call={call} />
-            ))}
+            {rows.map((row) =>
+              row.child ? (
+                <ChildRunRow key={row.key} row={row} calls={agg} />
+              ) : (
+                <CallRow key={row.key} call={agg[row.callIndex || 0]} />
+              ),
+            )}
           </div>
         </div>
       </div>

@@ -1,3 +1,10 @@
+## 0.5.2-beta9.411（2026-12-19）：子运行折叠（#393）
+
+- 运行块 `tool_call` 解析保留 `subagents[]`（id/name/task/status）；ChatIR ToolCall/AggregatedCall 透传，且对旧消息从 `result.agents` 兜底。`ProcessCollapseBar` 按 child id/name 聚合子智能体：同一子智能体的多次工具调用合并为一行，显示任务与最新状态（工作中/已完成/失败等），展开后可看所属工具调用；没有 child 的工具保持原行。
+- 过程头新增 `N 个子智能体` / `N 个子智能体工作中` 段；新增 `subagentRows` 纯函数与测试、`chat-run-blocks` 的 subagents/result.agents 断言。
+- 验证：node **326/326**；tsc 0；i18n `DICT=4390`；build **872 modules**。QP002 live：向 `DSH Lab助手` 注入含 `subagents[]` 的 `org.agentteams.run` 消息，展开过程条后可见 Hubble/Bacon 两行、任务与状态，过程头显示 `2 subagent(s)`；0 pageerror。
+- 边界：旧消息仅有 `subagent_target` 时以 target 生成单行（“ · ”拆分名称/任务）；无 subagent 的工具行不变；Dashboard 头像图片未移植，使用统一 Robot 图标。
+
 ## 0.5.2-beta9.410（2026-12-19）：任务房隐式单执行 steer（#374）
 
 - `WorkbenchPage` 用权威数据计算当前房间是否任务房：`workflowEvents[].taskDetails[].room_id` 或已加载 `/projects/{id}/rooms` 中 `kind=task`；通过 `RoomChat.taskRoom` 传入。

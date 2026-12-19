@@ -257,6 +257,12 @@ export const chatDict: Record<string, { en: string }> = {
   "等待子智能体": { en: "Wait for subagent" },
   "关闭子智能体": { en: "Close subagent" },
   "子智能体操作": { en: "Subagent action" },
+  "{n} 个子智能体": { en: "{n} subagent(s)" },
+  "{n} 个子智能体工作中": { en: "{n} subagent(s) working" },
+  "创建中": { en: "Creating" },
+  "工作中": { en: "Working" },
+  "已关闭": { en: "Closed" },
+  "结果未确认": { en: "Result unconfirmed" },
   "进行中…": { en: "In progress…" },
   "点击展开思考过程": { en: "Click to expand thinking" },
   "点击展开思考过程与工具调用详情": {

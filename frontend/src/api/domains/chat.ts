@@ -132,6 +132,13 @@ export interface RunBlockText {
   isStreaming?: boolean;
 }
 
+export interface RunSubagentInfo {
+  id?: string;
+  name?: string;
+  task?: string;
+  status?: string;
+}
+
 export interface RunBlockToolCall {
   type: "tool_call";
   tool_name: string;
@@ -144,6 +151,8 @@ export interface RunBlockToolCall {
   /** AgentTeams runtime #389：子智能体操作类型与目标。 */
   subagent_action?: string;
   subagent_target?: string;
+  /** Dashboard #393：runtime 执行块里的子智能体列表。 */
+  subagents?: RunSubagentInfo[];
 }
 
 export interface RunBlockConfirmation {
@@ -242,6 +251,22 @@ function normalizeConfirmationQuestions(
   return out.length > 0 ? out : undefined;
 }
 
+function normalizeSubagents(raw: unknown): RunSubagentInfo[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: RunSubagentInfo[] = [];
+  for (const entry of raw) {
+    if (!isRecord(entry)) continue;
+    const item: RunSubagentInfo = {
+      ...(isNonEmptyString(entry.id) ? { id: entry.id } : {}),
+      ...(isNonEmptyString(entry.name) ? { name: entry.name } : {}),
+      ...(isNonEmptyString(entry.task) ? { task: entry.task } : {}),
+      ...(isNonEmptyString(entry.status) ? { status: entry.status } : {}),
+    };
+    if (Object.keys(item).length > 0) out.push(item);
+  }
+  return out.length > 0 ? out : undefined;
+}
+
 /** v1 块归一化：必填字段缺失/非法 → null（跳过，不修复）；可选字段补默认。 */
 function normalizeV1Block(raw: unknown): RunBlock | null {
   if (!isRecord(raw)) return null;
@@ -262,6 +287,7 @@ function normalizeV1Block(raw: unknown): RunBlock | null {
       };
     case "tool_call":
       if (!isNonEmptyString(raw.tool_name)) return null;
+      const subagents = normalizeSubagents(raw.subagents);
       return {
         type: "tool_call",
         tool_name: raw.tool_name,
@@ -285,6 +311,7 @@ function normalizeV1Block(raw: unknown): RunBlock | null {
         ...(isNonEmptyString(raw.subagent_target)
           ? { subagent_target: raw.subagent_target }
           : {}),
+        ...(subagents ? { subagents } : {}),
       };
     case "confirmation": {
       if (!isNonEmptyString(raw.tool_name) || !isNonEmptyString(raw.confirmation_id)) {

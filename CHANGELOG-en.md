@@ -1,3 +1,10 @@
+## 0.5.2-beta9.411 (2026-12-19): child-run folding (#393)
+
+- Run-block `tool_call` now preserves `subagents[]` (id/name/task/status); ChatIR ToolCall/AggregatedCall carries it, with a `result.agents` fallback for older messages. `ProcessCollapseBar` groups child runs by child id/name: multiple tool calls for the same child become one row showing task and latest status (working/completed/failed/etc.), expanding to its tool calls; tools without children remain individual rows.
+- Process header adds `N subagent(s)` / `N subagent(s) working`; added pure `subagentRows` tests and subagents/result.agents assertions in `chat-run-blocks`.
+- Verification: node **326/326**; tsc 0; i18n `DICT=4390`; build **872 modules**. QP002 live: injected an `org.agentteams.run` message with `subagents[]` into `DSH Lab助手`; after expanding the process bar, Hubble/Bacon rows, tasks and statuses were visible, header showed `2 subagent(s)`; 0 page errors.
+- Boundary: old messages with only `subagent_target` produce a single row (name/task split on “ · ”); tools without children are unchanged; Dashboard avatar images were not ported (a shared Robot icon is used).
+
 ## 0.5.2-beta9.410 (2026-12-19): implicit single-execution steer in task rooms (#374)
 
 - `WorkbenchPage` derives whether the active room is a task room from authoritative data (`workflowEvents[].taskDetails[].room_id` or loaded `/projects/{id}/rooms` entries with `kind=task`) and passes `RoomChat.taskRoom`.

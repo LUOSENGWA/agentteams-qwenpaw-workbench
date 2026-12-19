@@ -19,6 +19,7 @@ import type {
   RunBlockConfirmation,
   RunEndingBlock,
   RunBlockToolCall,
+  RunSubagentInfo,
 } from "../api";
 
 /** 单次工具调用（一条工具帧 = 一个 ToolCall）。 */
@@ -37,6 +38,8 @@ export interface ToolCall {
   /** Dashboard #389：子智能体操作的可读标签键/目标。 */
   subagentLabelKey?: string;
   subagentTarget?: string;
+  /** Dashboard #393：此工具调用关联的子智能体。 */
+  subagents?: RunSubagentInfo[];
 }
 
 /** 聊天消息 IR（渲染数据源与 RoomMessage 解耦的最小面）。 */
@@ -242,6 +245,25 @@ export interface SplitTurn {
   errors: RunEndingBlock[];
 }
 
+function resultSubagents(result: unknown): RunSubagentInfo[] | undefined {
+  if (!result || typeof result !== "object" || Array.isArray(result)) return undefined;
+  const agents = (result as Record<string, unknown>).agents;
+  if (!Array.isArray(agents)) return undefined;
+  const out: RunSubagentInfo[] = [];
+  for (const raw of agents) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const value = raw as Record<string, unknown>;
+    const item: RunSubagentInfo = {
+      ...(typeof value.id === "string" && value.id ? { id: value.id } : {}),
+      ...(typeof value.name === "string" && value.name ? { name: value.name } : {}),
+      ...(typeof value.task === "string" && value.task ? { task: value.task } : {}),
+      ...(typeof value.status === "string" && value.status ? { status: value.status } : {}),
+    };
+    if (Object.keys(item).length > 0) out.push(item);
+  }
+  return out.length > 0 ? out : undefined;
+}
+
 /** 块内参数/结果 → JSON 文本（字符串原样；不可序列化退 String）。 */
 function jsonText(value: unknown): string {
   if (value === undefined) return "";
@@ -268,6 +290,9 @@ function toolCallFromRunBlock(
     block.subagent_target,
     block.arguments,
   );
+  const subagents = block.subagents?.length
+    ? block.subagents
+    : resultSubagents(block.result);
   return {
     id: block.tool_call_id || msg.id,
     name: block.tool_name,
@@ -286,6 +311,7 @@ function toolCallFromRunBlock(
           ...(subagent.target ? { subagentTarget: subagent.target } : {}),
         }
       : {}),
+    ...(subagents ? { subagents } : {}),
   };
 }
 
@@ -392,6 +418,7 @@ export interface AggregatedCall {
   durationSec?: number;
   subagentLabelKey?: string;
   subagentTarget?: string;
+  subagents?: RunSubagentInfo[];
 }
 
 /**
@@ -412,6 +439,7 @@ export function aggregateToolCalls(calls: ToolCall[]): AggregatedCall[] {
         startTs: c.ts,
         ...(c.subagentLabelKey ? { subagentLabelKey: c.subagentLabelKey } : {}),
         ...(c.subagentTarget ? { subagentTarget: c.subagentTarget } : {}),
+        ...(c.subagents?.length ? { subagents: c.subagents } : {}),
       });
     } else {
       let slot: AggregatedCall | null = null;
@@ -432,6 +460,7 @@ export function aggregateToolCalls(calls: ToolCall[]): AggregatedCall[] {
         if (!slot.subagentTarget && c.subagentTarget) {
           slot.subagentTarget = c.subagentTarget;
         }
+        if (c.subagents?.length) slot.subagents = c.subagents;
       } else {
         // 仅结果帧（无对应 call 帧）：独立槽，自始自终。
         out.push({
@@ -444,6 +473,7 @@ export function aggregateToolCalls(calls: ToolCall[]): AggregatedCall[] {
           endTs: c.ts,
           ...(c.subagentLabelKey ? { subagentLabelKey: c.subagentLabelKey } : {}),
           ...(c.subagentTarget ? { subagentTarget: c.subagentTarget } : {}),
+          ...(c.subagents?.length ? { subagents: c.subagents } : {}),
         });
       }
     }

@@ -127,6 +127,32 @@ describe("parseRunBlocks v1（严格归一化）", () => {
     });
   });
 
+  it("tool_call 保留 Dashboard #393 subagents[]", () => {
+    const blocks = parseRunBlocks(
+      envelope([
+        {
+          type: "tool_call",
+          tool_name: "spawn_agent",
+          status: "succeeded",
+          subagents: [
+            { id: "child-1", name: "Hubble", task: "核对湖畔厅", status: "running" },
+            { name: "Bacon", status: "completed", extra: "ignored" },
+          ],
+        },
+      ], "1"),
+    );
+    expect(blocks?.[0]).toEqual({
+      type: "tool_call",
+      tool_name: "spawn_agent",
+      arguments: {},
+      status: "succeeded",
+      subagents: [
+        { id: "child-1", name: "Hubble", task: "核对湖畔厅", status: "running" },
+        { name: "Bacon", status: "completed" },
+      ],
+    });
+  });
+
   it("两类结束块：end 接受四类 kind，error 保持旧三类", () => {
     const kinds = ["completed", "quiet", "failed", "cancelled"];
     const blocks = parseRunBlocks(
@@ -342,6 +368,30 @@ describe("splitTurn 消费结构化块", () => {
     expect(split.calls.map((c) => [c.name, c.subagentLabelKey, c.subagentTarget])).toEqual([
       ["spawn_agent", "创建子智能体", "Laplace · 扫描目录"],
       ["delegate_task", "创建子智能体", "检查测试"],
+    ]);
+    const withChildren = splitTurn(turnOf([
+      call("sub-3", {
+        type: "tool_call",
+        tool_name: "spawn_agent",
+        arguments: {},
+        status: "running",
+        subagents: [{ id: "c1", name: "Hubble", task: "核对", status: "running" }],
+      }),
+    ]));
+    expect(withChildren.calls[0].subagents).toEqual([
+      { id: "c1", name: "Hubble", task: "核对", status: "running" },
+    ]);
+    const fromResult = splitTurn(turnOf([
+      call("sub-4", {
+        type: "tool_call",
+        tool_name: "wait_agent",
+        arguments: {},
+        status: "succeeded",
+        result: { agents: [{ id: "c2", name: "Bacon", task: "准备", status: "completed" }] },
+      }),
+    ]));
+    expect(fromResult.calls[0].subagents).toEqual([
+      { id: "c2", name: "Bacon", task: "准备", status: "completed" },
     ]);
   });
 
@@ -629,8 +679,10 @@ describe("结构化块渲染", () => {
         ],
       }),
     ]);
-    expect(html).toContain("创建子智能体 · Laplace · 扫描目录");
-    expect(html).toContain("创建子智能体 · 检查测试");
+    expect(html).toContain("Laplace");
+    expect(html).toContain("扫描目录");
+    expect(html).toContain("检查测试");
+    expect(html).toContain("2 个子智能体");
   });
 
   it("text 块替代 body：块文本渲染、原正文不渲染", () => {
