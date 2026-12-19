@@ -3,6 +3,7 @@
 // 真实 nodes/edges 存在时由调用方走 DagTopo，本模型只服务派生面。
 import type { WorkflowEvent } from "../api/domains/workflow";
 import { translate } from "../i18n";
+import { tasksForEvent } from "../lib/workflowTasks.ts";
 
 export type TopoLevel = "portfolio" | "project" | "group";
 export type TopoNodeKind = "team" | "project" | "task" | "executor" | "room";
@@ -125,7 +126,8 @@ export function buildPortfolioGraph(events: WorkflowEvent[]): TopoGraph {
       teams.set(tid, tn);
       nodes.push(tn);
     }
-    const counts = countsOfTasks(ev.taskDetails);
+    const tasks = tasksForEvent(ev);
+    const counts = countsOfTasks(tasks);
     mergeCounts(teams.get(tid)!.counts!, counts);
     const pid = "project:" + ev.runId;
     nodes.push({
@@ -158,7 +160,7 @@ export function buildGroupGraph(events: WorkflowEvent[]): TopoGraph {
       label: ev.title || ev.runId,
       sub: ev.room_name || ev.runId,
       status: ev.status,
-      counts: countsOfTasks(ev.taskDetails),
+      counts: countsOfTasks(tasksForEvent(ev)),
       teamId: ev.team_id,
       projectId: ev.runId,
     });
@@ -184,7 +186,7 @@ export function buildGroupGraph(events: WorkflowEvent[]): TopoGraph {
     };
     if (ev.projectRoomId) addRoom(ev.projectRoomId, ev.title);
     else if (ev.room_id) addRoom(ev.room_id, ev.room_name || ev.title);
-    (ev.taskDetails || []).forEach((tk) => {
+    tasksForEvent(ev).forEach((tk) => {
       const rid = tk.room_id || "unassigned";
       const roomNode = addRoom(rid, rid === "unassigned" ? undefined : tk.room_title);
       const taskNode = "task:" + tk.task_id;
@@ -218,11 +220,11 @@ export function buildProjectGraph(ev: WorkflowEvent): TopoGraph {
     label: ev.title || ev.runId,
     sub: ev.room_name || ev.runId,
     status: ev.status,
-    counts: countsOfTasks(ev.taskDetails),
+    counts: countsOfTasks(tasksForEvent(ev)),
     teamId: ev.team_id,
     projectId: ev.runId,
   });
-  const tasks = ev.taskDetails || [];
+  const tasks = tasksForEvent(ev);
   const executors = new Map<string, TopoNode>();
   tasks.forEach((tk) => {
     const taskNodeId = "task:" + tk.task_id;

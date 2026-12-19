@@ -38,6 +38,7 @@ import { useThemeColors } from "../theme";
 import { statusMeta, fmtTime } from "../workflowboard/helpers";
 import { AggregateTopology } from "../workflowboard/AggregateTopology";
 import { NodeDetailPanel } from "../workflowboard/NodeDetailPanel";
+import { tasksForEvent } from "../lib/workflowTasks.ts";
 import { TaskInspectionDrawer } from "../workflowboard/panels";
 import MetaEditorModal from "./MetaEditorModal";
 import SubprojectTree from "./SubprojectTree";
@@ -208,16 +209,14 @@ function ProjectTopologyBody(
     });
     return m.size > 0 ? m : undefined;
   }, [projectRooms]);
-  const baseProject = React.useMemo<WorkflowEvent>(
-    () =>
+  const eventTasks = React.useMemo(() => tasksForEvent(project), [project]);
+  const baseProject = React.useMemo<WorkflowEvent>(() => {
+    const merged =
       serviceRows && serviceRows.length > 0
-        ? {
-            ...project,
-            taskDetails: mergeServiceTaskRows(project.taskDetails, serviceRows, taskRoomMap),
-          }
-        : project,
-    [project, serviceRows, taskRoomMap],
-  );
+        ? mergeServiceTaskRows(eventTasks, serviceRows, taskRoomMap)
+        : eventTasks;
+    return { ...project, taskDetails: merged };
+  }, [project, eventTasks, serviceRows, taskRoomMap]);
 
   // F4 作用域裁剪（纯函数，未选/房间/全项目三态语义在 lib 内固化）。
   const scoped = React.useMemo(

@@ -21,6 +21,7 @@ import {
   nodeHistory,
   type MfgraphLocator,
 } from "../lib/nodeWorkflowDetail";
+import { tasksForEvent } from "../lib/workflowTasks.ts";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -67,7 +68,7 @@ export function NodeDetailPanel(props: NodeDetailPanelProps) {
   const t = useThemeColors();
   const tr = useT();
 
-  const tasks = taskDetails ?? project.taskDetails;
+  const tasks = taskDetails ?? tasksForEvent(project);
   const nodeList = nodes ?? project.nodes;
   const task = matchTaskForNode(node, tasks);
   const deps = nodeDependencies(node, nodeList);

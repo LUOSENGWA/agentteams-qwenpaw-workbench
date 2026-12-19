@@ -29,6 +29,7 @@ import {
   nodeLabel,
   workflowStatusToTaskStatus,
 } from "./helpers";
+import { tasksForEvent } from "../lib/workflowTasks.ts";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -191,7 +192,7 @@ export function TaskInspectionDrawer(props: {
   const open = ev !== null && taskId !== null;
   const detail =
     ev && taskId
-      ? (ev.taskDetails || []).find((d) => d.task_id === taskId)
+      ? tasksForEvent(ev).find((d) => d.task_id === taskId)
       : undefined;
   const node =
     ev && taskId ? (ev.nodes || []).find((n) => n.id === taskId) : undefined;

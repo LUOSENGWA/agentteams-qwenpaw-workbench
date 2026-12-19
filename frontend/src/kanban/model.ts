@@ -7,10 +7,10 @@
 
 import {
   projectActivityTs,
-  type TaskDetail,
   type WorkflowEvent,
 } from "../api";
 import { workflowStatusToTaskStatus } from "../workflowboard/helpers";
+import { workflowTaskEntries } from "../lib/workflowTasks.ts";
 import { translate } from "../i18n";
 import type {
   BoardProject,
@@ -110,59 +110,50 @@ export function eventsToBoard(
       completedAt: undefined,
       source: "api",
     });
-    const nodes = ev.nodes || [];
-    const details = ev.taskDetails || [];
-    // beta9.10（「工作流接口没修 / 看板没有重构」根因）：planning 态项目
-    // nodes/edges 全空但 tasks_detail 有已登记任务（Controller 任务面数据，
-    // S8A3/U4-3 实测各 1 条 completed）——此前 nodes 空即 continue
-    // 跳过 = 独立看板页 + Workflows rail 看板视图 10 列全空（用户看到
-    // 空板 = 「没重构」）。回退 = tasks_detail 无节点背书的条目合成任务行
-    //（字段与节点行同构；dependsOn 空 = 无 DAG 依赖信息，诚实缺省）。
-    if (nodes.length === 0 && details.length === 0) continue;
-    const detailById = new Map<string, TaskDetail>();
-    for (const d of details) {
-      if (typeof d.task_id === "string" && d.task_id) {
-        detailById.set(d.task_id, d);
+    const entries = workflowTaskEntries(ev);
+    // planning 态项目 nodes 全空但 tasks_detail 有已登记任务：合成任务行，
+    // 与 WorkflowBoard/项目头/侧栏/拓扑共用 workflowTaskEntries 同一派生口径。
+    if (entries.length === 0) continue;
+    for (const entry of entries) {
+      const n = entry.node;
+      const d = entry.task;
+      const mainId =
+        d.main_task_id && d.main_task_id !== d.task_id ? d.main_task_id : undefined;
+      if (n) {
+        tasks.push({
+          runId: String(n.id ?? d.task_id),
+          parentTaskId: mainId,
+          taskKind: d.task_kind,
+          mainTaskId: d.main_task_id,
+          title:
+            (typeof n.name === "string" && n.name) ||
+            d.title ||
+            String(n.id ?? d.task_id),
+          // dashboard 同款：completed 节点保留节点态（Worker 元数据在 Leader
+          // 验收后仍是 submitted——以节点态为准）。
+          status: workflowStatusToTaskStatus(
+            String(n.status) === "completed"
+              ? String(n.status)
+              : (d.status ?? String(n.status)),
+          ),
+          assignedTo:
+            (typeof n.subagent === "string" && n.subagent) ||
+            (d.assigned_to ?? ""),
+          projectId: ev.runId,
+          teamId: ev.team_id,
+          roomId: stripRoomPrefix(ev.room_id),
+          executionRoomId: stripRoomPrefix(d.room_id),
+          dependsOn: n.dependsOn || [],
+          createdAt: 0,
+          outcome: resultStatusToOutcome(d.result_status),
+          spec: d.summary || undefined,
+          source: "api",
+        });
+        continue;
       }
-    }
-    for (const n of nodes) {
-      const detail = detailById.get(String(n.id));
-      // 有节点背书的 detail 不进回退循环（防重复合成）。
-      detailById.delete(String(n.id));
-      tasks.push({
-        runId: String(n.id),
-        parentTaskId: undefined,
-        taskKind: detail?.task_kind,
-        mainTaskId: detail?.main_task_id,
-        title: typeof n.name === "string" && n.name ? n.name : String(n.id),
-        // dashboard 同款：completed 节点保留节点态（Worker 元数据在 Leader
-        // 验收后仍是 submitted——以节点态为准）。
-        status: workflowStatusToTaskStatus(
-          String(n.status) === "completed"
-            ? String(n.status)
-            : (detail?.status ?? String(n.status)),
-        ),
-        assignedTo:
-          (typeof n.subagent === "string" && n.subagent) ||
-          (detail?.assigned_to ?? ""),
-        projectId: ev.runId,
-        teamId: ev.team_id,
-        roomId: stripRoomPrefix(ev.room_id),
-        executionRoomId: stripRoomPrefix(detail?.room_id),
-        dependsOn: n.dependsOn || [],
-        createdAt: 0,
-        outcome: resultStatusToOutcome(detail?.result_status),
-        spec: detail?.summary || undefined,
-        source: "api",
-      });
-    }
-    // planning 态回退：tasks_detail-only 条目（无 DAG 节点背书）。
-    for (const d of details) {
-      if (detailById.get(d.task_id) !== d) continue;
-      if (typeof d.task_id !== "string" || !d.task_id) continue;
       tasks.push({
         runId: d.task_id,
-        parentTaskId: undefined,
+        parentTaskId: mainId,
         taskKind: d.task_kind,
         mainTaskId: d.main_task_id,
         title:

@@ -23,6 +23,7 @@ import {
   type ProjectSort,
 } from "../lib/projectSort";
 import { projectTopologyOrder } from "../lib/projectViewOrder";
+import { tasksForEvent } from "../lib/workflowTasks.ts";
 import MetaEditorModal from "./MetaEditorModal";
 
 const host = window.QwenPaw.host;
@@ -94,7 +95,7 @@ export function WorkflowOverviewDrawer(props: WorkflowOverviewDrawerProps) {
     if (!inspectTaskId) return null;
     return (
       displayEvents.find((ev) =>
-        (ev.taskDetails || []).some((td) => td.task_id === inspectTaskId),
+        tasksForEvent(ev).some((td) => td.task_id === inspectTaskId),
       ) ?? null
     );
   }, [inspectTaskId, displayEvents]);

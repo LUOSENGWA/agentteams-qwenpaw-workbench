@@ -6,6 +6,7 @@ import type * as ReactNS from "react";
 import { fetchProjectSignalEvents, fetchProjectTransitionEvents, fetchTaskTimeline, getCachedRooms, type ProjectSignalEvent, type ProjectTransitionEvent, type TaskTimelineEvent, type WorkflowEvent } from "../api";
 import type { ThemeColors } from "../theme";
 import { statusMeta } from "./helpers";
+import { tasksForEvent } from "../lib/workflowTasks.ts";
 import type { GraphBounds } from "./graphViewport";
 import { CARD_H, CARD_W, PAD, layoutAggGroupLabels, layoutAggTree, type AggKind, type AggNode } from "./aggregateLayout";
 import { useGraphViewport } from "./useGraphViewport";
@@ -122,7 +123,7 @@ export function buildAggTree(
       projectId: ev.runId,
       teamId: ev.team_id,
     });
-    const tasks = ev.taskDetails || [];
+    const tasks = tasksForEvent(ev);
     const mains = tasks.filter((tk) => {
       const mid = (tk as { main_task_id?: string }).main_task_id || "";
       return !mid || mid === tk.task_id;

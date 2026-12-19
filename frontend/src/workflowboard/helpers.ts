@@ -3,12 +3,13 @@
 // 函数体逐字自 components/WorkflowBoard.tsx 搬移。
 
 import type * as ReactNS from "react";
-import type { TaskDetail, WorkflowEvent, WorkflowNode } from "../api";
+import type { WorkflowEvent, WorkflowNode } from "../api";
 import type { ThemeColors } from "../theme";
 import type { DagNodeColor } from "../components/WorkflowDag";
 // 显式 .ts 扩展名：Vite 两种写法等价，但 node --test 原生 ESM 不补扩展名
 //（beta9.19 F3 relativeTime/shortId 单测直接 load 本模块）。
 import { translate } from "../i18n.ts";
+import { workflowTaskEntries } from "../lib/workflowTasks.ts";
 
 export const PRIMARY = "var(--app-accent, #FF7F16)";
 
@@ -344,13 +345,6 @@ export function boardTasksFromEvents(events: WorkflowEvent[]): BoardTask[] {
   const out: BoardTask[] = [];
   for (const ev of events) {
     const nodes = ev.nodes || [];
-    const details = ev.taskDetails || [];
-    const detailById = new Map<string, TaskDetail>();
-    for (const d of details) {
-      if (typeof d.task_id === "string" && d.task_id) {
-        detailById.set(d.task_id, d);
-      }
-    }
     // beta9.19 F3：事件级共享字段（来源会话名 / 事件 ts）一次求出，节点行与
     // 回退行同源——空值 = 卡上不显示该行（诚实降级，与 dashboard 一致）。
     const roomName =
@@ -358,52 +352,43 @@ export function boardTasksFromEvents(events: WorkflowEvent[]): BoardTask[] {
         ? ev.room_name
         : undefined;
     const evTs = typeof ev.ts === "number" && ev.ts > 0 ? ev.ts : undefined;
-    for (const node of nodes) {
-      // 节点 id 命中的 detail 携带 result_status（验收结果角标数据源）。
-      const detail = detailById.get(String(node.id));
-      // dependsOn 反向「依赖我」= 下游任务集（SubtaskProgress 数据源）。
-      const progress = subtaskProgressOf(node, nodes);
-      out.push({
-        runId: ev.runId,
-        projectTitle: ev.title || ev.runId,
-        projectStatus: ev.status || "",
-        node,
-        col: workflowStatusToTaskStatus(
-          typeof node.status === "string" ? node.status : undefined,
-        ),
-        outcome: resultStatusToOutcome(detail?.result_status),
-        ...(typeof ev.team_id === "string" && ev.team_id ? { teamId: ev.team_id } : {}),
-        ...(progress.total > 0 ? { subtasks: progress } : {}),
-        sourceRoomName: roomName,
-        ts: evTs,
-      });
-      // 有节点背书的 detail 不进回退循环（防重复合成）。
-      detailById.delete(String(node.id));
-    }
-    // beta9.10（「工作流接口没修 / 看板没有重构」根因）：planning 态项目
-    // nodes 全空但 tasks_detail 有已登记任务（S8A3/U4-3 实测各 1 条
-    // completed）——合成 BoardTask 使 Workflows rail 看板视图不再全空。
-    // 与 kanban/model eventsToBoard 回退同构（单一事实口径）。
-    for (const d of details) {
-      if (detailById.get(d.task_id) !== d) continue;
-      if (typeof d.task_id !== "string" || !d.task_id) continue;
+    for (const entry of workflowTaskEntries(ev)) {
+      const detail = entry.task;
+      const node = entry.node;
+      if (node) {
+        // dependsOn 反向「依赖我」= 下游任务集（SubtaskProgress 数据源）。
+        const progress = subtaskProgressOf(node, nodes);
+        out.push({
+          runId: ev.runId,
+          projectTitle: ev.title || ev.runId,
+          projectStatus: ev.status || "",
+          node,
+          col: workflowStatusToTaskStatus(
+            typeof node.status === "string" ? node.status : undefined,
+          ),
+          outcome: resultStatusToOutcome(detail.result_status),
+          ...(typeof ev.team_id === "string" && ev.team_id ? { teamId: ev.team_id } : {}),
+          ...(progress.total > 0 ? { subtasks: progress } : {}),
+          sourceRoomName: roomName,
+          ts: evTs,
+        });
+        continue;
+      }
       out.push({
         runId: ev.runId,
         projectTitle: ev.title || ev.runId,
         projectStatus: ev.status || "",
         node: {
-          id: d.task_id,
+          id: detail.task_id,
           name:
-            (typeof d.title === "string" && d.title.trim()) ||
-            d.summary ||
-            d.task_id,
-          status: d.status,
-          assignee: d.assigned_to,
+            (typeof detail.title === "string" && detail.title.trim()) ||
+            detail.summary ||
+            detail.task_id,
+          status: detail.status,
+          assignee: detail.assigned_to,
         },
-        col: workflowStatusToTaskStatus(d.status),
-        // 回退行（无节点图）：只带 detail 自身的 result_status；无 dependsOn
-        // 数据 = 无下游进度（undefined → 不显示）。
-        outcome: resultStatusToOutcome(d.result_status),
+        col: workflowStatusToTaskStatus(detail.status),
+        outcome: resultStatusToOutcome(detail.result_status),
         sourceRoomName: roomName,
         ts: evTs,
       });

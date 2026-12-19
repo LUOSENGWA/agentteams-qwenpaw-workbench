@@ -1,3 +1,10 @@
+## 0.5.2-beta9.393 (2026-12-19): unified task source — one derivation for nodes and taskDetails
+
+- New `lib/workflowTasks.ts`: `workflowTaskEntries` / `tasksForEvent` unify nodes-only, details-only, and dual-source events; node.id/node.task match taskDetails.task_id case-insensitively, detail fields win (status/title/outcome/room), missing fields fall back to the node, node-only entries become task rows, and detail-only entries are appended. Prevents both duplication and missing counts across generations.
+- Updated consumers: Board `boardTasksFromEvents`, project workflow scope/header counts, ProjectSidebar subtask rows, topology `topologyModel`, AggregateTopology, NodeDetailPanel, TaskInspectionDrawer, and WorkflowOverviewDrawer inspection lookup; legacy Kanban `eventsToBoard` now uses the same derivation and restores `parentTaskId=main_task_id` for execution rows (previously always undefined).
+- Verification: 5 new `workflow-task-source` assertions (nodes-only, details-only, mixed case, node.task resolution, project scope count); node **299/299**; tsc 0; default vitest 8/8 + topology/service-merge 19/19 + kanban-task-source 2/2; a11y 13/13; i18n `DICT=4348 missing=0 duplicate=0`; build 857 modules.
+- Remaining: `/board` still mounts the legacy second Kanban (this batch only fixes its task source and parentTaskId); registry-only project content, META cutover, Model Catalog, DSH enable/disable, inline HITL approvals/audit, inbox pagination.
+
 ## 0.5.2-beta9.392 (2026-12-19): full local identity view reset + external Agent ownerHuman/delegatedTeams adaptation
 
 - Identity switching: `handleIdentityReset` now clears activeRoom, messages/end/hasMore, selectedProject/selectedTeam, expandedProjects, roomsByProject, task-board overlay, global search, pending-jump state, etc. in addition to `onLoginSuccess`; `onLoginSuccess` also clears activeRoom/selectedRunId; importing config after login goes through the same path (no longer only refreshConfig).

@@ -1,3 +1,10 @@
+## 0.5.2-beta9.393（2026-12-19）：任务源统一——nodes/taskDetails 共用单一派生器
+
+- 新增 `lib/workflowTasks.ts`：`workflowTaskEntries` / `tasksForEvent` 统一 nodes-only、details-only、两者都有三种事件；node.id/node.task 与 taskDetails.task_id 忽略大小写匹配，detail 字段优先（状态/标题/验收/任务房），缺失字段由 node 补，无 detail 的 node 合成任务行，无 node 的 detail 追加。避免同一条任务在两代际间重复或漏算。
+- 替换消费方：Board `boardTasksFromEvents`、项目工作流作用域/项目头计数、ProjectSidebar 子任务、拓扑 `topologyModel`、AggregateTopology、NodeDetailPanel、TaskInspectionDrawer、WorkflowOverviewDrawer 巡检定位；历史 Kanban `eventsToBoard` 同步走统一派生，并恢复 execution 行的 `parentTaskId=main_task_id`（此前恒 undefined）。
+- 测试：新增 5 条 `workflow-task-source` 断言（nodes-only、details-only、mixed 大小写、node.task 解析、项目作用域计数），node **299/299**；tsc 0；默认 vitest 8/8 + topology/service-merge 19/19 + kanban-task-source 2/2；a11y 13/13；i18n `DICT=4348 缺=0 重=0`；build 857 modules。
+- 边界：`/board` 仍走第二套 Kanban（本轮仅修任务源与 parentTaskId）；registry-only 项目主内容、META cutover、Model Catalog、DSH enable/disable、HITL 行内审批/审计、inbox 分页仍开放。
+
 ## 0.5.2-beta9.392（2026-12-19）：本地身份视图彻底重置 + 外部 Agent ownerHuman/delegatedTeams 适配
 
 - 身份切换：`handleIdentityReset` 在 `onLoginSuccess` 之外清掉 activeRoom、messages/messagesEnd/hasMore、selectedProject/selectedTeam、expandedProjects、roomsByProject、任务看板开合、全局搜索、pending jump 等旧账号视图状态；`onLoginSuccess` 本身也清 activeRoom/selectedRunId；导入配置成功后走同一路径（不再只 refreshConfig）。

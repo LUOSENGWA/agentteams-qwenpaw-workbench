@@ -13,6 +13,7 @@
 
 import type { TaskDetail, WorkflowEvent, WorkflowNode } from "../api";
 import { normalizeRoomId } from "./projectRooms.ts";
+import { tasksForEvent } from "./workflowTasks.ts";
 
 export interface ScopedProjectWorkflow {
   /** 当前是否为任务房作用域（false = 全项目视图）。 */
@@ -31,7 +32,7 @@ export function scopeProjectWorkflow(
   scopeRoomId?: string,
 ): ScopedProjectWorkflow {
   const nodes = project.nodes ?? [];
-  const tasks = project.taskDetails ?? [];
+  const tasks = tasksForEvent(project);
   const scopeN = normalizeRoomId(scopeRoomId || "");
   const projRoomN = normalizeRoomId(project.projectRoomId || "");
   const sourceRoomN = normalizeRoomId(project.room_id || "");

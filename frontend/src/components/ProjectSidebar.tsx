@@ -29,6 +29,7 @@ import {
   type ProjectSort,
 } from "../lib/projectSort";
 import { orderProjectDisplay } from "../lib/projectViewOrder";
+import { tasksForEvent } from "../lib/workflowTasks.ts";
 import { TASK_STATUS_LABEL } from "../kanban/types";
 import { useThemeColors } from "../theme";
 import { MessageIcon, RobotIcon, SearchIcon } from "./icons";
@@ -628,7 +629,7 @@ export function ProjectSidebar({
             const ev = row.ev;
             const isOpen = !!expanded[ev.runId];
             const selected = selectedProjectId === ev.runId;
-            const tasks = ev.taskDetails ?? [];
+            const tasks = tasksForEvent(ev);
             return (
               <div key={ev.runId}>
                 {/* 项目行：点行 = 选中/取消（col2 过滤跟随）；chevron = 展开子任务 */}
