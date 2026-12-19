@@ -27,6 +27,7 @@ import {
   RefreshIcon,
 } from "../components/icons";
 import { statusMeta, replanSeedJson } from "./helpers";
+import { validateReplanTasks } from "./replanValidation";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -50,6 +51,7 @@ export function InterventionActions({
   const [completeOpen, setCompleteOpen] = React.useState(false);
   const [replanOpen, setReplanOpen] = React.useState(false);
   const [replanText, setReplanText] = React.useState("");
+  const [replanError, setReplanError] = React.useState("");
   const [busy, setBusy] = React.useState<
     "pause" | "resume" | "complete" | "replan" | null
   >(null);
@@ -110,6 +112,7 @@ export function InterventionActions({
 
   const openReplan = () => {
     setReplanText(replanSeedJson(ev));
+    setReplanError("");
     setReplanOpen(true);
   };
 
@@ -125,16 +128,12 @@ export function InterventionActions({
       antd.message.error(tr("任务必须是 JSON 数组（[{taskId, ...}]）"));
       return;
     }
-    for (const [i, t] of (parsed as unknown[]).entries()) {
-      const tid =
-        t && typeof t === "object"
-          ? (t as Record<string, unknown>).taskId
-          : undefined;
-      if (typeof tid !== "string" || !tid.trim()) {
-        antd.message.error(tr("第 {n} 项缺少 taskId", { n: i + 1 }));
-        return;
-      }
+    const preflight = validateReplanTasks(parsed);
+    if (preflight.errors.length > 0) {
+      setReplanError(preflight.errors.join("；"));
+      return;
     }
+    setReplanError("");
     setBusy("replan");
     try {
       await replanProject(ev.runId, parsed);
@@ -246,7 +245,10 @@ export function InterventionActions({
         cancelText={tr("取消")}
         confirmLoading={busy === "replan"}
         onOk={() => void handleReplan()}
-        onCancel={() => setReplanOpen(false)}
+        onCancel={() => {
+          setReplanError("");
+          setReplanOpen(false);
+        }}
         width={560}
       >
         <div style={{ fontSize: 12, color: "#999", marginBottom: 8, lineHeight: 1.6 }}>
@@ -254,11 +256,20 @@ export function InterventionActions({
             "已按当前任务预填（不含 status）：保留的 taskId 省略字段将继承旧值，新增任务只需 taskId（可选 title/assignedTo/dependsOn）。重规划后项目通知群内。",
           )}
         </div>
+        {replanError ? (
+          <antd.Alert
+            type="error"
+            showIcon
+            message={replanError}
+            style={{ marginBottom: 8 }}
+          />
+        ) : null}
         <antd.Input.TextArea
           value={replanText}
-          onChange={(e: ReactNS.ChangeEvent<HTMLTextAreaElement>) =>
-            setReplanText(e.target.value)
-          }
+          onChange={(e: ReactNS.ChangeEvent<HTMLTextAreaElement>) => {
+            setReplanText(e.target.value);
+            if (replanError) setReplanError("");
+          }}
           aria-label={tr("重规划项目（编辑任务 DAG）")}
           rows={12}
           style={{ fontFamily: "monospace", fontSize: 12 }}

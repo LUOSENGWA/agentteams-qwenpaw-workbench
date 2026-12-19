@@ -1,3 +1,8 @@
+## 0.5.2-beta9.432 (2026-12-19): replan DAG preflight
+
+- The replan dialog now validates duplicate/missing taskIds, unknown dependencies, and dependency cycles before submit; errors render in the dialog and block the request.
+- Missing assignees are warnings only; the server remains authoritative.
+
 ## 0.5.2-beta9.431 (2026-12-19): rework and downstream replay
 
 - The Task Inspection Drawer now exposes rework for completed execution tasks, capturing requirements and a reason and reusing `/api/v1/tasks/{id}/rework`.
