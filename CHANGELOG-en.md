@@ -1,3 +1,9 @@
+## 0.5.2-beta9.426 (2026-12-19): fluid width and vertical centering for L2 limit inputs
+
+- The root now uses `flex:1` (min 80px) instead of a fixed 110/120px width.
+- Root and input heights are unified at 30px with vertically and horizontally centered digits (fixes the host antd 24px root / 30px input mismatch that placed digits at the bottom).
+- Version bump for regression verification.
+
 ## 0.5.2-beta9.425 (2026-12-19): fix centered L2 limit inputs
 
 - Fixes beta9.424: the host antd InputNumber does not forward `classNames.input`; use a root `className` and `.wb-l2-limit input` CSS to center the team/Worker limit digits.

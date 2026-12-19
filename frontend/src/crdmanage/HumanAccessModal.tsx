@@ -260,7 +260,7 @@ export default function HumanAccessModal({
       }
     >
       <div style={{ display: "grid", gap: 12 }}>
-        <style>{".wb-l2-limit input { text-align: center !important; }"}</style>
+        <style>{".wb-l2-limit { height: 30px !important; } .wb-l2-limit input { text-align: center !important; height: 30px !important; line-height: 30px !important; padding-top: 0 !important; padding-bottom: 0 !important; box-sizing: border-box; }"}</style>
         <div style={{ fontSize: 11, color: t.textSecondary }}>
           {tr(
             "级别 / 可访问团队 / 可访问 Worker 一次保存；旧版 Controller（无 PUT /humans）自动回落「生成命令」。",
@@ -343,7 +343,7 @@ export default function HumanAccessModal({
                 onChange={(e: { target: { checked: boolean } }) => setDraft((d) => ({ ...d, canCreateTeams: e.target.checked }))}
               >{tr("可新建团队")}</antd.Checkbox>
               <antd.InputNumber
-                size="small" min={0} style={{ width: 120 }}
+                size="small" min={0} style={{ flex: 1, minWidth: 80 }}
                 className="wb-l2-limit"
                 value={draft.maxTeams}
                 onChange={(v: number | string | null) => setDraft((d) => ({ ...d, maxTeams: Number(v) || 0 }))}
@@ -356,7 +356,7 @@ export default function HumanAccessModal({
                 onChange={(e: { target: { checked: boolean } }) => setDraft((d) => ({ ...d, canCreateWorkers: e.target.checked }))}
               >{tr("可新建 Worker")}</antd.Checkbox>
               <antd.InputNumber
-                size="small" min={0} style={{ width: 120 }}
+                size="small" min={0} style={{ flex: 1, minWidth: 80 }}
                 className="wb-l2-limit"
                 value={draft.maxWorkers}
                 onChange={(v: number | string | null) => setDraft((d) => ({ ...d, maxWorkers: Number(v) || 0 }))}

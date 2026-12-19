@@ -1,3 +1,9 @@
+## 0.5.2-beta9.426（2026-12-19）：L2 上限输入自适应宽度 + 垂直居中
+
+- 根节点改为 `flex:1`（最小 80px），不再固定 110/120px 宽度。
+- 统一根节点与 input 高度为 30px，input 垂直居中、文字水平居中（修复宿主 antd 根高 24px/input 30px 导致数字贴底）。
+- 版本 bump 用于回归验证。
+
 ## 0.5.2-beta9.425（2026-12-19）：L2 创建上限输入居中修复
 
 - 修正 beta9.424：宿主 antd InputNumber 不转发 `classNames.input`；改为根节点 `className`，用 `.wb-l2-limit input` 样式将团队/Worker 上限数字居中。
