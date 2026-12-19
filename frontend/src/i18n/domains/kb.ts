@@ -271,6 +271,7 @@ export const kbDict: Record<string, { en: string }> = {
     en: "Message not in loaded range — showing context snippet",
   },
   "通知中心": { en: "Notification Center" },
+  "已加载 {n} / {m}": { en: "Loaded {n} / {m}" },
   "通知": { en: "Inbox" },
   "未读": { en: "Unread" },
   "全部已读": { en: "Mark all read" },

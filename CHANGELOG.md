@@ -1,3 +1,12 @@
+## 0.5.2-beta9.398（2026-12-19）：通知中心 inbox 分页与本地计数同步
+
+- `NotificationCenter` 通知事件流从固定 50 条改为可“加载更多”：读取 `total`/`offset`，每页 50，追加时按 id 去重；底部显示 `已加载 {n} / {m}` 与加载更多按钮。
+- 30s/SSE/手动刷新保留已加载尾页：刷新第一页与已加载尾部合并（首屏/筛选切换时 reset），避免轮询把用户翻出的历史冲掉；筛选切换重置列表。
+- 本地计数同步：标记单条已读时 `unread` 递减，`unreadOnly` 过滤下同时移除该项并递减 `total`；删除时 `total` 递减，未读项同时递减 `unread`，并同步 `onUnreadCount`。API 侧 total/unread 仍为权威后续轮询源。
+- 新增纯 helpers `frontend/src/lib/inboxPaging.ts`（首屏合并/追加去重/已读与删除计数）与 `tests/inbox-paging.test.mts` 4 项。
+- 验证：tsc 0；node 305/305；默认 vitest 8/8；i18n `DICT=4368 缺=0 重=0`；build 862 modules；QP002 live：Inbox 全部 914，初始 `Loaded 50 / 914`，点击 Load more 后 `Loaded 100 / 914`、0 pageerror。
+- 边界：宿主无批量删除端点，“清理陈旧”仍只能扫描当前已加载页；未做真正的服务端增量同步游标。
+
 ## 0.5.2-beta9.397（2026-12-19）：registry-only 项目主区回退
 
 - 抽出 `frontend/src/lib/projectRegistry.ts`（`workflowEventFromSummary` / `mergeRegistryProjects`），ProjectSidebar 与 WorkbenchPage 共用同一合并口径。

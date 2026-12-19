@@ -31,6 +31,7 @@ import { usePoller } from "../usePoller";
 import { useForceReload } from "../lib/useForceReload";
 import { invalidateTags } from "../requestCache";
 import { formatChatTime, humanizeInboxBody, sevColor } from "../util";
+import { appendInboxPage, inboxCountsAfterDelete, inboxCountsAfterMarkRead, mergeInboxFirstPage } from "../lib/inboxPaging";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -110,6 +111,8 @@ function NotificationCenter(props: {
   const [unreadOnly, setUnreadOnly] = React.useState(false);
   const [expandedId, setExpandedId] = React.useState<string | null>(null);
   const [marking, setMarking] = React.useState(false);
+  const [loadingMore, setLoadingMore] = React.useState(false);
+  const filterRef = React.useRef(unreadOnly);
   // 房间级 Worker Tool Guard 审批请求——
   // 与上面「宿主待审批」（本机 QwenPaw 原生队列）不同源：Worker 的受控
   // 工具调用在 Matrix 房间发「🛡️ Approval Required」，不带 @人类，
@@ -178,14 +181,24 @@ function NotificationCenter(props: {
   }, []);
 
   const load = React.useCallback(async () => {
+    const filterChanged = filterRef.current !== unreadOnly;
+    filterRef.current = unreadOnly;
     try {
       const page = await fetchInboxEvents({
         limit: 50,
         unread_only: unreadOnly,
       });
-      setEvents(page.events || []);
+      const first = page.events || [];
+      setEvents((prev) =>
+        mergeInboxFirstPage(
+          prev,
+          first,
+          page.total,
+          filterChanged,
+        ),
+      );
       setUnread(page.unread_count ?? 0);
-      setTotal(page.total ?? (page.events || []).length);
+      setTotal(page.total ?? first.length);
       setError("");
       onUnreadCount?.(page.unread_count ?? 0);
     } catch (e) {
@@ -196,6 +209,26 @@ function NotificationCenter(props: {
     void loadMentions(true);
     void loadApprovals();
   }, [unreadOnly, onUnreadCount, loadMentions, loadApprovals]);
+
+  const loadMoreInbox = React.useCallback(async () => {
+    if (loadingMore || events.length >= total) return;
+    setLoadingMore(true);
+    try {
+      const page = await fetchInboxEvents({
+        limit: 50,
+        offset: events.length,
+        unread_only: unreadOnly,
+      });
+      setEvents((prev) => appendInboxPage(prev, page.events || []));
+      setUnread(page.unread_count ?? unread);
+      setTotal(page.total ?? total);
+      onUnreadCount?.(page.unread_count ?? unread);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loadingMore, events.length, total, unreadOnly, unread, onUnreadCount]);
 
   // 手动刷新必穿透 inbox / room-mentions / room-approvals 缓存——统一走
   // useForceReload（loading 状态仅初始 true、刷新从不置位，本 hook 的
@@ -302,11 +335,15 @@ function NotificationCenter(props: {
     if (ev.read) return;
     try {
       await markInboxRead({ event_ids: [ev.id] });
+      const counts = inboxCountsAfterMarkRead(total, unread, ev, unreadOnly);
       setEvents((prev) =>
-        prev.map((e) => (e.id === ev.id ? { ...e, read: true } : e)),
+        unreadOnly
+          ? prev.filter((e) => e.id !== ev.id)
+          : prev.map((e) => (e.id === ev.id ? { ...e, read: true } : e)),
       );
-      setUnread((n) => Math.max(0, n - 1));
-      onUnreadCount?.(Math.max(0, unread - 1));
+      setUnread(counts.unread);
+      setTotal(counts.total);
+      onUnreadCount?.(counts.unread);
     } catch {
       /* 静默 */
     }
@@ -315,7 +352,11 @@ function NotificationCenter(props: {
   const removeOne = async (ev: InboxEvent) => {
     try {
       await deleteInboxEvent(ev.id);
+      const counts = inboxCountsAfterDelete(total, unread, ev);
       setEvents((prev) => prev.filter((e) => e.id !== ev.id));
+      setUnread(counts.unread);
+      setTotal(counts.total);
+      onUnreadCount?.(counts.unread);
     } catch {
       /* 静默 */
     }
@@ -845,6 +886,27 @@ function NotificationCenter(props: {
           })}
         </div>
       )}
+      {events.length < total ? (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 8,
+          }}
+        >
+          <span style={{ fontSize: 11, color: t.textSecondary }}>
+            {tr("已加载 {n} / {m}", { n: events.length, m: total })}
+          </span>
+          <antd.Button
+            size="small"
+            loading={loadingMore}
+            onClick={() => void loadMoreInbox()}
+          >
+            {tr("加载更多")}
+          </antd.Button>
+        </div>
+      ) : null}
       </div>
         </>
       )}

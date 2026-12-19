@@ -1,3 +1,12 @@
+## 0.5.2-beta9.398 (2026-12-19): Inbox event pagination and local count sync
+
+- NotificationCenter's event feed now supports "Load more" instead of a fixed 50-row window: it reads `total`/`offset`, fetches 50-row pages, appends by id without duplicates, and shows `Loaded {n} / {m}` plus a Load more button.
+- 30s/SSE/manual refreshes preserve pages already loaded: the fresh first page is merged with the loaded tail (reset on first load or filter change), so polling no longer discards history the user paged in.
+- Local count sync: marking one event read decrements unread and, under the unread-only filter, also removes it and decrements total; deleting decrements total always and unread for unread rows, and keeps `onUnreadCount` in sync. API total/unread remain authoritative on subsequent polls.
+- Added pure helpers `frontend/src/lib/inboxPaging.ts` (first-page merge/append dedupe/mark-read and delete counters) and `tests/inbox-paging.test.mts` with 4 cases.
+- Verification: tsc 0; node 305/305; default vitest 8/8; i18n `DICT=4368 missing=0 duplicate=0`; build 862 modules; QP002 live: Inbox All 914, initial `Loaded 50 / 914`, after Load more `Loaded 100 / 914`, 0 page errors.
+- Boundary: the host has no bulk-delete endpoint, so "clean stale" still only scans the currently loaded pages; no server-side incremental sync cursor yet.
+
 ## 0.5.2-beta9.397 (2026-12-19): registry-only project main-pane fallback
 
 - Extracted `frontend/src/lib/projectRegistry.ts` (`workflowEventFromSummary` / `mergeRegistryProjects`) so ProjectSidebar and WorkbenchPage share one merge rule.
