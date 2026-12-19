@@ -1,3 +1,10 @@
+## 0.5.2-beta9.405 (2026-12-19): ProjectWorkflowPanel service-row merge regression lock
+
+- Audited gapscan secondary item "ProjectWorkflowPanel service rows override workflow rows": `.391` fixed stale/refresh behavior and `.393` changed the merge base from taskDetails-only to unified `tasksForEvent` (nodes+taskDetails). Added regression tests confirming the gap is closed; no production logic change.
+- New `frontend/tests/project-workflow-merge.vitest.test.ts` 2 cases: node-only workflow tasks are preserved under partial service rows; workflow-only fields (result_status/deliverables) survive a matching service row.
+- Verification: tsc 0; node 316/316; default vitest 8/8; project-workflow-merge 2/2; i18n `DICT=4378 missing=0 duplicate=0`; build 867 modules; QP002/QP003 `.405` version-ok.
+- Ledger: removed the ProjectWorkflowPanel secondary-consistency item from Y-18 remaining and gapscan; HITL audit, #393/#398/#395/#374, META cutover, etc. remain.
+
 ## 0.5.2-beta9.404 (2026-12-19): LAN HTTPS entry QR code (#378 alignment complete)
 
 - The Settings entry LAN HTTPS certificate section now shows a QR code for `https://<ip>:<port>` while the certificate is valid, with an "Scan in the App to fill the address" caption; IPv6 is bracketed and port 443 is omitted.

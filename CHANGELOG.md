@@ -1,3 +1,10 @@
+## 0.5.2-beta9.405（2026-12-19）：ProjectWorkflowPanel 服务行合并回归锁
+
+- 审计 gapscan 次级项“ProjectWorkflowPanel 服务行覆盖 workflow 行”：`.391` 已修 serviceRows 陈旧/刷新，`.393` 已把合并基底从仅 taskDetails 改为统一 `tasksForEvent`（nodes+taskDetails）；本轮补回归测试确认该缺口已闭合，无生产逻辑改动。
+- 新增 `frontend/tests/project-workflow-merge.vitest.test.ts` 2 项：node-only workflow 任务在部分服务行下保留；匹配服务行时 workflow 独有字段（result_status/deliverables）保留。
+- 验证：tsc 0；node 316/316；默认 vitest 8/8；project-workflow-merge 2/2；i18n `DICT=4378 缺=0 重=0`；build 867 modules；QP002/QP003 `.405` version-ok。
+- 台账：从 Y-18 残余与 gapscan 移除 ProjectWorkflowPanel 服务行次级一致性；仍保留 HITL audit、#393/#398/#395/#374、META cutover 等。
+
 ## 0.5.2-beta9.404（2026-12-19）：入口 LAN HTTPS 地址二维码（#378 对齐完成）
 
 - Settings 的入口 LAN HTTPS 证书区在证书有效期内显示 `https://<ip>:<port>` 二维码与“App 扫码填入地址”说明，IPv6 自动加方括号、443 省略端口。
