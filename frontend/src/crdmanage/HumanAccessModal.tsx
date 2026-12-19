@@ -35,6 +35,10 @@ interface AccessDraft {
   permissionLevel: number;
   accessibleTeams: string[];
   accessibleWorkers: string[];
+  canCreateTeams: boolean;
+  maxTeams: number;
+  canCreateWorkers: boolean;
+  maxWorkers: number;
 }
 
 function toDraft(h: HumanInfo | null): AccessDraft {
@@ -42,6 +46,10 @@ function toDraft(h: HumanInfo | null): AccessDraft {
     permissionLevel: h?.permissionLevel ?? 2,
     accessibleTeams: h?.accessibleTeams ?? [],
     accessibleWorkers: h?.accessibleWorkers ?? [],
+    canCreateTeams: h?.canCreateTeams ?? false,
+    maxTeams: h?.maxTeams ?? 0,
+    canCreateWorkers: h?.canCreateWorkers ?? false,
+    maxWorkers: h?.maxWorkers ?? 0,
   };
 }
 
@@ -54,6 +62,10 @@ function buildMergePatchCmd(name: string, d: AccessDraft): string {
       permissionLevel: d.permissionLevel,
       accessibleTeams: d.accessibleTeams,
       accessibleWorkers: d.accessibleWorkers,
+      canCreateTeams: d.canCreateTeams,
+      maxTeams: d.maxTeams,
+      canCreateWorkers: d.canCreateWorkers,
+      maxWorkers: d.maxWorkers,
     },
   });
   return [
@@ -179,6 +191,10 @@ export default function HumanAccessModal({
         permissionLevel: draft.permissionLevel,
         accessibleTeams: draft.accessibleTeams,
         accessibleWorkers: draft.accessibleWorkers,
+        canCreateTeams: draft.canCreateTeams,
+        maxTeams: draft.maxTeams,
+        canCreateWorkers: draft.canCreateWorkers,
+        maxWorkers: draft.maxWorkers,
       });
       setSaveMsg({ kind: "ok", text: tr("已保存") });
       onSaved?.();
@@ -316,6 +332,36 @@ export default function HumanAccessModal({
           }
           t={t}
         />
+
+        {draft.permissionLevel === 2 ? (
+          <div style={{ marginTop: 10, padding: 10, border: `1px solid ${t.border}`, borderRadius: 6 }}>
+            <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>{tr("L2 创建权限（L1 控制）")}</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+              <antd.Checkbox
+                checked={draft.canCreateTeams}
+                onChange={(e) => setDraft((d) => ({ ...d, canCreateTeams: e.target.checked }))}
+              >{tr("可新建团队")}</antd.Checkbox>
+              <antd.InputNumber
+                size="small" min={0} style={{ width: 120 }}
+                value={draft.maxTeams}
+                onChange={(v) => setDraft((d) => ({ ...d, maxTeams: Number(v) || 0 }))}
+                placeholder={tr("上限（0=不限）")}
+              />
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <antd.Checkbox
+                checked={draft.canCreateWorkers}
+                onChange={(e) => setDraft((d) => ({ ...d, canCreateWorkers: e.target.checked }))}
+              >{tr("可新建 Worker")}</antd.Checkbox>
+              <antd.InputNumber
+                size="small" min={0} style={{ width: 120 }}
+                value={draft.maxWorkers}
+                onChange={(v) => setDraft((d) => ({ ...d, maxWorkers: Number(v) || 0 }))}
+                placeholder={tr("上限（0=不限）")}
+              />
+            </div>
+          </div>
+        ) : null}
 
         {saveMsg ? (
           <div

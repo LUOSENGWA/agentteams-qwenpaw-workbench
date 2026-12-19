@@ -53,6 +53,10 @@ export function useHumanCrd({ onRefresh, tr }: UseHumanCrdArgs) {
           ? hForm.accessibleWorkers
           : undefined,
         note: hForm.note.trim() || undefined,
+        canCreateTeams: hForm.canCreateTeams,
+        maxTeams: hForm.maxTeams,
+        canCreateWorkers: hForm.canCreateWorkers,
+        maxWorkers: hForm.maxWorkers,
       });
       setHForm(EMPTY_HUMAN_FORM);
       if (resp?.initialPassword) {

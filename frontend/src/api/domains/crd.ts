@@ -173,6 +173,11 @@ export interface HumanInfo {
   email?: string;
   initialPassword?: string;
   rooms?: string[];
+  /** L1-controlled L2 creation grants. */
+  canCreateTeams?: boolean;
+  maxTeams?: number;
+  canCreateWorkers?: boolean;
+  maxWorkers?: number;
   /** 可重置密码（AgentTeams 1.2.8 #1665；列表+详情行 omitempty：true =
    * 部署已启用密码重置 且 该账号可重置（非系统管理员 / 非外部身份源 /
    * Matrix 账号已建 / 未删除）。重置入口渲染门；旧 Controller = undefined

@@ -101,6 +101,35 @@ export default function CrdHumanForm({
             }
             options={workerNames.map((n) => ({ value: n, label: n }))}
           />
+          {hForm.permissionLevel === 2 ? (
+            <div style={{ display: "grid", gap: 6, padding: "6px 8px", border: "1px solid #f0f0f0", borderRadius: 6 }}>
+              <div style={{ fontSize: 12, fontWeight: 600 }}>{tr("L2 创建权限（L1 控制）")}</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <antd.Checkbox
+                  checked={hForm.canCreateTeams}
+                  onChange={(e) => setHForm({ ...hForm, canCreateTeams: e.target.checked })}
+                >{tr("可新建团队")}</antd.Checkbox>
+                <antd.InputNumber
+                  size="small" min={0} style={{ width: 110 }}
+                  value={hForm.maxTeams}
+                  onChange={(v) => setHForm({ ...hForm, maxTeams: Number(v) || 0 })}
+                  placeholder={tr("上限（0=不限）")}
+                />
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <antd.Checkbox
+                  checked={hForm.canCreateWorkers}
+                  onChange={(e) => setHForm({ ...hForm, canCreateWorkers: e.target.checked })}
+                >{tr("可新建 Worker")}</antd.Checkbox>
+                <antd.InputNumber
+                  size="small" min={0} style={{ width: 110 }}
+                  value={hForm.maxWorkers}
+                  onChange={(v) => setHForm({ ...hForm, maxWorkers: Number(v) || 0 })}
+                  placeholder={tr("上限（0=不限）")}
+                />
+              </div>
+            </div>
+          ) : null}
           <antd.Input
             size="small"
             placeholder={tr("备注（可选）")}

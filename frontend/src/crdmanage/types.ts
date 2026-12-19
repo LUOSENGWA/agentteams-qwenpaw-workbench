@@ -96,6 +96,10 @@ export interface HumanForm {
   accessibleTeams: string[];
   accessibleWorkers: string[];
   note: string;
+  canCreateTeams: boolean;
+  maxTeams: number;
+  canCreateWorkers: boolean;
+  maxWorkers: number;
 }
 
 export const EMPTY_HUMAN_FORM: HumanForm = {
@@ -106,6 +110,10 @@ export const EMPTY_HUMAN_FORM: HumanForm = {
   accessibleTeams: [],
   accessibleWorkers: [],
   note: "",
+  canCreateTeams: false,
+  maxTeams: 0,
+  canCreateWorkers: false,
+  maxWorkers: 0,
 };
 
 export interface TeamForm {

@@ -1179,4 +1179,9 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "预设头像": { en: "Preset avatars" },
   "选择预设或上传图片；保存后写入共享存储，并通过 Matrix profile 同步给其他客户端。": { en: "Pick a preset or upload an image. Saving stores it in shared storage and mirrors it to the Worker's Matrix profile for other clients." },
   "头像已保存，Matrix 同步失败：{err}": { en: "Avatar saved, but Matrix sync failed: {err}" },
+  "L2 创建权限（L1 控制）": { en: "L2 creation permissions (controlled by L1)" },
+  "可新建团队": { en: "Can create teams" },
+  "可新建 Worker": { en: "Can create workers" },
+  "上限（0=不限）": { en: "Limit (0 = unlimited)" },
+
 };
