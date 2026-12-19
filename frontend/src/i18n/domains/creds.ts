@@ -285,7 +285,9 @@ export const credsDict: Record<string, { en: string; zh?: string }> = {
   /* L669 此前无 en 条目（en 界面显示中文）——补条目，
  并修「模型网关都依赖它」= Controller/Higress 混淆（模型网关=Higress
  数据面，与 Controller 地址无关）。 */
-  "Controller 地址（L1/CRD 管理/Worker/Team 状态依赖；不填仅房间侧功能）": { en: "Controller URL (L1 / CRD management / Worker & Team status depend on it; without it only room-side features)" },
+  "Controller 地址（L1 管理 / Worker / Team 状态依赖；不填仅房间侧功能）": {
+    en: "Controller URL (L1 management / Worker / Team status depend on it; without it only room-side features)",
+  },
   "token 模式无 Higress Console 会话——Higress alias 层当前不可见。配置 admin 账号密码后，「Higress alias（路由可解析）」与「Higress 内置 alias」分组将出现在模型下拉中；或等待上游支持 controller_token 直连 Higress Console 的 PR 合入。": { en: "Token mode has no Higress Console session — the Higress alias layer is currently hidden. After configuring the admin account + password, the 'Higress alias (route resolvable)' and 'Higress built-in alias' groups will appear in the model dropdown; or wait for the upcoming upstream PR (controller_token directly to Higress Console) to merge." },
   "token 模式无 Higress Console 会话——「Higress alias」分组当前不可见。配置 admin 账号密码后可读；或等待上游支持 controller_token 直连 Higress Console 的 PR 合入。": { en: "Token mode has no Higress Console session — the 'Higress alias' group is currently hidden. Configure the admin account + password to enable it; or wait for the upcoming upstream PR (controller_token directly to Higress Console) to merge." },
   "已打开 {target} 的个人房间": { en: "Opened {target}'s personal room" },

@@ -903,6 +903,9 @@ export const workerDict: Record<string, { en: string }> = {
   "L1 账号/密码验证通过 = 已持有网关 Console 会话（模型下拉的 alias 可用）。但 Worker 运行配置的 L1 字段（并发限流/上下文管理/shell 组等）与 CRD 管理还需要 Controller 管理员 token——另一套凭证，密码不替代 token。": {
     en: "L1 account/password verified = gateway Console session held (model dropdown aliases available). Worker runtime L1 fields (rate limiting / context management / shell group, etc.) and CRD management still require the Controller admin token — a separate credential the password does not replace.",
   },
+  "L1 账号/密码验证通过 = 已持有网关 Console 会话（模型下拉的 alias 可用）。但 Worker 运行配置的 L1 字段（并发限流/上下文管理/shell 组等）与团队/人员管理还需要 Controller 管理员 token——另一套凭证，密码不替代 token。": {
+    en: "L1 account/password verification means a gateway Console session is held (model-dropdown aliases work). But Worker runtime L1 fields (concurrency limits / context management / shell groups, etc.) and Team/People management still require a Controller admin token — a separate credential; the password does not replace the token.",
+  },
   "会话列表需要 Controller 管理员 token（当前账号未配置或不可达）": {
     en: "Session list requires the Controller admin token (not configured for the current account, or unreachable)",
   },

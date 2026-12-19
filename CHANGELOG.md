@@ -1,3 +1,10 @@
+## 0.5.2-beta9.422（2026-12-19）：团队/人员管理接管资源创建
+
+- 移除「CRD 管理」导航域与页面；团队管理新增「创建团队」「新建 Worker」入口，人员管理新增「新建用户」入口；创建表单复用原有 `useTeamCrd`/`useHumanCrd`/`useModelCatalog` 与 `Crd*Form`，不复制业务逻辑。
+- 旧持久化 `manageSection=crd` 自动回落到团队管理；团队/人员管理内创建仍以 Controller 管理员 token + L1 资源控制权限为门。
+- 同步设置页「CRD 管理」文案为「管理 / 团队/人员管理」，并补 i18n 条目。
+- 边界：仅迁创建入口与信息架构；Worker/Team/Human 的 CRD→DB 后端写权威切换不在本批。
+
 ## 0.5.2-beta9.421（2026-12-19）：媒体 caption 与视频封面/操作菜单（适配 Dashboard #403/#404）
 
 - 图片、视频、文件卡的回复正文在 `content.filename` 存在且 `body` 不同时作为 Markdown caption 显示在附件前；原有图片灯箱/缩放、文件查看与下载保留，图片灯箱入口改为可键盘聚焦的按钮。

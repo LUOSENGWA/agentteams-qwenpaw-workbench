@@ -2,7 +2,7 @@
 //
 // - 真 Team CR → CrdCfgForm 内联（CrdCfgModal 内容抽取的具名导出，
 //   CrdManage 弹窗壳行为不变）+ 44px 底部操作条（返回 / 保存）。
-//   状态 = useTeamCrd + useModelCatalog（与 CRD 管理页同源同实现，
+//   状态 = useTeamCrd + useModelCatalog（与创建表单同源同实现，
 //   零逻辑复制）。openCfg 以 team.name 为键只触发一次——catalog
 //   （modelOptions/gatewayLoaded）identity 变化不得重跑 openCfg，
 //   否则用户正在改的草稿被重置。
@@ -398,7 +398,7 @@ function AddStandaloneWorkers({
                 ))
               ) : (
                 <div style={{ fontSize: 11, color: t.textSecondary }}>
-                  {tr("无未归属 Worker（未被任何 Team CR 引用的 Worker）——可到 CRD 管理 → 新建 Worker 创建。")}
+                  {tr("无未归属 Worker（未被任何 Team CR 引用的 Worker）——可到团队管理 → 新建 Worker 创建。")}
                 </div>
               )}
             </div>

@@ -1323,7 +1323,7 @@ export function SettingsTabView(props: {
         </div>
         <div>
           <div style={{ fontWeight: 600, marginBottom: 4 }}>
-            {tr("Controller 地址（L1/CRD 管理/Worker/Team 状态依赖；不填仅房间侧功能）")}
+            {tr("Controller 地址（L1 管理 / Worker / Team 状态依赖；不填仅房间侧功能）")}
             <EffectiveBadge url={config?.effective?.controller} label={tr("当前")} />
           </div>
           <antd.Input
@@ -1971,7 +1971,7 @@ export function SettingsTabView(props: {
                   }}
                 >
                   <span>
-                    {tr("L1 账号/密码验证通过 = 已持有网关 Console 会话（模型下拉的 alias 可用）。但 Worker 运行配置的 L1 字段（并发限流/上下文管理/shell 组等）与 CRD 管理还需要 Controller 管理员 token——另一套凭证，密码不替代 token。")}
+                    {tr("L1 账号/密码验证通过 = 已持有网关 Console 会话（模型下拉的 alias 可用）。但 Worker 运行配置的 L1 字段（并发限流/上下文管理/shell 组等）与团队/人员管理还需要 Controller 管理员 token——另一套凭证，密码不替代 token。")}
                   </span>
                   <span>
                     {tr("获取（在部署宿主机执行后复制，切到上方「旧版 Controller / 备用管理员 token」模式粘进 token 字段）：")}

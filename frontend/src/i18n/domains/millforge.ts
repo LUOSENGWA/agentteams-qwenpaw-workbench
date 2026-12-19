@@ -110,7 +110,7 @@ export const millforgeDict: Record<string, { en: string }> = {
   "成功": { en: "OK" },
   "读回验证": { en: "read-back verified" },
   "更新 SOUL": { en: "update SOUL" },
-  "新建 Worker": { en: "new worker" },
+  "新建 Worker": { en: "New Worker" },
   "已挂接": { en: "attached" },
   "跳过": { en: "skipped" },
   "全部成功": { en: "all succeeded" },

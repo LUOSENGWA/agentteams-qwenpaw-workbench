@@ -6,8 +6,8 @@
  *   files 例外无 L1 列——F-V3-3 列表去重，见 showL1）
  *   + 中栏 340 + 右栏 flex(min 400)——VS Code 活动栏/侧栏/编辑器/辅助栏模型：
  *   页头 toggle 管最左域导航列（160 ↔ 56 icon-only；L1 列内容 = 各域第一层：
- *   团队列表 / CRD 入口 / 人员列表 / 集群概览+入口卡）。
- *   集群/CRD 域 4 栏无右栏（16.27 A / 16.28：详情/表单已在中栏）——有效栏 =
+ *   团队列表 / 人员列表 / 集群概览+入口卡）。
+ *   集群域 4 栏无右栏（16.27 A：详情/表单已在中栏）——有效栏 =
  *   域导航 + L1 列（常显）+ mid。
  * - wide（1280–1439）→ 3 栏：左栏 200（内联）+ 中栏 360 + 右栏 flex(min 420)
  * - medium（1024–1279）→ 2 栏：中栏 360 + 右栏 flex；左栏 = 抽屉覆盖（默认收起）
@@ -41,7 +41,6 @@ import {
 } from "./useManageNav";
 import type { ManageData, ManageVariant } from "./types";
 import TeamSection from "./TeamSection";
-import CrdSection from "./CrdSection";
 import PeopleSection from "./PeopleSection";
 import ExternalSection from "./ExternalSection";
 import CodingRunsPanel from "../components/CodingRunsPanel";
@@ -72,7 +71,7 @@ export interface ManagePageProps extends ManageData {
   /** P0-B item4：域变更上抛（WorkbenchPage 持久化/刷新副作用/admin 守门）。 */
   onSectionChange?: (s: ManageSection) => void;
   /** L1 门控（P0-B item4 起；0.5.1-beta1.3 扩展）：ManageRail 隐藏全部
-   *  adminOnly 行（模型/CRD/人员/集群；beta9.38 知识库行解除、beta9.46 产物
+   *  adminOnly 行（模型/人员/集群；beta9.38 知识库行解除、beta9.46 产物
    *  管理行解除）+ 域守卫（深链/记忆域误入重定向）。 */
   isAdmin?: boolean;
   /** beta9.46 TOPO-Q4：controller 双认证态（L2 团队 scope 数据源 =
@@ -118,7 +117,6 @@ function readRailDefault(initialWide: boolean): boolean {
 
 const SECTION_TITLE: Record<ManageSection, string> = {
   team: "团队管理",
-  crd: "CRD 管理",
   people: "人员管理",
   files: "文件管理",
   cluster: "集群管理",
@@ -252,7 +250,7 @@ function ManagePage(props: ManagePageProps) {
   // 且 F-V3-3 起无 L1 列（showL1：列表去重，rail + 列表 + 内联详情）；
   // 其它域四栏行为不变。
   const sectionNoRight =
-    (nav.section === "cluster" || nav.section === "crd" || nav.section === "files") &&
+    (nav.section === "cluster" || nav.section === "files") &&
     cols === 4;
 
   // ── 左栏展开/收起（持久化；默认 wide 开、其余关）──
@@ -297,12 +295,10 @@ function ManagePage(props: ManagePageProps) {
     teamView,
     selectedTeam,
     selectedWorker,
-    crdView,
     selectedHuman,
     clusterView,
     inDetail,
     backTeam,
-    setCrdView,
     setPeopleView,
     setClusterView,
   } = nav;
@@ -321,11 +317,11 @@ function ManagePage(props: ManagePageProps) {
   // P0-B item4：全页域判定（知识库/模型/自检/配置/产物管理绕过栏 grid 单栏铺满）。
   const isFullPage = (FULL_PAGE_SECTIONS as readonly string[]).includes(section);
   // L1 域守卫（rail 行对 L2 已隐藏；此处守深链/记忆域误入）：
-  // 模型/CRD/人员/集群 = 整域 L1 管理面，L2 一律回团队域。
+  // 模型/人员/集群 = 整域 L1 管理面，L2 一律回团队域。
   // beta9.38：知识库对 L2 开放（团队作用域 workspace-files 只读通道），不再守卫。
   // 产物管理对 L1+L2 开放；项目清单由项目 ACL 过滤，不再叠加团队 scope
   // 预过滤（直接 human 授权与非 accessibleTeams 团队项目也必须可见）。
-  const L1_SECTIONS = ["models", "crd", "people", "cluster"] as const;
+  const L1_SECTIONS = ["models", "people", "cluster"] as const;
   React.useEffect(() => {
     if (!isAdmin && (L1_SECTIONS as readonly string[]).includes(section)) {
       setSection("team");
@@ -366,8 +362,6 @@ function ManagePage(props: ManagePageProps) {
   const renderSection = (v: ManageVariant) =>
     section === "team" ? (
       <TeamSection nav={nav} cols={cols} data={data} variant={v} />
-    ) : section === "crd" ? (
-      <CrdSection nav={nav} cols={cols} data={data} variant={v} />
     ) : section === "people" ? (
       <PeopleSection nav={nav} cols={cols} data={data} variant={v} />
     ) : section === "files" ? (
@@ -389,7 +383,7 @@ function ManagePage(props: ManagePageProps) {
   }, [l2Active]);
   // narrow L2 二级页 variant：team 在拓扑态（选中团队、未进 worker/设置）时拓扑活在
   // mid 分支（TeamTopologyPane），须用 "mid" 才能渲染；worker/设置走 right 分支。
-  // crd/people 详情表单本就在 right 分支，集群用 full。
+  // people 详情表单本就在 right 分支，集群用 full。
   const l2Variant: ManageVariant = isClusterDetail
     ? "full"
     : section === "team" && teamView === "topology"
@@ -398,11 +392,10 @@ function ManagePage(props: ManagePageProps) {
 
   const onL2Back = React.useCallback(() => {
     if (section === "team") backTeam();
-    else if (section === "crd") setCrdView("list");
     else if (section === "people") setPeopleView("list");
     // files 无详情层（inDetail 恒 false，不进 L2，else 分支对其不可达）。
     else setClusterView("overview");
-  }, [section, backTeam, setCrdView, setPeopleView, setClusterView]);
+  }, [section, backTeam, setPeopleView, setClusterView]);
 
   // 二级页标题（竖屏 L2 顶栏）。
   const l2Title =
@@ -412,13 +405,7 @@ function ManagePage(props: ManagePageProps) {
         : teamView === "settings"
           ? tr("团队设置")
           : selectedTeam || ""
-      : section === "crd"
-        ? crdView === "human"
-          ? tr("员工入职")
-          : crdView === "team"
-            ? tr("创建团队")
-            : tr("新建 Worker")
-        : section === "people"
+      : section === "people"
           ? selectedHuman || tr("人员管理")
           : section === "files"
             ? tr("文件管理")
@@ -441,12 +428,6 @@ function ManagePage(props: ManagePageProps) {
       } else if (teamView === "settings") {
         crumbSegs.push({ label: tr("团队设置") });
       }
-    } else if (section === "crd" && crdView !== "list") {
-      crumbSegs.push({ label: tr("入口列表"), onClick: () => setCrdView("list") });
-      crumbSegs.push({
-        label:
-          crdView === "human" ? tr("员工入职") : crdView === "team" ? tr("创建团队") : tr("新建 Worker"),
-      });
     } else if (section === "people" && selectedHuman) {
       crumbSegs.push({ label: tr("人员列表"), onClick: () => nav.clearPeople() });
       crumbSegs.push({ label: selectedHuman });

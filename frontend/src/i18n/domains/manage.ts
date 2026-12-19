@@ -235,6 +235,7 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
 
   // ── CRD 域──
   "创建团队": { en: "Create Team" },
+  "新建用户": { en: "New User" },
   "员工入职": { en: "Onboard Human" },
   "管理数据加载中…": { en: "Loading admin data…" },
   "Human CRD 入职（名字 / 团队 / 权限档位）；初始密码只显示一次": {
@@ -349,6 +350,9 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "加入本团队": { en: "Add to this team" },
   "无未归属 Worker（未被任何 Team CR 引用的 Worker）——可到 CRD 管理 → 新建 Worker 创建。": {
     en: "No unassigned workers (workers referenced by no Team CR) — create one under CRD management → New Worker.",
+  },
+  "无未归属 Worker（未被任何 Team CR 引用的 Worker）——可到团队管理 → 新建 Worker 创建。": {
+    en: "No unassigned workers (workers referenced by no Team CR) — create one under Team Management → New Worker.",
   },
   "一键加入 = PUT 合并进当前团队成员（保留原有成员，角色 = worker）。": {
     en: "One-click join = PUT-merge into this team’s members (existing members kept, role = worker).",

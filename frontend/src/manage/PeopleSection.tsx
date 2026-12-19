@@ -17,7 +17,7 @@
  *
  * 复用（零逻辑分叉）：
  * - useHumanCrd（入口锚点 permHuman/openPerm）+ HumanAccessModal 与 CRD
- *   域（CrdSection）、CrdManage 各持一份实例（state 局部化，同一组件实现）。
+ *   域（ResourceCreateModal）、CrdManage 各持一份实例（state 局部化，同一组件实现）。
  * - 头像源 = data.rooms 房间成员表（mxid → avatar_url，取不到首字母兜底，
  *   与团队域同源）。
  */
@@ -78,6 +78,7 @@ import { canControlResources, resourceControlDeniedHint } from "../lib/resourceC
 import { hfErrorText } from "./FilesSection";
 import QuotaEditDialog from "./files/QuotaEditDialog";
 import { formatQuotaValue } from "./files/quotaEdit";
+import ResourceCreateModal from "./ResourceCreateModal";
 import type { ManageSectionProps } from "./types";
 
 const host = window.QwenPaw.host;
@@ -183,6 +184,7 @@ export default function PeopleSection({ nav, cols, data, variant }: ManageSectio
 
 function PeopleList({ nav, data, t, tr }: SubProps) {
   const [query, setQuery] = React.useState("");
+  const [createOpen, setCreateOpen] = React.useState(false);
   const humans = data.admin?.humans ?? [];
   const roomAvatars = React.useMemo(
     () => buildRoomAvatars(data.rooms),
@@ -216,9 +218,15 @@ function PeopleList({ nav, data, t, tr }: SubProps) {
         style={{ borderRadius: 8 }}
         aria-label={tr("搜索人员 / MXID")}
       />
-      <span style={{ fontSize: 11, color: t.textSecondary }}>
-        {tr("共 {n} 人", { n: humans.length })}
-      </span>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <span style={{ fontSize: 11, color: t.textSecondary }}>
+          {tr("共 {n} 人", { n: humans.length })}
+        </span>
+        <div style={{ flex: 1 }} />
+        <antd.Button size="small" type="primary" onClick={() => setCreateOpen(true)}>
+          {tr("新建用户")}
+        </antd.Button>
+      </div>
       {rows.length ? (
         <div style={{ display: "grid", gap: 4 }}>
           {rows.map((h) => {
@@ -329,6 +337,14 @@ function PeopleList({ nav, data, t, tr }: SubProps) {
           {q ? tr("无匹配人员") : tr("暂无人员记录")}
         </div>
       )}
+      {createOpen ? (
+        <ResourceCreateModal
+          open
+          kind="human"
+          data={data}
+          onClose={() => setCreateOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

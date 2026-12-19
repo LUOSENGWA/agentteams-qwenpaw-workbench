@@ -1480,7 +1480,7 @@ export default function WorkbenchPage() {
     </div>
   );
 
-  // P0-B item4：管理页正式并入 ManageRail（九域：团队/CRD/人员/文件/集群
+  // P0-B item4：管理页正式并入 ManageRail（团队/人员/文件/集群
   // + 知识库/模型/自检/配置全页域）——原「临时入口行」删除，恒 ManagePage。
   // 模型域仅管理员（ManageRail 行级门控 + ManagePage/WorkbenchPage 双守卫
   // 回退团队域）；知识库域切域刷新走上方 knowledgeTick 副作用。

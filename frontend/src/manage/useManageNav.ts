@@ -4,7 +4,6 @@
  * 各域状态机本身即 L2 层级（不另设栈结构——竖屏「← 返回」= 本状态机
  * 逐级降层）：
  * - team:    list → topology → worker | settings
- * - crd:     list → human | team | worker
  * - people:  list → (selectedHuman + access | perm)
  * - cluster: overview → logs | audit | diagnostics | upgrade（15.36 C 加批量升级；0.5.2-beta4 加运行时诊断）
  * - files:   扁平（#1426 Human Files；仅 selectedFile 跨列选中，无详情层）
@@ -22,12 +21,11 @@ const React: typeof ReactNS = host.React;
 
 /** P0-B item4：5→9 域正式并入 ManageRail（知识库/模型/自检/配置 = 原独立
  * tab 的全页组件）。
- * 0.5.1-beta1.3 L2 分权：models/crd/people/cluster/knowledge 整域 = L1
+ * 0.5.1-beta1.3 L2 分权：models/people/cluster/knowledge 整域 = L1
  * 管理面，L2 账号在 ManageRail 整行隐藏（深链/记忆域误入由 ManagePage
  * 域守卫重定向回团队域）。 */
 export type ManageSection =
   | "team"
-  | "crd"
   | "people"
   | "cluster"
   | "files"
@@ -40,7 +38,6 @@ export type ManageSection =
   | "codingruns"
   | "skills";
 export type TeamView = "list" | "topology" | "worker" | "settings";
-export type CrdView = "list" | "human" | "team" | "worker";
 export type PeopleView = "list" | "access" | "perm";
 export type ClusterView = "overview" | "logs" | "audit" | "diagnostics" | "upgrade";
 
@@ -66,7 +63,6 @@ export interface ManageNav {
   selectedTeam: string | null;
   selectedWorker: string | null;
   selectedManager: string | null;
-  crdView: CrdView;
   peopleView: PeopleView;
   selectedHuman: string | null;
   clusterView: ClusterView;
@@ -87,7 +83,6 @@ export interface ManageNav {
   goTeamList: () => void;
   /** 横屏面包屑「[团队名]」：回该团队拓扑（清 Worker 选中）。 */
   goTeamTopology: () => void;
-  setCrdView: (v: CrdView) => void;
   selectHuman: (name: string, view?: PeopleView) => void;
   setPeopleView: (v: PeopleView) => void;
   /** 横屏面包屑「人员列表」：回列表（清选中人员）。 */
@@ -117,7 +112,6 @@ export function useManageNav(initial?: ManageSection): ManageNav {
   const [selectedTeam, setSelectedTeam] = React.useState<string | null>(null);
   const [selectedWorker, setSelectedWorker] = React.useState<string | null>(null);
   const [selectedManager, setSelectedManager] = React.useState<string | null>(null);
-  const [crdView, setCrdView] = React.useState<CrdView>("list");
   const [peopleView, setPeopleView] = React.useState<PeopleView>("list");
   const [selectedHuman, setSelectedHuman] = React.useState<string | null>(null);
   const [clusterView, setClusterView] = React.useState<ClusterView>("overview");
@@ -182,7 +176,6 @@ export function useManageNav(initial?: ManageSection): ManageNav {
 
   const inDetail =
     (section === "team" && teamView !== "list") ||
-    (section === "crd" && crdView !== "list") ||
     (section === "people" && peopleView !== "list" && selectedHuman !== null) ||
     (section === "cluster" && clusterView !== "overview");
 
@@ -192,7 +185,6 @@ export function useManageNav(initial?: ManageSection): ManageNav {
     selectedTeam,
     selectedWorker,
     selectedManager,
-    crdView,
     peopleView,
     selectedHuman,
     clusterView,
@@ -205,7 +197,6 @@ export function useManageNav(initial?: ManageSection): ManageNav {
     backTeam,
     goTeamList,
     goTeamTopology,
-    setCrdView,
     selectHuman,
     setPeopleView,
     clearPeople,

@@ -35,7 +35,6 @@ export type WbRightTab = "workflow" | "artifacts" | "history";
  * beta9.33：+「产物管理」全页域（MFGraph 产物总管理面，L1-only）→ 9→10。 */
 export type WbManageSection =
   | "team"
-  | "crd"
   | "people"
   | "cluster"
   | "files"
@@ -56,7 +55,6 @@ export const WB_RIGHT_TABS: readonly WbRightTab[] = ["workflow", "artifacts", "h
 
 export const WB_MANAGE_SECTIONS: readonly WbManageSection[] = [
   "team",
-  "crd",
   "people",
   "cluster",
   "files",

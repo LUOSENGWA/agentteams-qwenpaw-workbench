@@ -57,6 +57,7 @@ import { canControlResources } from "../lib/resourceControl";
 import ManagerDetailPane from "./ManagerDetailPane";
 import WorkerDetailPane from "./WorkerDetailPane";
 import TeamSettingsPane from "./TeamSettingsPane";
+import ResourceCreateModal, { type ResourceCreateKind } from "./ResourceCreateModal";
 import DevelopmentSquadLauncher from "../components/DevelopmentSquadLauncher";
 import { countSpawnNodes } from "./spawnModel";
 import type { ManageSectionProps } from "./types";
@@ -167,7 +168,9 @@ function TeamListPane({
   treeSource,
   hasToken,
   onOpen,
-  onGotoCrdCreate,
+  canCreate,
+  onCreateTeam,
+  onCreateWorker,
   activeKey = null,
   standaloneWorkers = [],
   workerSessionByName,
@@ -184,7 +187,10 @@ function TeamListPane({
   treeSource?: string;
   hasToken?: boolean;
   onOpen: (row: TeamRow) => void;
-  onGotoCrdCreate: () => void;
+  /** L1 admin token + resource-control permission. */
+  canCreate?: boolean;
+  onCreateTeam: () => void;
+  onCreateWorker: () => void;
   /** 当前选中团队（四栏 L1 列常驻列表的行高亮）。 */
   activeKey?: string | null;
   /** 未归属任何团队的 Worker 名（列表底部折叠行；空 = 不渲染）。 */
@@ -210,6 +216,16 @@ function TeamListPane({
         style={{ borderRadius: 8 }}
         aria-label={tr("搜索团队 / 成员")}
       />
+      {canCreate ? (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <antd.Button size="small" type="primary" onClick={onCreateTeam}>
+            {tr("创建团队")}
+          </antd.Button>
+          <antd.Button size="small" onClick={onCreateWorker}>
+            {tr("新建 Worker")}
+          </antd.Button>
+        </div>
+      ) : null}
       {treeSource === "room-fallback" ? (
         <antd.Alert
           type="warning"
@@ -352,15 +368,15 @@ function TeamListPane({
             description={tr("暂无团队")}
             style={{ margin: "24px 0" }}
           >
-            {hasToken ? (
-              <antd.Button size="small" type="primary" onClick={onGotoCrdCreate}>
-                {tr("去 CRD 管理创建团队")}
+            {canCreate ? (
+              <antd.Button size="small" type="primary" onClick={onCreateTeam}>
+                {tr("创建团队")}
               </antd.Button>
-            ) : (
+            ) : !hasToken ? (
               <span style={{ fontSize: 12, color: t.textSecondary }}>
                 {tr("加入团队房间后这里显示你的团队结构")}
               </span>
-            )}
+            ) : null}
           </antd.Empty>
         ) : (
           <antd.Empty
@@ -795,6 +811,7 @@ export default function TeamSection({ nav, cols, data, variant }: ManageSectionP
   const [query, setQuery] = React.useState("");
   // 千锻注入对话框目标（null = 关闭）。
   const [mfTeam, setMfTeam] = React.useState<TeamInfo | null>(null);
+  const [createKind, setCreateKind] = React.useState<ResourceCreateKind | null>(null);
 
   // 房间成员头像表（mxid → TeamMember）。
   const roomAvatars = React.useMemo(() => {
@@ -861,11 +878,6 @@ export default function TeamSection({ nav, cols, data, variant }: ManageSectionP
     },
     [data.teams],
   );
-
-  const gotoCrdCreate = React.useCallback(() => {
-    nav.setSection("crd");
-    nav.setCrdView("team");
-  }, [nav]);
 
   // #1536：资源控制（删除 Worker / 删除团队）只对 L1 调用者开放
   // （permissionLevel === 1；未知 → fail closed）。团队设置 pane
@@ -981,7 +993,9 @@ export default function TeamSection({ nav, cols, data, variant }: ManageSectionP
       treeSource={data.treeSource}
       hasToken={data.hasToken}
       onOpen={(row) => nav.openTeam(row.key)}
-      onGotoCrdCreate={gotoCrdCreate}
+      canCreate={canControl && !!data.hasToken}
+      onCreateTeam={() => setCreateKind("team")}
+      onCreateWorker={() => setCreateKind("worker")}
       activeKey={variant === "l1" ? nav.selectedTeam : null}
       standaloneWorkers={standaloneWorkers}
       workerSessionByName={data.workerSessionByName}
@@ -1096,6 +1110,12 @@ export default function TeamSection({ nav, cols, data, variant }: ManageSectionP
         onRefresh={() => void data.onRefreshAdmin?.(true)}
         onClose={() => setMfTeam(null)}
         t={t}
+      />
+      <ResourceCreateModal
+        open={createKind !== null}
+        kind={createKind}
+        data={data}
+        onClose={() => setCreateKind(null)}
       />
     </>
   );

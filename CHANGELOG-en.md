@@ -1,3 +1,10 @@
+## 0.5.2-beta9.422 (2026-12-19): Team and People management own resource creation
+
+- Removed the standalone "CRD management" rail domain and page. Team management now exposes "Create Team" and "New Worker"; People management exposes "New User". Creation reuses the existing `useTeamCrd` / `useHumanCrd` / `useModelCatalog` hooks and `Crd*Form` components, with no duplicated business logic.
+- Persisted `manageSection=crd` falls back to Team management. Creation inside Team/People still requires the Controller admin token and L1 resource-control permission.
+- Updated the Settings page wording that referenced "CRD management" and added the corresponding i18n entries.
+- Boundary: creation entry/information-architecture move only; the backend CRD→DB write-authority cutover for Worker/Team/Human is out of scope for this batch.
+
 ## 0.5.2-beta9.421 (2026-12-19): Media captions and video cover/actions (Dashboard #403/#404)
 
 - Render the reply body as a Markdown caption before images, videos and file cards when `content.filename` exists and differs from `body`; keep image lightbox/zoom and file preview/download, and make the image lightbox trigger a keyboard-focusable button.
