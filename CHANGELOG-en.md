@@ -1,3 +1,10 @@
+## 0.5.2-beta9.419 (2026-12-19): MCP deployment catalog picker
+
+- Adds reusable `McpCatalogPicker`: reads the Controller MCP catalog, filters names already present, and prefills `name/url/transport` into the edit draft; 404/403 hides it; no auto-save and no registry CRUD.
+- Wired into the Manager "MCP Servers" modal and the Skill Center single-worker MCP drawer (`McpEditDrawer`).
+- Adds 3 i18n entries; node **332/332**; tsc 0; default vitest 8/8; chat-run-blocks 26/26; i18n `DICT=4432`; build **880 modules**. QP002 live: Manager → MCP Servers modal picked `reme` from the catalog and the draft row appeared; 0 page errors; QP002/QP003 `.419` version-ok.
+- Boundary: prefill only; MinIO registry CRUD and managed MCP asset actions remain unported; the picker does not save.
+
 ## 0.5.2-beta9.418 (2026-12-19): read-only MCP deployment catalog
 
 - Adds `fetchMcpCatalog()` in `frontend/src/api/domains/mcp.ts` consuming Controller `GET /api/v1/mcp-servers` (servers, source, transport, trusted, wired workers).

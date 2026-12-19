@@ -4,6 +4,7 @@ import type * as ReactNS from "react";
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
 import { CloseIcon } from "./icons";
+import McpCatalogPicker from "./McpCatalogPicker";
 import {
   type WorkerInfo,
   type McpServerInfo,
@@ -200,12 +201,27 @@ export function McpEditDrawer({
               </antd.Button>
             </div>
           ))}
-          <antd.Button
-            size="small"
-            onClick={() => setDraft((prev) => [...prev, { name: "", url: "" }])}
-          >
-            {tr("添加 MCP")}
-          </antd.Button>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <antd.Button
+              size="small"
+              onClick={() => setDraft((prev) => [...prev, { name: "", url: "" }])}
+            >
+              {tr("添加 MCP")}
+            </antd.Button>
+            <McpCatalogPicker
+              existing={draft.map((row) => row.name)}
+              onPick={(server) =>
+                setDraft((prev) => [
+                  ...prev,
+                  {
+                    name: server.name,
+                    url: server.url ?? "",
+                    ...(server.transport ? { transport: server.transport } : {}),
+                  },
+                ])
+              }
+            />
+          </div>
           <antd.Space>
             <antd.Button type="primary" loading={saving} onClick={() => void onSave()}>
               {tr("保存")}

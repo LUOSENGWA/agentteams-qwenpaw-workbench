@@ -222,6 +222,10 @@ export const runtimeConfigDict: Record<string, { en: string }> = {
   },
 
   "MCP 部署目录（只读）": { en: "MCP deployment catalog (read-only)" },
+
+  "从部署目录添加": { en: "Add from deployment catalog" },
+  "加载部署目录…": { en: "Loading deployment catalog…" },
+  "部署目录无可选服务": { en: "No selectable services in the deployment catalog" },
   "Controller 部署目录：服务、传输方式与接线 Worker；注册表增删改仍不在工作台。": {
     en: "Controller deployment catalog: servers, transports, and wired workers; registry create/edit/delete is not available in the workbench.",
   },

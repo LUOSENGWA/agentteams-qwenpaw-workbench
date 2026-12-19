@@ -1,3 +1,10 @@
+## 0.5.2-beta9.419（2026-12-19）：MCP 部署目录选择器
+
+- 新增可复用 `McpCatalogPicker`：读取 Controller MCP 目录，过滤当前已有 name；选中后把 `name/url/transport` 预填到编辑草稿；404/403 隐藏；不自动保存、不替代注册表 CRUD。
+- 接入 Manager「MCP Servers」弹窗与 Skill Center 单 Worker MCP 抽屉（`McpEditDrawer`）。
+- 新增 3 条 i18n；node **332/332**；tsc 0；默认 vitest 8/8；chat-run-blocks 26/26；i18n `DICT=4432`；build **880 modules**。QP002 live：Manager → MCP Servers 弹窗从目录选择 `reme` 后草稿出现该行，0 pageerror；QP002/QP003 `.419` version-ok。
+- 边界：只做部署目录到草稿的预填；MinIO 注册表 CRUD、受管 MCP 资产动作仍未移植；选择器不会自动保存。
+
 ## 0.5.2-beta9.418（2026-12-19）：MCP 部署目录只读视图
 
 - 新增 `frontend/src/api/domains/mcp.ts` 的 `fetchMcpCatalog()`：消费 Controller `GET /api/v1/mcp-servers`（服务、来源、传输、受信任、接线 Worker）。

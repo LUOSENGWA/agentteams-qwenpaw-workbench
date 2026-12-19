@@ -58,6 +58,7 @@ import {
   WrenchIcon,
 } from "../components/icons";
 import ModelEditModal from "./ModelEditModal";
+import McpCatalogPicker from "../components/McpCatalogPicker";
 import ManagerLogsCard from "./ManagerLogsCard";
 import { dmTargetFor } from "./dmTarget";
 
@@ -1175,14 +1176,31 @@ export default function ManagerDetailPane({
               />
             </div>
           ))}
-          <antd.Button
-            size="small"
-            dashed
-            icon={PlusIcon ? <PlusIcon /> : undefined}
-            onClick={() => setMcpDraft((rows) => [...rows, { name: "", url: "" }])}
-          >
-            {tr("添加")}
-          </antd.Button>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <antd.Button
+              size="small"
+              dashed
+              icon={PlusIcon ? <PlusIcon /> : undefined}
+              onClick={() => setMcpDraft((rows) => [...rows, { name: "", url: "" }])}
+            >
+              {tr("添加")}
+            </antd.Button>
+            {mcpModal ? (
+              <McpCatalogPicker
+                existing={mcpDraft.map((row) => row.name)}
+                onPick={(server) =>
+                  setMcpDraft((rows) => [
+                    ...rows,
+                    {
+                      name: server.name,
+                      url: server.url ?? "",
+                      ...(server.transport ? { transport: server.transport } : {}),
+                    },
+                  ])
+                }
+              />
+            ) : null}
+          </div>
         </div>
       </antd.Modal>
 
