@@ -107,24 +107,24 @@ export default function CrdHumanForm({
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <antd.Checkbox
                   checked={hForm.canCreateTeams}
-                  onChange={(e) => setHForm({ ...hForm, canCreateTeams: e.target.checked })}
+                  onChange={(e: { target: { checked: boolean } }) => setHForm({ ...hForm, canCreateTeams: e.target.checked })}
                 >{tr("可新建团队")}</antd.Checkbox>
                 <antd.InputNumber
                   size="small" min={0} style={{ width: 110 }}
                   value={hForm.maxTeams}
-                  onChange={(v) => setHForm({ ...hForm, maxTeams: Number(v) || 0 })}
+                  onChange={(v: number | string | null) => setHForm({ ...hForm, maxTeams: Number(v) || 0 })}
                   placeholder={tr("上限（0=不限）")}
                 />
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <antd.Checkbox
                   checked={hForm.canCreateWorkers}
-                  onChange={(e) => setHForm({ ...hForm, canCreateWorkers: e.target.checked })}
+                  onChange={(e: { target: { checked: boolean } }) => setHForm({ ...hForm, canCreateWorkers: e.target.checked })}
                 >{tr("可新建 Worker")}</antd.Checkbox>
                 <antd.InputNumber
                   size="small" min={0} style={{ width: 110 }}
                   value={hForm.maxWorkers}
-                  onChange={(v) => setHForm({ ...hForm, maxWorkers: Number(v) || 0 })}
+                  onChange={(v: number | string | null) => setHForm({ ...hForm, maxWorkers: Number(v) || 0 })}
                   placeholder={tr("上限（0=不限）")}
                 />
               </div>

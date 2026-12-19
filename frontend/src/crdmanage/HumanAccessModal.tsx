@@ -339,24 +339,24 @@ export default function HumanAccessModal({
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
               <antd.Checkbox
                 checked={draft.canCreateTeams}
-                onChange={(e) => setDraft((d) => ({ ...d, canCreateTeams: e.target.checked }))}
+                onChange={(e: { target: { checked: boolean } }) => setDraft((d) => ({ ...d, canCreateTeams: e.target.checked }))}
               >{tr("可新建团队")}</antd.Checkbox>
               <antd.InputNumber
                 size="small" min={0} style={{ width: 120 }}
                 value={draft.maxTeams}
-                onChange={(v) => setDraft((d) => ({ ...d, maxTeams: Number(v) || 0 }))}
+                onChange={(v: number | string | null) => setDraft((d) => ({ ...d, maxTeams: Number(v) || 0 }))}
                 placeholder={tr("上限（0=不限）")}
               />
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <antd.Checkbox
                 checked={draft.canCreateWorkers}
-                onChange={(e) => setDraft((d) => ({ ...d, canCreateWorkers: e.target.checked }))}
+                onChange={(e: { target: { checked: boolean } }) => setDraft((d) => ({ ...d, canCreateWorkers: e.target.checked }))}
               >{tr("可新建 Worker")}</antd.Checkbox>
               <antd.InputNumber
                 size="small" min={0} style={{ width: 120 }}
                 value={draft.maxWorkers}
-                onChange={(v) => setDraft((d) => ({ ...d, maxWorkers: Number(v) || 0 }))}
+                onChange={(v: number | string | null) => setDraft((d) => ({ ...d, maxWorkers: Number(v) || 0 }))}
                 placeholder={tr("上限（0=不限）")}
               />
             </div>

@@ -1,3 +1,9 @@
+## 0.5.2-beta9.423（2026-12-19）：L2 创建权限表单移植到 9.422 基线
+
+- 将 `canCreateTeams`/`maxTeams`/`canCreateWorkers`/`maxWorkers` 四项 L1 控制的 L2 创建权限移植到当前 9.422 基线：`CrdHumanForm` 仅 L2 档位显示，`HumanAccessModal` 同步编辑与提交。
+- 仅移植已验收的 L2 表单/API 类型变更；保留 9.422 的资源创建入口与其余工作台功能。
+- 不引入旧 9.216 的 dist/版本号/changelog；按当前基线重新构建。
+
 ## 0.5.2-beta9.422（2026-12-19）：团队/人员管理接管资源创建
 
 - 移除「CRD 管理」导航域与页面；团队管理新增「创建团队」「新建 Worker」入口，人员管理新增「新建用户」入口；创建表单复用原有 `useTeamCrd`/`useHumanCrd`/`useModelCatalog` 与 `Crd*Form`，不复制业务逻辑。

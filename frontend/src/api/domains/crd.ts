@@ -298,6 +298,10 @@ export async function updateHumanAccess(
     permissionLevel: number;
     accessibleTeams: string[];
     accessibleWorkers: string[];
+    canCreateTeams?: boolean;
+    maxTeams?: number;
+    canCreateWorkers?: boolean;
+    maxWorkers?: number;
   },
 ): Promise<unknown> {
   const r = await controllerRequest("PUT", `/humans/${encodeURIComponent(name)}`, spec);

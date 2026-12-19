@@ -1,3 +1,9 @@
+## 0.5.2-beta9.423 (2026-12-19): port L2 creation grants onto 9.422
+
+- Ports the four L1-controlled L2 creation fields (`canCreateTeams`/`maxTeams`/`canCreateWorkers`/`maxWorkers`) onto the current 9.422 baseline: `CrdHumanForm` shows them for L2 only, and `HumanAccessModal` edits/submits them.
+- Only the accepted L2 form/API-type change is ported; the 9.422 resource-creation entry points and the rest of the workbench are preserved.
+- Old 9.216 dist/version/changelog are not carried over; the bundle is rebuilt from the current baseline.
+
 ## 0.5.2-beta9.422 (2026-12-19): Team and People management own resource creation
 
 - Removed the standalone "CRD management" rail domain and page. Team management now exposes "Create Team" and "New Worker"; People management exposes "New User". Creation reuses the existing `useTeamCrd` / `useHumanCrd` / `useModelCatalog` hooks and `Crd*Form` components, with no duplicated business logic.
