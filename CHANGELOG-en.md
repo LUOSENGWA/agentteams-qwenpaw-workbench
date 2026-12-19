@@ -1,3 +1,10 @@
+## 0.5.2-beta9.403 (2026-12-19): network guide links in entry certificate settings (#378 alignment)
+
+- The entry LAN HTTPS certificate section in Settings now has a "Network guide" row with the same three docs links as Dashboard: LAN / public access / Kubernetes (`agentteams.cloud/docs/network/#lan|tunnel|kubernetes`).
+- Links use `target=_blank` + `rel=noopener noreferrer`; no new dependency; 3 i18n keys added.
+- Verification: tsc 0; node 313/313; default vitest 8/8; i18n `DICT=4376 missing=0 duplicate=0`; build 865 modules. QP002 live (entry-tls route mocked): Settings renders the three links with correct href/target/rel and 0 page errors.
+- Boundary: #378 still lacks the QR code (App scans to fill the address); certificate apply/upload write paths unchanged; LAN HTTPS is not enabled on QP002 so the certificate area remains mock-verified.
+
 ## 0.5.2-beta9.402 (2026-12-19): entry LAN HTTPS coverage check (#378 alignment, partial)
 
 - Added pure helpers `literalIP` / `entryTlsCovered` in `lib/entryTls.ts`: parse literal IPv4/IPv6 and check whether the current entry certificate's `ips` (with legacy single `ip`) covers a target IP.

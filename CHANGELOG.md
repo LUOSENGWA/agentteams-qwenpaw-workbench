@@ -1,3 +1,10 @@
+## 0.5.2-beta9.403（2026-12-19）：入口证书区网络配置指南链接（#378 对齐补充）
+
+- Settings 的入口 LAN HTTPS 证书区新增“网络配置指南”行，提供 Dashboard 同款三个文档入口：局域网 / 公网访问 / Kubernetes（`agentteams.cloud/docs/network/#lan|tunnel|kubernetes`）。
+- 链接统一 `target=_blank` + `rel=noopener noreferrer`，不引入新依赖；i18n 新增 3 个键。
+- 验证：tsc 0；node 313/313；默认 vitest 8/8；i18n `DICT=4376 缺=0 重=0`；build 865 modules。QP002 live（entry-tls route mock）：Settings 渲染三条链接，href/target/rel 正确，0 pageerror。
+- 边界：#378 仍未完成 QR 码（App 扫码填入地址）；证书申请/上传写路径未改；QP002 未启用 LAN HTTPS，证书区仍用 mock 验证。
+
 ## 0.5.2-beta9.402（2026-12-19）：入口 LAN HTTPS 覆盖检查（#378 对齐部分）
 
 - `lib/entryTls.ts` 新增纯函数 `literalIP` / `entryTlsCovered`：解析 IPv4/IPv6 字面量，并检查当前入口证书的 `ips`（兼容旧单值 `ip`）是否覆盖目标 IP。

@@ -3,6 +3,9 @@
 export const settingsDict: Record<string, { en: string }> = {
   // ── 第五批：WorkbenchPage 提示 / 设置 / 自检 ──
   "导出失败": { en: "Export failed" },
+  "网络配置指南": { en: "Network guide" },
+  "局域网": { en: "LAN" },
+  "公网访问": { en: "Public access" },
   "当前证书未覆盖 {ip}。请重新自签。": { en: "The current certificate does not cover {ip}. Re-generate it." },
   "当前证书未覆盖 {ip}。请上传包含该 IP 的证书。": { en: "The current certificate does not cover {ip}. Upload a certificate that includes this IP." },
   "诊断包导出失败": { en: "Failed to export diagnostics" },

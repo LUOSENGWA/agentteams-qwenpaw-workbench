@@ -1101,6 +1101,24 @@ export function SettingsTabView(props: {
                 )}
               </>
             )}
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", fontSize: 12, color: t.textSecondary }}>
+              <span>{tr("网络配置指南")}</span>
+              {[
+                ["lan", "局域网"],
+                ["tunnel", "公网访问"],
+                ["kubernetes", "Kubernetes"],
+              ].map(([id, label]) => (
+                <a
+                  key={id}
+                  href={`https://agentteams.cloud/docs/network/#${id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: "var(--app-accent, #FF7F16)" }}
+                >
+                  {tr(label)}
+                </a>
+              ))}
+            </div>
           </div>
         </div>
       )}
