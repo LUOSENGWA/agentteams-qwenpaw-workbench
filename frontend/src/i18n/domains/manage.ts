@@ -3,6 +3,18 @@
 // 原域字典，此处只收本重构新增、且全库字典无键的中文字符串）。
 
 export const manageDict: Record<string, { en: string; zh?: string }> = {
+  "部署请求已发送到 Manager": { en: "Deployment request sent to Manager" },
+  "部署请求未确认": { en: "Deployment request was not confirmed" },
+  "GitHub 授权": { en: "GitHub authorization" },
+  "优先复用已有授权。缺少授权时，请在 Manager 私聊的安全输入卡片中填写令牌。": { en: "Reuse existing authorization first. If missing, enter the token in the secure-input card in the private Manager chat." },
+  "使用当前集群默认模型": { en: "Use the current cluster default model" },
+  "先发布或复用四份角色技能，再创建成员。四个角色统一使用 Codex，工具审批默认自动通过。": { en: "Publish or reuse the four role skills before creating members. All four roles use Codex, and tool approval defaults to auto-approve." },
+  "填写 owner/repository，或粘贴 GitHub 仓库链接。": { en: "Enter owner/repository, or paste a GitHub repository URL." },
+  "按当前助手提醒周期检查新 Issue，等你确认后再创建任务。": { en: "New issues are checked on the current assistant reminder cadence; tasks are created only after your confirmation." },
+  "支持仓库链接或 owner/repository。": { en: "Accepts a repository URL or owner/repository." },
+  "清单 v{version} · {description}": { en: "Manifest v{version} · {description}" },
+  "用作 Agent 名称前缀。": { en: "Used as the Agent name prefix." },
+  "留空使用当前集群默认模型": { en: "Leave blank to use the current cluster default model" },
   "修改": { en: "Modified" },
 
   // ── beta9.33：「产物管理」全页域（全项目 + MFGraph 总管理面，L1-only）──

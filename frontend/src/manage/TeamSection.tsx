@@ -57,6 +57,7 @@ import { canControlResources } from "../lib/resourceControl";
 import ManagerDetailPane from "./ManagerDetailPane";
 import WorkerDetailPane from "./WorkerDetailPane";
 import TeamSettingsPane from "./TeamSettingsPane";
+import DevelopmentSquadLauncher from "../components/DevelopmentSquadLauncher";
 import { countSpawnNodes } from "./spawnModel";
 import type { ManageSectionProps } from "./types";
 
@@ -914,6 +915,18 @@ export default function TeamSection({ nav, cols, data, variant }: ManageSectionP
 
   const listPane = (
     <>
+      {data.canManage ? (
+        <DevelopmentSquadLauncher
+          managers={data.admin?.managers}
+          rooms={data.rooms}
+          onRequested={(result) => {
+            const manager = (data.admin?.managers ?? []).find(
+              (item) => item.name === result.managerName,
+            );
+            if (manager) data.onDm?.(manager.matrixUserID, manager.roomID);
+          }}
+        />
+      ) : null}
       {managerRows.length > 0 && (
         <div style={{ padding: "4px 8px" }}>
           <div style={{ fontSize: 11, fontWeight: 600, color: t.textSecondary, padding: "2px 4px" }}>

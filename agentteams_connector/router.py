@@ -684,6 +684,9 @@ def build_router() -> APIRouter:
     # 安全输入域（Controller secure-input；固定路径，须在 catch-all 前）。
     from .routers import secure_input_api
     router.include_router(secure_input_api.build_secure_input_router())
+    # 官方小队清单（服务端抓取 agentteams.cloud；固定路径，须在 catch-all 前）。
+    from .routers import development_squad_api
+    router.include_router(development_squad_api.build_development_squad_router())
     # 本地 HITL audit（connector JSONL；固定路径，须在 catch-all 前）。
     from .routers import hitl_audit_api
     router.include_router(hitl_audit_api.build_hitl_audit_router())

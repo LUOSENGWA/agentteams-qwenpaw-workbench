@@ -1,3 +1,11 @@
+## 0.5.2-beta9.412（2026-12-19）：开发小队 Launcher/Dialog（#398）
+
+- Connector 新增 `/agentteams-proxy/development-squad`：服务端抓取 `agentteams.cloud/skills/squads.json` 与官方 manifest，过滤官方 id；失败返回 `available:false`（UI 隐藏）。
+- 前端新增 `developmentSquadModel.ts`（官方 manifest 校验、名称/仓库 slug、Dashboard 对齐的 Manager 部署 prompt）与 `developmentSquad.ts`（加载/部署：仅 default Manager Running、账号已加入 Manager 会话，使用带 @mention 的 Manager 私聊发送）。
+- Manage → Team Management 顶部新增 Launcher（官方清单按钮），Dialog 支持小队标识/负责仓库/统一模型、角色技能预览、GitHub 授权说明、部署结果/错误提示；部署成功后打开 Manager 会话。
+- 验证：connector 新增 2 项测试；全量 `pytest -q` **1075 passed**；node **329/329**；tsc 0；i18n `DICT=4402`；build **875 modules**。QP002 live：官方清单接口返回 development-squad 1.3.0 / debate-squad 1.0.1；Manage→Team Management 显示 Launcher；Dialog 填入 owner/repo 后，send 端点 route mock 捕获 Manager prompt（开发小队/四角色技能/仓库/request id/@manager），未真实发送；0 pageerror。
+- 边界：未真实部署小队（send mock）；官方清单依赖外网；Dialog 支持官方全部清单（开发/辩论）；不存在本地硬编码 manifest。
+
 ## 0.5.2-beta9.411（2026-12-19）：子运行折叠（#393）
 
 - 运行块 `tool_call` 解析保留 `subagents[]`（id/name/task/status）；ChatIR ToolCall/AggregatedCall 透传，且对旧消息从 `result.agents` 兜底。`ProcessCollapseBar` 按 child id/name 聚合子智能体：同一子智能体的多次工具调用合并为一行，显示任务与最新状态（工作中/已完成/失败等），展开后可看所属工具调用；没有 child 的工具保持原行。

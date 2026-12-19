@@ -1,3 +1,11 @@
+## 0.5.2-beta9.412 (2026-12-19): development squad launcher/dialog (#398)
+
+- Connector adds `/agentteams-proxy/development-squad`: server-side fetch of the official `agentteams.cloud/skills/squads.json` and manifests with official id filtering; failure returns `available:false` (launcher hidden).
+- Frontend adds `developmentSquadModel.ts` (official manifest validation, name/repository validators, Manager deployment prompt aligned with Dashboard) and `developmentSquad.ts` (load/deploy: default Manager must be Running, account must have joined the Manager room, send via Manager private chat with @mention).
+- Manage → Team Management top gets a launcher for official manifests; the dialog handles squad name/repository/unified model, role skill preview, GitHub authorization notes, result/error states, and opens the Manager chat after a successful request.
+- Verification: 2 new connector tests; full `pytest -q` **1075 passed**; node **329/329**; tsc 0; i18n `DICT=4402`; build **875 modules**. QP002 live: official catalog returned development-squad 1.3.0 / debate-squad 1.0.1; Manage → Team Management showed the launcher; after filling owner/repo, the route-mocked send endpoint captured the Manager prompt (development squad/role skills/repository/request id/@manager); no real send; 0 page errors.
+- Boundary: no real squad was deployed (send mocked); the official catalog depends on public internet; the dialog supports all official manifests (development/debate); no local hard-coded manifest.
+
 ## 0.5.2-beta9.411 (2026-12-19): child-run folding (#393)
 
 - Run-block `tool_call` now preserves `subagents[]` (id/name/task/status); ChatIR ToolCall/AggregatedCall carries it, with a `result.agents` fallback for older messages. `ProcessCollapseBar` groups child runs by child id/name: multiple tool calls for the same child become one row showing task and latest status (working/completed/failed/etc.), expanding to its tool calls; tools without children remain individual rows.
