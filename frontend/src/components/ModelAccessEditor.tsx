@@ -22,6 +22,8 @@ import {
   type ModelAccessPair,
 } from "../api/domains/modelAccess";
 import { surfaceBadge } from "../lib/modelAccess";
+import { lookupModelCatalogMeta } from "../lib/modelCatalogMeta";
+import { catalogMetaBits, useModelCatalogMeta } from "../lib/useModelCatalogMeta";
 import type { ThemeColors } from "../theme";
 import type { TrFn } from "../crdmanage/types";
 import { CloseIcon } from "./icons";
@@ -208,12 +210,15 @@ function EntriesEditor({
   const modelsByProvider = catalog?.modelsByProvider;
   const allModels = catalog?.models ?? [];
   const providers = catalog?.providers ?? [];
-
   // 选择态自持：provider 可以「只选不配对」（还没选模型时也要留住选择），
   // 因此不能从 rows 反推——rows 是提交形态，选择是编辑中间态。
   // 选择态自持。外部值变化时按「内容」同步（父组件每次 render 都可能给
   // 新数组引用，按引用比较会把刚选中的 provider 清空）。
   const [sel, setSel] = React.useState<PairSelection>(() => pairsToSelection(rows));
+  const catalogLookup = useModelCatalogMeta(sel.models.length > 0 || rows.length > 0);
+  const metaFor = (model: string, provider = ""): string[] =>
+    catalogMetaBits(lookupModelCatalogMeta(catalogLookup, provider, model), tr);
+
   const emittedRef = React.useRef<string>(JSON.stringify(pairsToSelection(rows)));
   React.useEffect(() => {
     const incoming = JSON.stringify(pairsToSelection(rows));
@@ -234,6 +239,15 @@ function EntriesEditor({
 
   const modelOptions = modelOptionsFor(sel, allModels, modelsByProvider);
   const hasProviders = sel.providers.length > 0;
+  const selectedMeta = sel.models
+    .map((model) => {
+      const provider = sel.providers.length === 1 ? sel.providers[0] : "";
+      return {
+        label: provider ? `${provider} / ${model}` : model,
+        bits: metaFor(model, provider),
+      };
+    })
+    .filter((item) => item.bits.length > 0);
 
   if (!canEdit) {
     if (rows.length === 0) {
@@ -241,12 +255,25 @@ function EntriesEditor({
         <span style={{ fontSize: 11, color: t.textSecondary }}>{tr("无 entries（空 = 不授权）")}</span>
       );
     }
+    const rowMeta = rows
+      .map((r) => ({
+        label: r.provider ? `${r.provider} / ${r.model}` : r.model,
+        bits: metaFor(r.model, r.provider),
+      }))
+      .filter((item) => item.bits.length > 0);
     return (
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-        {rows.map((r, i) => (
-          <antd.Tag key={i} style={{ marginInlineEnd: 0, fontSize: 11 }}>
-            {r.provider ? `${r.provider} / ${r.model}` : r.model}
-          </antd.Tag>
+      <div style={{ display: "grid", gap: 4 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+          {rows.map((r, i) => (
+            <antd.Tag key={i} style={{ marginInlineEnd: 0, fontSize: 11 }}>
+              {r.provider ? `${r.provider} / ${r.model}` : r.model}
+            </antd.Tag>
+          ))}
+        </div>
+        {rowMeta.map((item) => (
+          <div key={item.label} style={{ fontSize: 11, color: t.textSecondary }}>
+            {item.label}: {item.bits.join(" · ")}
+          </div>
         ))}
       </div>
     );
@@ -281,6 +308,11 @@ function EntriesEditor({
         value={sel.models}
         onChange={(v: string[]) => apply({ providers: sel.providers, models: v })}
       />
+      {selectedMeta.map((item) => (
+        <div key={item.label} style={{ fontSize: 11, color: t.textSecondary }}>
+          {item.label}: {item.bits.join(" · ")}
+        </div>
+      ))}
       {rows.length === 0 ? (
         <span style={{ fontSize: 11, color: t.textSecondary }}>
           {tr("未选择 = 不授权（fail-closed）")}

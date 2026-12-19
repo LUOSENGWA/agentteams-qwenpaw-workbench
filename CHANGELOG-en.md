@@ -1,3 +1,10 @@
+## 0.5.2-beta9.416 (2026-12-19): ModelAccess grant catalog metadata
+
+- Extracts the ModelPicker catalog metadata hook into shared `lib/useModelCatalogMeta.ts` (5-minute cache, silent failures, `catalogMetaBits`); ModelPicker behavior is unchanged.
+- ModelAccessEditor: after selecting a main provider/model it shows `provider / model: Context · Tool call · Reasoning · Input`; read-only grant rows also show catalog metadata when a match exists.
+- Verification: node **331/331**; tsc 0; default vitest 8/8; chat-run-blocks 26/26; i18n 4402; build **877 modules**; connector full **1079 passed**. QP002 live (route-mocked catalog): both the Manager model-config modal and People → admin → Model access → Add scope selecting `openai-compat / qwen3.6-27b-fp8` rendered metadata; 0 page errors; QP002/QP003 `.416` version-ok.
+- Boundary: the real catalog has 197 templates/0 entries and live grants are empty; the positive metadata path used a route-mocked catalog; missing catalog/permission still degrades silently.
+
 ## 0.5.2-beta9.415 (2026-12-19): ModelPicker platform model-catalog metadata
 
 - Adds `frontend/src/lib/modelCatalogMeta.ts`: builds a lookup from `/model-catalog` entries/templates; exact `(provider, model)` wins, template name/alias/prefixed model name is the fallback; exposes context window, max output, tool calling, reasoning, input modalities, and billing.

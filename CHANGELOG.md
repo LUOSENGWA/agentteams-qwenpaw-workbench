@@ -1,3 +1,10 @@
+## 0.5.2-beta9.416（2026-12-19）：ModelAccess 授权目录元数据
+
+- 将 ModelPicker 的模型目录 hook 抽到共享 `lib/useModelCatalogMeta.ts`（5 分钟缓存、失败静默、`catalogMetaBits`），ModelPicker 行为不变。
+- ModelAccessEditor：Main model 选中 provider/model 后显示 `provider / model: 上下文 · 工具调用 · 推理 · 输入`；只读授权行也显示目录元数据（无匹配则隐藏）。
+- 验证：node **331/331**；tsc 0；默认 vitest 8/8；chat-run-blocks 26/26；i18n 4402；build **877 modules**；connector 全量 **1079 passed**。QP002 live（route mock 目录）Manager 模型配置与 People → admin → Model access → 添加 scope 选择 `openai-compat / qwen3.6-27b-fp8` 均显示元数据；0 pageerror；QP002/QP003 `.416` version-ok。
+- 边界：真实目录 197 templates/0 entries、现有 live 授权均为空，元数据正路径使用 route mock 目录验证；无目录/无权限仍静默降级。
+
 ## 0.5.2-beta9.415（2026-12-19）：ModelPicker 平台模型目录元数据
 
 - 新增 `frontend/src/lib/modelCatalogMeta.ts`：从 `/model-catalog` 的 entries/templates 构建查找表；`(provider, model)` 精确项优先，模板名称/alias/带前缀模型名兜底；输出上下文窗口、最大输出、工具调用、推理、输入类型、计费信息。
