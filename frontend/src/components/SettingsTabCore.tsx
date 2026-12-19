@@ -39,6 +39,7 @@ import type {
 } from "../api";
 import { useThemeColors } from "../theme";
 import { useT, translate } from "../i18n";
+import { literalIP } from "../lib/entryTls";
 import { copyText } from "../util";
 import { useWbViewport } from "../WbViewportContext";
 import {
@@ -1075,8 +1076,10 @@ export function useSettingsTabCore({
     try {
       const tls = await getEntryTls();
       setEntryTlsInfo(tls);
-      if (tls && tls.ip) {
-        setTlsIp((prev) => prev || String(tls.ip));
+      if (tls) {
+        const host = typeof window !== "undefined" ? literalIP(window.location.hostname) : "";
+        const accessIP = host && host !== "::1" && !host.startsWith("127.") ? host : "";
+        setTlsIp((prev) => prev || accessIP || String(tls.ip || ""));
       }
     } catch {
       setEntryTlsInfo({ available: false, reason: "unreachable" });

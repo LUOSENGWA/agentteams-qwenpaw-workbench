@@ -1,3 +1,11 @@
+## 0.5.2-beta9.402 (2026-12-19): entry LAN HTTPS coverage check (#378 alignment, partial)
+
+- Added pure helpers `literalIP` / `entryTlsCovered` in `lib/entryTls.ts`: parse literal IPv4/IPv6 and check whether the current entry certificate's `ips` (with legacy single `ip`) covers a target IP.
+- When loading `entry-tls`, the target IP now defaults to the current LAN access IP (skipping 127.0.0.1/::1), falling back to the certificate IP.
+- The certificate section now warns when the target IP is not covered: generated certificates ask to re-generate, uploaded certificates ask to upload a cert containing the IP.
+- Verification: tsc 0; node 313/313 (entry-tls grows from 3 to 5 cases); default vitest 8/8; i18n `DICT=4373 missing=0 duplicate=0`; build 865 modules. QP002 live (entry-tls route mocked): settings shows the certificate and, after entering 192.168.1.21, displays "The current certificate does not cover 192.168.1.21. Re-generate it." with 0 page errors.
+- Boundary: LAN HTTPS is not enabled on QP002 live, so coverage was verified with a mock; QR codes/network guides were not ported; certificate apply/upload write paths were not changed.
+
 ## 0.5.2-beta9.401 (2026-12-19): L2 read-only platform model catalog entry
 
 - The full Models management domain remains L1-only (gateway configuration/writes unchanged); the Manage header now shows a "Platform model catalog" button for L2 (`isAdmin === false`) that opens the existing read-only `ModelCatalogPanel` in a 90vw Drawer.

@@ -23,3 +23,30 @@ export function rootCertificateInfo(
       : {}),
   };
 }
+
+/** Literal IPv4 or IPv6 host (brackets stripped); empty for hostnames/ranges. */
+export function literalIP(value: string): string {
+  const ip = String(value || "").trim().replace(/^\[(.*)\]$/, "$1");
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip) && ip.split(".").every((n) => String(Number(n)) === n && Number(n) < 256)) {
+    return ip;
+  }
+  if (ip.includes(":") && /^[a-f\d:.]+$/i.test(ip)) {
+    try {
+      return new URL(`http://[${ip}]`).hostname.slice(1, -1);
+    } catch {
+      return "";
+    }
+  }
+  return "";
+}
+
+/** Whether the currently served entry certificate covers a target LAN IP. */
+export function entryTlsCovered(
+  info: EntryTlsInfo | null | undefined,
+  target: string,
+): boolean {
+  const ip = literalIP(target);
+  if (!ip || !info || info.available === false) return false;
+  if (Array.isArray(info.ips) && info.ips.map(literalIP).includes(ip)) return true;
+  return literalIP(info.ip || "") === ip;
+}

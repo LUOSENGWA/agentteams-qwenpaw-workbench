@@ -11,7 +11,7 @@ import {
 } from "./icons";
 import { useSettingsTabCore } from "./SettingsTabCore";
 import ProfileAvatarEditor from "./ProfileAvatarEditor";
-import { rootCertificateInfo } from "../lib/entryTls";
+import { entryTlsCovered, literalIP, rootCertificateInfo } from "../lib/entryTls";
 import {
   AddrAuthEditor,
   ConnRow,
@@ -1013,6 +1013,20 @@ export function SettingsTabView(props: {
                     fp: (entryTlsInfo?.fingerprint || "").slice(0, 16) || "-",
                   })}
                 </div>
+                {(() => {
+                  const target = literalIP(tlsIp);
+                  if (!target || entryTlsCovered(entryTlsInfo, target)) return null;
+                  return (
+                    <div style={{ fontSize: 12, color: "#faad14", lineHeight: 1.7 }}>
+                      {tr(
+                        entryTlsInfo?.generated
+                          ? "当前证书未覆盖 {ip}。请重新自签。"
+                          : "当前证书未覆盖 {ip}。请上传包含该 IP 的证书。",
+                        { ip: target },
+                      )}
+                    </div>
+                  );
+                })()}
                 {(() => {
                   const rootCert = rootCertificateInfo(
                     entryTlsInfo,

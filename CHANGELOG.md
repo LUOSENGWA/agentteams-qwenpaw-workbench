@@ -1,3 +1,11 @@
+## 0.5.2-beta9.402（2026-12-19）：入口 LAN HTTPS 覆盖检查（#378 对齐部分）
+
+- `lib/entryTls.ts` 新增纯函数 `literalIP` / `entryTlsCovered`：解析 IPv4/IPv6 字面量，并检查当前入口证书的 `ips`（兼容旧单值 `ip`）是否覆盖目标 IP。
+- 设置页加载 `entry-tls` 时，目标 IP 默认优先当前 LAN 访问 IP（跳过 127.0.0.1/::1），否则回退当前证书 IP。
+- 证书区域新增覆盖告警：目标 IP 未被当前证书覆盖时，自动生成证书提示“重新自签”，上传证书提示“上传包含该 IP 的证书”。
+- 验证：tsc 0；node 313/313（entry-tls 由 3 项扩为 5 项）；默认 vitest 8/8；i18n `DICT=4373 缺=0 重=0`；build 865 modules。QP002 live（route mock entry-tls）：设置页显示证书并输入 192.168.1.21 后出现 “The current certificate does not cover 192.168.1.21. Re-generate it.”，0 pageerror。
+- 边界：QP002 当前未启用 LAN HTTPS，覆盖告警用 mock 验证；未移植 QR 码/网络指南；证书申请/上传写路径未在本轮改写。
+
 ## 0.5.2-beta9.401（2026-12-19）：L2 只读平台模型目录入口
 
 - 完整 Models 管理域仍保持 L1-only（网关配置/写入不动）；在 Manage 页头对 L2（`isAdmin === false`）增加“平台模型目录”按钮，打开 90vw Drawer 渲染现有只读 `ModelCatalogPanel`。

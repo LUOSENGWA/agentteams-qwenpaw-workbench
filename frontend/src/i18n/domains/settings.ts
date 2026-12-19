@@ -3,6 +3,8 @@
 export const settingsDict: Record<string, { en: string }> = {
   // ── 第五批：WorkbenchPage 提示 / 设置 / 自检 ──
   "导出失败": { en: "Export failed" },
+  "当前证书未覆盖 {ip}。请重新自签。": { en: "The current certificate does not cover {ip}. Re-generate it." },
+  "当前证书未覆盖 {ip}。请上传包含该 IP 的证书。": { en: "The current certificate does not cover {ip}. Upload a certificate that includes this IP." },
   "诊断包导出失败": { en: "Failed to export diagnostics" },
   "先填写 Matrix 账号和密码": { en: "Fill in Matrix username and password first" },
   "当前": { en: "Active" },
