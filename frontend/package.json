@@ -1,7 +1,7 @@
 {
   "name": "agentteams-qwenpaw-workbench-ui",
   "private": true,
-  "version": "0.5.2-beta9.403",
+  "version": "0.5.2-beta9.404",
   "scripts": {
     "build": "vite build"
   },
@@ -22,6 +22,7 @@
     "@web-ppt/core": "0.8.0",
     "3d-force-graph": "1.80.0",
     "fflate": "^0.8.3",
+    "qrcode-generator": "^1.4.4",
     "three": "0.185.1",
     "three-spritetext": "1.10.0"
   }

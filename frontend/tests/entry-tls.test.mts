@@ -3,9 +3,12 @@ import { test } from "node:test";
 
 import {
   entryTlsCovered,
+  entryTlsQrUrl,
+  entryTlsUrl,
   literalIP,
   rootCertificateInfo,
 } from "../src/lib/entryTls.ts";
+import { qrGeometry } from "../src/lib/qrSvg.ts";
 
 const generated = {
   available: true,
@@ -55,4 +58,26 @@ test("entryTlsCovered checks ips and legacy single ip", () => {
   assert.equal(entryTlsCovered({ available: true, ip: "192.168.1.20" }, "192.168.1.21"), false);
   assert.equal(entryTlsCovered({ available: false, ips: ["192.168.1.20"] }, "192.168.1.20"), false);
   assert.equal(entryTlsCovered({ available: true, ips: ["192.168.1.20"] }, "not-an-ip"), false);
+});
+
+test("entryTlsUrl formats IPv4/IPv6 and default port", () => {
+  assert.equal(entryTlsUrl({ available: true, ip: "192.168.1.20", port: "8443" }), "https://192.168.1.20:8443");
+  assert.equal(entryTlsUrl({ available: true, ip: "fe80::1", port: "443" }), "https://[fe80::1]");
+  assert.equal(entryTlsUrl({ available: false, ip: "192.168.1.20", port: "8443" }), "");
+});
+
+test("entryTlsQrUrl hides expired or missing-expiry certificates", () => {
+  assert.equal(entryTlsQrUrl({ available: true, ip: "192.168.1.20", port: "8443", expires: "2027-01-01T00:00:00Z" }, Date.parse("2026-12-19T00:00:00Z")), "https://192.168.1.20:8443");
+  assert.equal(entryTlsQrUrl({ available: true, ip: "192.168.1.20", port: "8443", expires: "2026-01-01T00:00:00Z" }, Date.parse("2026-12-19T00:00:00Z")), "");
+  assert.equal(entryTlsQrUrl({ available: true, ip: "192.168.1.20", port: "8443" }, Date.parse("2026-12-19T00:00:00Z")), "");
+});
+
+test("qrGeometry returns deterministic non-empty modules", () => {
+  const a = qrGeometry("https://192.168.1.20:8443");
+  const b = qrGeometry("https://192.168.1.20:8443");
+  assert.ok(a);
+  assert.equal(a?.count, b?.count);
+  assert.equal(a?.path, b?.path);
+  assert.ok((a?.path || "").length > 0);
+  assert.equal(qrGeometry(""), null);
 });

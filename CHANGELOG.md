@@ -1,3 +1,11 @@
+## 0.5.2-beta9.404（2026-12-19）：入口 LAN HTTPS 地址二维码（#378 对齐完成）
+
+- Settings 的入口 LAN HTTPS 证书区在证书有效期内显示 `https://<ip>:<port>` 二维码与“App 扫码填入地址”说明，IPv6 自动加方括号、443 省略端口。
+- 二维码使用 `qrcode-generator`（纯 JS，无 React import）在组件内生成 SVG path；避免宿主 blob-URL 执行环境的 `import` 限制（最初尝试 qrcode.react 被 `no-module-imports-guard` 拦截，已移除）。
+- `lib/entryTls.ts` 新增 `entryTlsUrl` / `entryTlsQrUrl`；`tests/entry-tls.test.mts` 扩为 8 项（含 IPv4/IPv6/443、过期/缺 expires 不显示、二维码几何确定性）。
+- 验证：tsc 0；node 316/316；默认 vitest 8/8；i18n `DICT=4378 缺=0 重=0`；build 867 modules。QP002 live（route mock entry-tls）：QR SVG 渲染、aria-label `Scan to open https://192.168.1.20:8443`、0 pageerror。
+- 边界：QP002 未启用 LAN HTTPS，二维码用 route mock 验证；证书申请/上传写路径未改.
+
 ## 0.5.2-beta9.403（2026-12-19）：入口证书区网络配置指南链接（#378 对齐补充）
 
 - Settings 的入口 LAN HTTPS 证书区新增“网络配置指南”行，提供 Dashboard 同款三个文档入口：局域网 / 公网访问 / Kubernetes（`agentteams.cloud/docs/network/#lan|tunnel|kubernetes`）。

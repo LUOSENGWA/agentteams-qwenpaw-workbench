@@ -50,3 +50,23 @@ export function entryTlsCovered(
   if (Array.isArray(info.ips) && info.ips.map(literalIP).includes(ip)) return true;
   return literalIP(info.ip || "") === ip;
 }
+
+/** LAN HTTPS entry URL for the active certificate (IPv6 bracketed, default 443 omitted). */
+export function entryTlsUrl(info: EntryTlsInfo | null | undefined): string {
+  if (!info || info.available === false || !info.ip || !info.port) return "";
+  const ip = literalIP(info.ip);
+  if (!ip) return "";
+  const host = ip.includes(":") ? `[${ip}]` : ip;
+  return `https://${host}${String(info.port) === "443" ? "" : ":" + String(info.port)}`;
+}
+
+/** QR payload is shown only while a certificate expiry exists and is in the future. */
+export function entryTlsQrUrl(
+  info: EntryTlsInfo | null | undefined,
+  now = Date.now(),
+): string {
+  if (!info?.expires) return "";
+  const expires = Date.parse(String(info.expires));
+  if (!Number.isFinite(expires) || expires <= now) return "";
+  return entryTlsUrl(info);
+}

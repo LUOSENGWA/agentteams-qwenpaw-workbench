@@ -3,6 +3,8 @@
 export const settingsDict: Record<string, { en: string }> = {
   // ── 第五批：WorkbenchPage 提示 / 设置 / 自检 ──
   "导出失败": { en: "Export failed" },
+  "扫码填入 {url}": { en: "Scan to open {url}" },
+  "App 扫码填入地址": { en: "Scan in the App to fill the address" },
   "网络配置指南": { en: "Network guide" },
   "局域网": { en: "LAN" },
   "公网访问": { en: "Public access" },

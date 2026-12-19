@@ -1,3 +1,11 @@
+## 0.5.2-beta9.404 (2026-12-19): LAN HTTPS entry QR code (#378 alignment complete)
+
+- The Settings entry LAN HTTPS certificate section now shows a QR code for `https://<ip>:<port>` while the certificate is valid, with an "Scan in the App to fill the address" caption; IPv6 is bracketed and port 443 is omitted.
+- The QR is generated with `qrcode-generator` (pure JS, no React import) into an SVG path inside the component. This avoids the host blob-URL execution `import` restriction (the initial `qrcode.react` attempt was rejected by `no-module-imports-guard` and removed).
+- Added `entryTlsUrl` / `entryTlsQrUrl` in `lib/entryTls.ts`; `tests/entry-tls.test.mts` now has 8 cases (IPv4/IPv6/443, expired/missing-expiry hidden, deterministic QR geometry).
+- Verification: tsc 0; node 316/316; default vitest 8/8; i18n `DICT=4378 missing=0 duplicate=0`; build 867 modules. QP002 live (entry-tls route mocked): QR SVG renders with aria-label `Scan to open https://192.168.1.20:8443`, 0 page errors.
+- Boundary: LAN HTTPS is not enabled on QP002, so the QR is mock-verified; certificate apply/upload write paths unchanged.
+
 ## 0.5.2-beta9.403 (2026-12-19): network guide links in entry certificate settings (#378 alignment)
 
 - The entry LAN HTTPS certificate section in Settings now has a "Network guide" row with the same three docs links as Dashboard: LAN / public access / Kubernetes (`agentteams.cloud/docs/network/#lan|tunnel|kubernetes`).

@@ -11,7 +11,8 @@ import {
 } from "./icons";
 import { useSettingsTabCore } from "./SettingsTabCore";
 import ProfileAvatarEditor from "./ProfileAvatarEditor";
-import { entryTlsCovered, literalIP, rootCertificateInfo } from "../lib/entryTls";
+import { entryTlsCovered, entryTlsQrUrl, literalIP, rootCertificateInfo } from "../lib/entryTls";
+import { qrGeometry } from "../lib/qrSvg";
 import {
   AddrAuthEditor,
   ConnRow,
@@ -1055,6 +1056,31 @@ export function SettingsTabView(props: {
                         </div>
                       </details>
                     </div>
+                  );
+                })()}
+                {(() => {
+                  const url = entryTlsQrUrl(entryTlsInfo);
+                  const qr = url ? qrGeometry(url) : null;
+                  if (!url || !qr) return null;
+                  const quiet = 4;
+                  const size = qr.count + quiet * 2;
+                  return (
+                    <figure style={{ margin: 0, display: "inline-flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+                      <svg
+                        role="img"
+                        aria-label={tr("扫码填入 {url}", { url })}
+                        width={120}
+                        height={120}
+                        viewBox={`${-quiet} ${-quiet} ${size} ${size}`}
+                        shapeRendering="crispEdges"
+                      >
+                        <rect x={-quiet} y={-quiet} width={size} height={size} fill="#fff" />
+                        <path d={qr.path} fill="#000" />
+                      </svg>
+                      <figcaption style={{ fontSize: 11, color: t.textSecondary }}>
+                        {tr("App 扫码填入地址")}
+                      </figcaption>
+                    </figure>
                   );
                 })()}
                 <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
