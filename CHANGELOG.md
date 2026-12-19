@@ -1,3 +1,8 @@
+## 0.5.2-beta9.430（2026-12-19）：任务评审/接受 UI
+
+- Task Inspection Drawer 对 `submitted` 任务增加评审卡：读取精确 `submissionId`，填写备注后 Accept 或 Request revision。
+- 通过 Controller 现有 `/tasks/{id}/accept|reject` 路径，权限仍由服务端校验；不改 connector/controller/ACL。
+
 ## 0.5.2-beta9.429（2026-12-19）：legacy 多地址自助改密自动重登
 
 - QP connector 自助改密在 legacy 多地址模式下补充 Matrix 重新登录（single-entry 的 `ensure_admin_session` 在 legacy 会 skipped，导致改密后本地 token 失效）。

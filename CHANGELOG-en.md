@@ -1,3 +1,8 @@
+## 0.5.2-beta9.430 (2026-12-19): task review/accept UI
+
+- Task Inspection Drawer shows a review card for submitted tasks, binds the exact submissionId, and lets a reviewer Accept or Request revision with a note.
+- Uses the existing Controller `/tasks/{id}/accept|reject` path; server authz remains authoritative; no connector/controller/ACL changes.
+
 ## 0.5.2-beta9.429 (2026-12-19): legacy-mode self password relogin
 
 - The QP connector now signs back in against legacy Matrix addresses after a self password change; `ensure_admin_session` only covers single-entry mode.

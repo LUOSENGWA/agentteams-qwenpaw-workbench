@@ -1581,3 +1581,92 @@ export async function fetchTaskTraces(
     return null;
   }
 }
+
+/** Minimal task-resource view needed by the human review/accept card. */
+export interface TaskReviewContext {
+  taskId: string;
+  status: string;
+  submissionId: string;
+  candidateSummary?: string;
+  resultStatus?: string;
+  review?: {
+    id?: string;
+    accepted?: boolean;
+    status?: string;
+    note?: string;
+    actor?: string;
+  };
+}
+
+function taskResourcePath(taskId: string, teamId?: string): string {
+  const team = teamId ? `?team=${encodeURIComponent(teamId)}` : "";
+  return `/agentteams-proxy/controller/api/v1/tasks/${encodeURIComponent(taskId)}${team}`;
+}
+
+/** Fetch the exact submission identity for a submitted task; the review card
+ * must never guess submissionId from a list row. */
+export async function fetchTaskReviewContext(
+  taskId: string,
+  teamId?: string,
+): Promise<TaskReviewContext | null> {
+  const payload = (await requestJson(taskResourcePath(taskId, teamId))) as
+    | Record<string, unknown>
+    | null;
+  const raw = (payload?.task ?? payload) as Record<string, unknown> | null;
+  if (!raw) return null;
+  const status = typeof raw.status === "string" ? raw.status : "";
+  const submissionId =
+    typeof raw.submissionId === "string" ? raw.submissionId : "";
+  if (!submissionId) return null;
+  const reviewRaw = raw.review;
+  const review =
+    reviewRaw && typeof reviewRaw === "object" && !Array.isArray(reviewRaw)
+      ? (reviewRaw as Record<string, unknown>)
+      : null;
+  const candidate =
+    raw.candidate && typeof raw.candidate === "object"
+      ? (raw.candidate as Record<string, unknown>)
+      : null;
+  return {
+    taskId,
+    status,
+    submissionId,
+    candidateSummary:
+      typeof candidate?.summary === "string" ? candidate.summary : undefined,
+    resultStatus:
+      typeof raw.resultStatus === "string" ? raw.resultStatus : undefined,
+    review: review
+      ? {
+          id: typeof review.id === "string" ? review.id : undefined,
+          accepted:
+            typeof review.accepted === "boolean" ? review.accepted : undefined,
+          status: typeof review.status === "string" ? review.status : undefined,
+          note: typeof review.note === "string" ? review.note : undefined,
+          actor: typeof review.actor === "string" ? review.actor : undefined,
+        }
+      : undefined,
+  };
+}
+
+/** Accept or request revision against an immutable submission identity. */
+export async function submitTaskReview(
+  taskId: string,
+  teamId: string | undefined,
+  submissionId: string,
+  note: string,
+  accepted: boolean,
+): Promise<void> {
+  const suffix = accepted ? "accept" : "reject";
+  await requestJson(
+    `/agentteams-proxy/controller/api/v1/tasks/${encodeURIComponent(taskId)}/${suffix}${
+      teamId ? `?team=${encodeURIComponent(teamId)}` : ""
+    }`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ submissionId, note }),
+    },
+  );
+  invalidateTags(["workflow", "projects"]);
+}
+

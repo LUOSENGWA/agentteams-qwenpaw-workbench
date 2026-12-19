@@ -184,7 +184,6 @@ export const workflowDict: Record<string, { en: string }> = {
   "拒绝原因（可选）": { en: "Reason to deny (optional)" },
   "审批请求": { en: "Approval request" },
   "接受": { en: "Accept" },
-  "已接受": { en: "Accepted" },
   "修改意见": { en: "Revise" },
   "修改意见…": { en: "Revision notes…" },
   // ── 看板视图──
@@ -876,4 +875,15 @@ export const workflowDict: Record<string, { en: string }> = {
   "项目成员已被其他人修改，已刷新，请重试": {
     en: "Project members were changed by someone else; refreshed. Please retry.",
   },
+  "任务评审": { en: "Task review" },
+  "评审备注": { en: "Review note" },
+  "评审备注（必填）": { en: "Review note (required)" },
+  "评审作用于当前提交": { en: "Review applies to the current submission" },
+  "读取任务评审失败": { en: "Failed to load task review" },
+  "请填写评审备注": { en: "Enter a review note" },
+  "退回修改": { en: "Request revision" },
+  "已接受": { en: "Accepted" },
+  "已退回修改": { en: "Revision requested" },
+  "提交摘要": { en: "Submission summary" },
+
 };

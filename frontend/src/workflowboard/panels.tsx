@@ -22,6 +22,7 @@ import { useT } from "../i18n";
 import { canEditTaskMeta } from "../lib/metaEntry";
 import TaskFileTraceSections from "../components/TaskFileTraceSections";
 import { TaskHandoffRetry } from "../components/TaskHandoffRetry";
+import { TaskReviewSection } from "./TaskReviewSection";
 import { UserIcon } from "../components/icons";
 import {
   statusMeta,
@@ -338,6 +339,12 @@ export function TaskInspectionDrawer(props: {
                   <div>{detail.result_status}</div>
                 </div>
               ) : null}
+              <TaskReviewSection
+                taskId={taskId}
+                teamId={ev.team_id}
+                enabled={workflowStatusToTaskStatus(status) === "submitted"}
+                onDone={props.onDone}
+              />
               {detail.cancel_reason ? (
                 <div>
                   <div style={{ color: t.textSecondary, fontSize: 11, marginBottom: 3 }}>{tr("取消原因")}</div>
