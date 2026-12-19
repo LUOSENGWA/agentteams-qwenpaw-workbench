@@ -3,7 +3,7 @@
 export const MATRIX_PROFILE_EVENT = "agentteams-matrix-profile-updated";
 
 export function notifyMatrixProfileChanged(): void {
-  if (typeof window !== "undefined") {
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
     window.dispatchEvent(new Event(MATRIX_PROFILE_EVENT));
   }
 }

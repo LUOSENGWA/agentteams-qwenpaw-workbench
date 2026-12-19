@@ -423,6 +423,31 @@ export async function getAccounts(): Promise<AccountsResponse> {
   return (await requestJson("/agentteams-proxy/accounts")) as AccountsResponse;
 }
 
+/** 切身份成功后统一清客户端旧账号数据面缓存（requestCache + LRU）并通知
+ * 头像/资料消费方刷新。login 与 accounts activate 必须走同一清理路径。 */
+export function resetClientIdentityCaches(): void {
+  clearAll();
+  lruClear();
+  invalidateTags(["auth-status"]);
+  notifyMatrixProfileChanged();
+}
+
+/** Matrix 密码登录：成功后登录身份变化，必须同步清前端旧账号读缓存，
+ * 否则 onLoginSuccess 清完 React state 后，紧随的刷新又被 TTL 缓存顶回
+ * 旧账号数据（服务端 /login 已清聚合缓存并重启 sync）。 */
+export async function loginWorkbenchAccount(
+  user: string,
+  password: string,
+): Promise<Record<string, unknown>> {
+  const r = (await requestJson("/agentteams-proxy/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ user, password }),
+  })) as Record<string, unknown>;
+  resetClientIdentityCaches();
+  return r;
+}
+
 /** 添加账号（先用账密做入口登录校验；activate=true 时添加后直接切换）。 */
 export async function addWorkbenchAccount(body: {
   label?: string;
@@ -466,9 +491,7 @@ export async function activateWorkbenchAccount(id: string): Promise<{
   // 切账号成功 → 清全部数据面读缓存（防上一账号的列表/工作流/产物串号；
   // 服务端已清聚合缓存，前端 TTL 缓存同样必须清）。
   if (r && r.ok !== false && r.switched !== false) {
-    clearAll();
-    lruClear();
-    notifyMatrixProfileChanged();
+    resetClientIdentityCaches();
   }
   return r;
 }

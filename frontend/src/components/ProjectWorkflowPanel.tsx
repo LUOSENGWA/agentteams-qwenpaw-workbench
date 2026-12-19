@@ -168,14 +168,22 @@ function ProjectTopologyBody(
   // beta9.48 T1（双源合并，WORKFLOW-GRAV-REDESIGN D1）：服务域任务行 = 旧代际
   // controller 下任务数据面的正源（/workflow 回 nodes:0/tasks_detail:0，服务行
   // 携带 status/room_id/history/spec/main_task_id）。面板级取数 = 仅选中项目
-  // 一次往返（fetchProjectServiceTasks 30s 缓存），未选项目零额外请求；失败/空
-  // = 静默回退 legacy 投影（诚实，不造数据）。baseProject = 下游全部消费方
-  // （F4 作用域 / TopologyView / NodeDetailPanel / TaskInspectionDrawer）的
-  // 单一数据源 = room_id 进 tasks_detail 后 F4 房间作用域自动复活。
+  // 一次往返；未选项目零额外请求；失败/空 = 静默回退 legacy 投影（诚实，
+  // 不造数据）。baseProject = 下游全部消费方（F4 作用域 / TopologyView /
+  // NodeDetailPanel / TaskInspectionDrawer）的单一数据源。
   const [serviceRows, setServiceRows] = React.useState<ServiceTaskRow[] | null>(null);
+  const [serviceNonce, setServiceNonce] = React.useState(0);
+  const servicePidRef = React.useRef("");
+  const refreshServiceRows = React.useCallback(
+    () => setServiceNonce((n) => n + 1),
+    [],
+  );
   React.useEffect(() => {
     let dead = false;
-    setServiceRows(null);
+    if (servicePidRef.current !== project.runId) {
+      servicePidRef.current = project.runId;
+      setServiceRows(null);
+    }
     void fetchProjectServiceTasks(project.runId)
       .then((rows) => {
         if (!dead) setServiceRows(rows);
@@ -186,7 +194,7 @@ function ProjectTopologyBody(
     return () => {
       dead = true;
     };
-  }, [project.runId]);
+  }, [project, project.runId, serviceNonce]);
   // beta9.49：权威任务房绑定表（/rooms 端点 kind="task" 条目；join key =
   // task_id = 服务行 id 同空间）。null（端点未部署）与 undefined（尚未取）
   // 均 = 空表 = merge 退回 metadata_json 三源 fallback（诚实降级，不造数据）。
@@ -456,6 +464,7 @@ function ProjectTopologyBody(
         ev={baseProject}
         taskId={inspectTaskId}
         onClose={() => setInspectTaskId(null)}
+        onDone={refreshServiceRows}
         metaSupported={metaSupported}
         onOpenMeta={(taskId, title) => setMetaTarget({ id: taskId, title })}
       />
@@ -466,6 +475,7 @@ function ProjectTopologyBody(
         title={metaTarget?.title ?? ""}
         teamId={project.team_id}
         onClose={() => setMetaTarget(null)}
+        onSaved={refreshServiceRows}
         onUnsupported={() => {
           setMetaSupported(false);
           setMetaTarget(null);

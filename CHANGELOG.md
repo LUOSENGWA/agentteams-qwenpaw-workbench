@@ -1,3 +1,12 @@
+## 0.5.2-beta9.391（2026-12-19）：多账号切换状态/缓存收口 + 项目工作流面板刷新
+
+- 账号切换：Accounts “切换”成功后走 `onLoginSuccess`（清 rooms / workerTree / adminData / workflowEvents / attention / pending，再重取），不再只刷新 config 留下上个账号数据；Account API 成功切号仍清 requestCache + memory LRU。
+- Matrix 登录：新增 `loginWorkbenchAccount`，登录成功后统一 `clearAll()` + `lruClear()` + `invalidateTags(["auth-status"])` + profile 事件，避免 `onLoginSuccess` 清 React state 后又被前端 TTL 缓存顶回旧账号数据；profile 事件补 `dispatchEvent` 能力判断（Node shim 安全）。
+- 项目工作流面板：service 任务行不再只在 project id 变化时取一次；workflow 快照更新、TaskInspectionDrawer `onDone`、MetaEditorModal `onSaved` 都会触发重新取数（保持同项目时不闪空态），修复服务行覆盖新状态/巡检与备注回写后本地仍陈旧。
+- 统一入口：已核对入口双槽（LAN/WAN）+ `address_mode`（auto/lan/wan）+ 每槽服务认证/basic/bearer 设置面仍在；多账号页现有 Switch/Rename/Remove 与切换验证由 mock accounts + mock activate Playwright 走通，确认切换后旧 pending 被清并重新拉 rooms。
+- 测试：tsc 0；node **294/294**；默认 vitest 8/8 + new `account-identity-cache` 1/1；a11y 13/13；i18n `DICT=4342 缺=0 重=0`；vite build **856 modules**；QP002/QP003 `.391` 热更新；Projects 面板选中项目 smoke、账号切换 mock、SSE 缓存穿透等 Playwright 验证通过。
+- 边界：registry-only 项目选中后主内容、`/board` 第二套 Kanban、Board/项目头/侧栏/拓扑任务源一致性、task List >200 分页、META cutover/workflow DAG/traces/provenance、统一 pending 中 legacy approval 的行动按钮仍未修。
+
 ## 0.5.2-beta9.390（2026-12-19）：统一审批源与 @我 房间级待办——legacy /room-approvals 进池、同 event 去重、通知中心 SSE 绕缓存
 
 - 审批源收口：`/room-approvals`（Worker Tool Guard 文本审批）现在 bootstrap 并 30s 对账进入统一 pending；`approval_request` SSE 立即 upsert，`approval_resolved` 带 `event_id` 精确 resolve。runtime 结构化审批与 legacy 文本审批按同一 Matrix event 去重（runtime 为规范源）；runtime 终态同时封掉 legacy companion id，防止滞后列表复活旧待办。

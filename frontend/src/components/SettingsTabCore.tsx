@@ -17,6 +17,7 @@ import {
   getAccounts,
   addWorkbenchAccount,
   activateWorkbenchAccount,
+  loginWorkbenchAccount,
   deleteWorkbenchAccount,
   updateWorkbenchAccount,
   getAdminPassword,
@@ -924,7 +925,10 @@ export function useSettingsTabCore({
           message.error(err);
           return;
         }
-        onConfigChange();
+        // 账号切换是完整身份切换：清 React 侧 rooms/tree/workflow/attention/
+        // pending 并由同一入口全量重取；只刷新 config 会留下上个账号数据。
+        if (onLoginSuccess) onLoginSuccess();
+        else onConfigChange();
         message.success(tr("已切换账号"));
       } catch (e) {
         const err = e instanceof Error ? e.message : String(e);
@@ -934,7 +938,7 @@ export function useSettingsTabCore({
         setAccountBusy("");
       }
     },
-    [accountBusy, loadAccounts, onConfigChange, tr],
+    [accountBusy, loadAccounts, onConfigChange, onLoginSuccess, tr],
   );
 
   const doDeleteAccount = React.useCallback(
@@ -1209,17 +1213,12 @@ export function useSettingsTabCore({
     }
     setLoggingIn(true);
     try {
-      await requestJson("/agentteams-proxy/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ user: loginUser, password: loginPassword }),
-      });
+      await loginWorkbenchAccount(loginUser, loginPassword);
       message.success(tr("登录成功"));
       // 登录后不能假设 L2：立即用 /controller-auth 探测（新 Controller 的
       // L1 Matrix 账号会直接拿到管理能力）。
       void refreshControllerAuth();
       onConfigChange();
-      notifyMatrixProfileChanged();
       // 切账号 = 数据源切换。后端 /login 已同步清 60s 聚合缓存 +
       // 重置 sync 游标；前端本地旧账号的房间/树/管理数据必须清掉并重取，
       // 否则切完账号屏幕还挂着上一个账号的内容（真机反馈）。
