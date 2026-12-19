@@ -60,7 +60,7 @@ export function notifyPending(item: PendingItem): void {
     ledger.add(item.id);
     saveNotified(ledger);
 
-    const body = (item.question || item.raw || "")
+    const body = (item.question || item.toolName || item.raw || "")
       .replace(/\*\*/g, "")
       .slice(0, 160);
     const n = new window.Notification(translate(TITLES[item.kind] ?? "📋 待处理"), {

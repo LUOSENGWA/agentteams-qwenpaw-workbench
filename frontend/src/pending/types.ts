@@ -12,7 +12,8 @@ export interface PendingOption {
 
 export interface PendingItem {
   /** 去重键：attention/interrupt = `${taskId}:${kind}:${attempt}`；
-   * room = `${roomId}:${eventId}`。 */
+   * room = `${roomId}:${eventId}`；runtime approval 使用
+   * `runtime:room:sender:request:context`（见 pending/runtimeApproval.ts）。 */
   id: string;
   source: PendingSource;
   kind: PendingKind;
@@ -29,6 +30,13 @@ export interface PendingItem {
   multiSelect?: boolean;
   expiresAt?: number;
   sender?: string;
+  /** 运行时工具审批名称（仅 runtime approval；不保存 parameters）。 */
+  toolName?: string;
+  /** 运行时风险等级（CRITICAL/HIGH/MEDIUM/LOW/INFO）。 */
+  severity?: string;
+  /** 运行时请求/上下文绑定，用于终态回执精确去重。 */
+  requestId?: string;
+  contextId?: string;
   createdAt: number;
   raw?: string;
 }

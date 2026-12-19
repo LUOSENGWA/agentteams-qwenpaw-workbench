@@ -1,3 +1,11 @@
+## 0.5.2-beta9.388（2026-12-19）：结构化运行时工具审批并入统一待处理池 + qwen3.8-flash alias
+
+- Connector：room_message SSE 的 `event` 新增清洗后的 `approval` 摘要（identity / status / display 字段，剥离 `parameters` 与未知键，支持 `m.new_content` 编辑事件）；复用既有 SSE，不加新路由。
+- 前端：运行时工具审批进入统一 pending store（顶栏待处理角标、通知中心「待处理」、系统通知、去房间）。稳定 id `runtime:room:sender:request:context`；活动房间时间线与非活动房间 SSE 共用同一 transition；approved/rejected/cancelled/expired 精确移出；仅落盘摘要，不保存 `parameters`；pending 标题显示工具名。
+- 对齐：AgentTeams v1.3.0/main（#1935）与 Dashboard #401 的 `qwen3.8-flash` 内置模型 alias 补入模型目录（17 个 builtin，保留 qwen3.6-plus）。
+- 测试：tsc 0；node 289/289；默认 vitest 门 8/8；a11y 13/13；i18n DICT=4342 缺0重0；connector 定向 18 passed + sync 套件 129 passed；vite build（852 modules）。
+- 边界：HITL 审计上报仍需后端写路径（本轮未做）；非活动房间离线 bootstrap 仍依赖现有 `/room-approvals`/打开房间，实时路径已覆盖。
+
 ## 0.5.2-beta9.387（2026-12-19）：工作流拓扑手势/光标锚点与展示优化（Figma/OpenPencil 画布约定）
 
 - 共享拓扑视口层：滚轮/触控板双指滑动平移，Shift+滚轮横向平移，Ctrl/⌘+滚轮或捏合以光标为锚缩放；不引入显式模式开关；拖动空白/触屏单指平移、触屏双指捏合、中间键拖拽；节点点击与拖拽互相不误触，手势结束后抑制 trailing click。

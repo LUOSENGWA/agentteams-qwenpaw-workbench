@@ -1,3 +1,11 @@
+## 0.5.2-beta9.388 (2026-12-19): structured runtime tool approvals in the unified pending inbox + qwen3.8-flash alias
+
+- Connector: the room_message SSE `event` now carries a sanitized `approval` summary (identity / status / display fields; strips `parameters` and unknown keys; handles `m.new_content` edit events) on the existing SSE route, with no new API.
+- Frontend: runtime tool approvals enter the unified pending store (top-bar pending badge, notification center Pending, system notification, go-to-room). Stable id `runtime:room:sender:request:context`; active-room timeline and non-active-room SSE share one transition; approved/rejected/cancelled/expired remove the exact id; only the summary is persisted, never `parameters`; the pending title shows the tool name.
+- Alignment: add the `qwen3.8-flash` builtin model alias from AgentTeams v1.3.0/main (#1935) and Dashboard #401 to the model catalog (17 builtins, qwen3.6-plus retained).
+- Tests: tsc; node 289/289; default vitest gate 8/8; a11y 13/13; i18n DICT=4342 missing=0 duplicate=0; connector targeted 18 passed + sync suite 129 passed; vite build (852 modules).
+- Boundary: HITL audit reporting still needs a backend write path; offline bootstrap for non-active-room approvals still relies on `/room-approvals`/opening the room, while live SSE is covered.
+
 ## 0.5.2-beta9.387 (2026-12-19): Workflow topology gestures, pointer anchoring, and display improvements (Figma/OpenPencil canvas convention)
 
 - Shared topology viewport layer: wheel or two-finger trackpad scroll pans, Shift+wheel pans horizontally, Ctrl/⌘ + wheel or pinch zooms around the pointer; no explicit mode toggle; drag blank space or one-finger touch pans, two-finger touch pinch zooms, middle-button drag works; node clicks and drags no longer misfire and a trailing click is suppressed after a gesture.

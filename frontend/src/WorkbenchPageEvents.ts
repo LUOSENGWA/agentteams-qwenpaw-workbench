@@ -17,10 +17,12 @@ import {
   CHAT_CACHE_DEFAULT_ACCOUNT,
   putMessages as putCachedMessages,
 } from "./lib/chatCache";
+import { parseRuntimeApproval } from "./lib/runtimeHitl";
 import { createPoller, type Poller } from "./usePoller";
 import { usePendingStore } from "./pending/store";
 import { attentionPendingKind, parseAttentionMessage } from "./pending/parse";
 import { notifyPending } from "./pending/notify";
+import { applyRuntimeApprovalEvent } from "./pending/runtimeApproval";
 import type { PendingItem } from "./pending/types";
 
 const host = window.QwenPaw.host;
@@ -504,9 +506,25 @@ export function useWorkbenchEvents(ctx: WorkbenchPageEventsCtx) {
                     msgtype?: string;
                     relates_to?: unknown;
                     formatted?: string | null;
+                    approval?: unknown;
                   };
                 }).event;
                 const evId = String(evp?.event_id || "");
+                // 结构化运行时工具审批：非活动房间靠这段摘要进全局待办；
+                // 终态/过期回执精确移除同一 id。parameters 不进 SSE。
+                const approval = parseRuntimeApproval(evp?.approval);
+                if (rid && evp && evId && approval) {
+                  applyRuntimeApprovalEvent(
+                    pendingRef.current,
+                    rid,
+                    evId,
+                    String(evp.sender || ""),
+                    Number(evp.ts || 0),
+                    approval,
+                    Date.now(),
+                    notifyPending,
+                  );
+                }
                 // P0 人工介入闭环：ATTENTION 请求（任意房间）→ pending。
                 // 极简载荷只有 body（无 m.mentions）——@我 判定与自解决
                 // 走活动房间全量路径（RoomChatCore）；同一请求也可能由

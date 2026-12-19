@@ -61,6 +61,7 @@ import {
 } from "../pending/parse";
 import { selectCompanionIds } from "../pending/tally";
 import { notifyPending } from "../pending/notify";
+import { applyRuntimeApprovalEvent } from "../pending/runtimeApproval";
 import type { PendingItem } from "../pending/types";
 import {
   buildHitlTimelineState,
@@ -1069,6 +1070,33 @@ export function useRoomChatCore(props: RoomChatProps) {
         store.upsert(pitem);
         notifyPending(pitem);
       }
+    }
+  }, [messages, room?.room_id, user_id]);
+
+  // 结构化运行时工具审批 → 全局待处理池（活动房间路径）。时间线里可能
+  // 同时有 pending 请求和终态事件：按时间顺序 upsert/resolve，同一 id
+  // 重复处理幂等；不保存 parameters，pending store 只留摘要。
+  React.useEffect(() => {
+    const roomId = room?.room_id;
+    if (!roomId) return;
+    const store = pendingRef.current;
+    const ordered = [...messages].sort(
+      (a, b) => (a.origin_server_ts || 0) - (b.origin_server_ts || 0),
+    );
+    for (const m of ordered) {
+      const approval = m.runtimeApproval;
+      if (!approval || !m.event_id) continue;
+      if (user_id && m.sender === user_id) continue;
+      applyRuntimeApprovalEvent(
+        store,
+        roomId,
+        m.event_id,
+        m.sender || "",
+        m.origin_server_ts || 0,
+        approval,
+        Date.now(),
+        notifyPending,
+      );
     }
   }, [messages, room?.room_id, user_id]);
 

@@ -1170,6 +1170,7 @@ function PendingPanel({
             const atItem = isAttention ? attentionById.get(p.id) : undefined;
             const title =
               p.question ||
+              p.toolName ||
               (isAttention ? p.taskId : p.projectId || p.taskId) ||
               tr("待处理项");
             return (
