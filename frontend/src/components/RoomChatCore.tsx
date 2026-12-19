@@ -28,6 +28,7 @@ import {
   groupControl,
   groupMediaSteerTargets,
   groupReplyMediaTarget,
+  implicitGroupSteerTargets,
   groupSteerTargets,
   groupStopTarget,
 } from "../lib/executionControl";
@@ -111,6 +112,7 @@ export function useRoomChatCore(props: RoomChatProps) {
     workerBadge,
     sessionState,
     workerMxids,
+    taskRoom,
     workerSessionByMxid,
     onOpenProject,
     onWorkflowIntervened,
@@ -656,6 +658,8 @@ export function useRoomChatCore(props: RoomChatProps) {
     () => getGroupExecutions(messages, user_id || null, executionAgentIds),
     [messages, user_id, executionAgentIds],
   );
+  const singleExecutionRoom =
+    Boolean(taskRoom) || workerMxids?.size === 1;
 
   const handleSend = React.useCallback(async () => {
     const text = draft.trim();
@@ -705,11 +709,15 @@ export function useRoomChatCore(props: RoomChatProps) {
               replyTo,
             );
             targets = replyTarget ? [replyTarget] : undefined;
-          } else if (workerMxids?.size === 1) {
-            targets = groupMediaSteerTargets(
+          } else {
+            const implicit = implicitGroupSteerTargets(
               groupExecutions,
-              Array.from(groupExecutions.keys()),
+              [],
+              singleExecutionRoom,
             );
+            if (implicit.length) {
+              targets = groupMediaSteerTargets(groupExecutions, implicit);
+            }
           }
           if (targets) {
             mediaExtra = () => ({
@@ -755,10 +763,11 @@ export function useRoomChatCore(props: RoomChatProps) {
           };
         } else if (groupExecutions.size > 0 && room) {
           const mentions = detectMentions(text, room.members);
-          const singleTarget =
-            !mentions.length && workerMxids?.size === 1
-              ? Array.from(groupExecutions.keys())
-              : [];
+          const singleTarget = implicitGroupSteerTargets(
+            groupExecutions,
+            mentions,
+            singleExecutionRoom,
+          );
           const targets = groupSteerTargets(
             groupExecutions,
             mentions.length ? mentions : singleTarget,
@@ -805,6 +814,8 @@ export function useRoomChatCore(props: RoomChatProps) {
     room,
     messages,
     workerMxids,
+    taskRoom,
+    singleExecutionRoom,
   ]);
 
   // 停止当前执行：body 仅作人类可读回执；真正控制走 content 的

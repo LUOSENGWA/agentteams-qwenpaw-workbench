@@ -232,6 +232,17 @@ export function getGroupExecutions(
   return active;
 }
 
+/** Implicit group steer target when the room is a task room (or has one
+ * worker): only a single active execution may be steered without an @mention. */
+export function implicitGroupSteerTargets(
+  groupExecutions: Map<string, GroupExecution>,
+  mentions: string[],
+  singleExecutionRoom: boolean,
+): string[] {
+  if (!singleExecutionRoom || mentions.length > 0) return [];
+  return groupExecutions.size === 1 ? Array.from(groupExecutions.keys()) : [];
+}
+
 export function groupSteerTargets(
   active: Map<string, GroupExecution>,
   mentions: string[],

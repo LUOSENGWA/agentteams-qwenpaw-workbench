@@ -13,6 +13,7 @@ import {
   groupReplyMediaTarget,
   groupSteerTargets,
   groupStopTarget,
+  implicitGroupSteerTargets,
   parseAgentExecution,
   type ExecutionMessageLike,
 } from "../src/lib/executionControl.ts";
@@ -209,4 +210,17 @@ test("group control envelopes carry a 32-hex transaction id and stop targets are
   assert.match(control.transaction_id, /^[0-9a-f]{32}$/);
   assert.equal(Object.keys(CONTROL_KEY).length > 0, true);
   assert.equal(GROUP_CONTROL_EVENT, "com.agentteams.group_control");
+});
+
+test("implicitGroupSteerTargets only steers a single group execution in task/single-worker rooms", () => {
+  const one = new Map<string, any>([["run-1", { agent_id: "@w:hs", run_id: "run-1" }]]);
+  const two = new Map<string, any>([
+    ["run-1", { agent_id: "@w1:hs", run_id: "run-1" }],
+    ["run-2", { agent_id: "@w2:hs", run_id: "run-2" }],
+  ]);
+
+  assert.deepEqual(implicitGroupSteerTargets(one, [], true), ["run-1"]);
+  assert.deepEqual(implicitGroupSteerTargets(one, ["@w:hs"], true), []);
+  assert.deepEqual(implicitGroupSteerTargets(one, [], false), []);
+  assert.deepEqual(implicitGroupSteerTargets(two, [], true), []);
 });

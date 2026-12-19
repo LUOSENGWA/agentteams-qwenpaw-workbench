@@ -153,6 +153,8 @@ export interface RoomChatProps {
   sessionState?: WorkerSessionState;
   /** 全部 Worker MXID——团队房间任一 Worker 正在输入则显蓝点。 */
   workerMxids?: Set<string>;
+  /** 当前房间由项目/Controller 权威数据判定为任务房（#374 隐式 steer）。 */
+  taskRoom?: boolean;
  /** （落点：聊天群内）：Worker MXID → 任务状态（头像角落灯；
  * 心跳优先派生，人类发送者无映射 → 不显）。 */
   workerSessionByMxid?: Record<string, WorkerSessionState>;

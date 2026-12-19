@@ -1037,6 +1037,23 @@ export default function WorkbenchPage() {
     activeRoom?.room_id,
     minWindowTops,
   );
+  const activeRoomIsTaskRoom = React.useMemo(() => {
+    if (!activeRoom) return false;
+    const id = normalizeRoomId(activeRoom.room_id);
+    if (!id) return false;
+    for (const ev of workflowEvents) {
+      for (const td of ev.taskDetails ?? []) {
+        if (normalizeRoomId(td.room_id) === id) return true;
+      }
+      const rooms = roomsByProject[ev.runId]?.rooms ?? [];
+      for (const rm of rooms) {
+        if (rm.kind === "task" && normalizeRoomId(rm.room_id) === id) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }, [activeRoom, workflowEvents, roomsByProject]);
   const chatRoomEl = activeRoom ? (
     <RoomChat
       key={activeRoom.room_id}
@@ -1062,6 +1079,7 @@ export default function WorkbenchPage() {
       onSend={handleSend}
       onSendApproval={handleSendApproval}
       onSendAddressed={handleSendAddressed}
+      taskRoom={activeRoomIsTaskRoom}
       secureInputEnabled={
         controllerAuth?.state === "matrix_l1" &&
         isManagerCredentialRoom(

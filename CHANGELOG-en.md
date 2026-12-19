@@ -1,3 +1,10 @@
+## 0.5.2-beta9.410 (2026-12-19): implicit single-execution steer in task rooms (#374)
+
+- `WorkbenchPage` derives whether the active room is a task room from authoritative data (`workflowEvents[].taskDetails[].room_id` or loaded `/projects/{id}/rooms` entries with `kind=task`) and passes `RoomChat.taskRoom`.
+- `RoomChatCore` adds `singleExecutionRoom = taskRoom || workerMxids.size === 1`; new `implicitGroupSteerTargets` only returns a target when there is no @mention, the room is a task room or has a single worker, and exactly one active group execution exists. The text and unreplied-attachment paths use this helper; multiple executions or explicit @mentions do not implicitly steer.
+- Verification: node **324/324**; tsc 0; i18n `DICT=4384`; build **871 modules**. QP002 live: in task room `!NnTOflYcHH065s0vKu…`, after injecting a running `com.agentteams.execution` (group_steer), a message without @mention produced a route-mocked `com.agentteams.group_control` payload (action=steer, target run-410-probe); in non-task room `DSH Lab助手`, the same injected execution produced no group_control; no real send; 0 page errors.
+- Boundary: the task-room flag depends on workflow task-room data or a loaded `/rooms` entry with `kind=task`; unloaded/unattributed rooms do not implicitly steer; multiple active group executions still require an explicit @mention.
+
 ## 0.5.2-beta9.409 (2026-12-19): restrict Manager credential cards to the private Manager room
 
 - Added `lib/secureInputRoom.ts` (`managerCredentialSender`/`isManagerCredentialRoom`): the room must match the unique Manager.roomID, have exactly two members, and include both the current user and that Manager. WorkbenchPage `secureInputEnabled` is now `matrix_l1 && isManagerCredentialRoom(activeRoom, adminData.managers, matrix.user_id)` instead of `matrix_l1` alone.

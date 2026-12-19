@@ -1,3 +1,10 @@
+## 0.5.2-beta9.410（2026-12-19）：任务房隐式单执行 steer（#374）
+
+- `WorkbenchPage` 用权威数据计算当前房间是否任务房：`workflowEvents[].taskDetails[].room_id` 或已加载 `/projects/{id}/rooms` 中 `kind=task`；通过 `RoomChat.taskRoom` 传入。
+- `RoomChatCore` 新增 `singleExecutionRoom = taskRoom || workerMxids.size === 1`；新增 `implicitGroupSteerTargets`：无 @mention、房间为任务房或单 Worker、且仅有一个活跃 group execution 时，才将该 execution 作为隐式 steer 目标。文本与附件无 reply 路径均改用该判定；多 execution/有 @mentions 不隐式 steer。
+- 验证：node **324/324**；tsc 0；i18n `DICT=4384`；build **871 modules**。QP002 live：任务房 `!NnTOflYcHH065s0vKu…` 注入一条 running `com.agentteams.execution`（group_steer）后发送无 @ 消息，路由 mock 捕获 `com.agentteams.group_control`（action=steer、target run-410-probe）；非任务房 `DSH Lab助手` 注入同一 execution 后发送，未产生 group_control；未真实发送；0 pageerror。
+- 边界：任务房标记依赖 workflow 任务房数据或已加载的 `/rooms` `kind=task`；未加载/无法归属任务房的房间不隐式 steer；多个活跃 group execution 时仍要求显式 @。
+
 ## 0.5.2-beta9.409（2026-12-19）：Manager credential 卡限定 Manager 私聊
 
 - 新增 `lib/secureInputRoom.ts`：`managerCredentialSender`/`isManagerCredentialRoom` 校验房间 ID 与唯一 Manager.roomID 一致、成员恰好 2 人、当前用户与 Manager 都在成员内；WorkbenchPage 的 `secureInputEnabled` 由 `matrix_l1` 改为 `matrix_l1 && isManagerCredentialRoom(activeRoom, adminData.managers, matrix.user_id)`。
