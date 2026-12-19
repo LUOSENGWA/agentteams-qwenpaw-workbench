@@ -1,3 +1,11 @@
+## 0.5.2-beta9.418 (2026-12-19): read-only MCP deployment catalog
+
+- Adds `fetchMcpCatalog()` in `frontend/src/api/domains/mcp.ts` consuming Controller `GET /api/v1/mcp-servers` (servers, source, transport, trusted, wired workers).
+- Skill Center adds a "MCP deployment catalog (read-only)" card showing servers/trusted/source/transport/URL/wired workers; 404/403 hides it and other fetch errors show a warning.
+- Adds 6 i18n entries; no backend/connector changes.
+- Verification: node **332/332**; tsc 0; default vitest 8/8; chat-run-blocks 26/26; i18n `DICT=4429`; build **879 modules**. QP002 live: Manage → Skill Center rendered the MCP deployment catalog with `reme`, Trusted, `pi-lab-w1 · dsh-lab`; 0 page errors; QP002/QP003 `.418` version-ok.
+- Boundary: read-only deployment catalog only; MinIO registry CRUD and managed MCP asset actions are not ported; MCP wiring still changes through Worker/Manager config.
+
 ## 0.5.2-beta9.417 (2026-12-19): DSH native model advanced entries
 
 - Adds a "DSH native models (advanced)" group under DSH "Plugins & features": `llm-deepseek` (Base URL, model table, max output, reasoning effort, retry policy, default context window, stream idle timeout) and `llm-pi-ai` (providers).

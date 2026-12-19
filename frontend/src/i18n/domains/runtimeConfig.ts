@@ -221,6 +221,15 @@ export const runtimeConfigDict: Record<string, { en: string }> = {
     en: "Config surface refreshed with the plugin set: inventory hash {prev} → {next} (entries and forms reloaded)",
   },
 
+  "MCP 部署目录（只读）": { en: "MCP deployment catalog (read-only)" },
+  "Controller 部署目录：服务、传输方式与接线 Worker；注册表增删改仍不在工作台。": {
+    en: "Controller deployment catalog: servers, transports, and wired workers; registry create/edit/delete is not available in the workbench.",
+  },
+  "受信任": { en: "Trusted" },
+  "接线 Worker": { en: "Wired workers" },
+  "暂无 MCP 服务": { en: "No MCP servers" },
+  "无法读取 MCP 部署目录": { en: "Unable to read the MCP deployment catalog" },
+
   "DSH 原生模型（高级）": { en: "DSH native models (advanced)" },
   "模型/Provider 默认由 Worker「模型配置」选择；这里提供 DSH 原生后端条目的 baseURL、模型表、推理/重试与 Pi provider 表。API key 仍由网关/环境注入，不在动态表单回显。": {
     en: "Model/provider selection stays in Worker Model Config; this group exposes DSH native backend entries for baseURL, model table, reasoning/retry, and Pi providers. API keys remain injected by the gateway/environment and are not shown in the dynamic form.",

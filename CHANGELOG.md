@@ -1,3 +1,11 @@
+## 0.5.2-beta9.418（2026-12-19）：MCP 部署目录只读视图
+
+- 新增 `frontend/src/api/domains/mcp.ts` 的 `fetchMcpCatalog()`：消费 Controller `GET /api/v1/mcp-servers`（服务、来源、传输、受信任、接线 Worker）。
+- Skill Center 新增「MCP 部署目录（只读）」卡：显示服务/受信任/来源/transport/URL/接线 Worker；404/403 隐藏，其余读取失败显示警告。
+- 新增 6 条 i18n；未改后端/connector。
+- 验证：node **332/332**；tsc 0；默认 vitest 8/8；chat-run-blocks 26/26；i18n `DICT=4429`；build **879 modules**。QP002 live：Manage → Skill Center 显示 MCP deployment catalog、`reme`、Trusted、`pi-lab-w1 · dsh-lab`；0 pageerror；QP002/QP003 `.418` version-ok。
+- 边界：仅只读部署目录；MinIO 注册表 CRUD/受管 MCP 资产动作仍未移植；MCP 接线改动仍通过 Worker/Manager 配置进行。
+
 ## 0.5.2-beta9.417（2026-12-19）：DSH 原生模型高级条目
 
 - DSH「插件与功能」新增「DSH 原生模型（高级）」组：`llm-deepseek`（Base URL、模型表、最大输出、推理强度、重试策略、默认上下文窗口、流空闲超时）与 `llm-pi-ai`（providers）。

@@ -52,6 +52,7 @@ import { useWbViewport } from "../WbViewportContext";
 import type { MatrixState, SkillDetail } from "./SkillCenterShared";
 import { SkillMatrix } from "./SkillCenterMatrix";
 import { McpCard, McpEditDrawer } from "./SkillCenterMcp";
+import SkillCenterMcpCatalog from "./SkillCenterMcpCatalog";
 import { UploadSkillModal, SkillDetailModal } from "./SkillCenterModals";
 
 const host = window.QwenPaw.host;
@@ -782,6 +783,7 @@ export default function SkillCenter({
       ) : null}
 
       {showMcp ? (
+        <>
         <McpCard
           l2={l2}
           narrow={narrow}
@@ -795,6 +797,8 @@ export default function SkillCenter({
           onToggleShowAll={() => setShowAllMcp((v) => !v)}
           onEdit={openMcpEdit}
         />
+        <SkillCenterMcpCatalog />
+        </>
       ) : null}
 
       {/* 上传技能包 / 新建自定义技能（团队层写入）。 */}

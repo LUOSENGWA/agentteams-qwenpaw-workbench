@@ -34,6 +34,7 @@ export * from "./api/domains/runtimeHandoff";
 export * from "./api/domains/taskHandoff";
 export * from "./api/domains/externalAgent";
 export * from "./api/domains/modelCatalog";
+export * from "./api/domains/mcp";
 export * from "./api/domains/meta";
 export * from "./api/domains/diagnostics";
 export * from "./api/domains/cluster";
