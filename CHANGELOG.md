@@ -1,3 +1,10 @@
+## 0.5.2-beta9.401（2026-12-19）：L2 只读平台模型目录入口
+
+- 完整 Models 管理域仍保持 L1-only（网关配置/写入不动）；在 Manage 页头对 L2（`isAdmin === false`）增加“平台模型目录”按钮，打开 90vw Drawer 渲染现有只读 `ModelCatalogPanel`。
+- L2 复用同一 `/api/v1/model-catalog` 数据与 404/403/加载失败降级，不新增后端端点、不暴露 gateway 写路径。
+- 验证：tsc 0；node 311/311；默认 vitest 8/8；i18n `DICT=4371 缺=0 重=0`；build 865 modules。QP003 L2 live：Manage 页头出现“平台模型目录”，点击后目录显示版本 2026.12.16.1、模板数 197，0 pageerror。
+- 边界：L2 的 Models 管理域仍不可见（工具/路由写操作仍 L1）；ModelPicker 的目录元数据映射仍未做；entries live 仍为 0。
+
 ## 0.5.2-beta9.400（2026-12-19）：@mention 全 MXID 识别 + /board 台账纠偏
 
 - 发送侧 `detectMentions` 抽到 `lib/mentions.ts`（纯函数，node 可测），在 localpart/displayname 基础上补齐完整 Matrix ID（含带端口域名）匹配；保留词边界，`@sys` 不会误中 `@sys-dev`。

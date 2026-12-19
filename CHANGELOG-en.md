@@ -1,3 +1,10 @@
+## 0.5.2-beta9.401 (2026-12-19): L2 read-only platform model catalog entry
+
+- The full Models management domain remains L1-only (gateway configuration/writes unchanged); the Manage header now shows a "Platform model catalog" button for L2 (`isAdmin === false`) that opens the existing read-only `ModelCatalogPanel` in a 90vw Drawer.
+- L2 reuses the same `/api/v1/model-catalog` data and 404/403/load-failure degradation, with no new backend endpoint and no exposure of gateway write paths.
+- Verification: tsc 0; node 311/311; default vitest 8/8; i18n `DICT=4371 missing=0 duplicate=0`; build 865 modules. QP003 L2 live: Manage header shows "平台模型目录"; opening it displays catalog version 2026.12.16.1 and 197 templates with 0 page errors.
+- Boundary: L2 still cannot access the Models management domain (tool/route writes remain L1); ModelPicker catalog-metadata mapping is still open; live entries remain 0.
+
 ## 0.5.2-beta9.400 (2026-12-19): full-MXID @mention detection + /board ledger correction
 
 - Extracted outbound `detectMentions` into `lib/mentions.ts` (pure, node-testable) and added full Matrix ID matching (including domains with ports) alongside localpart/display-name matching; word boundaries still keep `@sys` from matching `@sys-dev`.

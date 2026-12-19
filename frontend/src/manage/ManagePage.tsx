@@ -48,6 +48,7 @@ import CodingRunsPanel from "../components/CodingRunsPanel";
 import FilesSection from "./FilesSection";
 import ClusterSection from "./ClusterSection";
 import Artifacts from "../components/Artifacts";
+import ModelCatalogPanel from "../components/ModelCatalogPanel";
 import type { ControllerAuthStatus } from "../api/domains/settings";
 import {
   gateManageSection,
@@ -136,6 +137,7 @@ const SECTION_TITLE: Record<ManageSection, string> = {
 function ManagePage(props: ManagePageProps) {
   const t = useThemeColors();
   const tr = useT();
+  const [catalogOpen, setCatalogOpen] = React.useState(false);
   const {
     initialSection,
     onSectionChange,
@@ -629,6 +631,15 @@ function ManagePage(props: ManagePageProps) {
         <span style={{ color: t.textSecondary, fontSize: 11, flexShrink: 0 }}>
           {tr("自动刷新 30 秒")}
         </span>
+        {isAdmin === false ? (
+          <antd.Button
+            size="small"
+            type="text"
+            onClick={() => setCatalogOpen(true)}
+          >
+            {tr("平台模型目录")}
+          </antd.Button>
+        ) : null}
         {consistency === "strong" ? (
           <span
             style={{ color: "#52c41a", fontSize: 11, flexShrink: 0 }}
@@ -789,6 +800,17 @@ function ManagePage(props: ManagePageProps) {
             isAdmin={isAdmin}
             capabilities={controllerCapabilities}
           />
+        </antd.Drawer>
+      ) : null}
+
+      {catalogOpen ? (
+        <antd.Drawer
+          open={catalogOpen}
+          onClose={() => setCatalogOpen(false)}
+          width="90vw"
+          title={tr("平台模型目录")}
+        >
+          <ModelCatalogPanel />
         </antd.Drawer>
       ) : null}
     </div>
