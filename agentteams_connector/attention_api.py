@@ -57,6 +57,7 @@ _ANSWERED_FILENAME = "attention-answered.json"
 _MAX_ANSWER_LEN = 500  # 无 options 时自由文本上限（契约）
 _MAX_PROJECTS = 100  # 项目数上限（与 projects_workflow 一致，防失控）
 _CONCURRENCY = 4  # 逐项目并发（与 projects_workflow 一致）
+_TASK_LIST_LIMIT = 200  # task List 默认 50 / 上限 200（显式取满，防静默截断）
 
 
 # ── 本地 answered 持久化（去重 + UI 状态） ──────────────────────────
@@ -170,68 +171,139 @@ async def _fetch_all(include_resolved: bool) -> Dict[str, Any]:
     # ── Pass1: TaskForge task-level attention（主数据源）──────────────
     # service 契约：无 attention 记录的 task = 200 + {"attention": []}；
     # 404 = task 不在此域（legacy 形 id）或无读权限 → 跳过。
-    st, data, _text = await worker_status._ctl_get(f"{base}/api/v1/tasks", token)
+    raw_tasks: List[Any] = []
+    projects_prefetched: Optional[tuple] = None
+    st, data, _text = await worker_status._ctl_get(
+        f"{base}/api/v1/tasks?limit={_TASK_LIST_LIMIT}", token
+    )
     if st == 200:
-        raw_tasks: List[Any] = []
         if isinstance(data, dict):
             raw_tasks = data.get("tasks") or []
         elif isinstance(data, list):
             raw_tasks = data
-        tasks = [t for t in raw_tasks if isinstance(t, dict) and t.get("id")][:200]
-
-        async def _one_task(t: Dict[str, Any]) -> None:
-            tid = str(t.get("id") or "")
-            url = f"{base}/api/v1/tasks/{_quote(tid, safe='')}/attention"
-            async with sem:
-                try:
-                    st2, data2, _t2 = await worker_status._ctl_get(url, token)
-                except Exception as exc:
-                    errors.append(f"{tid}: {str(exc)[:120]}")
-                    return
-            if st2 == 404:
-                # task 不在此域 / 无读权限 → 跳过（正常情形）。
-                return
-            if st2 != 200:
-                errors.append(
-                    f"{tid}: " + ("unreachable" if st2 == 0 else f"Controller {st2}")
-                )
-                return
-            payload = data2 if isinstance(data2, dict) else {}
-            for it in payload.get("attention") or []:
-                if not isinstance(it, dict):
-                    continue
-                if not include_resolved and it.get("resolved"):
-                    continue
-                it2 = dict(it)
-                # 字段对齐（本端点 item 契约 ← service attentionView）：
-                # requested_at ← created_at（UI 按此倒序）；project_id ←
-                # task.project_uid（展示 + 前端 resolveAttentionRoom 兜底
-                # 字段；TaskForge task 可能无 Matrix room → 答侧诚实
-                # 502，resolve 走 API POST /tasks/{id}/attention/resolve，
-                # 本端点不覆盖）。
-                it2.setdefault("task_id", tid)
-                it2.setdefault("task_title", str(t.get("title") or ""))
-                it2.setdefault("task_status", str(t.get("status") or ""))
-                it2.setdefault(
-                    "requested_at", str(it.get("created_at") or it.get("updated_at") or "")
-                )
-                it2.setdefault("project_id", str(t.get("project_uid") or ""))
-                items.append(it2)
-
-        await asyncio.gather(*(_one_task(t) for t in tasks))
     elif st == 404:
         # 旧 controller（mux 无 /api/v1/tasks 路由）= 非 JSON 体。
         taskforge_plain_404 = True
     elif st == 403:
-        errors.append(
-            "任务列表不可用：Controller 403（权限契约——当前身份无"
-            " /tasks 读权限，该域 attention 项无法枚举）"
+        # L2 team-scoped identity may be denied the unfiltered global list but
+        # allowed to read accessible projects and their project-scoped tasks.
+        # Reuse this project fetch for Pass2 instead of issuing it twice.
+        pst, pdata, ptext = await worker_status._ctl_get(
+            f"{base}/api/v1/projects", token
         )
+        projects_prefetched = (pst, pdata, ptext)
+        if pst == 200:
+            raw_projects = (
+                pdata
+                if isinstance(pdata, list)
+                else (pdata.get("projects", []) if isinstance(pdata, dict) else [])
+            )
+            projects_for_tasks: List[Dict[str, Any]] = []
+            seen_projects: set = set()
+            for p in raw_projects if isinstance(raw_projects, list) else []:
+                if not isinstance(p, dict):
+                    continue
+                pid = str(p.get("project_uid") or p.get("project_id") or "")
+                if not pid or pid in seen_projects:
+                    continue
+                seen_projects.add(pid)
+                projects_for_tasks.append(p)
+            projects_for_tasks = projects_for_tasks[:_MAX_PROJECTS]
+
+            async def _one_project_tasks(proj: Dict[str, Any]) -> None:
+                pid = str(proj.get("project_uid") or proj.get("project_id") or "")
+                if not pid:
+                    return
+                async with sem:
+                    try:
+                        tst, tdata, _ttext = await worker_status._ctl_get(
+                            f"{base}/api/v1/tasks?project_uid={_quote(pid, safe='')}"
+                            f"&limit={_TASK_LIST_LIMIT}",
+                            token,
+                        )
+                    except Exception as exc:  # noqa: BLE001
+                        errors.append(f"{pid}: {str(exc)[:120]}")
+                        return
+                if tst == 200:
+                    if isinstance(tdata, dict):
+                        raw_tasks.extend(tdata.get("tasks") or [])
+                    elif isinstance(tdata, list):
+                        raw_tasks.extend(tdata)
+                elif tst == 404:
+                    return
+                elif tst == 403:
+                    errors.append(
+                        f"{pid}: Controller 403（权限契约——当前身份无 project tasks 读权限）"
+                    )
+                else:
+                    errors.append(
+                        f"{pid}: " + ("unreachable" if tst == 0 else f"Controller {tst}")
+                    )
+
+            if projects_for_tasks:
+                await asyncio.gather(
+                    *(_one_project_tasks(p) for p in projects_for_tasks)
+                )
+        else:
+            errors.append(
+                "任务列表不可用：Controller 403（权限契约——当前身份无 /tasks 读权限，"
+                + ("且项目列表 unreachable" if pst == 0 else f"且项目列表 Controller {pst}")
+                + "）"
+            )
     else:
         errors.append("任务列表: " + ("unreachable" if st == 0 else f"Controller {st}"))
 
+    tasks = [t for t in raw_tasks if isinstance(t, dict) and t.get("id")][
+        :_TASK_LIST_LIMIT
+    ]
+
+    async def _one_task(t: Dict[str, Any]) -> None:
+        tid = str(t.get("id") or "")
+        url = f"{base}/api/v1/tasks/{_quote(tid, safe='')}/attention"
+        async with sem:
+            try:
+                st2, data2, _t2 = await worker_status._ctl_get(url, token)
+            except Exception as exc:
+                errors.append(f"{tid}: {str(exc)[:120]}")
+                return
+        if st2 == 404:
+            # task 不在此域 / 无读权限 → 跳过（正常情形）。
+            return
+        if st2 != 200:
+            errors.append(
+                f"{tid}: " + ("unreachable" if st2 == 0 else f"Controller {st2}")
+            )
+            return
+        payload = data2 if isinstance(data2, dict) else {}
+        for it in payload.get("attention") or []:
+            if not isinstance(it, dict):
+                continue
+            if not include_resolved and it.get("resolved"):
+                continue
+            it2 = dict(it)
+            # 字段对齐（本端点 item 契约 ← service attentionView）：
+            # requested_at ← created_at（UI 按此倒序）；project_id ←
+            # task.project_uid（展示 + 前端 resolveAttentionRoom 兜底
+            # 字段；TaskForge task 可能无 Matrix room → 答侧诚实
+            # 502，resolve 走 API POST /tasks/{id}/attention/resolve，
+            # 本端点不覆盖）。
+            it2.setdefault("task_id", tid)
+            it2.setdefault("task_title", str(t.get("title") or ""))
+            it2.setdefault("task_status", str(t.get("status") or ""))
+            it2.setdefault(
+                "requested_at", str(it.get("created_at") or it.get("updated_at") or "")
+            )
+            it2.setdefault("project_id", str(t.get("project_uid") or ""))
+            items.append(it2)
+
+    if tasks:
+        await asyncio.gather(*(_one_task(t) for t in tasks))
+
     # ── Pass2: legacy project-level attention（补充数据源）────────────
-    st, data, _text = await worker_status._ctl_get(f"{base}/api/v1/projects", token)
+    if projects_prefetched is not None:
+        st, data, _text = projects_prefetched
+    else:
+        st, data, _text = await worker_status._ctl_get(f"{base}/api/v1/projects", token)
     if st == 404:
         # /api/v1/projects 本身未部署（很旧 controller）→ legacy 域缺席，
         # deployed 判定交给 Pass1 结果。

@@ -550,7 +550,7 @@ export async function fetchProjectWorkflow(
           // from the authoritative task surface instead of showing an empty DAG.
           try {
             const raw = (await requestJson(
-              `/agentteams-proxy/controller/api/v1/tasks?project_uid=${encodeURIComponent(projectId)}`,
+              `/agentteams-proxy/controller/api/v1/tasks?project_uid=${encodeURIComponent(projectId)}&limit=200`,
             )) as { tasks?: unknown[] };
             const rows = mapServiceTaskDetails(raw.tasks);
             if (rows.length) return { ...detail, tasks_detail: rows };
@@ -569,7 +569,7 @@ export async function fetchProjectWorkflow(
         // （?project= 被后端忽略 → 返回全栈 tasks → 项目面板泄漏他项目
         // 任务）；此处 projectId = 项目 id = 新代际即 project_uid。
         const raw = (await requestJson(
-          `/agentteams-proxy/controller/api/v1/tasks?project_uid=${encodeURIComponent(projectId)}`,
+          `/agentteams-proxy/controller/api/v1/tasks?project_uid=${encodeURIComponent(projectId)}&limit=200`,
         )) as { tasks?: unknown[] };
         return { tasks_detail: mapServiceTaskDetails(raw.tasks) };
       }
@@ -612,7 +612,7 @@ export async function fetchProjectServiceTasks(
   projectUid: string,
 ): Promise<ServiceTaskRow[]> {
   const raw = (await requestJson(
-    `/agentteams-proxy/controller/api/v1/tasks?project_uid=${encodeURIComponent(projectUid)}`,
+    `/agentteams-proxy/controller/api/v1/tasks?project_uid=${encodeURIComponent(projectUid)}&limit=200`,
   )) as { tasks?: unknown[] };
   const list = Array.isArray(raw.tasks) ? raw.tasks : [];
   return list

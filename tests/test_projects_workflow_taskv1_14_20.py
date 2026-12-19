@@ -124,6 +124,7 @@ def test_sweep_taskv1_normalized_and_grouped(monkeypatch):
         "/api/v1/projects",
         "/api/v1/tasks",
     ]
+    assert "limit=200" in fake.calls[1]
     # 归一化：快照 projects 恒旧契约键。
     projects = {p["project_id"]: p for p in pw._snap["projects"]}
     assert set(projects) == {"uid-a", "uid-b"}

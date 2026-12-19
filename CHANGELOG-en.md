@@ -1,3 +1,13 @@
+## 0.5.2-beta9.389 (2026-12-19): task / pending data-flow completeness — silent 50-row truncation, L2 attention enumeration, partial-read deletion guard
+
+- Root-caused silent task truncation: the task/v1 list calls in `projects-workflow` and `/attention` now pass `limit=200` (service `List` defaults to 50, max 200); frontend project-task fallbacks also pass `limit=200`. QP002 global tasks went from **50** to **123** and Task Board is `123/123`; 43 of those were main tasks that were previously hidden.
+- L2 attention: when the unfiltered `/api/v1/tasks` returns 403, enumerate accessible projects and fetch `/api/v1/tasks?project_uid=...&limit=200`, reusing the project list for the legacy pass. QP003 L2 `/attention` no longer fails the whole domain with 403 / empty items (now `errors=[]` with real data available).
+- Pending guard: the Matrix-fallback workflow path no longer expires every interrupt from a projection that has no `interrupts`; partial `/attention` responses with `errors[]` only upsert and no longer expire missing attention/room-shadow items. A transient 403/500 can no longer permanently delete a live pending item.
+- Workflow freshness: SSE `task_status`, manual refresh, tab switch and board entry now force through the frontend 30s cache; a 36s slow reconciliation was restored for task/v1 changes that have no SSE producer (above the cache TTL, still visibility-gated).
+- Home task progress: `active` counts as running, `paused/failed/error` as blocked, `completed/done/success` as done; QP002 goes from `0 Running / 44 workflows` to `40 Running / 4 Completed / 44 workflows`.
+- Verification: tsc 0; node **290/290** (new workflow-stats pure helper test); default vitest 8/8; a11y 13/13; i18n `DICT=4342 missing=0 duplicate=0`; connector targeted **46 passed** (new L2 `/tasks` 403 → project-task fallback); vite build **853 modules**; QP002/QP003 Playwright checks (Task Board 123/123, L2 attention errors=[], pending guards retained on partial/fallback reads).
+- Remaining: the task List still has no cursor/offset/total, so >200 tasks will truncate again until backend pagination lands; legacy room approvals are still not merged into the unified pending count/list, room-level @mention counts and list rows still have different sources, account switching resets only half the pipeline, and the `TASKFORGE_META_CUTOVER` meta read/write contract is still open.
+
 ## 0.5.2-beta9.388 (2026-12-19): structured runtime tool approvals in the unified pending inbox + qwen3.8-flash alias
 
 - Connector: the room_message SSE `event` now carries a sanitized `approval` summary (identity / status / display fields; strips `parameters` and unknown keys; handles `m.new_content` edit events) on the existing SSE route, with no new API.

@@ -51,6 +51,7 @@ _TTL = 30.0  # 快照新鲜度阈值（ensure_fresh 判据）
 _CONCURRENCY = 4  # 扫描并发（与旧前端扇出同档）
 _STARTUP_DELAY = 6.0  # 启动让行（比 worker_status 稍后，避开启动风暴）
 _MAX_PROJECTS = 100  # 逐项目扇出安全上限（与旧前端 slice(0, 100) 一致）
+_TASK_LIST_LIMIT = 200  # task List 契约默认 50 / 上限 200（不传 limit 会静默截断）
 
 
 def _project_pid(p: Dict[str, Any]) -> str:
@@ -352,7 +353,7 @@ async def _do_sweep() -> None:
         await _yield_to_foreground()
         try:
             tst, tdata, _ttext = await worker_status._ctl_get(
-                f"{base}/api/v1/tasks", token
+                f"{base}/api/v1/tasks?limit={_TASK_LIST_LIMIT}", token
             )
         except Exception:  # noqa: BLE001 - 枚举失败按回落处理
             tst, tdata = 0, {}
@@ -383,7 +384,10 @@ async def _do_sweep() -> None:
         if per_project_tasks:
             await _yield_to_foreground()
             async with sem:
-                url = f"{base}/api/v1/tasks?project_uid={_quote(pid, safe='')}"
+                url = (
+                    f"{base}/api/v1/tasks?project_uid={_quote(pid, safe='')}"
+                    f"&limit={_TASK_LIST_LIMIT}"
+                )
                 try:
                     pst, pdata, _ptext = await worker_status._ctl_get(url, token)
                 except Exception:  # noqa: BLE001

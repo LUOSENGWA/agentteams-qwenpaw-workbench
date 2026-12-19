@@ -426,7 +426,7 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
     [],
   );
 
-  const refreshWorkflow = React.useCallback(async (silent = false) => {
+  const refreshWorkflow = React.useCallback(async (silent = false, force = false) => {
     // 记录拉取时间——切 tab 立即刷新用 2s 去抖（防连环拉）。
     workflowLastFetchRef.current = Date.now();
     if (!silent) setWorkflowLoading(true);
@@ -440,7 +440,7 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
       // 不在本次改动面内，故不走 state 透传）。
       const tokenConfigured = controllerTokenConfigured(configRef.current);
       const { events, apiOk, failReason, failDetail } =
-        await fetchWorkflowProjects(false, { tokenConfigured });
+        await fetchWorkflowProjects(force, { tokenConfigured });
       // 数据波 setState 转 transition。
       if (apiOk) {
         const enriched = enrichWorkflowRoomNames(events);
@@ -465,7 +465,8 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
         React.startTransition(() => {
           setWorkflowEvents((prev) => (sameSnapshot(prev, payload.events) ? prev : payload.events));
         });
-        syncPendingInterrupts(payload.events);
+        // 降级路径只拿到 Matrix 投影，不带 interrupts；若拿它做整表
+        // sync，会把全部已知 interrupt 误判为“上游消失”并永久 expire。
       }
     } catch (e) {
       if (!silent) message.error(e instanceof Error ? e.message : tr("获取工作流失败"));
@@ -475,11 +476,10 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [syncPendingInterrupts]);
 
-  // R4（16.23）：15s 工作流兜底轮询退役——task_status 已有 SSE 主路
-  // （sync_watcher _track_workflow 状态变化 → SSE task_status →
-  // WorkbenchPageEvents refreshWorkflow），steady-state 不再轮询；SSE
-  // 断连期的兜底由 WorkbenchPage 的 60s bootFallback 统一承担（断连才
-  // 启动，在线零轮询）。
+  // R4（16.23）曾退役 15s 工作流轮询，但 task_status SSE 只覆盖
+  // agentteams.workflow；task/v1（TeamHarness）状态变化没有 SSE 生产者。
+  // 保留一条慢对账（36s > 前端 cachedRequest 30s TTL），保证看板/项目
+  // 页在没有事件时也能收敛；仍由 isActive/visible 门控，隐藏页零请求。
   // memoize——此前每次 WP 渲染 O(n) 扫全量
   // messages（最高频渲染组件 × 消息数组大）。messages 引用只在 mergeForward
   // 换数组时变（无变化复用 prev）→ 扫描只随消息到达发生。
@@ -498,8 +498,14 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
     const now = Date.now();
     if (now - workflowLastFetchRef.current < 2000) return;
     workflowLastFetchRef.current = now;
-    void refreshWorkflow(true);
+    void refreshWorkflow(true, true);
   }, [tab, chatHasWfCards, refreshWorkflow]);
+
+  usePoller({
+    fn: () => refreshWorkflow(true),
+    intervalMs: 36000,
+    active: true,
+  });
 
   // L1 数据面可用 = 本地配置 token 或宿主 env
   // （AGENTTEAMS_CONTROLLER_TOKEN，env 不落盘——config.controller_token 为空
@@ -587,6 +593,10 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
     (payload: AttentionPayload) => {
       const store = pendingRef.current;
       if (!payload.deployed || !Array.isArray(payload.items)) return;
+      // 聚合端点会带 partial: 项目/task 逐个失败仍返回其余 items + errors。
+      // 部分读时只能 upsert，不能拿不完整集合去 expire 旧项（否则会永久
+      // 丢失仍存在的 attention/interrupt 待办）。
+      const partial = (payload.errors?.length ?? 0) > 0;
       const live: PendingItem[] = [];
       for (const it of payload.items) {
         if (it.resolved || it.answered_locally) continue;
@@ -612,6 +622,7 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
         });
       }
       store.upsertMany(live);
+      if (partial) return;
       // room_message 影子去重（同一任务请求已由 attention 项承载）。
       const liveByTask = new Map<string, PendingItem["kind"]>();
       for (const p of live) if (p.taskId) liveByTask.set(p.taskId, p.kind);
@@ -742,7 +753,7 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
     void refreshRooms();
     void refreshTree();
     void refreshAdmin();
-    void refreshWorkflow();
+    void refreshWorkflow(true, true);
     void refreshAttention(true);
   }, [refreshConfig, refreshControllerAuth, refreshRooms, refreshTree, refreshAdmin, refreshWorkflow, refreshAttention, resetAttention]);
   return {

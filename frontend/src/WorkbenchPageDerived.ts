@@ -33,7 +33,7 @@ export interface WorkbenchPageDerivedCtx {
   handleDm: (mxid: string, roomId?: string, name?: string) => Promise<void>;
   setGlobalSearchOpen: (v: boolean) => void;
   setJumpToEventId: (v: string | null) => void;
-  refreshWorkflow: (silent?: boolean) => Promise<void>;
+  refreshWorkflow: (silent?: boolean, force?: boolean) => Promise<void>;
   setWfMem: (patch: { view?: string; topoRun?: string }) => void;
   refreshRooms: (silent?: boolean, force?: boolean) => Promise<void>;
   refreshConfig: () => Promise<void>;
@@ -132,7 +132,7 @@ export function useWorkbenchDerived(ctx: WorkbenchPageDerivedCtx) {
   const gotoApprovals = React.useCallback(() => setTab("home"), [setTab]);
   const gotoSettings = React.useCallback(() => navigateTab("settings"), [navigateTab]);
   const handleWfRefresh = React.useCallback(
-    () => void refreshWorkflow(),
+    () => void refreshWorkflow(false, true),
     [refreshWorkflow],
   );
   const handleWfViewChange = React.useCallback(
@@ -144,7 +144,7 @@ export function useWorkbenchDerived(ctx: WorkbenchPageDerivedCtx) {
     [setWfMem],
   );
   const handleWfIntervened = React.useCallback(
-    () => void refreshWorkflow(true),
+    () => void refreshWorkflow(true, true),
     [refreshWorkflow],
   );
   const handleRoomsRefresh = React.useCallback(

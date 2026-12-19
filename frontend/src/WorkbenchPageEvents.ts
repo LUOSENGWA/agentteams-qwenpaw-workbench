@@ -34,7 +34,7 @@ export interface WorkbenchPageEventsCtx {
   pollMessages: () => Promise<void>;
   markCurrentRead: (roomId: string, latestEventId?: string) => Promise<void>;
   refreshRooms: (silent?: boolean, force?: boolean) => Promise<void>;
-  refreshWorkflow: (silent?: boolean) => Promise<void>;
+  refreshWorkflow: (silent?: boolean, force?: boolean) => Promise<void>;
   setRooms: React.Dispatch<React.SetStateAction<TeamRoom[]>>;
   setActiveRoom: React.Dispatch<React.SetStateAction<TeamRoom | null>>;
   rooms: TeamRoom[];
@@ -279,7 +279,7 @@ export function useWorkbenchEvents(ctx: WorkbenchPageEventsCtx) {
             // 不存在（steady-state 零轮询，全事件驱动）。
             void refreshRooms();
             void pollMessagesRef.current();
-            void refreshWorkflow();
+            void refreshWorkflow(true, true);
             setNotifyTick((t) => t + 1);
           },
           intervalMs: 60000,
@@ -406,7 +406,7 @@ export function useWorkbenchEvents(ctx: WorkbenchPageEventsCtx) {
                 setNotifyTick((t) => t + 1);
               } else if (data.type === "task_status") {
                 // 任务状态变化 → 刷新工作流三视图 + 通知中心。
-                void refreshWorkflow();
+                void refreshWorkflow(true, true);
                 setNotifyTick((t) => t + 1);
               } else if (
                 // 新邀请 / 审批请求 / 审批解决 → 通知中心立即

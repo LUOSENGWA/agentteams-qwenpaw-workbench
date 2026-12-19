@@ -422,6 +422,33 @@ def test_task_level_404_json_skipped_no_error(client):
     assert d["errors"] == []
 
 
+def test_task_list_403_falls_back_to_project_tasks(client):
+    """L2: unfiltered /tasks is 403; enumerate accessible projects and their
+    project-scoped tasks, and reuse the project fetch for the legacy pass."""
+    tc, _ = client
+    _FakeClient.get_spec = {
+        "/api/v1/tasks/01M8TASKA/attention": (200, TF_ATTENTION),
+        "/api/v1/tasks?project_uid=p1": (200, TASKS_LIST),
+        "/api/v1/tasks?limit=200": (
+            403,
+            {"error": {"code": "forbidden", "message": "task: forbidden"}},
+        ),
+        "/api/v1/projects/p1/attention": (404, {"message": "no legacy meta"}),
+        "/api/v1/projects": (200, {"projects": [{"project_uid": "p1"}]}),
+    }
+    r = tc.get("/attention")
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["deployed"] is True
+    assert d["count"] == 1
+    assert d["items"][0]["task_id"] == "01M8TASKA"
+    assert d["errors"] == []
+    calls = _FakeClient.get_calls()
+    assert any("/api/v1/tasks?limit=200" in c for c in calls)
+    assert any("/api/v1/tasks?project_uid=p1&limit=200" in c for c in calls)
+    assert len([c for c in calls if c.endswith("/api/v1/projects")]) == 1
+
+
 def test_projects_403_does_not_drop_taskforge_items(client):
     """A8：项目列表 403（权限契约）→ 仅 legacy 域降级；Pass1 TaskForge 项
     照常返回（旧行为早返契约体 = TaskForge 项丢失）。"""

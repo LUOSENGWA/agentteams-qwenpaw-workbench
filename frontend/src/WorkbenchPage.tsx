@@ -729,7 +729,7 @@ export default function WorkbenchPage() {
       if (route.manageSection) requestManageSection(route.manageSection);
       // beta9.19 F2：旧顶层 board key = 首页 + 任务看板独立页（openTaskBoard）。
       if (route.openTaskBoard) {
-        void refreshWorkflow(true);
+        void refreshWorkflow(true, true);
         setTaskBoardOpen(true);
       }
       const targetTab = gateTopLevelTab(route.tab, controllerCapabilities);
@@ -904,14 +904,14 @@ export default function WorkbenchPage() {
         // 静默刷新（切 tab/自动刷新不闪页——rc-tabs 保活有旧数据在屏）
         void refreshRooms(true);
         void refreshConfig();
-        void refreshWorkflow(true);
+        void refreshWorkflow(true, true);
         void refreshTree(true);
         break;
       case "projects":
         // 项目页 = 会话 + 工作流/产物三栏（原 chat/workflow/artifacts 三 tab 合并）。
         void refreshRooms(true);
         if (activeRoom) void refreshMessages(activeRoom, true);
-        void refreshWorkflow(true);
+        void refreshWorkflow(true, true);
         break;
       case "inbox":
         setNotifyTick((n) => n + 1);
@@ -2145,7 +2145,7 @@ export default function WorkbenchPage() {
           onProjectLeft={() => {
             setSelProject("");
             setProjectMembersOpen(false);
-            void refreshWorkflow(true);
+            void refreshWorkflow(true, true);
           }}
           {...projectMembersContext}
         />

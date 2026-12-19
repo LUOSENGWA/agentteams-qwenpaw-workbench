@@ -1,3 +1,13 @@
+## 0.5.2-beta9.389（2026-12-19）：任务/待处理数据流补齐——50 条静默截断、L2 attention 枚举与局部失败误删
+
+- 任务枚举截断根治：`projects-workflow` 与 `/attention` 的 task/v1 列表调用显式带 `limit=200`（service `List` 默认 50 / 上限 200）；前端项目任务回落同样显式带 `limit=200`。QP002 全局任务从 **50** 变为 **123**，任务看板 `123/123`；此前 123 里有 43 条 main 任务在页面不可见。
+- L2 attention：全局 `/api/v1/tasks` 403 时改为枚举可见项目 + 逐项目 `/api/v1/tasks?project_uid=...&limit=200`，复用项目列表供 legacy pass；QP003 L2 `/attention` 不再整域报 403 / `items=[]`（现 `errors=[]`、真实数据可用）。项目任务列表回落也显式取满 200。
+- 待处理防误删：workflow 降级到 Matrix 投影时不再拿缺少 `interrupts` 的集合做整表 expire；`/attention` 携带 `errors[]`（局部/逐项目失败）时只 upsert、不清空旧 attention/room 影子，避免一次瞬时 403/500 永久丢失待办。
+- 工作流刷新链路：SSE `task_status`、手动刷新、tab 切换/看板入口均改为强制穿透前端 30s 缓存；补一条 36s 慢对账，覆盖 task/v1 状态没有 SSE 生产者的空白（>30s 前端缓存 TTL，仍受可见性门控）。
+- 首页任务进展：`active` 按进行中统计、`paused/failed/error` 归阻塞、`completed/done/success` 归已完成；QP002 由 `0 Running / 44 workflows` 变为 `40 Running / 4 Completed / 44 workflows`。
+- 测试：tsc 0；node **290/290**（新增 workflow-stats 纯函数测试）；默认 vitest 8/8；a11y 13/13；i18n `DICT=4342 缺=0 重=0`；connector 定向 **46 passed**（新增 L2 `/tasks` 403 → 项目任务回落）；vite build **853 modules**；QP002/QP003 Playwright 实测（任务板 123/123、L2 attention errors=[]、pending 局部失败/降级后仍保留）。
+- 边界：task List 仍无 cursor/offset/total，服务端超过 200 条会再次截断，后续需后端分页；legacy room approvals 仍未合并进统一 pending 计数/列表，@mention 房间级计数与列表仍不同源，账号切换只清半边链路，`TASKFORGE_META_CUTOVER` 的 meta 读写契约仍待修。
+
 ## 0.5.2-beta9.388（2026-12-19）：结构化运行时工具审批并入统一待处理池 + qwen3.8-flash alias
 
 - Connector：room_message SSE 的 `event` 新增清洗后的 `approval` 摘要（identity / status / display 字段，剥离 `parameters` 与未知键，支持 `m.new_content` 编辑事件）；复用既有 SSE，不加新路由。
