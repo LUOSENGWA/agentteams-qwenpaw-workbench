@@ -5,6 +5,7 @@ import type * as ReactNS from "react";
 import { type RoomApproval } from "../api";
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
+import { ApprovalDetailModal } from "./ApprovalDetailModal";
 import { formatTimeShort, sevColor as sevColorOf } from "../util";
 import { CARD_RADIUS } from "./HomePageShared";
 
@@ -31,6 +32,7 @@ export function ApprovalsCard({
     borderColor: t.border,
   };
   const cardBody: ReactNS.CSSProperties = { padding: 14 };
+  const [detail, setDetail] = React.useState<RoomApproval | null>(null);
   return (
       <antd.Row gutter={[12, 12]}>
         <antd.Col span={24}>
@@ -143,6 +145,9 @@ export function ApprovalsCard({
                     >
                       {summary.slice(0, 80)}
                     </span>
+                    <antd.Button size="small" type="link" onClick={() => setDetail(item)}>
+                      {tr("详情")}
+                    </antd.Button>
                     <antd.Button
                       size="small"
                       type="primary"
@@ -163,8 +168,38 @@ export function ApprovalsCard({
                 );
               })
             )}
+            {detail ? (
+              <ApprovalDetailModal
+                open={!!detail}
+                title={toolNameOfBody(detail.body || "") || detail.room_name || detail.room_id}
+                body={detail.body || ""}
+                severity={sevOf(detail.body || "")}
+                sender={detail.sender}
+                roomName={detail.room_name || detail.room_id}
+                busy={busy === (detail.event_id || detail.room_id)}
+                onApprove={() => {
+                  onAction("approve", detail);
+                  setDetail(null);
+                }}
+                onDeny={() => {
+                  onAction("deny", detail);
+                  setDetail(null);
+                }}
+                onClose={() => setDetail(null)}
+              />
+            ) : null}
           </antd.Card>
         </antd.Col>
       </antd.Row>
   );
+}
+
+function toolNameOfBody(body: string): string {
+  const m = /Tool\s*[:：]\s*`?([^`\n*]+?)`?[\s*]*(?:$|\n)/i.exec(body);
+  return m?.[1]?.trim() || "";
+}
+
+function sevOf(body: string): string {
+  const m = /Severity\s*[:：]\s*(?:🔴|🟡|🟢|🟠)?\s*([A-Za-z]+)/i.exec(body);
+  return m?.[1]?.toUpperCase() || "MEDIUM";
 }

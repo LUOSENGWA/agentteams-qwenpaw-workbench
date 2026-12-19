@@ -1,3 +1,8 @@
+## 0.5.2-beta9.433 (2026-12-19): full approval details + in-flight lock
+
+- Home/room approval cards now open a details modal with the complete approval text; room approval actions are locked while a command is in flight.
+- Approval protocol unchanged; still uses the existing room-command path.
+
 ## 0.5.2-beta9.432 (2026-12-19): replan DAG preflight
 
 - The replan dialog now validates duplicate/missing taskIds, unknown dependencies, and dependency cycles before submit; errors render in the dialog and block the request.

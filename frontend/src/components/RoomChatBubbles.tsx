@@ -44,6 +44,7 @@ import WorkerSessionDot from "./WorkerSessionDot";
 import { type WorkerSessionState } from "../workerSessionState";
 import { WbTooltip } from "./WbTooltip";
 import { RuntimeApprovalCard } from "./RuntimeApprovalCard";
+import { ApprovalDetailModal } from "./ApprovalDetailModal";
 import { SecureInputCard } from "./SecureInputCard";
 import {
   secureInputMessage,
@@ -1168,7 +1169,7 @@ function MessageBody({
   onApprovalAction?: (
     msg: RoomMessage,
     action: "approve" | "deny",
-  ) => void;
+  ) => void | Promise<void>;
   approvalResolved?: "approve" | "deny" | null;
   /** 产物验收：accept=接受交付；revise=提出修改意见（text 非空）。 */
   onDeliverable?: (
@@ -1198,6 +1199,18 @@ function MessageBody({
 }) {
   const tr = useT();
   const t = useThemeColors();
+  const [approvalDetailOpen, setApprovalDetailOpen] = React.useState(false);
+  const [approvalActing, setApprovalActing] = React.useState<"approve" | "deny" | null>(null);
+  const actOnApproval = async (action: "approve" | "deny") => {
+    if (!onApprovalAction || approvalActing) return;
+    setApprovalActing(action);
+    try {
+      await onApprovalAction(msg, action);
+      setApprovalDetailOpen(false);
+    } finally {
+      setApprovalActing(null);
+    }
+  };
   // 文件地址统一解析（m.image/m.file 共用）——mxc → 媒体代理
   // apiPath（fetch 必须走 host.fetch 带鉴权；裸插件路径落 SPA 兜底返回
   // index.html 壳 = 「内容是网页」根因）。fileSrc 供 img src /
@@ -1414,22 +1427,38 @@ function MessageBody({
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <antd.Button
               size="small"
+              loading={approvalActing === "approve"}
+              disabled={!!approvalActing}
               style={{
                 backgroundColor: t.ok,
                 borderColor: t.ok,
                 color: "#fff",
               }}
-              onClick={() => onApprovalAction?.(msg, "approve")}
+              onClick={() => void actOnApproval("approve")}
             >
               <CheckIcon size={12} style={{ verticalAlign: "-1px" }} /> {tr("批准")}
             </antd.Button>
             <antd.Button
               size="small"
               danger
-              onClick={() => onApprovalAction?.(msg, "deny")}
+              loading={approvalActing === "deny"}
+              disabled={!!approvalActing}
+              onClick={() => void actOnApproval("deny")}
             >
               <CloseIcon size={12} style={{ verticalAlign: "-1px" }} /> {tr("拒绝")}
             </antd.Button>
+            <ApprovalDetailModal
+              open={approvalDetailOpen}
+              title={toolMatch?.[1]?.trim() || tr("工具调用审批")}
+              body={body}
+              severity={severity}
+              sender={(msg.sender.split(":")[0] || "").replace(/^@/, "")}
+              roomName={room?.room_id}
+              busy={!!approvalActing}
+              onApprove={() => void actOnApproval("approve")}
+              onDeny={() => void actOnApproval("deny")}
+              onClose={() => setApprovalDetailOpen(false)}
+            />
             <span style={{ fontSize: 11, color: t.textSecondary, alignSelf: "center" }}>
               {tr("将发送 @{name} {cmd}", {
                 name: (msg.sender.split(":")[0] || "").replace(/^@/, ""),

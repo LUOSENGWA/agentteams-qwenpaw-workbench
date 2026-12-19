@@ -897,4 +897,8 @@ export const workflowDict: Record<string, { en: string }> = {
   },
   "重新打开该执行步骤及依赖它的下游": { en: "Reopen this execution step and its downstream dependents" },
 
+  "审批详情": { en: "Approval details" },
+  "查看全文": { en: "View full text" },
+  "详情": { en: "Details" },
+
 };
