@@ -784,6 +784,8 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
   // 上一个账号的房间/树/管理数据，要等下一轮静默刷新（真机反馈：
   // 「点刷新看起来是刷新了，但团队管理和产物没有刷新」）。
   const onLoginSuccess = React.useCallback(() => {
+    setActiveRoom(null);
+    setSelectedRunId("");
     setRooms([]);
     setWorkerTree([]);
     setTreeSource("");
@@ -801,7 +803,7 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
     void refreshAdmin();
     void refreshWorkflow(true, true);
     void refreshAttention(true);
-  }, [refreshConfig, refreshControllerAuth, refreshRooms, refreshTree, refreshAdmin, refreshWorkflow, refreshAttention, resetAttention]);
+  }, [setActiveRoom, setSelectedRunId, refreshConfig, refreshControllerAuth, refreshRooms, refreshTree, refreshAdmin, refreshWorkflow, refreshAttention, resetAttention]);
   return {
     dismissMatrixNone,
     handleOpenProject,

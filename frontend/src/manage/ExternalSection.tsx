@@ -32,6 +32,7 @@ import {
   type JoinStatus,
 } from "../api/domains/externalAgent";
 import { fetchTeamsForAccess } from "../api/domains/workspaceAccess";
+import type { HumanInfo } from "../api/domains/crd";
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
 import { copyText } from "../util";
@@ -48,8 +49,14 @@ interface RosterRow {
 
 export default function ExternalSection({
   isAdmin = true,
+  currentHuman = "",
+  humans = [],
 }: {
   isAdmin?: boolean;
+  /** 当前登录身份对应 Human CR 名（controller-auth.name）——owner 默认值。 */
+  currentHuman?: string;
+  /** L1 管理面可见的 Human 列表；空时 owner 退化为当前人类输入。 */
+  humans?: HumanInfo[];
 }) {
   const t = useThemeColors();
   const tr = useT();
@@ -87,6 +94,8 @@ export default function ExternalSection({
   const [fTeam, setFTeam] = React.useState("");
   const [fRole, setFRole] = React.useState<"" | "worker" | "assistant">("");
   const [fDisplay, setFDisplay] = React.useState("");
+  const [fOwner, setFOwner] = React.useState(currentHuman);
+  const [fDelegatedTeams, setFDelegatedTeams] = React.useState<string[]>([]);
   const [teamOptions, setTeamOptions] = React.useState<string[]>([]);
   const [teamsUnavailable, setTeamsUnavailable] = React.useState(false);
   const [rosterSource, setRosterSource] = React.useState<"controller" | "local">(
@@ -111,6 +120,21 @@ export default function ExternalSection({
       cancelled = true;
     };
   }, []);
+  React.useEffect(() => {
+    if (!fOwner && currentHuman) setFOwner(currentHuman);
+  }, [currentHuman, fOwner]);
+  const ownerOptions = React.useMemo(() => {
+    const names = new Map<string, string>();
+    for (const h of humans) {
+      if (h && typeof h.name === "string" && h.name) {
+        names.set(h.name, h.displayName || h.name);
+      }
+    }
+    if (currentHuman && !names.has(currentHuman)) {
+      names.set(currentHuman, currentHuman);
+    }
+    return [...names.entries()].map(([name, label]) => ({ name, label }));
+  }, [humans, currentHuman]);
 
   const setNotify = React.useCallback(
     (kind: "ok" | "err" | "info", text: string) =>
@@ -217,12 +241,16 @@ export default function ExternalSection({
   /** C-1：创建。 */
   const onCreate = React.useCallback(async () => {
     const name = fName.trim();
-      if (!name || !fTeam.trim()) {
+    if (!name || !fTeam.trim()) {
       setNotify("err", tr("Agent 名与团队名必填"));
       return;
     }
     if (!fRole) {
       setNotify("err", tr("请选择角色"));
+      return;
+    }
+    if (!fOwner.trim()) {
+      setNotify("err", tr("归属人（ownerHuman）必填"));
       return;
     }
     setBusy(true);
@@ -232,6 +260,10 @@ export default function ExternalSection({
         team: fTeam.trim(),
         role: fRole,
         displayName: fDisplay.trim() || name,
+        ownerHuman: fOwner.trim(),
+        ...(fDelegatedTeams.length > 0
+          ? { delegatedTeams: fDelegatedTeams }
+          : {}),
       });
       const id = created.id || name;
       const roster = loadExternalAgentRoster();
@@ -244,6 +276,7 @@ export default function ExternalSection({
       ]);
       setFName("");
       setFDisplay("");
+      setFDelegatedTeams([]);
       setSelectedId(id);
       setIssuedCode(null);
       setCodes([]);
@@ -258,7 +291,7 @@ export default function ExternalSection({
     } finally {
       setBusy(false);
     }
-  }, [fName, fTeam, fRole, fDisplay, setNotify]);
+  }, [fName, fTeam, fRole, fDisplay, fOwner, fDelegatedTeams, setNotify]);
 
   /** C-2：发码（明文 code 仅此一次 = 展示 + 一键复制，不回后端）。 */
   const onIssueCode = React.useCallback(async () => {
@@ -563,6 +596,32 @@ export default function ExternalSection({
                   style={inputStyle}
                 />
               </div>
+              <div>
+                <div style={labelStyle}>{tr("归属人（Owner Human）")}</div>
+                {ownerOptions.length > 0 ? (
+                  <select
+                    data-external-owner-select="1"
+                    value={fOwner}
+                    onChange={(e) => setFOwner(e.target.value)}
+                    style={inputStyle}
+                  >
+                    <option value="">{tr("请选择归属人")}</option>
+                    {ownerOptions.map((o) => (
+                      <option key={o.name} value={o.name}>
+                        {o.label === o.name ? o.name : `${o.label} (${o.name})`}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    data-external-owner-input="1"
+                    value={fOwner}
+                    onChange={(e) => setFOwner(e.target.value)}
+                    placeholder={currentHuman || "admin"}
+                    style={inputStyle}
+                  />
+                )}
+              </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                 <div>
                   <div style={labelStyle}>{tr("团队")}</div>
@@ -597,6 +656,7 @@ export default function ExternalSection({
                 <div>
                   <div style={labelStyle}>{tr("角色")}</div>
                   <select
+                    data-external-role-select="1"
                     value={fRole}
                     onChange={(e) =>
                       setFRole(e.target.value as "" | "worker" | "assistant")
@@ -609,6 +669,37 @@ export default function ExternalSection({
                   </select>
                 </div>
               </div>
+              {teamOptions.length > 0 ? (
+                <div>
+                  <div style={labelStyle}>{tr("委托团队（可选）")}</div>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: "4px 12px",
+                      fontSize: 12,
+                      color: t.text,
+                    }}
+                  >
+                    {teamOptions.map((team) => (
+                      <label key={team} style={{ display: "inline-flex", gap: 4 }}>
+                        <input
+                          type="checkbox"
+                          checked={fDelegatedTeams.includes(team)}
+                          onChange={(e) =>
+                            setFDelegatedTeams((prev) =>
+                              e.target.checked
+                                ? [...prev, team]
+                                : prev.filter((x) => x !== team),
+                            )
+                          }
+                        />
+                        {team}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
               <div>
                 <div style={labelStyle}>{tr("显示名（可选）")}</div>
                 <input
@@ -619,11 +710,16 @@ export default function ExternalSection({
               </div>
               <button
                 type="button"
-                disabled={busy || !fName.trim() || !fTeam.trim()}
+                disabled={
+                  busy || !fName.trim() || !fTeam.trim() || !fOwner.trim()
+                }
                 onClick={() => void onCreate()}
                 style={{
                   ...btnBase,
-                  opacity: busy || !fName.trim() || !fTeam.trim() ? 0.6 : 1,
+                  opacity:
+                    busy || !fName.trim() || !fTeam.trim() || !fOwner.trim()
+                      ? 0.6
+                      : 1,
                   fontWeight: 600,
                 }}
               >
@@ -681,6 +777,21 @@ export default function ExternalSection({
                     <RefreshIcon size={13} />
                   </button>
                 </div>
+                {selRow.info?.ownerHuman ? (
+                  <div
+                    style={{
+                      marginTop: 6,
+                      fontSize: 11.5,
+                      color: t.textSecondary,
+                    }}
+                  >
+                    {tr("归属人")}：{selRow.info.ownerHuman}
+                    {selRow.info.delegatedTeams &&
+                    selRow.info.delegatedTeams.length > 0
+                      ? ` · ${tr("委托团队")}：${selRow.info.delegatedTeams.join(", ")}`
+                      : ""}
+                  </div>
+                ) : null}
 
                 {issuedCode ? (
                   <div

@@ -1,3 +1,11 @@
+## 0.5.2-beta9.392 (2026-12-19): full local identity view reset + external Agent ownerHuman/delegatedTeams adaptation
+
+- Identity switching: `handleIdentityReset` now clears activeRoom, messages/end/hasMore, selectedProject/selectedTeam, expandedProjects, roomsByProject, task-board overlay, global search, pending-jump state, etc. in addition to `onLoginSuccess`; `onLoginSuccess` also clears activeRoom/selectedRunId; importing config after login goes through the same path (no longer only refreshConfig).
+- External Agents: the create form adds an Owner Human (defaults to current controller-auth.name; selectable from the L1 Humans list) and optional Delegated Teams; the request carries `ownerHuman` and `delegatedTeams`, and the detail view shows them. This satisfies the Controller requirement that assistant/worker external Agents have an owner; ManagePage passes the current Human and L1 Humans list.
+- English fix: the generic `tr("创建")` button label was `Created`; corrected to `Create`.
+- Verification: tsc 0; node 294/294; default vitest 8/8 + account-identity-cache 1/1; a11y 13/13; i18n `DICT=4348 missing=0 duplicate=0`; build 856 modules; QP002 mocked external-Agent create request showed `ownerHuman=admin`, `delegatedTeams=["deepteam"]`, `role=assistant`, UI success and 0 page errors; mocked account switch re-verified pending clearing/rooms refetch; QP003 `.392` version-ok.
+- Remaining: task List >200 pagination, registry-only project center, second Kanban on `/board`, task source consistency, META cutover/workflow DAG/traces/provenance, inline HITL approvals/audit, Model Catalog integration, DSH plugin enable/disable, inbox pagination.
+
 ## 0.5.2-beta9.391 (2026-12-19): account-switch state/cache reset + project workflow panel refresh
 
 - Account switching: after a successful Accounts “Switch”, the page now calls `onLoginSuccess` (clears rooms / workerTree / adminData / workflowEvents / attention / pending, then refetches) instead of only refreshing config and leaving the previous account's data on screen; the Account API still clears requestCache + memory LRU on a successful switch.

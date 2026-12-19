@@ -444,13 +444,16 @@ export function useSettingsTabCore({
       setImportOpen(false);
       setImportText("");
       setImportPw("");
-      onConfigChange();
+      // 导入可能换入口/账号/认证：走统一身份重置（清旧账号视图与缓存），
+      // 不要只 refreshConfig 继续显示旧身份数据。
+      if (onLoginSuccess) onLoginSuccess();
+      else onConfigChange();
     } catch (e) {
       message.error(e instanceof Error ? e.message : tr("导入失败"));
     } finally {
       setImporting(false);
     }
-  }, [importText, importPw, tr, onConfigChange]);
+  }, [importText, importPw, tr, onConfigChange, onLoginSuccess]);
 
   const exportDiagnostic = React.useCallback(async () => {
     try {

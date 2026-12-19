@@ -27,6 +27,10 @@ export interface CreateExternalAgentPayload {
   team: string;
   role: "worker" | "assistant";
   displayName: string;
+  /** Owner Human CR name (Controller requires it for external agents). */
+  ownerHuman: string;
+  /** Optional subset of the owner's accessible teams. */
+  delegatedTeams?: string[];
 }
 
 /** GET /agents/{id} 响应形态（LIVE 实测字段；跨版本防御性均可选）。 */
@@ -39,6 +43,8 @@ export interface ExternalAgentInfo {
   role?: string;
   status?: string;
   displayName?: string;
+  ownerHuman?: string;
+  delegatedTeams?: string[];
   matrixHandle?: string;
   matrixUserId?: string;
   createdAt?: string;

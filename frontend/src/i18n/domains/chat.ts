@@ -128,7 +128,7 @@ export const chatDict: Record<string, { en: string }> = {
   "取消": { en: "Cancel" },
   // 去重对齐原 DICT 生效值：manage 域同键 "Created" 在合并序中在后（先展示），
   // 删其定义后此处须保留 "Created" 以零行为变化。
-  "创建": { en: "Created" },
+  "创建": { en: "Create" },
   "创建失败": { en: "Create failed" },
   "名称不能为空": { en: "Name is required" },
   "至少需要一个凭据": { en: "At least one token is required" },

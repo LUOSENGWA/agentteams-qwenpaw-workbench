@@ -340,7 +340,11 @@ function ManagePage(props: ManagePageProps) {
     ) : section === "external" ? (
       // #1681 Phase 1 管理面：外部纳管 Agent / 接入码（L1-only，
       // 复用通用 Controller 代理；组件自取数，不依赖 ManageData）。
-      <ExternalSection isAdmin={!!isAdmin} />
+      <ExternalSection
+        isAdmin={!!isAdmin}
+        currentHuman={controllerAuth?.name || ""}
+        humans={admin?.humans ?? []}
+      />
     ) : section === "artifacts" ? (
       // 产物管理 = Artifacts 全局模式（不传 project prop；项目清单已由
       // controller/service 项目 ACL 过滤，旧的 accessibleTeams/team_id 预过滤

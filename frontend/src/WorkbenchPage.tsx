@@ -851,6 +851,31 @@ export default function WorkbenchPage() {
     };
   }, [expandedProjects, workflowEvents, roomsByProject, selectedProjectId]);
 
+  // 换身份（账号切换/登录/导入配置）时清理所有“旧账号视角”的本地视图状态，
+  // 再把数据面重置/重取交给数据 hook。只清 rooms/workflow 会残留旧房间、
+  // 旧消息、旧项目选择和看板开合态。
+  const handleIdentityReset = React.useCallback(() => {
+    setActiveRoom(null);
+    setMessages([]);
+    messagesRef.current = [];
+    setMessagesEnd("");
+    setHasMore(false);
+    setMessagesRoomId("");
+    setSelectedProjectIdState("");
+    mergeUiState({ selectedProject: "" });
+    setSelectedTeamIdState("");
+    mergeUiState({ selectedTeam: "" });
+    setExpandedProjects({});
+    setRoomsByProject({});
+    setTaskBoardOpen(false);
+    setWfOverviewOpen(false);
+    setGlobalSearchOpen(false);
+    setSelectedRunId("");
+    setPendingOriginalId(null);
+    setJumpToEventId(null);
+    onLoginSuccess();
+  }, [mergeUiState, onLoginSuccess]);
+
   // beta9.111（TOPO 要求「按左栏打开的项目/子项目/群区分内容与范围」）：
   // 打开项目群/任务房时按 room→project 归属自动选中所属项目，右栏拓扑
   // 随房间切换作用域；此前切房间不更新 selectedProjectId → 不同项目群
@@ -1444,7 +1469,7 @@ export default function WorkbenchPage() {
           )}
           renderSettings={() => (
             <SettingsTab
-              onLoginSuccess={onLoginSuccess}
+              onLoginSuccess={handleIdentityReset}
               config={config}
               configLoadState={configLoadState}
               onRetryConfig={handleConfigRetry}

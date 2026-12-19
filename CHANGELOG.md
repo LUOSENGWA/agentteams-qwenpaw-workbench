@@ -1,3 +1,11 @@
+## 0.5.2-beta9.392（2026-12-19）：本地身份视图彻底重置 + 外部 Agent ownerHuman/delegatedTeams 适配
+
+- 身份切换：`handleIdentityReset` 在 `onLoginSuccess` 之外清掉 activeRoom、messages/messagesEnd/hasMore、selectedProject/selectedTeam、expandedProjects、roomsByProject、任务看板开合、全局搜索、pending jump 等旧账号视图状态；`onLoginSuccess` 本身也清 activeRoom/selectedRunId；导入配置成功后走同一路径（不再只 refreshConfig）。
+- 外部 Agent：创建表单新增归属人（Owner Human，默认当前 controller-auth.name，可选 L1 Human 列表）与委托团队（可选多选）；请求体带 `ownerHuman` 与 `delegatedTeams`，详情显示归属人/委托团队。后端 assistant/worker 的 ownerHuman 必填约束现可由工作台满足；ManagePage 传当前 Human 与 L1 humans 列表。
+- 英文修正：通用按钮 `tr("创建")` 英文从 `Created` 改为 `Create`。
+- 测试：tsc 0；node 294/294；默认 vitest 8/8 + account-identity-cache 1/1；a11y 13/13；i18n `DICT=4348 缺=0 重=0`；build 856 modules；QP002 mock 外部 Agent 创建请求实测 `ownerHuman=admin`、`delegatedTeams=["deepteam"]`、`role=assistant`，UI 创建成功且无 pageerror；账号切换 mock 重新验证 pending 清空/rooms 重取；QP003 `.392` version-ok。
+- 边界：任务列表 >200 分页、registry-only 项目、`/board` 第二套 Kanban、任务源一致性、META cutover/workflow DAG/traces/provenance、HITL 行内审批/审计、Model Catalog 接入、DSH 插件 enable/disable、通知 inbox 分页仍未做。
+
 ## 0.5.2-beta9.391（2026-12-19）：多账号切换状态/缓存收口 + 项目工作流面板刷新
 
 - 账号切换：Accounts “切换”成功后走 `onLoginSuccess`（清 rooms / workerTree / adminData / workflowEvents / attention / pending，再重取），不再只刷新 config 留下上个账号数据；Account API 成功切号仍清 requestCache + memory LRU。
