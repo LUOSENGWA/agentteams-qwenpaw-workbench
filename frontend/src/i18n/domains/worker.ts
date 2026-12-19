@@ -135,6 +135,16 @@ export const workerDict: Record<string, { en: string }> = {
   "将从 worker「{w}」的 DSH headless profile 移除「{s}」（pnpm remove）。操作完成后 worker 容器会重启以应用新 profile（分钟级，期间任务可能中断）。": {
     en: "Removing {s} from the DSH headless profile of worker {w} (pnpm remove). After the operation the worker container is restarted to apply the new profile (takes minutes; running tasks may be interrupted).",
   },
+  "禁用": { en: "Disable" },
+  "禁用 DSH 插件？": { en: "Disable DSH plugin?" },
+  "启用 DSH 插件？": { en: "Enable DSH plugin?" },
+  "将在 worker「{w}」的 DSH headless profile 中禁用「{s}」。操作完成后 worker 容器会重启以应用新 profile（分钟级，期间任务可能中断）。": {
+    en: "Disabling {s} in the DSH headless profile of worker {w}. After the operation the worker container is restarted to apply the new profile (takes minutes; running tasks may be interrupted).",
+  },
+  "将在 worker「{w}」的 DSH headless profile 中启用「{s}」。操作完成后 worker 容器会重启以应用新 profile（分钟级，期间任务可能中断）。": {
+    en: "Enabling {s} in the DSH headless profile of worker {w}. After the operation the worker container is restarted to apply the new profile (takes minutes; running tasks may be interrupted).",
+  },
+  "核心适配器不可禁用": { en: "Core adapter cannot be disabled" },
   "操作完成并已重启 worker（{a} {p}）": {
     en: "Operation finished and worker restarted ({a} {p})",
   },

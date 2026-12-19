@@ -1,3 +1,14 @@
+## 0.5.2-beta9.396 (2026-12-19): DSH plugin enable/disable UI
+
+- `startWorkerDshPluginOperation` now accepts `enable | disable` actions and a `plugin` field, following the Controller's `cordis.patch.yml` disable-override contract; it shares the existing operation-task polling and cache invalidation path.
+- `WorkerDshPluginsPanel`:
+  - Derives the disabled state from `patchLayer` `{id, disabled:true}` and shows an "已禁用" (disabled) tag in the status column.
+  - Adds per-row Enable/Disable buttons with confirmation; the core adapter (`agentteams-teamharness*`) cannot be disabled from the UI, but can still be enabled if it was disabled externally.
+  - Completion still refreshes the plugin inventory and entry surface through the existing task polling; no new write path.
+- Added `lib/dshPluginPatch.ts` and `tests/dsh-plugin-toggle.vitest.test.ts` (disable override detection + enable request action/plugin body).
+- Verification: tsc 0; node 299/299; default vitest 8/8; dsh-plugin-toggle 2/2; model-catalog 2/2; paging 2/2; topology 19/19; kanban 2/2; a11y 13/13; i18n `DICT=4367 missing=0 duplicate=0`; build 860 modules; QP002/QP003 `.396` hot reload.
+- Boundary: no live worker plugin was actually toggled (to avoid mutating the DSH worker under test); the active Controller image code already supports enable/disable, pending a safe-window write verification.
+
 ## 0.5.2-beta9.395 (2026-12-19): task-list >200 pagination (service/controller/connector/frontend)
 
 - Service contract (AgentTeams local branch `feat/task-list-pagination-20261219` @ `d9be4a3c1`, image `task-pagination-20261219`): task.list accepts `offset` and adds `limit`/`offset`/`has_more` additively; the default 50/max 200 and the old no-offset single-page path are unchanged; `has_more` conservatively means underlying rows remain (worker/ACL filtering happens after the query; clients advance by the effective limit).

@@ -73,6 +73,7 @@ import {
   dshFieldErrorMessage,
   dshPluginConfigValidationErrors,
 } from "../lib/dshFieldSchema.ts";
+import { dshPluginDisabled } from "../lib/dshPluginPatch.ts";
 import { enrichDshEntrySurface } from "../lib/dshSchemaSurface";
 import { dshEntryIsModelManaged } from "../lib/dshEntryCatalog";
 import {
@@ -306,8 +307,8 @@ function WorkerDshPluginsPanel({
 
   /** 统一写路径：提交 → 轮询任务 → 终态回执 → 重拉库存。 */
   const startOp = async (
-    action: "install" | "remove",
-    fields: { spec?: string; package?: string },
+    action: "install" | "remove" | "enable" | "disable",
+    fields: { spec?: string; package?: string; plugin?: string },
   ): Promise<void> => {
     setActing(true);
     setOpResult(null);
@@ -320,7 +321,7 @@ function WorkerDshPluginsPanel({
         task_id: taskId,
         worker: worker.name,
         action,
-        arg: fields.spec || fields.package || "",
+        arg: fields.spec || fields.package || fields.plugin || "",
         state: "running",
       });
       pollTask(taskId, 1);
@@ -363,6 +364,27 @@ function WorkerDshPluginsPanel({
       okButtonProps: { danger: true },
       cancelText: tr("取消"),
       onOk: () => void startOp("remove", { package: name }),
+    });
+  };
+
+  /** enable/disable = cordis.patch.yml 禁用覆盖条目（不走 pnpm）。 */
+  const confirmToggle = (
+    row: WorkerDshPluginEntry,
+    disable: boolean,
+  ): void => {
+    const name = textOf(row.name);
+    if (!name || acting) return;
+    antd.Modal.confirm({
+      title: tr(disable ? "禁用 DSH 插件？" : "启用 DSH 插件？"),
+      content: tr(
+        disable
+          ? "将在 worker「{w}」的 DSH headless profile 中禁用「{s}」。操作完成后 worker 容器会重启以应用新 profile（分钟级，期间任务可能中断）。"
+          : "将在 worker「{w}」的 DSH headless profile 中启用「{s}」。操作完成后 worker 容器会重启以应用新 profile（分钟级，期间任务可能中断）。",
+        { w: worker.name, s: name },
+      ),
+      okText: tr(disable ? "禁用" : "启用"),
+      cancelText: tr("取消"),
+      onOk: () => void startOp(disable ? "disable" : "enable", { plugin: name }),
     });
   };
 
@@ -646,7 +668,14 @@ function WorkerDshPluginsPanel({
         dataIndex: "active",
         key: "active",
         width: 78,
-        render: (v: unknown) => {
+        render: (v: unknown, row: WorkerDshPluginEntry) => {
+          if (dshPluginDisabled(textOf(row?.name), data?.patchLayer)) {
+            return (
+              <antd.Tag color="orange" style={{ marginInlineEnd: 0, fontSize: 10 }}>
+                {tr("已禁用")}
+              </antd.Tag>
+            );
+          }
           const b = typeof v === "boolean" ? v : null;
           return b == null ? (
             <span style={{ color: t.textSecondary }}>—</span>
@@ -663,13 +692,35 @@ function WorkerDshPluginsPanel({
       {
         title: tr("操作"),
         key: "actions",
-        width: 150,
+        width: 230,
         render: (_v: unknown, row: WorkerDshPluginEntry) => {
           // 核心适配器（agentteams-teamharness*）是 worker 运行契约的一部分：
           // 移除会让 worker 失去 TeamHarness adapter，禁止从 UI 卸载。
           const coreAdapter = textOf(row?.name).startsWith("agentteams-teamharness");
+          const name = textOf(row?.name);
+          const disabled = dshPluginDisabled(name, data?.patchLayer);
           return (
-          <antd.Space size={4}>
+          <antd.Space size={4} wrap>
+            {disabled ? (
+              <antd.Button
+                size="small"
+                loading={acting}
+                disabled={acting}
+                onClick={() => confirmToggle(row, false)}
+              >
+                {tr("启用")}
+              </antd.Button>
+            ) : (
+              <antd.Button
+                size="small"
+                loading={acting}
+                disabled={acting || coreAdapter}
+                title={coreAdapter ? tr("核心适配器不可禁用") : undefined}
+                onClick={() => confirmToggle(row, true)}
+              >
+                {tr("禁用")}
+              </antd.Button>
+            )}
             <antd.Button
               size="small"
               loading={cfgLoading}
@@ -694,7 +745,7 @@ function WorkerDshPluginsPanel({
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tr, t, acting],
+    [tr, t, acting, data?.patchLayer],
   );
 
   // 插件即 surface：schema 驱动的动态表单项 + 当前 JSON 文本解析出的值。
@@ -900,7 +951,7 @@ function WorkerDshPluginsPanel({
           columns={columns}
           dataSource={plugins}
           pagination={false}
-          scroll={{ x: 620 }}
+          scroll={{ x: 720 }}
         />
       ) : null}
       {schema?.available && schema.schema ? (

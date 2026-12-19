@@ -1,3 +1,14 @@
+## 0.5.2-beta9.396（2026-12-19）：DSH 插件 enable/disable UI 补齐
+
+- `startWorkerDshPluginOperation` 扩展 action `enable | disable` 与 `plugin` 字段，按 Controller 现役 `cordis.patch.yml` 禁用覆盖契约提交；仍走统一 operation task 轮询与缓存失效。
+- `WorkerDshPluginsPanel`：
+  - 依据 `patchLayer` 的 `{id, disabled:true}` 派生插件禁用态；A 列对已禁用插件显示 `已禁用` Tag。
+  - 每行新增 启用/禁用 按钮及二次确认；核心适配器（`agentteams-teamharness*`）禁止从 UI 禁用，但若已被外部禁用仍可启用。
+  - 操作结果仍由既有任务轮询刷新插件库存/entry surface，不新增写路径。
+- 新增 `lib/dshPluginPatch.ts` 与 `tests/dsh-plugin-toggle.vitest.test.ts`（helper 禁用检测 + enable 请求 action/plugin body）。
+- 验证：tsc 0；node 299/299；默认 vitest 8/8；dsh-plugin-toggle 2/2；model-catalog 2/2；paging 2/2；topology 19/19；kanban 2/2；a11y 13/13；i18n `DICT=4367 缺=0 重=0`；build 860 modules；QP002/QP003 `.396` 热更新。
+- 边界：未在 live worker 上实际执行插件启停（避免改动正在测试的 DSH worker）；Controller 现役 image 代码已含 enable/disable，待安全窗口做写入验证。
+
 ## 0.5.2-beta9.395（2026-12-19）：任务列表 >200 分页收口（service/controller/connector/前端）
 
 - 服务端契约（AgentTeams 本地分支 `feat/task-list-pagination-20261219` @ `d9be4a3c1`，镜像 `task-pagination-20261219`）：service task.list 增加 `offset`，响应 additive 增加 `limit`/`offset`/`has_more`；默认 50/上限 200 与未带 offset 的旧单页路径保持；`has_more` 保守表示底层还有行（worker/ACL 在查询后过滤，客户端按有效 limit 推进）。

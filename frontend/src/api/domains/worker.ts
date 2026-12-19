@@ -989,7 +989,7 @@ export interface WorkerDshPluginTaskView {
   task_id?: string;
   worker?: string;
   action?: string;
-  /** 用户参数（install = spec / remove = package 名）。 */
+  /** 用户参数（install = spec / remove = package 名 / enable|disable = plugin id）。 */
   arg?: string;
   state?: string;
   exitCode?: number | null;
@@ -1155,14 +1155,14 @@ export async function updateWorkerDshPluginConfig(
 }
 
 /** POST /workers/{worker}/dsh-plugins/operations（body
- * {action:"install"|"remove", spec?|package?}）→ 202 + {task_id,...}。
- * Controller 立即返回（异步执行，分钟级 pnpm 操作），短拨号超时足够。
- * 失败抛错（400 参数白名单 / 403 leader 只读 / 409 忙 /
+ * {action:"install"|"remove"|"enable"|"disable", spec?/package?/plugin?}）→
+ * 202 + {task_id,...}。Controller 立即返回（异步执行，分钟级 pnpm / patch 写），
+ * 短拨号超时足够。失败抛错（400 参数白名单 / 403 leader 只读 / 409 忙 /
  * 502 版本不支持或凭据缺失）。 */
 export async function startWorkerDshPluginOperation(
   worker: string,
-  action: "install" | "remove",
-  fields: { spec?: string; package?: string },
+  action: "install" | "remove" | "enable" | "disable",
+  fields: { spec?: string; package?: string; plugin?: string },
 ): Promise<Record<string, unknown>> {
   const r = (await requestJson(
     `/agentteams-proxy/workers/${encodeURIComponent(worker)}/dsh-plugins/operations`,
