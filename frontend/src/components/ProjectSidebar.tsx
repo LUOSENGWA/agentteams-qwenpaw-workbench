@@ -673,7 +673,7 @@ export function ProjectSidebar({
                   }}
                   style={{
                     display: "flex",
-                    alignItems: "center",
+                    alignItems: "flex-start",
                     gap: 4,
                     padding: "5px 6px",
                     borderRadius: 6,
@@ -701,6 +701,7 @@ export function ProjectSidebar({
                         color: t.textSecondary,
                         display: "inline-flex",
                         flexShrink: 0,
+                        marginTop: 3,
                       }}
                     >
                       {isOpen ? (
@@ -712,57 +713,79 @@ export function ProjectSidebar({
                   ) : (
                     <span style={{ width: 11, flexShrink: 0 }} />
                   )}
-                  {/* 长名自动换行（D-BUG-2 同类：列表卡片不截断，无空格长
-                      token 由 overflowWrap:anywhere 兜底断行）。 */}
-                  <span
+                  {/* 标题独占上行：元信息（群数/时间/状态）下移到第二行，
+                      避免长项目名与四个 flexShrink:0 的元信息争宽，被压成
+                      逐字换行。长名继续自动换行，无空格 token 由
+                      overflowWrap:anywhere 兜底断行，不截断。 */}
+                  <div
                     style={{
                       flex: 1,
                       minWidth: 0,
-                      fontSize: 13,
-                      color: t.text,
-                      fontWeight: selected ? 600 : 400,
-                      overflowWrap: "anywhere",
+                      display: "grid",
+                      gap: 2,
                     }}
-                    title={ev.title || ev.runId}
                   >
-                    {ev.title || ev.runId}
-                  </span>
-                  {(() => {
-                    const rd = roomsByProject[ev.runId];
-                    const rc = rd && Array.isArray(rd.rooms) ? rd.rooms.length : 0;
-                    // beta9.17：房间数徽标——项目行归属可感知；仅权威 /rooms
-                    // 数据已取到时显示（未取 = 不标，诚实不谎报）。
-                    return rc > 0 ? (
+                    <span
+                      style={{
+                        minWidth: 0,
+                        fontSize: 13,
+                        lineHeight: "18px",
+                        color: t.text,
+                        fontWeight: selected ? 600 : 400,
+                        overflowWrap: "anywhere",
+                      }}
+                      title={ev.title || ev.runId}
+                    >
+                      {ev.title || ev.runId}
+                    </span>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 4,
+                        flexWrap: "wrap",
+                        minWidth: 0,
+                        lineHeight: "16px",
+                      }}
+                    >
+                      {(() => {
+                        const rd = roomsByProject[ev.runId];
+                        const rc = rd && Array.isArray(rd.rooms) ? rd.rooms.length : 0;
+                        // beta9.17：房间数徽标——项目行归属可感知；仅权威 /rooms
+                        // 数据已取到时显示（未取 = 不标，诚实不谎报）。
+                        return rc > 0 ? (
+                          <span
+                            style={{
+                              fontSize: 10.5,
+                              color: t.textSecondary,
+                              flexShrink: 0,
+                            }}
+                          >
+                            {rc} {tr("群")}
+                          </span>
+                        ) : null;
+                      })()}
                       <span
                         style={{
-                          fontSize: 10.5,
+                          fontSize: 11,
                           color: t.textSecondary,
                           flexShrink: 0,
                         }}
                       >
-                        {rc} {tr("群")}
+                        {fmtTime(ev.ts)}
                       </span>
-                    ) : null;
-                  })()}
-                  <span
-                    style={{
-                      fontSize: 11,
-                      color: t.textSecondary,
-                      flexShrink: 0,
-                    }}
-                  >
-                    {fmtTime(ev.ts)}
-                  </span>
-                  <antd.Tag
-                    style={{
-                      fontSize: 10,
-                      lineHeight: "16px",
-                      marginRight: 0,
-                      flexShrink: 0,
-                    }}
-                  >
-                    {ev.status || "—"}
-                  </antd.Tag>
+                      <antd.Tag
+                        style={{
+                          fontSize: 10,
+                          lineHeight: "16px",
+                          marginRight: 0,
+                          flexShrink: 0,
+                        }}
+                      >
+                        {ev.status || "—"}
+                      </antd.Tag>
+                    </div>
+                  </div>
                   <antd.Dropdown
                     trigger={["click"]}
                     menu={{

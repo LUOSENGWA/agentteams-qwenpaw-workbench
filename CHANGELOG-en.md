@@ -1,3 +1,10 @@
+## 0.5.2-beta9.420 (2026-12-19): Project sidebar long-name squeeze
+
+- Fixes project rows in the Projects sidebar: the project name no longer shares one flex row with room count / time / status / action menu. The title gets its own line and metadata moves below; the action menu stays top-right. Long names wrap normally instead of one character per line.
+- Live QP002 (227px row): before title 93px wide / 61px tall; after 173px wide / 36px tall (2 lines), metadata below the title; consistent at 1280/1600/1800 viewports; 0 page errors.
+- Gates: tsc 0; default vitest 8/8; a11y 13/13; project-workflow 2/2; i18n `DICT=4432` missing 0/dup 0; build 880 modules.
+- Boundary: layout only; project sorting, grouping, task expansion and action menu behavior unchanged.
+
 ## 0.5.2-beta9.419 (2026-12-19): MCP deployment catalog picker
 
 - Adds reusable `McpCatalogPicker`: reads the Controller MCP catalog, filters names already present, and prefills `name/url/transport` into the edit draft; 404/403 hides it; no auto-save and no registry CRUD.
