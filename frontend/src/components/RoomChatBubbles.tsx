@@ -56,6 +56,8 @@ import {
 } from "./RoomChatShared";
 import { parseAttentionMessage } from "../pending/parse";
 import { AttentionDecisionCard } from "./AttentionDecisionCard";
+import { AssistantReminderCard } from "./AssistantReminderCard";
+import { isAssistantReminderForUser } from "../lib/assistantReminder";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -1131,6 +1133,37 @@ function MessageBody({
             </span>
           </div>
         )}
+      </div>
+    );
+  }
+  // 助理提醒（org.agentteams.assistant_reminder）：正文照渲，选项作为对
+  // 提醒原事件的回复发送；仅 recipient 匹配当前用户时可交互。
+  if (
+    !mine &&
+    msg.msgtype === "m.text" &&
+    !msg.pending &&
+    isAssistantReminderForUser(msg.assistantReminder, myUserId)
+  ) {
+    return (
+      <div style={{ display: "grid", gap: 6, width: "100%", maxWidth: 520, minWidth: 0 }}>
+        <div
+          style={{
+            fontSize: 14,
+            minWidth: 0,
+            padding: "8px 12px",
+            borderRadius: "3px 10px 10px 10px",
+            background: t.bubbleOther,
+            border: `1px solid ${t.border}`,
+          }}
+        >
+          <MdText text={msg.body || ""} formattedBody={msg.formatted_body} />
+        </div>
+        <AssistantReminderCard
+          body={msg.body || ""}
+          sender={msg.sender}
+          eventId={msg.event_id}
+          onSendAddressed={onSendAddressed}
+        />
       </div>
     );
   }

@@ -3,6 +3,7 @@
 export const chatDict: Record<string, { en: string }> = {
   // ── ──
   "收藏（{n}）": { en: "Favourites ({n})" },
+  "助理提醒": { en: "Assistant reminder" },
   "处理审批": { en: "Handle approval" },
   "无法识别该审批事件": { en: "Could not recognize this approval event" },
   "审批事件读取失败": { en: "Failed to load the approval event" },

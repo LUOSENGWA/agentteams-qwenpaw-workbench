@@ -563,10 +563,11 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
 
   const handleGlobalSearchOpenRoom = React.useCallback(
     (roomId: string, eventId: string) => {
+      setTab("projects");
       openRoom(roomId);
       setJumpToEventId(eventId);
     },
-    [openRoom],
+    [openRoom, setTab],
   );
 
   // 通知中心「去房间」：@提到你 等通知带 room_id → 切聊天 tab + 打开房间

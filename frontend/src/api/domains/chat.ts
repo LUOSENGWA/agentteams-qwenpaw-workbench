@@ -4,6 +4,11 @@ import { requestJson } from "../shared";
 import { translate } from "../../i18n";
 import { cachedRequest, invalidateTags } from "../../requestCache";
 import {
+  ASSISTANT_REMINDER_KEY,
+  parseAssistantReminder,
+  type AssistantReminderMarker,
+} from "../../lib/assistantReminder.ts";
+import {
   normalizeApprovalEvent,
   type ApprovalEventSnapshot,
 } from "../../lib/approvalEvent.ts";
@@ -92,6 +97,8 @@ export interface RoomMessage {
   execution?: AgentExecutionSignal;
   /** Matrix 工具审批请求/终态回执（content['org.agentteams.approval']）。 */
   runtimeApproval?: RuntimeApproval;
+  /** 助理提醒（content['org.agentteams.assistant_reminder']）：正文选项作为回复。 */
+  assistantReminder?: AssistantReminderMarker;
   /** 自己或他人的结构化答复（content['com.agentteams.answer']）。 */
   answerContent?: ConfirmationAnswerField;
   /** 富文本正文（content.formatted，仅 format === "org.matrix.custom.html"
@@ -927,6 +934,9 @@ export async function fetchRoomMessages(
       const runtimeApproval = redacted
         ? undefined
         : parseRuntimeApproval(content[RUNTIME_APPROVAL_KEY]);
+      const assistantReminder = redacted
+        ? undefined
+        : parseAssistantReminder(content[ASSISTANT_REMINDER_KEY]);
       const answerContent = redacted
         ? undefined
         : parseAnswerContent(content[ANSWER_CONTENT_KEY]);
@@ -969,6 +979,7 @@ export async function fetchRoomMessages(
         ...(runBlocks ? { runBlocks } : {}),
         ...(execution ? { execution } : {}),
         ...(runtimeApproval ? { runtimeApproval } : {}),
+        ...(assistantReminder ? { assistantReminder } : {}),
         ...(answerContent ? { answerContent } : {}),
         ...(editedBy
           ? {

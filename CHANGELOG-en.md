@@ -1,3 +1,11 @@
+## 0.5.2-beta9.406 (2026-12-19): assistant reminder choice card + global search navigation fix
+
+- Added `lib/assistantReminder.ts` to parse `org.agentteams.assistant_reminder` (kind/recipient/requestId/title); RoomMessage mapping now retains the marker.
+- `AssistantReminderCard`: for reminders addressed to the current user, parses choices from the body (reusing `pending/parse.parseOptions`) and sends the selected option as a normal @sender reply to the reminder root event (`m.in_reply_to`), without inventing `com.agentteams.answer`; long options show a compact label with the full text in `title`; sent state is shown.
+- Fixed global message search result clicks: `handleGlobalSearchOpenRoom` now switches to the Projects tab (previously it opened activeRoom but stayed on Home).
+- Verification: tsc 0; node 319/319; default vitest 8/8; i18n `DICT=4379 missing=0 duplicate=0`; build 869 modules. QP002 live: searching `QA fixture Task` opened the DSH Lab助 reminder with 3 choices; with the send endpoint intercepted, clicking the first choice produced a PUT body with `@dsh-lab-lead`, the option text and `m.in_reply_to` the original event `$3mt4mmo...`; UI showed submitted; 0 page errors.
+- Boundary: #395 notification ingestion/OS toast remains unimplemented; the card/read/reply path is covered; option parsing reuses workbench `parseOptions`.
+
 ## 0.5.2-beta9.405 (2026-12-19): ProjectWorkflowPanel service-row merge regression lock
 
 - Audited gapscan secondary item "ProjectWorkflowPanel service rows override workflow rows": `.391` fixed stale/refresh behavior and `.393` changed the merge base from taskDetails-only to unified `tasksForEvent` (nodes+taskDetails). Added regression tests confirming the gap is closed; no production logic change.

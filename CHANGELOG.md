@@ -1,3 +1,11 @@
+## 0.5.2-beta9.406（2026-12-19）：助理提醒选择卡 + 全局搜索跳转修复
+
+- 新增 `lib/assistantReminder.ts` 解析 `org.agentteams.assistant_reminder`（kind/recipient/requestId/title）；`RoomMessage` 映射保留 marker。
+- `AssistantReminderCard`：对 recipient 匹配当前用户的助理提醒，解析正文选项（复用 `pending/parse.parseOptions`），点击选项作为带 @sender 的普通消息回复到提醒根事件（`m.in_reply_to`），不伪造 `com.agentteams.answer`；长选项显示紧凑标签+完整 title，发送后显示已提交。
+- 修复全局消息搜索结果 `handleGlobalSearchOpenRoom` 未切到 Projects tab（点击结果只打开 activeRoom 但停在首页）的问题。
+- 验证：tsc 0；node 319/319；默认 vitest 8/8；i18n `DICT=4379 缺=0 重=0`；build 869 modules。QP002 live：搜索 `QA fixture Task` 打开 DSH Lab助手提醒，显示 3 个选项；拦截 send 端点后点击首项，PUT body 带 `@dsh-lab-lead`、选项正文与 `m.in_reply_to` 原事件 `$3mt4mmo...`，UI 显示已提交；0 pageerror。
+- 边界：#395 的助理提醒通知入队/OS toast 仍未移植；卡片只读显示与回复已覆盖；提醒编号/选项解析沿用工作台 `parseOptions`。
+
 ## 0.5.2-beta9.405（2026-12-19）：ProjectWorkflowPanel 服务行合并回归锁
 
 - 审计 gapscan 次级项“ProjectWorkflowPanel 服务行覆盖 workflow 行”：`.391` 已修 serviceRows 陈旧/刷新，`.393` 已把合并基底从仅 taskDetails 改为统一 `tasksForEvent`（nodes+taskDetails）；本轮补回归测试确认该缺口已闭合，无生产逻辑改动。
