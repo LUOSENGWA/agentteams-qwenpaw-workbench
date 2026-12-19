@@ -1,3 +1,8 @@
+## 0.5.2-beta9.431（2026-12-19）：任务返工并重放下游
+
+- Task Inspection Drawer 对已完成执行节点提供返工入口；填写返工要求与原因，复用 `/api/v1/tasks/{id}/rework`。
+- 复用服务端 TeamLeader 权限、accepted submission 校验和下游重放语义；不改 controller/service。
+
 ## 0.5.2-beta9.430（2026-12-19）：任务评审/接受 UI
 
 - Task Inspection Drawer 对 `submitted` 任务增加评审卡：读取精确 `submissionId`，填写备注后 Accept 或 Request revision。

@@ -14,6 +14,7 @@ import {
   httpErrorStatus,
   parseTaskMetaExecution,
   replanProject,
+  reworkTask,
 } from "../api";
 import ArtifactLines from "../components/ArtifactLines";
 import { RUNTIME_LABELS } from "../components/WorkerManageShared";
@@ -35,6 +36,83 @@ import { tasksForEvent } from "../lib/workflowTasks.ts";
 const host = window.QwenPaw.host;
 const React = host.React;
 const antd = host.antd;
+
+/** Rework an accepted execution step and its downstream consumers. */
+export function TaskReworkModal(props: {
+  open: boolean;
+  title: string;
+  taskId: string;
+  teamId?: string;
+  submissionId: string;
+  onClose: () => void;
+  onDone?: () => void;
+}) {
+  const tr = useT();
+  const [spec, setSpec] = React.useState("");
+  const [note, setNote] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const ok = async () => {
+    const s = spec.trim();
+    const n = note.trim();
+    if (!s || !n) return;
+    setBusy(true);
+    try {
+      await reworkTask(props.taskId, props.teamId, props.submissionId, s, n);
+      antd.message.success(tr("已提交返工"));
+      setSpec("");
+      setNote("");
+      props.onClose();
+      props.onDone?.();
+    } catch (e) {
+      antd.message.error(
+        `${tr("返工失败")}${e instanceof Error ? `：${e.message}` : ""}`,
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <antd.Modal
+      open={props.open}
+      title={`${tr("返工")} — ${props.title}`}
+      okText={tr("确认返工")}
+      cancelText={tr("返回")}
+      okButtonProps={{ disabled: !spec.trim() || !note.trim() }}
+      confirmLoading={busy}
+      onOk={() => void ok()}
+      onCancel={() => {
+        setSpec("");
+        setNote("");
+        props.onClose();
+      }}
+      width={460}
+    >
+      <div style={{ fontSize: 12, color: "#999", marginBottom: 8, lineHeight: 1.6 }}>
+        {tr("将重新打开该执行步骤及依赖它的下游；上游和并行任务的结果保留。")}
+      </div>
+      <antd.Input.TextArea
+        value={spec}
+        onChange={(e: ReactNS.ChangeEvent<HTMLTextAreaElement>) =>
+          setSpec(e.target.value)
+        }
+        aria-label={tr("返工要求（必填）")}
+        placeholder={tr("返工要求（必填）")}
+        rows={3}
+        style={{ marginBottom: 8 }}
+      />
+      <antd.Input.TextArea
+        value={note}
+        onChange={(e: ReactNS.ChangeEvent<HTMLTextAreaElement>) =>
+          setNote(e.target.value)
+        }
+        aria-label={tr("返工原因（必填，将通知团队）")}
+        placeholder={tr("返工原因（必填，将通知团队）")}
+        rows={2}
+        maxLength={200}
+      />
+    </antd.Modal>
+  );
+}
 
 /** 任务级取消 Modal（dashboard TaskDetailRow CancelTaskButton 同款语义：
  * reason 必填、非终态门控、上游 409 幂等收敛）。（P3
@@ -190,6 +268,7 @@ export function TaskInspectionDrawer(props: {
   // 本 Drawer 不再自持 preview/downloading）。
   // 任务级取消——与看板卡同一门控/同一共享 Modal。
   const [cancelOpen, setCancelOpen] = React.useState(false);
+  const [reworkOpen, setReworkOpen] = React.useState(false);
   const open = ev !== null && taskId !== null;
   const detail =
     ev && taskId
@@ -217,6 +296,11 @@ export function TaskInspectionDrawer(props: {
     detail?.task_kind === "main";
   // R13：备注入口（复用 16.113 meta 编辑器；端点 405 → metaSupported=false 隐藏）。
   const canEditMeta = canEditTaskMeta(metaSupported, !!onOpenMeta);
+  const canRework =
+    !!taskId &&
+    workflowStatusToTaskStatus(status) === "completed" &&
+    detail?.task_kind === "execution" &&
+    !!detail?.submission_id;
   // #1651（1.2.8 恢复围栏）：任务执行 / 恢复记录 = 任务 meta 的 execution 块，
   // Manager 只读面（写侧 POST /tasks/{id}/execution 要求 worker/team-leader
   // 服务账号身份——Manager 403，本面板无手动续跑动作）。按 open/taskId/team
@@ -288,7 +372,7 @@ export function TaskInspectionDrawer(props: {
               {taskId}
             </span>
             {/* #1540：任务 meta 编辑入口 + 取消——同一右对齐操作区。 */}
-            {canEditMeta || canCancel ? (
+            {canEditMeta || canCancel || canRework ? (
               <span style={{ marginLeft: "auto", display: "flex", gap: 4 }}>
                 {canEditMeta ? (
                   <antd.Button
@@ -300,6 +384,16 @@ export function TaskInspectionDrawer(props: {
                     }
                   >
                     {tr("备注")}
+                  </antd.Button>
+                ) : null}
+                {canRework ? (
+                  <antd.Button
+                    size="small"
+                    type="text"
+                    title={tr("重新打开该执行步骤及依赖它的下游")}
+                    onClick={() => setReworkOpen(true)}
+                  >
+                    {tr("返工")}
                   </antd.Button>
                 ) : null}
                 {canCancel ? (
@@ -534,6 +628,17 @@ export function TaskInspectionDrawer(props: {
           title={node ? nodeLabel(node) : taskId}
           taskId={taskId}
           onClose={() => setCancelOpen(false)}
+          onDone={props.onDone}
+        />
+      ) : null}
+      {ev && taskId && detail?.submission_id ? (
+        <TaskReworkModal
+          open={reworkOpen}
+          title={node ? nodeLabel(node) : taskId}
+          taskId={taskId}
+          teamId={ev.team_id}
+          submissionId={detail.submission_id}
+          onClose={() => setReworkOpen(false)}
           onDone={props.onDone}
         />
       ) : null}

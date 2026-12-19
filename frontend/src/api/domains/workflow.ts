@@ -1182,6 +1182,29 @@ export async function cancelTask(
   return r;
 }
 
+
+/** Reopen an accepted execution step and its consumers; the server keeps
+ * step identities and fences prior execution IDs. Requires Team Leader authz. */
+export async function reworkTask(
+  taskId: string,
+  teamId: string | undefined,
+  submissionId: string,
+  spec: string,
+  note: string,
+): Promise<Record<string, unknown>> {
+  const team = teamId ? `?team=${encodeURIComponent(teamId)}` : "";
+  const r = (await requestJson(
+    `/agentteams-proxy/controller/api/v1/tasks/${encodeURIComponent(taskId)}/rework${team}`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ submissionId, spec, note }),
+    },
+  )) as Record<string, unknown>;
+  invalidateTags(["workflow", "projects"]);
+  return r;
+}
+
 /** 项目级完成（接按钮）：空 body；
  * 已 completed 或有非终态任务（planned/assigned/in_progress/submitted）→ 409。
  * 完成后 Controller 通知团队「✅ 项目 X 已完成」。 */

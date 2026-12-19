@@ -1,3 +1,8 @@
+## 0.5.2-beta9.431 (2026-12-19): rework and downstream replay
+
+- The Task Inspection Drawer now exposes rework for completed execution tasks, capturing requirements and a reason and reusing `/api/v1/tasks/{id}/rework`.
+- Team Leader authz, accepted-submission checks, and downstream replay remain server-authoritative; no controller/service changes.
+
 ## 0.5.2-beta9.430 (2026-12-19): task review/accept UI
 
 - Task Inspection Drawer shows a review card for submitted tasks, binds the exact submissionId, and lets a reviewer Accept or Request revision with a note.

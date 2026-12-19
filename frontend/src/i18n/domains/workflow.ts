@@ -886,4 +886,15 @@ export const workflowDict: Record<string, { en: string }> = {
   "已退回修改": { en: "Revision requested" },
   "提交摘要": { en: "Submission summary" },
 
+  "返工": { en: "Rework" },
+  "返工要求（必填）": { en: "Rework requirements (required)" },
+  "返工原因（必填，将通知团队）": { en: "Rework reason (required; notifies the team)" },
+  "确认返工": { en: "Confirm rework" },
+  "已提交返工": { en: "Rework submitted" },
+  "返工失败": { en: "Rework failed" },
+  "将重新打开该执行步骤及依赖它的下游；上游和并行任务的结果保留。": {
+    en: "This will reopen the execution step and its dependent downstream steps; upstream and parallel results are preserved.",
+  },
+  "重新打开该执行步骤及依赖它的下游": { en: "Reopen this execution step and its downstream dependents" },
+
 };
