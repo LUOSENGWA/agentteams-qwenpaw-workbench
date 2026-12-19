@@ -1,3 +1,13 @@
+## 0.5.2-beta9.390（2026-12-19）：统一审批源与 @我 房间级待办——legacy /room-approvals 进池、同 event 去重、通知中心 SSE 绕缓存
+
+- 审批源收口：`/room-approvals`（Worker Tool Guard 文本审批）现在 bootstrap 并 30s 对账进入统一 pending；`approval_request` SSE 立即 upsert，`approval_resolved` 带 `event_id` 精确 resolve。runtime 结构化审批与 legacy 文本审批按同一 Matrix event 去重（runtime 为规范源）；runtime 终态同时封掉 legacy companion id，防止滞后列表复活旧待办。
+- 顶栏口径：QP002 从 `0 approvals` / 首页 `Pending Approvals 1` 变为顶栏 `1 approvals`、pending 列表实际 1 条 approval；`/room-approvals` 列表被截断（`count > 返回页`）时不做缺失移除，完整页才清 legacy 影子（用 remove 而非永久 expire）。
+- @我 收口：pending mention 改为按 `rooms.unread_highlight` 全局生成、一房一条（包含未打开房间），移除 RoomChatCore 按活动房间逐消息写入；QP002 顶栏 `4 rooms @you` + 1 approval = `Pending (5)`，列表显示 4 条 @你 + 1 条审批，与顶栏一致。
+- 通知中心刷新：SSE / 手动刷新 / tab 激活统一先失效 `inbox` + `room-approvals` 缓存再加载；inbox 30s、mentions 30s、approvals 15s 缓存不再吞掉事件驱动刷新。
+- Connector：`approval_request` SSE 增 `event_id`；`approval_resolved` 增被移除项的 `event_id`（空项为空串），保持旧字段；新增 4 条测试。connector 全量 **1056 passed**。
+- 测试：tsc 0；node **294/294**（新增 legacy approval / event 去重 / room mention 用例）；默认 vitest 8/8；a11y 13/13；i18n `DICT=4342 缺=0 重=0`；vite build **856 modules**；QP002 Playwright：Pending(5) 列表与顶栏一致、mock `approval_request`→`approval_resolved` 精确清除、runtime/legacy 同 event 去重；QP003 .390 页面 0 pageerror。
+- 边界：账号切换/登录缓存、ProjectWorkflowPanel 本地 serviceRows 陈旧、registry-only 项目主内容、`/board` 第二套 Kanban、Board/项目头/侧栏/拓扑任务源不一致、task List >200 分页、META cutover/workflow DAG/traces/provenance，以及热重载首屏竞态仍未修。
+
 ## 0.5.2-beta9.389（2026-12-19）：任务/待处理数据流补齐——50 条静默截断、L2 attention 枚举与局部失败误删
 
 - 任务枚举截断根治：`projects-workflow` 与 `/attention` 的 task/v1 列表调用显式带 `limit=200`（service `List` 默认 50 / 上限 200）；前端项目任务回落同样显式带 `limit=200`。QP002 全局任务从 **50** 变为 **123**，任务看板 `123/123`；此前 123 里有 43 条 main 任务在页面不可见。

@@ -21,8 +21,9 @@ export interface PendingTally {
 
 /**
  * 输入 store 原始 items + resolutions + 调用方现算的 @我 房间数，
- * 输出分项与总数。mention 项本身不进 items 计数（房间级，不进列表），
- * 由调用方从 rooms 的 unread_highlight 算出 mentionRoomCount 传入。
+ * 输出分项与总数。mention 列表项由房间级 reconcile 生成（同一房间
+ * 集合，一房一条）；分项计数仍以 rooms.unread_highlight 的
+ * mentionRoomCount 为准，避免旧 per-message 提及把数字放大。
  */
 export function selectPendingTally(
   items: PendingItem[],

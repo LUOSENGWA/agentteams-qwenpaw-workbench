@@ -769,6 +769,7 @@ async def _notify_approval(
     payload = {
         "type": "approval_request",
         "room_id": room_id,
+        "event_id": str(event_id or ""),
         "sender": sender,
         "body": f"{local}：{(body or '').strip().replace(chr(10), ' ')[:100]}",
         "kind": kind,
@@ -832,7 +833,16 @@ async def _resolve_approval(
                 break
     if removed is not None:
         _approval_eids.pop(str(removed.get("event_id") or ""), None)
-    await _broadcast({"type": "approval_resolved", "room_id": room_id})
+    removed_event_id = (
+        str(removed.get("event_id") or "") if removed is not None else ""
+    )
+    await _broadcast(
+        {
+            "type": "approval_resolved",
+            "room_id": room_id,
+            "event_id": removed_event_id,
+        }
+    )
     # 房间侧决议传导宿主桥（<2.1 宿主 bridge=None → 静默 no-op）。
     try:
         from . import host_bridge

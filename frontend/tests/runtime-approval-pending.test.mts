@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { legacyApprovalPendingId } from "../src/pending/approvalIds.ts";
 import {
   applyRuntimeApprovalEvent,
   runtimeApprovalPendingId,
@@ -155,11 +156,14 @@ test("applyRuntimeApprovalEvent upserts pending, notifies once, and resolves ter
     1000,
   );
   assert.equal(notified.length, 1);
-  assert.equal(resolutions.length, 1);
+  assert.equal(resolutions.length, 2);
   assert.equal(resolutions[0].status, "answered");
   assert.equal(resolutions[0].answer, "rejected");
   assert.equal(
     resolutions[0].id,
     (upserts[0] as { id: string }).id,
   );
+  assert.equal(resolutions[1].id, legacyApprovalPendingId("!room:hs", "$event-2"));
+  assert.equal(resolutions[1].status, "answered");
+  assert.equal(resolutions[1].answer, "rejected");
 });

@@ -29,6 +29,7 @@ import { useT } from "../i18n";
 import { useTabActive } from "../tabActivity";
 import { usePoller } from "../usePoller";
 import { useForceReload } from "../lib/useForceReload";
+import { invalidateTags } from "../requestCache";
 import { formatChatTime, humanizeInboxBody, sevColor } from "../util";
 
 const host = window.QwenPaw.host;
@@ -196,9 +197,13 @@ function NotificationCenter(props: {
     void loadApprovals();
   }, [unreadOnly, onUnreadCount, loadMentions, loadApprovals]);
 
-  // 手动刷新必穿透 30s inbox 缓存（["inbox"]）——统一走 useForceReload
-  //（loading 状态仅初始 true、刷新从不置位，本 hook 的 loading 接管按钮）。
-  const { reload, loading: reloadLoading } = useForceReload(load, ["inbox"]);
+  // 手动刷新必穿透 inbox / room-mentions / room-approvals 缓存——统一走
+  // useForceReload（loading 状态仅初始 true、刷新从不置位，本 hook 的
+  // loading 接管按钮）。
+  const { reload, loading: reloadLoading } = useForceReload(load, [
+    "inbox",
+    "room-approvals",
+  ]);
 
   // 30s 轮询（含未读计数 → tab badge）。
   // 旧定时器 → usePoller（30s）。任务书条件写作
@@ -222,6 +227,13 @@ function NotificationCenter(props: {
   const tickRef = React.useRef(refreshTick);
   const loadRef2 = React.useRef(load);
   loadRef2.current = load;
+  // SSE 是事件驱动主路：必须先失效相关缓存再 load，否则 inbox 30s /
+  // approvals 15s / mentions 30s 缓存会把“立即刷新”吞掉。tab 激活的
+  // pending 补刷走同一函数，避免两条路径一快一慢。
+  const refreshNow = React.useCallback(() => {
+    invalidateTags(["inbox", "room-approvals"]);
+    return loadRef2.current();
+  }, []);
   const activeRef = React.useRef(inboxActive);
   activeRef.current = inboxActive;
   const pendingTick = React.useRef(false);
@@ -235,10 +247,10 @@ function NotificationCenter(props: {
       sseDebounce.current = null;
       if (pendingTick.current && activeRef.current) {
         pendingTick.current = false;
-        void loadRef2.current();
+        void refreshNow();
       }
     }, 500);
-  }, [refreshTick, load]);
+  }, [refreshTick, refreshNow]);
   // tab 激活/回前台：pending 立即补刷（不等 500ms 窗尾）。
   React.useEffect(() => {
     if (!inboxActive || !pendingTick.current) return;
@@ -247,8 +259,8 @@ function NotificationCenter(props: {
       sseDebounce.current = null;
     }
     pendingTick.current = false;
-    void load();
-  }, [inboxActive, load]);
+    void refreshNow();
+  }, [inboxActive, refreshNow]);
   // 卸载清窗。
   React.useEffect(
     () => () => {

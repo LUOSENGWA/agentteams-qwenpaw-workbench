@@ -18,6 +18,7 @@ import {
   fetchAuthStatus,
   fetchControllerAuth,
   fetchAttention,
+  fetchRoomApprovalsPage,
   probeControllerCapabilities,
   resolveAttentionRoom,
   type AdminData,
@@ -38,6 +39,8 @@ import { usePoller } from "./usePoller";
 import { sameSnapshot, useCachedPolling } from "./hooks/useCachedPolling";
 import { usePendingStore } from "./pending/store";
 import { attentionPendingKind, detectMultiSelect } from "./pending/parse";
+import { LEGACY_APPROVAL_ID_PREFIX } from "./pending/approvalIds";
+import { legacyApprovalPendingItem } from "./pending/legacyApproval";
 import type { PendingItem } from "./pending/types";
 import {
   mergeControllerCapabilityProbe,
@@ -98,6 +101,49 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
   const pending = usePendingStore();
   const pendingRef = React.useRef(pending);
   pendingRef.current = pending;
+
+  // 统一待处理池的审批源补齐：/room-approvals 是 Worker Tool Guard 的
+  // 真实队列（runtime 结构化事件与 legacy 文本审批都可能出现）。runtime
+  // pending 由 room_message SSE/活动房间精确维护；这里负责 bootstrap 和
+  // 30s 对账，所有审批共用同一 event 级 id（store 内做 runtime 优先去重）。
+  const syncLegacyApprovals = React.useCallback(async () => {
+    if (!configRef.current?.matrix?.access_token) return;
+    try {
+      // force: 该列表承担“移除已解决 legacy 影子”的职责，不能拿更早的
+      // 15s 缓存页反推；后端 buffer 是实时读的，强制回源最安全。
+      const page = await fetchRoomApprovalsPage(30, true);
+      const store = pendingRef.current;
+      const live = page.approvals
+        .map((a) => legacyApprovalPendingItem(a))
+        .filter((x): x is PendingItem => x !== null);
+      store.upsertMany(live);
+      // 截断页不能反推“消失”；只有完整页才移除 legacy 影子。用 remove
+      // 而非 expire：上游短暂缺失后再次出现时仍可重新进入待办。
+      if (page.count <= page.approvals.length) {
+        const liveIds = new Set(live.map((x) => x.id));
+        const gone = store.items
+          .filter(
+            (it) =>
+              it.id.startsWith(LEGACY_APPROVAL_ID_PREFIX) &&
+              !liveIds.has(it.id),
+          )
+          .map((it) => it.id);
+        if (gone.length > 0) store.removeMany(gone);
+      }
+    } catch {
+      /* 未登录 / 临时失败：保留现有待办，下一轮再对账 */
+    }
+  }, []);
+  const hasMatrixAuth = Boolean(config?.matrix?.access_token);
+  React.useEffect(() => {
+    if (!hasMatrixAuth) return;
+    void syncLegacyApprovals();
+  }, [hasMatrixAuth, syncLegacyApprovals]);
+  usePoller({
+    fn: () => syncLegacyApprovals(),
+    intervalMs: 30000,
+    active: hasMatrixAuth,
+  });
 
  const dismissMatrixNone = React.useCallback(() => {
     setMatrixNoneDismissed(true);

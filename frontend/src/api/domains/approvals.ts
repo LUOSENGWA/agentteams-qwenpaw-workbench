@@ -124,15 +124,20 @@ export interface RoomApproval {
   deny_cmd: string;
 }
 
+export interface RoomApprovalPage {
+  approvals: RoomApproval[];
+  count: number;
+}
+
 /** 房间审批队列（/room-approvals）。
  * 15s 读缓存 + 在飞去重：首页/通知面板/聊天页三组件多触发源合流——
  * 任一 15s 窗内已取过即零拨号，同刻并发共享同一 Promise。
  * force=true 绕过缓存（审批动作后由 sendApprovalCommand 统一失效
  * "room-approvals" 标签，无需调用方逐个 force）。 */
-export async function fetchRoomApprovals(
+async function loadRoomApprovalsPage(
   limit = 30,
   force = false,
-): Promise<RoomApproval[]> {
+): Promise<RoomApprovalPage> {
   return cachedRequest(
     `room-approvals:${limit}`,
     15000,
@@ -146,8 +151,28 @@ export async function fetchRoomApprovals(
       // 真实取数（缓存未命中/loader 执行）→ 发布共享计数：侧栏徽标
       // 等被动订阅者零拨号跟随（见 approvalsStore 模块头注释）。
       publishApprovalCount(list.length);
-      return list;
+      const total = Number(raw.count);
+      return {
+        approvals: list,
+        count: Number.isFinite(total) && total >= 0 ? total : list.length,
+      };
     },
     { force, tags: ["room-approvals"] },
   );
+}
+
+export async function fetchRoomApprovals(
+  limit = 30,
+  force = false,
+): Promise<RoomApproval[]> {
+  return (await loadRoomApprovalsPage(limit, force)).approvals;
+}
+
+/** 统一 pending 同步需要知道 /room-approvals 是否被截断（count > 列表），
+ * 截断时不拿短列表去移除已有待办。 */
+export async function fetchRoomApprovalsPage(
+  limit = 30,
+  force = false,
+): Promise<RoomApprovalPage> {
+  return loadRoomApprovalsPage(limit, force);
 }

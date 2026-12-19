@@ -1,4 +1,8 @@
 import type { RuntimeApproval } from "../lib/runtimeHitl";
+import {
+  RUNTIME_APPROVAL_ID_PREFIX,
+  legacyApprovalPendingId,
+} from "./approvalIds.ts";
 import type { PendingItem } from "./types";
 
 export type RuntimeApprovalResolution = {
@@ -26,8 +30,7 @@ export function runtimeApprovalPendingId(
   sender: string,
   approval: RuntimeApproval,
 ): string {
-  return [
-    "runtime",
+  return RUNTIME_APPROVAL_ID_PREFIX + [
     idPart(roomId),
     idPart(sender),
     idPart(approval.request_id),
@@ -124,9 +127,14 @@ export function applyRuntimeApprovalEvent(
   }
   const resolution = runtimeApprovalResolution(roomId, sender, approval, now);
   if (resolution) {
-    sink.resolve(resolution.id, {
+    const input = {
       status: resolution.status,
       ...(resolution.answer ? { answer: resolution.answer } : {}),
-    });
+    };
+    sink.resolve(resolution.id, input);
+    // Legacy 文本审批与 structured runtime approval 可指向同一 Matrix event；
+    // runtime 终态时顺手封掉 legacy companion id，避免 /room-approvals 的
+    // 滞后列表把同一请求重新放回待办池。
+    if (eventId) sink.resolve(legacyApprovalPendingId(roomId, eventId), input);
   }
 }

@@ -23,6 +23,11 @@ import { usePendingStore } from "./pending/store";
 import { attentionPendingKind, parseAttentionMessage } from "./pending/parse";
 import { notifyPending } from "./pending/notify";
 import { applyRuntimeApprovalEvent } from "./pending/runtimeApproval";
+import {
+  RUNTIME_APPROVAL_ID_PREFIX,
+  legacyApprovalPendingId,
+} from "./pending/approvalIds";
+import { legacyApprovalPendingItem } from "./pending/legacyApproval";
 import type { PendingItem } from "./pending/types";
 
 const host = window.QwenPaw.host;
@@ -408,15 +413,62 @@ export function useWorkbenchEvents(ctx: WorkbenchPageEventsCtx) {
                 // 任务状态变化 → 刷新工作流三视图 + 通知中心。
                 void refreshWorkflow(true, true);
                 setNotifyTick((t) => t + 1);
-              } else if (
-                // 新邀请 / 审批请求 / 审批解决 → 通知中心立即
-                // 更新（IM 式）。邀请=members 变化仍走全量（邀请区数据源=
-                // /teams/sync）；审批不产房间元数据变化（13.21 起不再全量）。
-                data.type === "invite" ||
-                data.type === "approval_request" ||
-                data.type === "approval_resolved"
-              ) {
-                if (data.type === "invite") void refreshRooms();
+              } else if (data.type === "approval_request") {
+                const ap = data as {
+                  room_id?: string;
+                  event_id?: string;
+                  sender?: string;
+                  body?: string;
+                  ts?: number;
+                };
+                const item = legacyApprovalPendingItem({
+                  room_id: ap.room_id,
+                  event_id: ap.event_id,
+                  sender: ap.sender,
+                  body: ap.body,
+                  ts: ap.ts,
+                });
+                if (item) {
+                  const store = pendingRef.current;
+                  const runtimeDup = store.items.some(
+                    (it) =>
+                      it.kind === "approval" &&
+                      it.id.startsWith(RUNTIME_APPROVAL_ID_PREFIX) &&
+                      it.roomId === item.roomId &&
+                      it.eventId === item.eventId,
+                  );
+                  if (!runtimeDup) {
+                    const existed = store.items.some((it) => it.id === item.id);
+                    store.upsert(item);
+                    if (!existed) notifyPending(item);
+                  }
+                }
+                setNotifyTick((t) => t + 1);
+              } else if (data.type === "approval_resolved") {
+                const ap = data as { room_id?: string; event_id?: string };
+                const rid = String(ap.room_id || "");
+                const eid = String(ap.event_id || "");
+                if (rid && eid) {
+                  const store = pendingRef.current;
+                  const ids = new Set(
+                    store.items
+                      .filter(
+                        (it) =>
+                          it.kind === "approval" &&
+                          it.roomId === rid &&
+                          it.eventId === eid,
+                      )
+                      .map((it) => it.id),
+                  );
+                  ids.add(legacyApprovalPendingId(rid, eid));
+                  for (const id of ids) {
+                    store.resolve(id, { status: "answered", actor: "room" });
+                  }
+                }
+                setNotifyTick((t) => t + 1);
+              } else if (data.type === "invite") {
+                // 邀请=members 变化仍走全量（邀请区数据源=/teams/sync）。
+                void refreshRooms();
                 setNotifyTick((t) => t + 1);
               } else if (data.type === "room_list_update") {
                 // watcher 每轮 /sync

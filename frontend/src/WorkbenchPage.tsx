@@ -92,6 +92,8 @@ import {
   usePendingStore,
 } from "./pending/store";
 import { selectPendingTally } from "./pending/tally";
+import { mentionRoomPendingItem } from "./pending/mentionRoom.ts";
+import type { PendingItem } from "./pending/types.ts";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -544,19 +546,24 @@ export default function WorkbenchPage() {
       selectPendingTally(pending.items, pending.resolutions, mentionRoomCount),
     [pending.items, pending.resolutions, mentionRoomCount],
   );
-  // @我 清零：mention 项所属房间 unread_highlight→0（用户已读）→
-  // expire。rooms 未加载完不跑（首帧 rooms=[] 会把历史 mention 项
-  // 全灭——房间状态未知时不动）。
+  // @我 列表按房间级统一生成（一房一条，未打开房间也覆盖）；未读清零
+  // 或 last_ts 换代后旧 id 全部 expire。rooms 未加载完不跑（首帧
+  // rooms=[] 会把历史 mention 项全灭——房间状态未知时不动）。
   React.useEffect(() => {
     if (rooms.length === 0) return;
-    const unread = new Map<string, number>();
-    for (const r of rooms) unread.set(r.room_id, r.unread_highlight || 0);
-    const ids: string[] = [];
-    for (const it of pending.items) {
-      if (it.kind !== "mention" || !it.roomId) continue;
-      if ((unread.get(it.roomId) || 0) === 0) ids.push(it.id);
+    const desired = new Map<string, PendingItem>();
+    for (const r of rooms) {
+      const item = mentionRoomPendingItem(r);
+      if (item) desired.set(item.id, item);
     }
-    if (ids.length > 0) pending.expire(ids);
+    const missing = [...desired.values()].filter(
+      (item) => !pending.items.some((it) => it.id === item.id),
+    );
+    const stale = pending.items
+      .filter((it) => it.kind === "mention" && !desired.has(it.id))
+      .map((it) => it.id);
+    if (missing.length > 0) pending.upsertMany(missing);
+    if (stale.length > 0) pending.expire(stale);
   }, [rooms, pending]);
   React.useEffect(
     () =>

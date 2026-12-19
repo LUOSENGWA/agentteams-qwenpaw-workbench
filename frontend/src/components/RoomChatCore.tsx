@@ -1056,20 +1056,9 @@ export function useRoomChatCore(props: RoomChatProps) {
         }
         continue;
       }
-      if (myId && m.sender !== myId && (m.mentions || []).includes(myId)) {
-        const pitem: PendingItem = {
-          id: `${roomId}:${m.event_id}:mention`,
-          source: "room_message",
-          kind: "mention",
-          roomId,
-          eventId: m.event_id,
-          sender: m.sender || undefined,
-          createdAt: m.origin_server_ts || Date.now(),
-          raw: (m.body || "").slice(0, 500),
-        };
-        store.upsert(pitem);
-        notifyPending(pitem);
-      }
+      // @我 的全局待办由 WorkbenchPage 按未读房间统一生成（一房一条）；
+      // 这里不再按活动房间的时间线逐消息写入，否则未打开房间会缺项、
+      // 打开后又会多行，与顶栏“rooms @you”口径不一致。
     }
   }, [messages, room?.room_id, user_id]);
 
