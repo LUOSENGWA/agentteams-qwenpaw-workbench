@@ -1,3 +1,11 @@
+## 0.5.2-beta9.421 (2026-12-19): Media captions and video cover/actions (Dashboard #403/#404)
+
+- Render the reply body as a Markdown caption before images, videos and file cards when `content.filename` exists and differs from `body`; keep image lightbox/zoom and file preview/download, and make the image lightbox trigger a keyboard-focusable button.
+- Video: show `info.thumbnail_url` (mxc) or the first frame as the cover with duration, reveal native controls only after playback starts, show the filename on hover/keyboard focus, and keep size/type details plus download in the top-right "File actions" menu. The workbench chat has no existing personal/team save action, so no save entry was added.
+- Map `RoomMessage.thumbnail_url`, add `formatMediaDuration`, and add media caption/cover/mapping tests.
+- Gates: tsc 0; default vitest 9/9 files; chat-render2 24/24; chat-messages-shape 3/3; media-gallery 21/21; node --test 332/332; a11y 13/13; i18n `DICT=4434` missing 0/dup 0; build 880 modules. Local temporary harness Playwright functional assertions 18/18 (the console assertion only saw pre-existing icon property warnings and harness stub 404s). QP002 live was not run.
+- Boundary: send/steer/approval/Markdown/lightbox implementations unchanged; Dashboard's Matrix Range proxy (workbench media uses blob object URLs) and cross-event attachment assembly were not ported; state and plan docs untouched.
+
 ## 0.5.2-beta9.420 (2026-12-19): Project sidebar long-name squeeze
 
 - Fixes project rows in the Projects sidebar: the project name no longer shares one flex row with room count / time / status / action menu. The title gets its own line and metadata moves below; the action menu stays top-right. Long names wrap normally instead of one character per line.

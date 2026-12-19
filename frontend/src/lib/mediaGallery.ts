@@ -133,6 +133,15 @@ export function clampPan(
 
 export type MediaKind = "image" | "video" | "audio" | "file";
 
+/** 视频封面时长标签：秒 → m:ss（非有限/非正值归零）。 */
+export function formatMediaDuration(seconds?: number): string {
+  const safe =
+    typeof seconds === "number" && Number.isFinite(seconds) && seconds > 0
+      ? Math.round(seconds)
+      : 0;
+  return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`;
+}
+
 const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "gif", "svg", "webp", "bmp", "avif"]);
 const VIDEO_EXT = new Set(["mp4", "webm", "mov", "m4v", "ogv", "mkv"]);
 const AUDIO_EXT = new Set(["mp3", "wav", "ogg", "m4a", "aac", "flac", "opus"]);

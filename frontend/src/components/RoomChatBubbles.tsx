@@ -28,13 +28,18 @@ import {
   ClipIcon,
   PictureIcon,
   PlayIcon,
+  DownloadIcon,
   WrenchIcon,
   ShieldIcon,
   DocIcon,
   MessageIcon,
   WarnIcon,
 } from "./icons";
-import { mediaKindOf, type MediaKind } from "../lib/mediaGallery";
+import {
+  formatMediaDuration,
+  mediaKindOf,
+  type MediaKind,
+} from "../lib/mediaGallery";
 import WorkerSessionDot from "./WorkerSessionDot";
 import { type WorkerSessionState } from "../workerSessionState";
 import { WbTooltip } from "./WbTooltip";
@@ -724,9 +729,96 @@ function DeliverableBar({
   );
 }
 
+/** Matrix 媒体事件的 body 通常就是文件名；只有同时带独立 filename 且
+ * body 不是它时，才把 body 当回复 caption 显示在附件前。 */
+function mediaCaptionText(msg: RoomMessage): string {
+  const filename = (msg.filename || "").trim();
+  const body = msg.body || "";
+  if (!filename || !body.trim() || body.trim() === filename) return "";
+  return body;
+}
+
+function MessageMediaCaption({ msg }: { msg: RoomMessage }) {
+  const caption = mediaCaptionText(msg);
+  if (!caption) return null;
+  return (
+    <div style={{ minWidth: 0, maxWidth: "100%", lineHeight: 1.55 }}>
+      <MdText text={caption} formattedBody={msg.formatted_body} />
+    </div>
+  );
+}
+
+function MenuDownloadAction({
+  apiPath,
+  url,
+  name,
+}: {
+  apiPath?: string;
+  url?: string;
+  name: string;
+}) {
+  const tr = useT();
+  const itemStyle = {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+    width: "100%",
+    minHeight: 32,
+    padding: "4px 8px",
+    border: "none",
+    borderRadius: 6,
+    background: "transparent",
+    color: "inherit",
+    fontFamily: "inherit",
+    fontSize: 13,
+    textAlign: "left",
+    textDecoration: "none",
+    cursor: "pointer",
+  } as const;
+  if (apiPath) {
+    return (
+      <button
+        type="button"
+        role="menuitem"
+        style={itemStyle}
+        onClick={(event) => {
+          event.stopPropagation();
+          const menu = event.currentTarget.closest("details");
+          if (menu) menu.open = false;
+          void (async () => {
+            const ok = await downloadViaHost(apiPath, name);
+            if (!ok) antd.message.error(tr("下载失败，请稍后重试"));
+          })();
+        }}
+      >
+        <DownloadIcon size={14} />
+        {tr("下载")}
+      </button>
+    );
+  }
+  if (!url) return null;
+  return (
+    <a
+      role="menuitem"
+      href={url}
+      download={name}
+      style={itemStyle}
+      onClick={(event) => {
+        event.stopPropagation();
+        const menu = event.currentTarget.closest("details");
+        if (menu) menu.open = false;
+      }}
+    >
+      <DownloadIcon size={14} />
+      {tr("下载")}
+    </a>
+  );
+}
+
 /** 视频/音频消息内播放器（m.video/m.audio 及音视频类 m.file）：
- * 原生 controls、深色底、不自动播放（autoplay 在聊天流里会连环抢音）。
- * src 是媒体代理 blob objectURL（裸 mxc 地址播放器带不了鉴权头）。 */
+ * 不自动播放（autoplay 在聊天流里会连环抢音）。视频先显示封面/时长，
+ * 开始播放后才露出原生 controls；文件名在 hover/keyboard focus 时显示，
+ * 下载放进「文件操作」菜单。src 是媒体代理 blob objectURL。 */
 function MediaPlaybackCard({
   kind,
   src,
@@ -734,6 +826,7 @@ function MediaPlaybackCard({
   metaLine,
   apiPath,
   url,
+  thumbnail,
 }: {
   kind: "video" | "audio";
   src: string;
@@ -741,29 +834,131 @@ function MediaPlaybackCard({
   metaLine: string;
   apiPath?: string;
   url?: string;
+  /** Matrix content.info.thumbnail_url（mxc://）。 */
+  thumbnail?: string;
 }) {
   const t = useThemeColors();
   const tr = useT();
-  return (
-    <div style={{ display: "grid", gap: 6, width: "100%", maxWidth: 320 }}>
-      <div
-        style={{
-          background: "#111",
-          borderRadius: 10,
-          display: "grid",
-          placeItems: "center",
-          padding: kind === "audio" ? 8 : 0,
-          minHeight: kind === "audio" ? 56 : undefined,
-          overflow: "hidden",
-        }}
-      >
-        {kind === "video" ? (
-          <video
+  const videoRef = React.useRef<HTMLVideoElement | null>(null);
+  const [playing, setPlaying] = React.useState(false);
+  const [duration, setDuration] = React.useState<number | null>(null);
+  const [hovered, setHovered] = React.useState(false);
+  const [focused, setFocused] = React.useState(false);
+  const thumbnailTarget = React.useMemo(
+    () => (thumbnail ? resolveFileTarget(thumbnail) : { url: "" }),
+    [thumbnail],
+  );
+  const poster = useMediaObjectUrl(
+    thumbnailTarget.apiPath,
+    thumbnailTarget.url,
+  );
+
+  React.useEffect(() => {
+    setPlaying(false);
+    setDuration(null);
+  }, [src]);
+
+  if (kind === "audio") {
+    return (
+      <div style={{ display: "grid", gap: 6, width: "100%", maxWidth: 320 }}>
+        <div
+          style={{
+            background: "#111",
+            borderRadius: 10,
+            display: "grid",
+            placeItems: "center",
+            padding: 8,
+            minHeight: 56,
+            overflow: "hidden",
+          }}
+        >
+          <audio
             src={src}
             controls
             preload="metadata"
+            aria-label={name}
+            style={{ display: "block", width: "100%", maxWidth: 320 }}
+          />
+        </div>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            fontSize: 12,
+            color: t.textSecondary,
+            minWidth: 0,
+          }}
+        >
+          <PlayIcon size={12} style={{ flexShrink: 0 }} />
+          <span
+            style={{
+              flex: 1,
+              minWidth: 0,
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
+            title={name}
+          >
+            {name}
+          </span>
+          {metaLine ? <span style={{ flexShrink: 0 }}>{metaLine}</span> : null}
+        </div>
+        <div style={{ display: "flex", justifyContent: "flex-end" }}>
+          <DownloadAction
+            apiPath={apiPath}
+            url={url}
+            name={name}
+            label={tr("下载")}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  const showName = hovered || focused;
+  const durationLabel =
+    duration == null ? null : formatMediaDuration(duration);
+  const videoSrc = !src
+    ? ""
+    : src.includes("#")
+      ? src
+      : `${src}#t=0.001`;
+
+  return (
+    <div
+      style={{ display: "grid", gap: 6, width: "100%", maxWidth: 320 }}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        const next = event.relatedTarget as Node | null;
+        if (!event.currentTarget.contains(next)) setFocused(false);
+      }}
+    >
+      <div style={{ position: "relative", width: "100%" }}>
+        <div
+          style={{
+            position: "relative",
+            background: "#111",
+            borderRadius: 10,
+            overflow: "hidden",
+          }}
+        >
+          <video
+            ref={videoRef}
+            src={videoSrc}
+            poster={poster || undefined}
+            controls={playing}
+            preload="metadata"
             playsInline
             aria-label={name}
+            onLoadedMetadata={(event) => {
+              const value = event.currentTarget.duration;
+              if (Number.isFinite(value) && value > 0) setDuration(value);
+            }}
+            onPlay={() => setPlaying(true)}
             style={{
               display: "block",
               width: "100%",
@@ -772,43 +967,152 @@ function MediaPlaybackCard({
               background: "#111",
             }}
           />
-        ) : (
-          <audio
-            src={src}
-            controls
-            preload="metadata"
-            aria-label={name}
-            style={{ display: "block", width: "100%", maxWidth: 320 }}
-          />
-        )}
-      </div>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 6,
-          fontSize: 12,
-          color: t.textSecondary,
-          minWidth: 0,
-        }}
-      >
-        <PlayIcon size={12} style={{ flexShrink: 0 }} />
-        <span
-          style={{
-            flex: 1,
-            minWidth: 0,
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-          }}
-          title={name}
-        >
-          {name}
-        </span>
-        {metaLine ? <span style={{ flexShrink: 0 }}>{metaLine}</span> : null}
-      </div>
-      <div style={{ display: "flex", justifyContent: "flex-end" }}>
-        <DownloadAction apiPath={apiPath} url={url} name={name} label={tr("下载")} />
+          {!playing ? (
+            <button
+              type="button"
+              aria-label={tr("播放视频")}
+              title={tr("播放视频")}
+              onClick={() => {
+                void videoRef.current?.play().catch(() => undefined);
+              }}
+              style={{
+                position: "absolute",
+                inset: 0,
+                display: "grid",
+                placeItems: "center",
+                width: "100%",
+                height: "100%",
+                padding: 0,
+                border: "none",
+                background: "transparent",
+                cursor: "pointer",
+              }}
+            >
+              <span
+                style={{
+                  display: "grid",
+                  placeItems: "center",
+                  width: 44,
+                  height: 44,
+                  borderRadius: 22,
+                  background: "rgba(0,0,0,0.65)",
+                  color: "#fff",
+                }}
+              >
+                <PlayIcon size={20} />
+              </span>
+              {durationLabel ? (
+                <span
+                  aria-hidden="true"
+                  style={{
+                    position: "absolute",
+                    left: 8,
+                    bottom: 8,
+                    borderRadius: 4,
+                    background: "rgba(0,0,0,0.65)",
+                    padding: "2px 6px",
+                    color: "#fff",
+                    fontSize: 12,
+                    fontVariantNumeric: "tabular-nums",
+                  }}
+                >
+                  {durationLabel}
+                </span>
+              ) : null}
+            </button>
+          ) : null}
+          {name ? (
+            <div
+              aria-hidden={!showName}
+              style={{
+                pointerEvents: "none",
+                position: "absolute",
+                left: 8,
+                right: 48,
+                top: 8,
+                opacity: showName ? 1 : 0,
+                transition: "opacity 0.15s",
+              }}
+            >
+              <span
+                title={name}
+                style={{
+                  display: "block",
+                  width: "fit-content",
+                  maxWidth: "100%",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                  borderRadius: 6,
+                  background: "rgba(0,0,0,0.7)",
+                  padding: "4px 8px",
+                  color: "#fff",
+                  fontSize: 12,
+                }}
+              >
+                {name}
+              </span>
+            </div>
+          ) : null}
+        </div>
+        <details style={{ position: "absolute", top: 6, right: 6, zIndex: 2 }}>
+          <summary
+            aria-label={tr("文件操作")}
+            title={tr("文件操作")}
+            style={{
+              display: "grid",
+              placeItems: "center",
+              width: 40,
+              height: 40,
+              padding: 0,
+              border: "none",
+              borderRadius: 20,
+              background: "rgba(0,0,0,0.65)",
+              color: "#fff",
+              cursor: "pointer",
+              listStyle: "none",
+            }}
+          >
+            <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>
+              ⋯
+            </span>
+          </summary>
+          <div
+            role="menu"
+            aria-label={tr("文件操作")}
+            style={{
+              position: "absolute",
+              top: "calc(100% + 4px)",
+              right: 0,
+              zIndex: 3,
+              display: "grid",
+              gap: 2,
+              minWidth: 160,
+              maxWidth: 260,
+              padding: 6,
+              border: `1px solid ${t.border}`,
+              borderRadius: 10,
+              background: t.popoverBg,
+              color: t.text,
+              boxShadow: "0 8px 24px rgba(0, 0, 0, 0.18)",
+              fontSize: 12,
+            }}
+          >
+            {metaLine ? (
+              <span
+                style={{
+                  padding: "2px 8px",
+                  color: t.textSecondary,
+                  lineHeight: 1.5,
+                  overflowWrap: "anywhere",
+                }}
+              >
+                {metaLine}
+              </span>
+            ) : null}
+            <MenuDownloadAction apiPath={apiPath} url={url} name={name} />
+          </div>
+        </details>
       </div>
     </div>
   );
@@ -1225,22 +1529,57 @@ function MessageBody({
       .join(" · ");
     return (
       <div style={{ display: "grid", gap: 6 }}>
-        <img
-          src={fileSrc}
-          alt={name}
-          loading="lazy"
-          style={{
-            maxWidth: 320,
-            maxHeight: 240,
-            borderRadius: 8,
-            objectFit: "cover",
-            cursor: onOpenMedia ? "zoom-in" : "default",
-            border: mine
-              ? "1px solid color-mix(in srgb, var(--app-accent, #FF7F16) 25%, transparent)"
-              : `1px solid ${t.border}`,
-          }}
-          onClick={() => onOpenMedia?.(msg.event_id)}
-        />
+        <MessageMediaCaption msg={msg} />
+        {onOpenMedia ? (
+          <button
+            type="button"
+            aria-label={`${tr("图片预览")}: ${name}`}
+            title={tr("点击预览")}
+            onClick={() => onOpenMedia(msg.event_id)}
+            style={{
+              display: "block",
+              maxWidth: "100%",
+              width: "fit-content",
+              padding: 0,
+              border: "none",
+              borderRadius: 8,
+              background: "transparent",
+              cursor: "zoom-in",
+            }}
+          >
+            <img
+              src={fileSrc}
+              alt={name}
+              loading="lazy"
+              style={{
+                display: "block",
+                maxWidth: 320,
+                maxHeight: 240,
+                borderRadius: 8,
+                objectFit: "cover",
+                border: mine
+                  ? "1px solid color-mix(in srgb, var(--app-accent, #FF7F16) 25%, transparent)"
+                  : `1px solid ${t.border}`,
+              }}
+            />
+          </button>
+        ) : (
+          <img
+            src={fileSrc}
+            alt={name}
+            loading="lazy"
+            style={{
+              display: "block",
+              maxWidth: 320,
+              maxHeight: 240,
+              borderRadius: 8,
+              objectFit: "cover",
+              border: mine
+                ? "1px solid color-mix(in srgb, var(--app-accent, #FF7F16) 25%, transparent)"
+                : `1px solid ${t.border}`,
+            }}
+          />
+        )}
         <div
           style={{
             display: "flex",
@@ -1279,20 +1618,24 @@ function MessageBody({
     msg.url
   ) {
     return (
-      <MediaPlaybackCard
-        kind={mediaKind}
-        src={fileSrc}
-        name={
-          msg.filename ||
-          msg.body ||
-          (mediaKind === "video" ? tr("视频") : tr("音频"))
-        }
-        metaLine={[formatSize(msg.size), msg.mimetype]
-          .filter(Boolean)
-          .join(" · ")}
-        apiPath={fileTarget.apiPath}
-        url={fileTarget.url}
-      />
+      <div style={{ display: "grid", gap: 6, width: "100%", maxWidth: 320 }}>
+        {mediaKind === "video" ? <MessageMediaCaption msg={msg} /> : null}
+        <MediaPlaybackCard
+          kind={mediaKind}
+          src={fileSrc}
+          name={
+            msg.filename ||
+            msg.body ||
+            (mediaKind === "video" ? tr("视频") : tr("音频"))
+          }
+          metaLine={[formatSize(msg.size), msg.mimetype]
+            .filter(Boolean)
+            .join(" · ")}
+          apiPath={fileTarget.apiPath}
+          url={fileTarget.url}
+          thumbnail={mediaKind === "video" ? msg.thumbnail_url : undefined}
+        />
+      </div>
     );
   }
   if (msg.msgtype === "m.file" && msg.url) {
@@ -1316,11 +1659,7 @@ function MessageBody({
       <div
         style={{
           display: "grid",
-          gap: 8,
-          padding: "10px 12px",
-          borderRadius: 10,
-          background: t.cardBg,
-          border: `1px solid ${t.border}`,
+          gap: 6,
           // 自适应：窄屏（行宽 ≤82%）单列铺满，宽屏不超过 360。
           width: "100%",
           maxWidth: 360,
@@ -1328,6 +1667,20 @@ function MessageBody({
           boxSizing: "border-box",
         }}
       >
+        <MessageMediaCaption msg={msg} />
+        <div
+          style={{
+            display: "grid",
+            gap: 8,
+            padding: "10px 12px",
+            borderRadius: 10,
+            background: t.cardBg,
+            border: `1px solid ${t.border}`,
+            width: "100%",
+            minWidth: 0,
+            boxSizing: "border-box",
+          }}
+        >
         {/* 文件卡：名称行(类型图标+名/元信息) + 操作行(下载/查看右对齐) 分两行——
   窄屏 376 单行被挤，拆两行让文件名吃满宽度。 */}
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -1403,6 +1756,7 @@ function MessageBody({
           <DeliverableBar msg={msg} onDeliverable={onDeliverable} />
         ) : null}
         <FilePreview file={previewFile} onClose={() => setPreviewFile(null)} />
+        </div>
       </div>
     );
   }

@@ -7,6 +7,7 @@ import {
   collectGallery,
   clampPan,
   clampZoom,
+  formatMediaDuration,
   isGalleryImage,
   mediaKindOf,
   nextIndex,
@@ -198,5 +199,22 @@ describe("mediaKindOf", () => {
     expect(mediaKindOf({ msgtype: "m.file", body: "voice.ogg" })).toBe("audio");
     expect(mediaKindOf({ msgtype: "m.file", filename: "notes.md" })).toBe("file");
     expect(mediaKindOf({ msgtype: "m.file" })).toBe("file");
+  });
+});
+
+describe("formatMediaDuration", () => {
+  it("formats rounded seconds as m:ss", () => {
+    expect(formatMediaDuration(0)).toBe("0:00");
+    expect(formatMediaDuration(5.4)).toBe("0:05");
+    expect(formatMediaDuration(59.6)).toBe("1:00");
+    expect(formatMediaDuration(61.2)).toBe("1:01");
+    expect(formatMediaDuration(600)).toBe("10:00");
+  });
+
+  it("treats invalid or negative values as 0:00", () => {
+    expect(formatMediaDuration(Number.NaN)).toBe("0:00");
+    expect(formatMediaDuration(Number.POSITIVE_INFINITY)).toBe("0:00");
+    expect(formatMediaDuration(-4)).toBe("0:00");
+    expect(formatMediaDuration(undefined)).toBe("0:00");
   });
 });

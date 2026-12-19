@@ -44,6 +44,8 @@ export const chatDict: Record<string, { en: string }> = {
   "待发送附件": { en: "Attachments to send" },
   "预览附件": { en: "Preview attachment" },
   "移除附件": { en: "Remove attachment" },
+  "文件操作": { en: "File actions" },
+  "播放视频": { en: "Play video" },
   "停止执行": { en: "Stop execution" },
   "正在停止执行": { en: "Stopping execution" },
   "停止 {name}": { en: "Stop {name}" },

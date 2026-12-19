@@ -1,3 +1,11 @@
+## 0.5.2-beta9.421（2026-12-19）：媒体 caption 与视频封面/操作菜单（适配 Dashboard #403/#404）
+
+- 图片、视频、文件卡的回复正文在 `content.filename` 存在且 `body` 不同时作为 Markdown caption 显示在附件前；原有图片灯箱/缩放、文件查看与下载保留，图片灯箱入口改为可键盘聚焦的按钮。
+- 视频：`info.thumbnail_url`（mxc）或首帧显示封面，封面显示播放按钮和时长，开始内联播放后才显示原生 controls；hover/键盘焦点显示文件名；右上「文件操作」菜单保留大小/类型详情与下载。工作台聊天内没有既有个人/团队保存动作，本次未新增保存入口。
+- 新增 `RoomMessage.thumbnail_url` 映射、`formatMediaDuration` 及媒体 caption/封面/映射测试。
+- 门禁：tsc 0；默认 vitest 9/9 文件全绿（chat-render2 24/24、chat-messages-shape 3/3）；media-gallery 21/21；node --test 332/332；a11y 13/13；i18n `DICT=4434` 缺0/重0；build 880 modules。本地临时 harness Playwright 功能断言 18/18 通过（console 断言仅捕获既有 icon 属性警告与 harness 桩 404）。未跑 QP002 live。
+- 边界：不改发送/steer/审批/Markdown/媒体灯箱实现；未移植 Dashboard 的 Matrix Range 代理（工作台媒体走 blob objectURL）和跨事件 attachment 组装；未改 state 与方案文档。
+
 ## 0.5.2-beta9.420（2026-12-19）：项目侧栏长项目名被挤压
 
 - 修复「项目」侧栏项目行：项目名不再与群数/时间/状态/操作菜单挤在同一 flex 行；改为标题独占上行、元信息（群数/时间/状态）下移第二行，操作菜单仍在右上。长项目名按词/字正常换行，不被压成逐字换行。

@@ -26,4 +26,36 @@ describe("fetchRoomMessages 形状兼容", () => {
     expect(page.messages).toHaveLength(1);
     expect(page.messages[0]).toMatchObject({ event_id: "$m", body: "mapped", msgtype: "m.text" });
   });
+
+  it("视频保留 info.thumbnail_url 作为封面来源", async () => {
+    payload = {
+      chunk: [{
+        type: "m.room.message",
+        event_id: "$v",
+        sender: "@h:hs",
+        origin_server_ts: 3,
+        content: {
+          msgtype: "m.video",
+          body: "paper-boat.mp4",
+          url: "mxc://hs/clip",
+          info: {
+            mimetype: "video/mp4",
+            size: 4000,
+            thumbnail_url: "mxc://hs/thumb",
+          },
+        },
+      }],
+      end: "",
+      start: "",
+    };
+    const page = await fetchRoomMessages("!r:hs", 50);
+    expect(page.messages[0]).toMatchObject({
+      event_id: "$v",
+      msgtype: "m.video",
+      filename: "",
+      mimetype: "video/mp4",
+      size: 4000,
+      thumbnail_url: "mxc://hs/thumb",
+    });
+  });
 });

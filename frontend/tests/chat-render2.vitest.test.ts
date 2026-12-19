@@ -283,6 +283,12 @@ interface RoomMsgLike {
   msgtype: string;
   pending?: boolean;
   editedAt?: number;
+  url?: string;
+  filename?: string;
+  mimetype?: string;
+  size?: number;
+  thumbnail_url?: string;
+  formatted_body?: string;
 }
 
 function roomMsg(
@@ -474,5 +480,70 @@ describe("turn 级渲染", () => {
       roomMsg("x2", HUMAN, T0 + 6 * MIN, "第二句"),
     ]);
     expect(count(split, "小明")).toBe(2);
+  });
+});
+
+describe("媒体消息（Dashboard #403/#404 适配）", () => {
+  it("图片：caption 在图片前，灯箱入口是键盘可达的 button", () => {
+    const html = render([
+      roomMsg("i1", WORKER, T0, "雨后的水洼", {
+        msgtype: "m.image",
+        url: "mxc://hs/img",
+        filename: "puddle.png",
+        mimetype: "image/png",
+        size: 2048,
+      }),
+    ]);
+    const caption = html.indexOf("雨后的水洼");
+    const image = html.indexOf("<img");
+    expect(caption).toBeGreaterThanOrEqual(0);
+    expect(image).toBeGreaterThan(caption);
+    expect(html).toContain('aria-label="图片预览: puddle.png"');
+    expect(html).toContain('title="点击预览"');
+  });
+
+  it("视频：caption 在视频前，封面阶段不显示 controls，文件名在 hover 层，菜单只放详情与下载", () => {
+    const html = render([
+      roomMsg("v1", WORKER, T0, "纸船漂过雨后的水洼。", {
+        msgtype: "m.video",
+        url: "mxc://hs/vid",
+        filename: "paper-boat.mp4",
+        mimetype: "video/mp4",
+        size: 4000,
+      }),
+    ]);
+    const caption = html.indexOf("纸船漂过雨后的水洼。");
+    const video = html.indexOf("<video");
+    expect(caption).toBeGreaterThanOrEqual(0);
+    expect(video).toBeGreaterThan(caption);
+    const videoTag = /<video[^>]*>/.exec(html)?.[0] || "";
+    expect(videoTag).not.toContain("controls");
+    expect(html).toContain('aria-label="播放视频"');
+    expect(html).toContain('aria-label="文件操作"');
+    expect(html).toContain("paper-boat.mp4");
+    const menuStart = html.indexOf('role="menu"');
+    const menuEnd = html.indexOf("</details>", menuStart);
+    expect(menuStart).toBeGreaterThanOrEqual(0);
+    const menu = html.slice(menuStart, menuEnd);
+    expect(menu).not.toContain("paper-boat.mp4");
+    expect(menu).toContain("下载");
+  });
+
+  it("文件卡：caption 在附件卡前，下载/查看入口仍在", () => {
+    const html = render([
+      roomMsg("f1", WORKER, T0, "完整报告见附件", {
+        msgtype: "m.file",
+        url: "mxc://hs/doc",
+        filename: "report.pdf",
+        mimetype: "application/pdf",
+        size: 12000,
+      }),
+    ]);
+    const caption = html.indexOf("完整报告见附件");
+    const fileName = html.indexOf("report.pdf");
+    expect(caption).toBeGreaterThanOrEqual(0);
+    expect(fileName).toBeGreaterThan(caption);
+    expect(html).toContain("下载");
+    expect(html).toContain("查看");
   });
 });

@@ -45,6 +45,8 @@ export interface RoomMessage {
   /** m.file/m.image 字节数（content.info.size）——文件卡
  * 尺寸显示 + FilePreview 大小守卫（此前映射漏带 info，尺寸恒空）。 */
   size?: number;
+  /** m.video content.info.thumbnail_url（mxc://）——视频封面。 */
+  thumbnail_url?: string;
   /** 乐观回显标记：本地插入尚未被服务器确认。 */
   pending?: boolean;
   /** 发送失败标记：pending 消息发送失败后置位，可重试。 */
@@ -994,6 +996,10 @@ export async function fetchRoomMessages(
         // 守卫（此前映射漏带，聊天文件卡尺寸恒空）。
         size:
           redacted || typeof info.size !== "number" ? undefined : info.size,
+        thumbnail_url:
+          redacted || typeof info.thumbnail_url !== "string"
+            ? undefined
+            : info.thumbnail_url,
         reply: redacted ? undefined : reply,
         workflow: redacted ? null : (isWorkflowPayload(rawWorkflow) ? rawWorkflow : null),
         file_refs: redacted || refs.length === 0 ? undefined : refs,
