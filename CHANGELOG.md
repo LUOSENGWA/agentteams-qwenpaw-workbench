@@ -1,3 +1,11 @@
+## 0.5.2-beta9.387（2026-12-19）：工作流拓扑手势/光标锚点与展示优化（Figma/OpenPencil 画布约定）
+
+- 共享拓扑视口层：滚轮/触控板双指滑动平移，Shift+滚轮横向平移，Ctrl/⌘+滚轮或捏合以光标为锚缩放；不引入显式模式开关；拖动空白/触屏单指平移、触屏双指捏合、中间键拖拽；节点点击与拖拽互相不误触，手势结束后抑制 trailing click。
+- 真实 Fit：按可见节点实际包围盒居中适配，移除 0.7 的假 fit 下限与固定 3 层宽度；保留 100% 重置；项目根子树按包围盒多列打包（QP002 的 43 个项目由单列变为 5×9），初始仅在用户未交互时自动 fit。
+- 打包/切换修正：换行宽度按画布宽度自适应（窄屏不再强制 1160 造成横向裁切）；分组标签锚定到该组第一个项目；自动 fit 在数据 identity 变化、未交互的 resize/orientation 变化时重算，展开子拓扑不抢视口。
+- 键盘/可访问性：+/-、0、F、方向键、Shift+方向键；节点改为原生 button 并补 aria-label/aria-expanded/aria-pressed；键盘聚焦自动平移到可视区；工具栏 aria-label；reduced-motion 下关闭 SVG 流光 animate；TopologyView 复用同一视口层并补 fit/焦点。
+- 测试：tsc 0；`node --test tests/*.test.mts` **284/284**（新增 `topology-viewport` 6 项 + `aggregate-layout` 4 项）；默认 vitest 门 8/8；a11y 13/13；i18n `DICT=4342 缺=0 重=0`；vite build（851 modules）；QP002/QP003 Playwright 实测（滚轮平移、Ctrl/⌘+滚轮锚点、Shift+滚轮、触屏平移/双指捏合、fit/100%、节点点击）。
+
 ## 0.5.2-beta9.386（2026-12-19）：聊天草稿附件预览与活动执行媒体 steer（Dashboard #355 对齐）
 
 - 本地文件选择/拖拽先进入草稿附件栏，不再即时上传；图片显示缩略图，文本/PDF/PPT 可通过现有 FilePreview 本地预览，发送前可单独移除。
@@ -47,7 +55,7 @@
 
 - 首页身份行改为使用已解析的 Controller 权限级别（L1 全量 / L2 授权范围），不再只根据是否配置 `controller_token` 推断；Matrix L1 管理员（如 QP002）显示「Controller L1 全量」，L2 保持「Controller L2 授权范围」。
 - `/controller-auth` 未返回时保留 `controller_token` 回退，兼容旧控制器和首次加载；登录、凭据选择与任务 ACL 行为不变。
-- 测试：tsc；node 260/260；相关 vitest 门；vite build；QP002（L1）/QP003（L2）首页身份行实测。
+- 测试：tsc；node 260/260；相关 vitest 门；vite build（851 modules）；QP002（L1）/QP003（L2）首页身份行实测。
 
 ## 0.5.2-beta9.378（2026-12-18）：Worker/团队列表统一使用共享头像
 
@@ -623,7 +631,7 @@
 
 - **工作台内**：顶栏、首页标题等使用新的 AgentTeams 绿色 A 标识；资产为 128×128 方形画布内的透明 mark（沿用 `frontend/src/assets/agentteams-logo.svg` 路径，现有 28/24/18px 展示不拉伸）。
 - **QwenPaw App Center**：`plugin.json meta.pawapp.icon_url` 更换为新品牌黑色 app icon（1024 PNG 内嵌 data URI）；保留 `icon` emoji 作为加载失败回退。
-- **验证**：tsc / i18n / node `.mts` 144 / vitest-gate 8 / vite build；QP002/QP003 health 版本 `.292`。
+- **验证**：tsc / i18n / node `.mts` 144 / vitest-gate 8 / vite build（851 modules）；QP002/QP003 health 版本 `.292`。
 - **版本**：plugin.json + frontend/package.json → 0.5.2-beta9.292；dist 重建。
 
 ## 0.5.2-beta9.291（2026-12-15）：Controller 路由能力探测——旧 Controller 隐藏新功能

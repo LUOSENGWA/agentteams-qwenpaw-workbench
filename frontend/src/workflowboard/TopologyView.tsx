@@ -6,6 +6,8 @@ import type { WorkflowEvent } from "../api/domains/workflow";
 import type { ThemeColors } from "../theme";
 import { useWbViewport } from "../WbViewportContext";
 import { statusMeta } from "./helpers";
+import type { GraphBounds } from "./graphViewport";
+import { useGraphViewport } from "./useGraphViewport";
 import {
   buildGroupGraph,
   buildPortfolioGraph,
@@ -70,17 +72,6 @@ export function TopologyView(props: TopologyViewProps) {
   const [expandedProjectId, setExpandedProjectId] = React.useState<string | null>(null);
   const [hoverId, setHoverId] = React.useState<string | null>(null);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
-  // beta9.112：缩放焦点用内容层 rect 计算（项目页有 padding/滚动容器，
-  // 用容器 rect 会漂；首页无 padding 所以此前“首页正常、项目页漂”）。
-  const contentRef = React.useRef<HTMLDivElement | null>(null);
-  // beta9.110：拓扑画布交互——滚轮缩放（光标锚定）+ 拖拽平移 + 缩放 HUD。
-  const [zoom, setZoom] = React.useState(1);
-  const [pan, setPan] = React.useState({ x: 0, y: 0 });
-  const zoomRef = React.useRef(1);
-  zoomRef.current = zoom;
-  const panRef = React.useRef(pan);
-  panRef.current = pan;
-  const dragRef = React.useRef<{ x: number; y: number } | null>(null);
   // beta9.118：画布高度可调（拖底缘；localStorage 记忆）。固定高度后拖宽不再把图压扁。
   const [canvasH, setCanvasH] = React.useState<number>(() => {
     try {
@@ -113,45 +104,11 @@ export function TopologyView(props: TopologyViewProps) {
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
   }, []);
-  React.useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const content = contentRef.current;
-      if (!content) return;
-      const rect = content.getBoundingClientRect();
-      const mx = e.clientX - rect.left;
-      const my = e.clientY - rect.top;
-      const prev = zoomRef.current;
-      const next = Math.min(3, Math.max(0.35, prev * Math.exp(-e.deltaY * 0.0015)));
-      const p = panRef.current;
-      // 以内容层当前 rect（含 transform/滚动/padding 后的真实原点）为锚：
-      // 缩放后让光标下的内容点保持不动。
-      setPan({
-        x: p.x + mx * (1 - next / prev),
-        y: p.y + my * (1 - next / prev),
-      });
-      setZoom(next);
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, []);
   // P3：朝向判定 = useWbViewport().narrow（viewport <800 = 恒纵向流）+ 本容器宽
   // <560 → 纵向流（beta9.30 560px 语义恢复）；否则 = 横向流（层自左而右流动，
   // TOPO-Q5 用户确认）。容器宽由 ResizeObserver 实测 containerRef（初值 0 =
   // 按纵向流处理 = 与现状零视觉跳变）。
   const [containerW, setContainerW] = React.useState(0);
-  React.useEffect(() => {
-    const el = containerRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver((entries) => {
-      for (const en of entries) setContainerW(Math.round(en.contentRect.width));
-    });
-    ro.observe(el);
-    setContainerW(el.clientWidth);
-    return () => ro.disconnect();
-  }, []);
   const orientation: TopoOrientation =
     narrow || containerW < 560 ? "vertical-flow" : "horizontal-flow";
 
@@ -175,6 +132,16 @@ export function TopologyView(props: TopologyViewProps) {
     if (effLevel === "group") return buildGroupGraph(events);
     return buildPortfolioGraph(events);
   }, [effLevel, project, events]);
+  React.useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      for (const en of entries) setContainerW(Math.round(en.contentRect.width));
+    });
+    ro.observe(el);
+    setContainerW(el.clientWidth);
+    return () => ro.disconnect();
+  }, [graph.nodes.length, graph.edges.length]);
 
   const metrics = narrow
     ? { nodeW: 30, nodeH: 30, gapX: 20, gapY: 52 }
@@ -183,6 +150,59 @@ export function TopologyView(props: TopologyViewProps) {
     () => layoutGraph(graph, metrics, orientation),
     [graph, narrow, orientation],
   );
+  const bounds = React.useMemo<GraphBounds | null>(() => {
+    if (!layout.nodes.length) return null;
+    let maxX = 0;
+    let maxY = 0;
+    layout.nodes.forEach((n) => {
+      maxX = Math.max(maxX, n.x + metrics.nodeW);
+      maxY = Math.max(maxY, n.y + metrics.nodeH);
+    });
+    return {
+      minX: 0,
+      minY: 0,
+      maxX: Math.max(maxX, layout.width),
+      maxY: Math.max(maxY, layout.height),
+    };
+  }, [layout, metrics.nodeH, metrics.nodeW]);
+  const viewport = useGraphViewport({
+    viewportRef: containerRef,
+    attachKey: `${layout.width}:${layout.height}:${graph.nodes.length}:${graph.edges.length}`,
+    getFitBounds: () => bounds,
+    onEscape: () => setSelectedId(null),
+  });
+  const fitIdentity = React.useMemo(
+    () => `${effLevel}:${project?.runId ?? ""}:${graph.nodes.length}:${graph.edges.length}:${graph.nodes.map((n) => n.id).join("|")}`,
+    [effLevel, project, graph],
+  );
+  const didInitialFitRef = React.useRef(false);
+  const lastOrientationRef = React.useRef<string | null>(null);
+  const lastCanvasSizeRef = React.useRef<{ w: number; h: number } | null>(null);
+  const fitIdentityRef = React.useRef<string | null>(null);
+  React.useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el || !bounds || el.clientWidth <= 0 || el.clientHeight <= 0) {
+      if (!el || !bounds) didInitialFitRef.current = false;
+      return;
+    }
+    const size = { w: el.clientWidth, h: el.clientHeight };
+    const lastSize = lastCanvasSizeRef.current;
+    const sizeChanged = !lastSize || lastSize.w !== size.w || lastSize.h !== size.h;
+    const orientationChanged = lastOrientationRef.current !== orientation;
+    const identityChanged = fitIdentityRef.current !== fitIdentity;
+    if (
+      !didInitialFitRef.current ||
+      identityChanged ||
+      ((sizeChanged || orientationChanged) && !viewport.hasUserMoved())
+    ) {
+      if (identityChanged) viewport.resetUserMoved();
+      viewport.fitTo(bounds, { interactive: false });
+      didInitialFitRef.current = true;
+    }
+    lastOrientationRef.current = orientation;
+    lastCanvasSizeRef.current = size;
+    fitIdentityRef.current = fitIdentity;
+  }, [bounds, orientation, viewport, containerW, canvasH, fitIdentity]);
 
   const byId = React.useMemo(() => {
     const m = new Map<string, TopoNode>();
@@ -408,35 +428,19 @@ export function TopologyView(props: TopologyViewProps) {
       {header}
       <div
         ref={containerRef}
-        onPointerDown={(e) => {
-          if (e.button !== 0) return;
-          const target = e.target as HTMLElement;
-          if (target.closest("button")) return;
-          e.preventDefault();
-          dragRef.current = { x: e.clientX - pan.x, y: e.clientY - pan.y };
-          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-        }}
-        onPointerMove={(e) => {
-          if (!dragRef.current) return;
-          setPan({ x: e.clientX - dragRef.current.x, y: e.clientY - dragRef.current.y });
-        }}
-        onPointerUp={(e) => {
-          dragRef.current = null;
-          try {
-            (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
-          } catch {
-            /* 指针已释放 */
-          }
-        }}
+        className="topo-canvas"
+        role="region"
+        aria-label={tr("工作流拓扑画布")}
+        tabIndex={0}
+        {...viewport.bind}
         style={{
           position: "relative",
           height: canvasH,
-          overflow: "auto",
+          overflow: "hidden",
           border: "1px solid " + t.border,
           borderRadius: 10,
           background: t.cardBg,
-          padding: narrow ? 8 : 14,
-          cursor: "grab",
+          cursor: viewport.panning ? "grabbing" : "grab",
           touchAction: "none",
           // beta9.118：拖动画布时不选中文字（用户要求）。
           userSelect: "none",
@@ -457,19 +461,19 @@ export function TopologyView(props: TopologyViewProps) {
             padding: "2px 4px",
           }}
         >
-          <button type="button" onClick={() => setZoom((z) => Math.max(0.35, z / 1.2))} style={{ border: "none", background: "transparent", color: t.textSecondary, cursor: "pointer", fontSize: 13, lineHeight: "18px", padding: "0 4px" }}>−</button>
-          <span style={{ fontSize: 11, color: t.textSecondary, minWidth: 36, textAlign: "center" }}>{Math.round(zoom * 100)}%</span>
-          <button type="button" onClick={() => setZoom((z) => Math.min(3, z * 1.2))} style={{ border: "none", background: "transparent", color: t.textSecondary, cursor: "pointer", fontSize: 13, lineHeight: "18px", padding: "0 4px" }}>+</button>
-          <button type="button" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} style={{ border: "none", background: "transparent", color: t.textSecondary, cursor: "pointer", fontSize: 11, lineHeight: "18px", padding: "0 4px" }}>{tr("重置")}</button>
+          <button type="button" aria-label={tr("缩小")} title={tr("缩小")} onClick={() => viewport.zoomBy(1 / 1.2)} style={{ border: "none", background: "transparent", color: t.textSecondary, cursor: "pointer", fontSize: 13, lineHeight: "18px", padding: "0 4px" }}>−</button>
+          <span style={{ fontSize: 11, color: t.textSecondary, minWidth: 36, textAlign: "center" }}>{Math.round(viewport.zoom * 100)}%</span>
+          <button type="button" aria-label={tr("放大")} title={tr("放大")} onClick={() => viewport.zoomBy(1.2)} style={{ border: "none", background: "transparent", color: t.textSecondary, cursor: "pointer", fontSize: 13, lineHeight: "18px", padding: "0 4px" }}>+</button>
+          <button type="button" aria-label={tr("适应画布")} title={tr("适应画布")} onClick={() => viewport.fitTo(bounds)} style={{ border: "none", background: "transparent", color: t.textSecondary, cursor: "pointer", fontSize: 11, lineHeight: "18px", padding: "0 4px" }}>{tr("适应画布")}</button>
+          <button type="button" aria-label={tr("重置")} title={tr("重置")} onClick={() => viewport.reset()} style={{ border: "none", background: "transparent", color: t.textSecondary, cursor: "pointer", fontSize: 11, lineHeight: "18px", padding: "0 4px" }}>{tr("重置")}</button>
         </div>
         <div
-          ref={contentRef}
           style={{
             position: "relative",
             width: svgW,
             height: svgH,
             minWidth: "100%",
-            transform: "translate(" + pan.x + "px, " + pan.y + "px) scale(" + zoom + ")",
+            transform: "translate(" + viewport.pan.x + "px, " + viewport.pan.y + "px) scale(" + viewport.zoom + ")",
             transformOrigin: "0 0",
           }}
         >
@@ -545,20 +549,37 @@ export function TopologyView(props: TopologyViewProps) {
             const sm = statusMeta(n.status);
             const isSel = selectedId === n.id;
             const isHot = activeId === n.id;
+            const focusBox = {
+              minX: n.x,
+              minY: n.y,
+              maxX: n.x + nodeW,
+              maxY: n.y + nodeH,
+            };
+            const onNodeFocus = (e: ReactNS.FocusEvent<HTMLButtonElement>) => {
+              try {
+                if (!e.currentTarget.matches(":focus-visible")) return;
+              } catch {
+                return;
+              }
+              viewport.ensureContentBoxVisible(focusBox, 24);
+            };
             if (narrow) {
-              const d = 18;
+              const d = 24;
               // beta9.48 T4：激活态 = 主色描边（执行当前在哪）；卡住 =
               // 红色光环（dashboard 卡住节点原义）；选中态优先于两者。
               return (
                 <button
                   key={n.id}
                   type="button"
+                  className="topo-node"
+                  aria-label={`${n.label} · ${kindLabel(n.kind, tr)} · ${sm.label}`}
                   onClick={() => onNodeClick(n)}
                   onDoubleClick={() => {
                     if (n.kind === "project" && n.projectId) onSelectProject?.(n.projectId);
                   }}
                   onMouseEnter={() => setHoverId(n.id)}
                   onMouseLeave={() => setHoverId((v) => (v === n.id ? null : v))}
+                  onFocus={onNodeFocus}
                   title={n.label + (n.stuck ? ("（" + tr("卡住") + "）") : "") + (n.active ? ("（" + tr("执行中") + "）") : "")}
                   style={{
                     position: "absolute",
@@ -580,9 +601,12 @@ export function TopologyView(props: TopologyViewProps) {
               <button
                 key={n.id}
                 type="button"
+                className="topo-node"
+                aria-label={`${n.label} · ${kindLabel(n.kind, tr)} · ${sm.label}`}
                 onClick={() => onNodeClick(n)}
                 onMouseEnter={() => setHoverId(n.id)}
                 onMouseLeave={() => setHoverId((v) => (v === n.id ? null : v))}
+                onFocus={onNodeFocus}
                 style={{
                   position: "absolute",
                   left: n.x,

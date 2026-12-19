@@ -1,0 +1,488 @@
+import type * as ReactNS from "react";
+import {
+  clampGraphZoom,
+  fitGraphView,
+  normalizeWheelDelta,
+  panGraphBy,
+  pinchGraphViewport,
+  wheelZoomFactor,
+  zoomGraphAtPoint,
+  type GraphBounds,
+  type GraphPoint,
+  type GraphViewport,
+} from "./graphViewport";
+
+const host = window.QwenPaw.host;
+const React = host.React;
+
+type PointerEntry = {
+  pointerType: string;
+  startX: number;
+  startY: number;
+  x: number;
+  y: number;
+  startViewport: GraphViewport;
+};
+
+type Gesture = {
+  mode: "idle" | "pan" | "pinch";
+  panPointerId: number;
+  moved: boolean;
+};
+
+type Pinch = {
+  pointerIds: [number, number];
+  viewport: GraphViewport;
+  midpoint: GraphPoint;
+  distance: number;
+};
+
+export interface UseGraphViewportOptions {
+  viewportRef: { current: HTMLDivElement | null };
+  /** Reattach the native wheel listener when an async canvas appears. */
+  attachKey?: string | number;
+  fitPadding?: number;
+  getFitBounds?: () => GraphBounds | null;
+  onEscape?: () => void;
+  minZoom?: number;
+  maxZoom?: number;
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  return el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
+}
+
+function isInteractiveTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  return Boolean(
+    el.closest("button,a,input,textarea,select,[role='button'],[contenteditable='true']"),
+  );
+}
+
+export function useGraphViewport(options: UseGraphViewportOptions) {
+  const { viewportRef, attachKey, getFitBounds, onEscape } = options;
+  const fitPadding = options.fitPadding ?? 24;
+  const minZoom = options.minZoom ?? 0.25;
+  const maxZoom = options.maxZoom ?? 2.5;
+  const [zoom, setZoom] = React.useState(1);
+  const [pan, setPan] = React.useState<GraphPoint>({ x: 0, y: 0 });
+  const [panning, setPanning] = React.useState(false);
+  const zoomRef = React.useRef(1);
+  zoomRef.current = zoom;
+  const panRef = React.useRef<GraphPoint>({ x: 0, y: 0 });
+  panRef.current = pan;
+  const pointersRef = React.useRef<Map<number, PointerEntry>>(new Map());
+  const gestureRef = React.useRef<Gesture>({ mode: "idle", panPointerId: -1, moved: false });
+  const pinchRef = React.useRef<Pinch | null>(null);
+  const userMovedRef = React.useRef(false);
+  const suppressClickRef = React.useRef(false);
+  const suppressTimerRef = React.useRef<number | null>(null);
+
+  const currentViewport = React.useCallback(
+    (): GraphViewport => ({ zoom: zoomRef.current, pan: panRef.current }),
+    [],
+  );
+
+  const applyViewport = React.useCallback((next: GraphViewport, byUser = true) => {
+    const z = Math.min(maxZoom, Math.max(minZoom, clampGraphZoom(next.zoom)));
+    zoomRef.current = z;
+    panRef.current = next.pan;
+    setZoom(z);
+    setPan(next.pan);
+    if (byUser) userMovedRef.current = true;
+  }, [maxZoom, minZoom]);
+
+  const viewportMetrics = React.useCallback(() => {
+    const el = viewportRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    return {
+      el,
+      left: rect.left + el.clientLeft,
+      top: rect.top + el.clientTop,
+      width: el.clientWidth,
+      height: el.clientHeight,
+    };
+  }, [viewportRef]);
+
+  const toLocalPoint = React.useCallback((clientX: number, clientY: number): GraphPoint => {
+    const metrics = viewportMetrics();
+    return {
+      x: clientX - (metrics?.left ?? 0),
+      y: clientY - (metrics?.top ?? 0),
+    };
+  }, [viewportMetrics]);
+
+  const suppressNextClick = React.useCallback(() => {
+    suppressClickRef.current = true;
+    if (suppressTimerRef.current !== null) window.clearTimeout(suppressTimerRef.current);
+    suppressTimerRef.current = window.setTimeout(() => {
+      suppressClickRef.current = false;
+      suppressTimerRef.current = null;
+    }, 120);
+  }, []);
+
+  const releasePointerCapture = React.useCallback((pointerId: number) => {
+    const el = viewportRef.current;
+    if (!el) return;
+    try {
+      if (el.hasPointerCapture(pointerId)) el.releasePointerCapture(pointerId);
+    } catch {
+      /* pointer already released */
+    }
+  }, [viewportRef]);
+
+  const captureAllPointers = React.useCallback(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    pointersRef.current.forEach((_entry, id) => {
+      try {
+        if (!el.hasPointerCapture(id)) el.setPointerCapture(id);
+      } catch {
+        /* pointer can disappear between events */
+      }
+    });
+  }, [viewportRef]);
+
+  const resetGesture = React.useCallback((release = true, quiet = false) => {
+    if (release) {
+      pointersRef.current.forEach((_entry, id) => releasePointerCapture(id));
+    }
+    pointersRef.current.clear();
+    pinchRef.current = null;
+    gestureRef.current = { mode: "idle", panPointerId: -1, moved: false };
+    if (!quiet) setPanning(false);
+  }, [releasePointerCapture]);
+
+  const startPinch = React.useCallback(() => {
+    if (pointersRef.current.size < 2) return;
+    const entries = Array.from(pointersRef.current.entries()).slice(0, 2);
+    const [idA, a] = entries[0];
+    const [idB, b] = entries[1];
+    const midA = toLocalPoint(a.x, a.y);
+    const midB = toLocalPoint(b.x, b.y);
+    const distance = Math.hypot(midA.x - midB.x, midA.y - midB.y);
+    pinchRef.current = {
+      pointerIds: [idA, idB],
+      viewport: currentViewport(),
+      midpoint: { x: (midA.x + midB.x) / 2, y: (midA.y + midB.y) / 2 },
+      distance,
+    };
+    gestureRef.current = { mode: "pinch", panPointerId: -1, moved: false };
+  }, [currentViewport, toLocalPoint]);
+
+  const finishGesture = React.useCallback((suppressClick: boolean) => {
+    if (suppressClick) suppressNextClick();
+    gestureRef.current = { mode: "idle", panPointerId: -1, moved: false };
+    pinchRef.current = null;
+    setPanning(false);
+  }, [suppressNextClick]);
+
+  const fitTo = React.useCallback((bounds: GraphBounds | null | undefined, opts?: { interactive?: boolean; padding?: number }) => {
+    if (!bounds) return;
+    const metrics = viewportMetrics();
+    if (!metrics || metrics.width <= 0 || metrics.height <= 0) return;
+    const next = fitGraphView(metrics.width, metrics.height, bounds, opts?.padding ?? fitPadding);
+    applyViewport(next, opts?.interactive !== false);
+  }, [applyViewport, fitPadding, viewportMetrics]);
+
+  const zoomBy = React.useCallback((factor: number, opts?: { interactive?: boolean; at?: GraphPoint }) => {
+    const metrics = viewportMetrics();
+    const point = opts?.at ?? (metrics ? { x: metrics.width / 2, y: metrics.height / 2 } : { x: 0, y: 0 });
+    const next = zoomGraphAtPoint(currentViewport(), currentViewport().zoom * factor, point);
+    applyViewport(next, opts?.interactive !== false);
+  }, [applyViewport, currentViewport, viewportMetrics]);
+
+  const reset = React.useCallback(() => {
+    applyViewport({ zoom: 1, pan: { x: 0, y: 0 } }, true);
+  }, [applyViewport]);
+
+  const ensureContentBoxVisible = React.useCallback((box: GraphBounds, margin = 24) => {
+    const metrics = viewportMetrics();
+    if (!metrics) return;
+    const z = zoomRef.current;
+    const p = panRef.current;
+    const left = p.x + box.minX * z;
+    const top = p.y + box.minY * z;
+    const right = p.x + box.maxX * z;
+    const bottom = p.y + box.maxY * z;
+    let dx = 0;
+    let dy = 0;
+    if (right - left > metrics.width - margin * 2) {
+      dx = metrics.width / 2 - (left + right) / 2;
+    } else if (left < margin) {
+      dx = margin - left;
+    } else if (right > metrics.width - margin) {
+      dx = metrics.width - margin - right;
+    }
+    if (bottom - top > metrics.height - margin * 2) {
+      dy = metrics.height / 2 - (top + bottom) / 2;
+    } else if (top < margin) {
+      dy = margin - top;
+    } else if (bottom > metrics.height - margin) {
+      dy = metrics.height - margin - bottom;
+    }
+    if (dx || dy) applyViewport(panGraphBy({ zoom: z, pan: p }, dx, dy), false);
+  }, [applyViewport, viewportMetrics]);
+
+  const onWheel = React.useCallback((e: WheelEvent) => {
+    const metrics = viewportMetrics();
+    if (!metrics) return;
+    e.preventDefault();
+    if (e.ctrlKey || e.metaKey) {
+      const factor = wheelZoomFactor(e.deltaY, e.deltaMode, metrics.height);
+      if (Math.abs(factor - 1) < 1e-6) return;
+      const pointer = {
+        x: e.clientX - metrics.left,
+        y: e.clientY - metrics.top,
+      };
+      applyViewport(zoomGraphAtPoint(currentViewport(), currentViewport().zoom * factor, pointer), true);
+      return;
+    }
+    let dx = normalizeWheelDelta(e.deltaX, e.deltaMode, metrics.height);
+    let dy = normalizeWheelDelta(e.deltaY, e.deltaMode, metrics.height);
+    if (e.shiftKey && Math.abs(dx) < 0.01) {
+      dx = dy;
+      dy = 0;
+    }
+    if (dx || dy) applyViewport(panGraphBy(currentViewport(), -dx, -dy), true);
+  }, [applyViewport, currentViewport, viewportMetrics]);
+
+  React.useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [attachKey, onWheel, viewportRef]);
+
+  React.useEffect(() => {
+    const cancel = () => resetGesture();
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") cancel();
+    };
+    window.addEventListener("blur", cancel);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("blur", cancel);
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (suppressTimerRef.current !== null) window.clearTimeout(suppressTimerRef.current);
+      resetGesture(false, true);
+    };
+  }, [resetGesture]);
+
+  const onPointerDown = React.useCallback((e: ReactNS.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1) return;
+    if (e.pointerType !== "mouse" && e.button !== 0) return;
+    const mouse = e.pointerType === "mouse";
+    if (mouse && e.button === 0 && isInteractiveTarget(e.target)) return;
+    if (mouse && e.button === 1) e.preventDefault();
+    const entry: PointerEntry = {
+      pointerType: e.pointerType,
+      startX: e.clientX,
+      startY: e.clientY,
+      x: e.clientX,
+      y: e.clientY,
+      startViewport: currentViewport(),
+    };
+    pointersRef.current.set(e.pointerId, entry);
+    if (pointersRef.current.size >= 2) {
+      startPinch();
+    }
+  }, [currentViewport, startPinch]);
+
+  const onPointerMove = React.useCallback((e: ReactNS.PointerEvent<HTMLDivElement>) => {
+    const entry = pointersRef.current.get(e.pointerId);
+    if (!entry) return;
+    entry.x = e.clientX;
+    entry.y = e.clientY;
+
+    if (gestureRef.current.mode === "pinch") {
+      const pinch = pinchRef.current;
+      if (!pinch || pointersRef.current.size < 2) return;
+      const [idA, idB] = pinch.pointerIds;
+      const a = pointersRef.current.get(idA);
+      const b = pointersRef.current.get(idB);
+      if (!a || !b) {
+        startPinch();
+        return;
+      }
+      const localA = toLocalPoint(a.x, a.y);
+      const localB = toLocalPoint(b.x, b.y);
+      const distance = Math.hypot(localA.x - localB.x, localA.y - localB.y);
+      const midpoint = { x: (localA.x + localB.x) / 2, y: (localA.y + localB.y) / 2 };
+      if (Math.abs(distance - pinch.distance) < 0.5 && Math.abs(midpoint.x - pinch.midpoint.x) < 0.5 && Math.abs(midpoint.y - pinch.midpoint.y) < 0.5) return;
+      gestureRef.current.moved = true;
+      setPanning(true);
+      captureAllPointers();
+      applyViewport(pinchGraphViewport(
+        { viewport: pinch.viewport, midpoint: pinch.midpoint, distance: pinch.distance },
+        { midpoint, distance },
+      ), true);
+      return;
+    }
+
+    if (gestureRef.current.mode === "pan" && gestureRef.current.panPointerId === e.pointerId) {
+      const deltaX = e.clientX - entry.startX;
+      const deltaY = e.clientY - entry.startY;
+      if (deltaX || deltaY) {
+        gestureRef.current.moved = true;
+        setPanning(true);
+        captureAllPointers();
+        applyViewport(panGraphBy(entry.startViewport, deltaX, deltaY), true);
+      }
+      return;
+    }
+
+    if (pointersRef.current.size >= 2) {
+      startPinch();
+      return;
+    }
+
+    const threshold = e.pointerType === "mouse" ? 4 : 8;
+    if (Math.hypot(e.clientX - entry.startX, e.clientY - entry.startY) < threshold) return;
+    gestureRef.current = { mode: "pan", panPointerId: e.pointerId, moved: true };
+    captureAllPointers();
+    setPanning(true);
+    const deltaX = e.clientX - entry.startX;
+    const deltaY = e.clientY - entry.startY;
+    applyViewport(panGraphBy(entry.startViewport, deltaX, deltaY), true);
+  }, [applyViewport, captureAllPointers, startPinch, toLocalPoint]);
+
+  const onPointerUp = React.useCallback((e: ReactNS.PointerEvent<HTMLDivElement>, cancelled = false) => {
+    if (!pointersRef.current.has(e.pointerId)) return;
+    pointersRef.current.delete(e.pointerId);
+    releasePointerCapture(e.pointerId);
+    const remaining = Array.from(pointersRef.current.entries());
+    if (remaining.length === 0) {
+      const moved = gestureRef.current.moved;
+      finishGesture(moved && !cancelled);
+      return;
+    }
+    if (gestureRef.current.mode === "pinch") {
+      if (remaining.length >= 2) {
+        startPinch();
+        return;
+      }
+      const [id, entry] = remaining[0];
+      entry.startX = entry.x;
+      entry.startY = entry.y;
+      entry.startViewport = currentViewport();
+      gestureRef.current = { mode: "pan", panPointerId: id, moved: true };
+      setPanning(true);
+      return;
+    }
+    if (gestureRef.current.mode === "pan" && remaining.length === 1) {
+      const [id, entry] = remaining[0];
+      if (gestureRef.current.panPointerId === -1 || gestureRef.current.panPointerId === e.pointerId) {
+        entry.startX = entry.x;
+        entry.startY = entry.y;
+        entry.startViewport = currentViewport();
+        gestureRef.current = { mode: "pan", panPointerId: id, moved: true };
+        setPanning(true);
+        return;
+      }
+    }
+    if (gestureRef.current.mode === "idle") {
+      // A second pointer may have started a pinch after the first pointer was
+      // already present. Keep the remaining pointer for a new pan.
+      const [id, entry] = remaining[0];
+      entry.startX = entry.x;
+      entry.startY = entry.y;
+      entry.startViewport = currentViewport();
+      gestureRef.current = { mode: "pan", panPointerId: id, moved: true };
+      setPanning(true);
+    }
+  }, [currentViewport, finishGesture, releasePointerCapture, startPinch]);
+
+  const onPointerCancel = React.useCallback((e: ReactNS.PointerEvent<HTMLDivElement>) => {
+    onPointerUp(e, true);
+  }, [onPointerUp]);
+
+  const onLostPointerCapture = React.useCallback((e: ReactNS.PointerEvent<HTMLDivElement>) => {
+    if (!pointersRef.current.has(e.pointerId)) return;
+    pointersRef.current.delete(e.pointerId);
+    if (pointersRef.current.size === 0) {
+      finishGesture(false);
+    }
+  }, [finishGesture]);
+
+  const onClickCapture = React.useCallback((e: ReactNS.MouseEvent<HTMLDivElement>) => {
+    if (!suppressClickRef.current) return;
+    suppressClickRef.current = false;
+    if (suppressTimerRef.current !== null) {
+      window.clearTimeout(suppressTimerRef.current);
+      suppressTimerRef.current = null;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  }, []);
+
+  const onPointerLeave = React.useCallback(() => {
+    // Pointer capture keeps an active pan alive across the canvas edge.
+  }, []);
+
+  const onKeyDown = React.useCallback((e: ReactNS.KeyboardEvent<HTMLDivElement>) => {
+    if (isEditableTarget(e.target)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "Escape") {
+      onEscape?.();
+      return;
+    }
+    if (e.key === "+" || e.key === "=") {
+      e.preventDefault();
+      zoomBy(1.2);
+      return;
+    }
+    if (e.key === "-" || e.key === "_") {
+      e.preventDefault();
+      zoomBy(1 / 1.2);
+      return;
+    }
+    if (e.key === "0") {
+      e.preventDefault();
+      reset();
+      return;
+    }
+    if (e.key === "f" || e.key === "F") {
+      const bounds = getFitBounds?.();
+      if (!bounds) return;
+      e.preventDefault();
+      fitTo(bounds);
+      return;
+    }
+    if (e.key.startsWith("Arrow")) {
+      e.preventDefault();
+      const step = e.shiftKey ? 96 : 48;
+      const dx = e.key === "ArrowLeft" ? step : e.key === "ArrowRight" ? -step : 0;
+      const dy = e.key === "ArrowUp" ? step : e.key === "ArrowDown" ? -step : 0;
+      applyViewport(panGraphBy(currentViewport(), dx, dy), true);
+    }
+  }, [applyViewport, currentViewport, fitTo, getFitBounds, onEscape, reset, zoomBy]);
+
+  return {
+    zoom,
+    pan,
+    panning,
+    fitTo,
+    zoomBy,
+    reset,
+    ensureContentBoxVisible,
+    hasUserMoved: () => userMovedRef.current,
+    resetUserMoved: () => {
+      userMovedRef.current = false;
+    },
+    bind: {
+      onPointerDown,
+      onPointerMove,
+      onPointerUp: (e: ReactNS.PointerEvent<HTMLDivElement>) => onPointerUp(e),
+      onPointerCancel,
+      onLostPointerCapture,
+      onPointerLeave,
+      onClickCapture,
+      onKeyDown,
+    },
+  };
+}

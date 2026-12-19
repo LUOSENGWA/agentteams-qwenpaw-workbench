@@ -6,29 +6,15 @@ import type * as ReactNS from "react";
 import { fetchProjectSignalEvents, fetchProjectTransitionEvents, fetchTaskTimeline, getCachedRooms, type ProjectSignalEvent, type ProjectTransitionEvent, type TaskTimelineEvent, type WorkflowEvent } from "../api";
 import type { ThemeColors } from "../theme";
 import { statusMeta } from "./helpers";
+import type { GraphBounds } from "./graphViewport";
+import { CARD_H, CARD_W, PAD, layoutAggGroupLabels, layoutAggTree, type AggKind, type AggNode } from "./aggregateLayout";
+import { useGraphViewport } from "./useGraphViewport";
+export type { AggKind, AggNode };
+export { layoutAggTree };
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
 const antd = host.antd;
-
-export type AggKind = "project" | "subproject" | "room" | "workflow";
-
-export type AggNode = {
-  id: string;
-  kind: AggKind;
-  label: string;
-  sub?: string;
-  status: string;
-  parent?: string;
-  children: string[];
-  projectId: string;
-  teamId?: string;
-  taskId?: string;
-  roomId?: string;
-  assignedTo?: string;
-  summary?: string;
-  taskKind?: string;
-};
 
 export type AggregateTopologyProps = {
   events: WorkflowEvent[];
@@ -43,17 +29,6 @@ export type AggregateTopologyProps = {
   hideRooms?: boolean;
   /** Project page / home share one persisted order; ids rank the project rows. */
   projectOrder?: string[];
-};
-
-const COL_W = 224;
-const ROW_H = 54;
-const PAD = 20;
-const CARD_H = 40;
-const CARD_W: Record<AggKind, number> = {
-  project: 178,
-  subproject: 170,
-  room: 160,
-  workflow: 156,
 };
 
 const EDGE_COLOR: Record<string, string> = {
@@ -231,88 +206,6 @@ export function buildAggTree(
   return nodes;
 }
 
-type Pos = { x: number; y: number };
-
-/** 分层树布局：横向 = 层级从左到右、叶子按 y 顺序排；纵向 = 层级从上到下、
- * 叶子按 x 顺序排。屏幕比例由调用方决定方向，边只在层间空隙走线。 */
-export function layoutAggTree(
-  nodes: Map<string, AggNode>,
-  visible: Set<string>,
-  orientation: "horizontal" | "vertical" = "horizontal",
-): { pos: Map<string, Pos>; edges: { from: string; to: string }[]; width: number; height: number } {
-  const pos = new Map<string, Pos>();
-  const edges: { from: string; to: string }[] = [];
-  const roots: string[] = [];
-  nodes.forEach((n) => {
-    if (!n.parent && visible.has(n.id)) roots.push(n.id);
-  });
-  const vertical = orientation === "vertical";
-  const rowStep = vertical ? CARD_H + 36 : ROW_H;
-  const colStep = vertical ? CARD_W.workflow + 24 : COL_W;
-  let cursor = 0;
-  const place = (id: string, depth: number): number => {
-    const n = nodes.get(id)!;
-    const kids = n.children.filter((c) => visible.has(c));
-    let lane: number;
-    if (kids.length === 0) {
-      lane = PAD + cursor * (vertical ? colStep : ROW_H);
-      cursor += 1;
-      pos.set(id, vertical ? { x: lane, y: PAD + depth * rowStep } : { x: PAD + depth * COL_W, y: lane });
-      return lane;
-    }
-    const lanes: number[] = [];
-    kids.forEach((c) => {
-      edges.push({ from: id, to: c });
-      lanes.push(place(c, depth + 1));
-    });
-    lane = (lanes[0] + lanes[lanes.length - 1]) / 2;
-    pos.set(id, vertical ? { x: lane, y: PAD + depth * rowStep } : { x: PAD + depth * COL_W, y: lane });
-    return lane;
-  };
-  if (vertical) {
-    let nextRootY = PAD;
-    let maxX = PAD;
-    roots.forEach((root) => {
-      let laneCursor = 0;
-      let blockBottom = nextRootY + CARD_H;
-      const placeRoot = (id: string, depth: number): number => {
-        const n = nodes.get(id)!;
-        const kids = n.children.filter((c) => visible.has(c));
-        let lane: number;
-        if (kids.length === 0) {
-          lane = PAD + laneCursor * colStep;
-          laneCursor += 1;
-          maxX = Math.max(maxX, lane + CARD_W.workflow);
-          pos.set(id, { x: lane, y: nextRootY + depth * rowStep });
-          blockBottom = Math.max(blockBottom, nextRootY + depth * rowStep + CARD_H);
-          return lane;
-        }
-        const lanes: number[] = [];
-        kids.forEach((c) => {
-          edges.push({ from: id, to: c });
-          lanes.push(placeRoot(c, depth + 1));
-        });
-        lane = (lanes[0] + lanes[lanes.length - 1]) / 2;
-        pos.set(id, { x: lane, y: nextRootY + depth * rowStep });
-        blockBottom = Math.max(blockBottom, nextRootY + depth * rowStep + CARD_H);
-        return lane;
-      };
-      placeRoot(root, 0);
-      nextRootY = blockBottom + 28;
-    });
-    return { pos, edges, width: Math.max(PAD * 2, maxX + PAD), height: nextRootY };
-  }
-  // Horizontal layout only: the vertical branch above owns its own edge pass.
-  roots.forEach((r) => {
-    cursor += 0.35;
-    place(r, 0);
-  });
-  const maxDepth = 3;
-  const height = PAD * 2 + Math.max(1, cursor) * ROW_H;
-  const width = PAD * 2 + maxDepth * COL_W + CARD_W.workflow;
-  return { pos, edges, width, height };
-}
-
 function verticalPath(x1: number, y1: number, x2: number, y2: number): string {
   // Keep the horizontal branch close to the parent. With compact row heights the
   // midpoint leaves only ~4px before the child, which is shorter than the arrow
@@ -444,8 +337,6 @@ export function AggregateTopology(props: AggregateTopologyProps) {
       dead = true;
     };
   }, [infoId, nodes]);
-  const [zoom, setZoom] = React.useState(1);
-  const [pan, setPan] = React.useState({ x: 0, y: 0 });
   const [canvasH, setCanvasH] = React.useState<number>(() => {
     try {
       const saved = Number(window.localStorage.getItem("wb.homeTopoH") || "");
@@ -455,14 +346,28 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     }
     return 560;
   });
-  const zoomRef = React.useRef(1);
-  zoomRef.current = zoom;
-  const panRef = React.useRef(pan);
-  panRef.current = pan;
   const canvasHRef = React.useRef(canvasH);
   canvasHRef.current = canvasH;
-  const dragRef = React.useRef<{ x: number; y: number } | null>(null);
   const contentRef = React.useRef<HTMLDivElement | null>(null);
+  const [reduceMotion, setReduceMotion] = React.useState<boolean>(() => {
+    try {
+      return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+    } catch {
+      return false;
+    }
+  });
+  React.useEffect(() => {
+    let media: MediaQueryList | null = null;
+    try {
+      media = window.matchMedia?.("(prefers-reduced-motion: reduce)") || null;
+    } catch {
+      media = null;
+    }
+    if (!media) return;
+    const onChange = () => setReduceMotion(media!.matches);
+    media.addEventListener?.("change", onChange);
+    return () => media?.removeEventListener?.("change", onChange);
+  }, []);
 
   // 可见集：默认前 3 层；更深层 = 有任意祖先展开。
   const visible = React.useMemo(() => {
@@ -510,35 +415,75 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     const observer = new ResizeObserver(update);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [nodes.size]);
   const vertical = canvasBox
     ? canvasBox.w < 720 || canvasBox.w / Math.max(1, canvasBox.h) < 1.1
     : window.innerWidth < 900 || window.innerHeight > window.innerWidth * 1.05;
+  const wrapWidth = canvasBox
+    ? Math.max(CARD_W.project, Math.min(1160, canvasBox.w - PAD * 2))
+    : 1160;
   const layout = React.useMemo(
-    () => layoutAggTree(nodes, visible, vertical ? "vertical" : "horizontal"),
-    [nodes, visible, vertical],
+    () => layoutAggTree(nodes, visible, vertical ? "vertical" : "horizontal", wrapWidth),
+    [nodes, visible, vertical, wrapWidth],
   );
-
-  React.useEffect(() => {
+  const visibleBounds = React.useMemo<GraphBounds | null>(() => {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    visible.forEach((id) => {
+      const n = nodes.get(id);
+      const p = layout.pos.get(id);
+      if (!n || !p) return;
+      minX = Math.min(minX, p.x);
+      minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x + CARD_W[n.kind]);
+      maxY = Math.max(maxY, p.y + CARD_H);
+    });
+    if (!Number.isFinite(minX) || !Number.isFinite(minY)) return null;
+    return { minX, minY, maxX, maxY };
+  }, [layout, nodes, visible]);
+  const fitIdentity = React.useMemo(() => {
+    const ids: string[] = [];
+    nodes.forEach((n) => {
+      if (!n.parent && visible.has(n.id)) ids.push(n.id);
+    });
+    return ids.join("|");
+  }, [nodes, visible]);
+  const viewport = useGraphViewport({
+    viewportRef: contentRef,
+    attachKey: `${layout.width}:${layout.height}:${visible.size}`,
+    getFitBounds: () => visibleBounds,
+    onEscape: () => setSelected(null),
+  });
+  const didInitialFitRef = React.useRef(false);
+  const lastVerticalRef = React.useRef<boolean | null>(null);
+  const lastCanvasSizeRef = React.useRef<{ w: number; h: number } | null>(null);
+  const fitIdentityRef = React.useRef<string | null>(null);
+  React.useLayoutEffect(() => {
     const el = contentRef.current;
-    if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const rect = el.getBoundingClientRect();
-      const mx = e.clientX - rect.left;
-      const my = e.clientY - rect.top;
-      const prev = zoomRef.current;
-      const next = Math.min(2.4, Math.max(0.35, prev * Math.exp(-e.deltaY * 0.0015)));
-      const p = panRef.current;
-      const ratio = next / prev;
-      // Keep the content point under the pointer fixed in the canvas viewport;
-      // this stays correct after the canvas is resized or scrolled.
-      setPan({ x: mx - (mx - p.x) * ratio, y: my - (my - p.y) * ratio });
-      setZoom(next);
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, []);
+    if (!el || !visibleBounds || el.clientWidth <= 0 || el.clientHeight <= 0) {
+      if (!el || !visibleBounds) didInitialFitRef.current = false;
+      return;
+    }
+    const size = { w: el.clientWidth, h: el.clientHeight };
+    const lastSize = lastCanvasSizeRef.current;
+    const sizeChanged = !lastSize || lastSize.w !== size.w || lastSize.h !== size.h;
+    const verticalChanged = lastVerticalRef.current !== vertical;
+    const identityChanged = fitIdentityRef.current !== fitIdentity;
+    if (
+      !didInitialFitRef.current ||
+      identityChanged ||
+      ((sizeChanged || verticalChanged) && !viewport.hasUserMoved())
+    ) {
+      if (identityChanged) viewport.resetUserMoved();
+      viewport.fitTo(visibleBounds, { interactive: false });
+      didInitialFitRef.current = true;
+    }
+    lastVerticalRef.current = vertical;
+    lastCanvasSizeRef.current = size;
+    fitIdentityRef.current = fitIdentity;
+  }, [visibleBounds, vertical, canvasBox?.w, canvasBox?.h, viewport, fitIdentity]);
 
   // 单击 = 选择（信息显示在画布下方），再点取消；双击 = 打开信息抽屉。
   // 单击 = 选中 + 展开子拓扑；再点同一节点 = 取消选中并收起。
@@ -572,45 +517,6 @@ export function AggregateTopology(props: AggregateTopologyProps) {
       return next;
     });
   };
-
-  // 以画布中心为锚缩放（工具栏 +/-）；滚轮缩放仍以光标为锚。
-  const zoomAtCenter = (factor: number) => {
-    const content = contentRef.current;
-    if (!content) return;
-    const boxRect = content.getBoundingClientRect();
-    const mx = boxRect.width / 2 - panRef.current.x;
-    const my = boxRect.height / 2 - panRef.current.y;
-    const prev = zoomRef.current;
-    const next = Math.min(2.4, Math.max(0.35, prev * factor));
-    const p = panRef.current;
-    setPan({ x: p.x + mx * (1 - next / prev), y: p.y + my * (1 - next / prev) });
-    setZoom(next);
-  };
-
-  // 适应画布：按画布视口计算缩放并居中（缩放锚点可选：光标/中心/适配）。
-  const zoomToFit = () => {
-    const content = contentRef.current;
-    if (!content) return;
-    const bw = content.clientWidth;
-    const bh = content.clientHeight;
-    if (!bw || !bh) return;
-    // Keep the automatic fit readable on tall/narrow canvases: below this
-    // floor the user scrolls instead of shrinking the graph further.
-    const next = Math.min(2.4, Math.max(0.7, Math.min(bw / Math.max(1, layout.width), bh / Math.max(1, layout.height))));
-    setZoom(next);
-    setPan({
-      x: Math.max(0, (bw - layout.width * next) / 2),
-      y: Math.max(0, (bh - layout.height * next) / 2),
-    });
-  };
-
-  React.useEffect(() => {
-    // Fit the canvas when the responsive orientation flips; a user zoom after
-    // that is preserved until the next flip.
-    const id = window.requestAnimationFrame(() => zoomToFit());
-    return () => window.cancelAnimationFrame(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vertical]);
 
   const startHResize = React.useCallback((ev: ReactNS.MouseEvent) => {
     ev.preventDefault();
@@ -649,26 +555,13 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   const infoNode = infoId ? nodes.get(infoId) : undefined;
   // 组标签只在调用方提供分组投影时出现（首页总图/项目页团队范围图）；
   // 未分组/单项目等无投影场景不再画一个误导性的「未分组」标签。
-  const groupLabels: { id: string; name: string; y: number }[] = [];
-  if (projectGroupOf) {
-    const seen = new Set<string>();
-    nodes.forEach((n) => {
-      if (n.kind !== "project" || !visible.has(n.id)) return;
-      const gid = projectGroupOf(n.projectId) || "__none__";
-      if (seen.has(gid)) return;
-      seen.add(gid);
-      const name =
-        gid === "__none__"
-          ? tr("未分组")
-          : orgGroups.find((g) => g.id === gid)?.name || gid;
-      const p = layout.pos.get(n.id);
-      if (p) groupLabels.push({ id: gid, name, y: p.y });
-    });
-  }
+  const groupLabels = projectGroupOf
+    ? layoutAggGroupLabels(nodes, visible, layout.pos, projectGroupOf, orgGroups, tr("未分组"))
+    : [];
 
   return (
     <div>
-      <style>{"@keyframes agg-breath { 0%,100% { opacity: 0.35 } 50% { opacity: 1 } } .agg-breath { animation: agg-breath 1.3s ease-in-out infinite } @media (prefers-reduced-motion: reduce) { .agg-breath { animation: none; opacity: 0.9 } }"}</style>
+      <style>{"@keyframes agg-breath { 0%,100% { opacity: 0.35 } 50% { opacity: 1 } } .agg-breath { animation: agg-breath 1.3s ease-in-out infinite } @media (prefers-reduced-motion: reduce) { .agg-breath { animation: none; opacity: 0.9 } } .agg-canvas:focus-visible { outline: 2px solid var(--app-accent, #FF7F16); outline-offset: 2px; } .agg-node:focus-visible { outline: 2px solid var(--app-accent, #FF7F16); outline-offset: 2px; }"}</style>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
         <span style={{ fontSize: 11.5, color: t.textSecondary }}>
           {tr("项目 → 任务组 → 群 → 工作流；单击选中看信息，双击打开详情；▸ 展开子拓扑")}
@@ -682,15 +575,31 @@ export function AggregateTopology(props: AggregateTopologyProps) {
           <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 18, height: 3, background: "#52c41a", borderRadius: 2 }} />{tr("已完成")}</span>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 18, height: 0, borderTop: "2px dashed #ff4d4f" }} />{tr("阻塞/失败")}</span>
         </span>
-        <button type="button" onClick={() => zoomAtCenter(1 / 1.25)} title={tr("缩小")} style={{ border: "1px solid " + t.border, background: "transparent", borderRadius: 6, cursor: "pointer", fontSize: 12, color: t.textSecondary, padding: "0 7px", lineHeight: "20px" }}>−</button>
-        <span style={{ fontSize: 11, color: t.textSecondary, minWidth: 34, textAlign: "center" }}>{Math.round(zoom * 100)}%</span>
-        <button type="button" onClick={() => zoomAtCenter(1.25)} title={tr("放大")} style={{ border: "1px solid " + t.border, background: "transparent", borderRadius: 6, cursor: "pointer", fontSize: 12, color: t.textSecondary, padding: "0 7px", lineHeight: "20px" }}>+</button>
+        <button type="button" aria-label={tr("缩小")} title={tr("缩小")} onClick={() => viewport.zoomBy(1 / 1.25)} style={{ border: "1px solid " + t.border, background: "transparent", borderRadius: 6, cursor: "pointer", fontSize: 12, color: t.textSecondary, padding: "0 7px", lineHeight: "20px" }}>−</button>
+        <span style={{ fontSize: 11, color: t.textSecondary, minWidth: 34, textAlign: "center" }}>{Math.round(viewport.zoom * 100)}%</span>
+        <button type="button" aria-label={tr("放大")} title={tr("放大")} onClick={() => viewport.zoomBy(1.25)} style={{ border: "1px solid " + t.border, background: "transparent", borderRadius: 6, cursor: "pointer", fontSize: 12, color: t.textSecondary, padding: "0 7px", lineHeight: "20px" }}>+</button>
         <button
           type="button"
-          onClick={() => {
-            setZoom(1);
-            setPan({ x: 0, y: 0 });
+          aria-label={tr("适应画布")}
+          title={tr("适应画布")}
+          onClick={() => viewport.fitTo(visibleBounds)}
+          style={{
+            border: "1px solid " + t.border,
+            background: "transparent",
+            borderRadius: 6,
+            cursor: "pointer",
+            fontSize: 11,
+            color: t.textSecondary,
+            padding: "1px 6px",
           }}
+        >
+          {tr("适应画布")}
+        </button>
+        <button
+          type="button"
+          aria-label={tr("重置视图")}
+          title={tr("重置视图")}
+          onClick={() => viewport.reset()}
           style={{
             border: "1px solid " + t.border,
             background: "transparent",
@@ -704,39 +613,26 @@ export function AggregateTopology(props: AggregateTopologyProps) {
           {tr("重置视图")}
         </button>
       </div>
+      <div style={{ fontSize: 10.5, color: t.textSecondary, marginBottom: 6 }}>
+        {tr("滚轮/触控板双指滑动平移；Shift+滚轮横向平移；Ctrl/⌘ + 滚轮或捏合缩放（光标锚定）；拖动空白处平移；触屏单指平移、双指捏合；键盘 +/-、方向键、F 适应、0 100%")}
+      </div>
       <div
         ref={contentRef}
+        className="agg-canvas"
+        role="region"
+        aria-label={tr("工作流拓扑画布")}
+        tabIndex={0}
+        {...viewport.bind}
         style={{
           position: "relative",
           height: canvasH,
-          overflow: "auto",
+          overflow: "hidden",
           border: "1px solid " + t.border,
           borderRadius: 10,
           background: t.cardBg,
-          cursor: "grab",
+          cursor: viewport.panning ? "grabbing" : "grab",
           userSelect: "none",
           touchAction: "none",
-          overscrollBehavior: "contain",
-        }}
-        onPointerDown={(e) => {
-          if (e.button !== 0) return;
-          const target = e.target as HTMLElement;
-          if (target.closest("button") || target.closest("[role=button]")) return;
-          e.preventDefault();
-          dragRef.current = { x: e.clientX - pan.x, y: e.clientY - pan.y };
-          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-        }}
-        onPointerMove={(e) => {
-          if (!dragRef.current) return;
-          setPan({ x: e.clientX - dragRef.current.x, y: e.clientY - dragRef.current.y });
-        }}
-        onPointerUp={(e) => {
-          dragRef.current = null;
-          try {
-            (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
-          } catch {
-            /* 指针已释放 */
-          }
         }}
       >
         <div
@@ -744,7 +640,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
             position: "relative",
             width: layout.width,
             height: layout.height,
-            transform: "translate(" + pan.x + "px, " + pan.y + "px) scale(" + zoom + ")",
+            transform: "translate(" + viewport.pan.x + "px, " + viewport.pan.y + "px) scale(" + viewport.zoom + ")",
             transformOrigin: "0 0",
           }}
         >
@@ -805,14 +701,16 @@ export function AggregateTopology(props: AggregateTopologyProps) {
                       opacity={1}
                       filter="url(#agg-glow)"
                     >
-                      <animate
-                        attributeName="stroke-dashoffset"
-                        from="0"
-                        to="-100"
-                        dur="1.8s"
-                        repeatCount="indefinite"
-                        calcMode="linear"
-                      />
+                      {!reduceMotion ? (
+                        <animate
+                          attributeName="stroke-dashoffset"
+                          from="0"
+                          to="-100"
+                          dur="1.8s"
+                          repeatCount="indefinite"
+                          calcMode="linear"
+                        />
+                      ) : null}
                     </path>
                   ) : null}
                 </g>
@@ -824,10 +722,15 @@ export function AggregateTopology(props: AggregateTopologyProps) {
               key={"g" + g.id}
               data-group-id={g.id}
               data-testid={"agg-group-" + g.id}
+              title={g.name}
               style={{
                 position: "absolute",
-                left: PAD - 8,
+                left: Math.max(0, g.x),
                 top: Math.max(0, g.y - 18),
+                maxWidth: CARD_W.project,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
                 fontSize: 11,
                 fontWeight: 700,
                 color: t.textSecondary,
@@ -845,19 +748,35 @@ export function AggregateTopology(props: AggregateTopologyProps) {
             const isSel = selected === n.id;
             const isHover = hoverId === n.id;
             const w = CARD_W[n.kind];
+            const childrenVisible = n.children.length > 0
+              ? n.children.some((childId) => visible.has(childId))
+              : undefined;
             return (
-              <div
+              <button
                 key={n.id}
-                role="button"
-                tabIndex={0}
+                type="button"
+                className="agg-node"
                 data-node-id={n.id}
                 data-node-kind={n.kind}
+                aria-label={`${tr(n.label)} · ${kindLabel(n.kind, tr)} · ${sm.label}`}
+                aria-expanded={childrenVisible}
+                aria-pressed={isSel}
                 onClick={() => clickNode(n)}
                 onDoubleClick={() => dblNode(n)}
                 onMouseEnter={() => setHoverId(n.id)}
                 onMouseLeave={() => setHoverId((v) => (v === n.id ? null : v))}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") clickNode(n);
+                onFocus={(e) => {
+                  try {
+                    if (!e.currentTarget.matches(":focus-visible")) return;
+                  } catch {
+                    return;
+                  }
+                  viewport.ensureContentBoxVisible({
+                    minX: p.x,
+                    minY: p.y,
+                    maxX: p.x + w,
+                    maxY: p.y + CARD_H,
+                  }, 24);
                 }}
                 title={n.label + (n.sub ? " · " + n.sub : "")}
                 style={{
@@ -872,6 +791,9 @@ export function AggregateTopology(props: AggregateTopologyProps) {
                   color: t.text,
                   cursor: "pointer",
                   textAlign: "left",
+                  display: "block",
+                  appearance: "none",
+                  fontFamily: "inherit",
                   padding: "4px 8px 4px 12px",
                   fontSize: 12,
                   overflow: "hidden",
@@ -903,41 +825,51 @@ export function AggregateTopology(props: AggregateTopologyProps) {
                   {" · "}
                   {kindLabel(n.kind, tr)}
                 </div>
-              </div>
+              </button>
             );
           })}
-          {hoverId && hoverId !== selected && nodes.get(hoverId) && layout.pos.get(hoverId) ? (() => {
-            const hn = nodes.get(hoverId)!;
-            const hp = layout.pos.get(hoverId)!;
-            const hm = statusOf(hn);
-            return (
-              <div
-                style={{
-                  position: "absolute",
-                  left: hp.x + CARD_W[hn.kind] + 10,
-                  top: hp.y,
-                  width: 220,
-                  zIndex: 30,
-                  pointerEvents: "none",
-                  border: "1px solid " + t.border,
-                  borderRadius: 8,
-                  background: t.popoverBg,
-                  padding: "6px 8px",
-                  fontSize: 11.5,
-                  boxShadow: "0 4px 14px rgba(0,0,0,0.18)",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                  <span style={{ width: 7, height: 7, borderRadius: 4, background: hm.color }} />
-                  <span style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{hn.label}</span>
-                </div>
-                <div style={{ color: t.textSecondary, marginTop: 2 }}>{kindLabel(hn.kind, tr)} · {hm.label}</div>
-                {hn.sub ? <div style={{ color: t.textSecondary, fontFamily: "monospace", fontSize: 10.5, marginTop: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{hn.sub}</div> : null}
-                <div style={{ color: t.textSecondary, marginTop: 2 }}>{tr("双击查看详情")}</div>
-              </div>
-            );
-          })() : null}
         </div>
+        {hoverId && hoverId !== selected && nodes.get(hoverId) && layout.pos.get(hoverId) ? (() => {
+          const hn = nodes.get(hoverId)!;
+          const hp = layout.pos.get(hoverId)!;
+          const hm = statusOf(hn);
+          const rawLeft = viewport.pan.x + (hp.x + CARD_W[hn.kind] + 10) * viewport.zoom;
+          const rawTop = viewport.pan.y + hp.y * viewport.zoom;
+          const left = Math.min(
+            Math.max(8, rawLeft),
+            Math.max(8, (canvasBox?.w ?? 0) - 236),
+          );
+          const top = Math.min(
+            Math.max(8, rawTop),
+            Math.max(8, (canvasBox?.h ?? 0) - 96),
+          );
+          return (
+            <div
+              style={{
+                position: "absolute",
+                left,
+                top,
+                width: 220,
+                zIndex: 30,
+                pointerEvents: "none",
+                border: "1px solid " + t.border,
+                borderRadius: 8,
+                background: t.popoverBg,
+                padding: "6px 8px",
+                fontSize: 11.5,
+                boxShadow: "0 4px 14px rgba(0,0,0,0.18)",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <span style={{ width: 7, height: 7, borderRadius: 4, background: hm.color }} />
+                <span style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{hn.label}</span>
+              </div>
+              <div style={{ color: t.textSecondary, marginTop: 2 }}>{kindLabel(hn.kind, tr)} · {hm.label}</div>
+              {hn.sub ? <div style={{ color: t.textSecondary, fontFamily: "monospace", fontSize: 10.5, marginTop: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{hn.sub}</div> : null}
+              <div style={{ color: t.textSecondary, marginTop: 2 }}>{tr("双击查看详情")}</div>
+            </div>
+          );
+        })() : null}
       </div>
       {selectedNode ? (
         <div style={{ marginTop: 8, border: "1px solid " + t.border, borderRadius: 10, background: t.cardBg, padding: "8px 10px", fontSize: 12 }}>
@@ -951,6 +883,9 @@ export function AggregateTopology(props: AggregateTopologyProps) {
               <span style={{ fontSize: 10.5, color: t.textSecondary, fontFamily: "monospace" }}>{selectedNode.sub}</span>
             ) : null}
             <span style={{ flex: 1 }} />
+            <button type="button" onClick={() => setInfoId(selectedNode.id)} style={{ border: "1px solid " + t.border, background: "transparent", borderRadius: 6, cursor: "pointer", fontSize: 11, color: t.text, padding: "2px 8px" }}>
+              {tr("详情")}
+            </button>
             {selectedNode.kind === "project" ? (
               <button type="button" onClick={() => onOpenProject?.(selectedNode.projectId)} style={{ border: "1px solid " + t.border, background: "transparent", borderRadius: 6, cursor: "pointer", fontSize: 11, color: t.text, padding: "2px 8px" }}>
                 {tr("打开项目")}

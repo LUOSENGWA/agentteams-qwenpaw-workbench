@@ -1,0 +1,127 @@
+// Shared pan/zoom math for the workflow topology canvases.
+export type GraphPoint = { x: number; y: number };
+
+export interface GraphViewport {
+  zoom: number;
+  pan: GraphPoint;
+}
+
+export interface GraphBounds {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+export const MIN_GRAPH_ZOOM = 0.25;
+export const MAX_GRAPH_ZOOM = 2.5;
+/** Ctrl/Cmd-wheel and trackpad pinch both arrive as ctrl/meta wheel events. */
+export const WHEEL_ZOOM_SENSITIVITY = 0.015;
+
+export function clampGraphZoom(zoom: number): number {
+  if (!Number.isFinite(zoom)) return 1;
+  return Math.min(MAX_GRAPH_ZOOM, Math.max(MIN_GRAPH_ZOOM, zoom));
+}
+
+/** Keep the content point under `pointer` fixed while changing zoom. */
+export function zoomGraphAtPoint(
+  viewport: GraphViewport,
+  nextZoom: number,
+  pointer: GraphPoint,
+): GraphViewport {
+  const zoom = clampGraphZoom(nextZoom);
+  const ratio = zoom / viewport.zoom;
+  return {
+    zoom,
+    pan: {
+      x: pointer.x - (pointer.x - viewport.pan.x) * ratio,
+      y: pointer.y - (pointer.y - viewport.pan.y) * ratio,
+    },
+  };
+}
+
+export function panGraphBy(viewport: GraphViewport, dx: number, dy: number): GraphViewport {
+  return {
+    zoom: viewport.zoom,
+    pan: { x: viewport.pan.x + dx, y: viewport.pan.y + dy },
+  };
+}
+
+/** Fit the visible bounds into the viewport, centered, without blowing past 100%. */
+export function fitGraphView(
+  viewportWidth: number,
+  viewportHeight: number,
+  bounds: GraphBounds,
+  padding = 24,
+): GraphViewport {
+  if (
+    !Number.isFinite(viewportWidth) ||
+    !Number.isFinite(viewportHeight) ||
+    viewportWidth <= 0 ||
+    viewportHeight <= 0 ||
+    !Number.isFinite(bounds.minX) ||
+    !Number.isFinite(bounds.minY) ||
+    !Number.isFinite(bounds.maxX) ||
+    !Number.isFinite(bounds.maxY)
+  ) {
+    return { zoom: 1, pan: { x: 0, y: 0 } };
+  }
+  const contentWidth = Math.max(1, bounds.maxX - bounds.minX);
+  const contentHeight = Math.max(1, bounds.maxY - bounds.minY);
+  const pad = Math.max(0, Math.min(padding, viewportWidth / 2, viewportHeight / 2));
+  const scale = Math.min(
+    1,
+    (viewportWidth - pad * 2) / contentWidth,
+    (viewportHeight - pad * 2) / contentHeight,
+  );
+  const zoom = clampGraphZoom(scale);
+  return {
+    zoom,
+    pan: {
+      x: (viewportWidth - contentWidth * zoom) / 2 - bounds.minX * zoom,
+      y: (viewportHeight - contentHeight * zoom) / 2 - bounds.minY * zoom,
+    },
+  };
+}
+
+/**
+ * Two-pointer pinch: preserve the content point under the initial midpoint,
+ * while following the current midpoint so two-finger translation works too.
+ */
+export function pinchGraphViewport(
+  start: { viewport: GraphViewport; midpoint: GraphPoint; distance: number },
+  current: { midpoint: GraphPoint; distance: number },
+): GraphViewport {
+  if (!(start.distance > 0) || !(current.distance > 0)) return start.viewport;
+  const zoom = clampGraphZoom(start.viewport.zoom * (current.distance / start.distance));
+  const contentPoint = {
+    x: (start.midpoint.x - start.viewport.pan.x) / start.viewport.zoom,
+    y: (start.midpoint.y - start.viewport.pan.y) / start.viewport.zoom,
+  };
+  return {
+    zoom,
+    pan: {
+      x: current.midpoint.x - contentPoint.x * zoom,
+      y: current.midpoint.y - contentPoint.y * zoom,
+    },
+  };
+}
+
+export function normalizeWheelDelta(
+  deltaY: number,
+  deltaMode: number,
+  pageHeight: number,
+): number {
+  const unit = deltaMode === 1 ? 16 : deltaMode === 2 ? Math.max(1, pageHeight) : 1;
+  return deltaY * unit;
+}
+
+export function wheelZoomFactor(
+  deltaY: number,
+  deltaMode: number,
+  pageHeight: number,
+): number {
+  const delta = Math.max(-300, Math.min(300, normalizeWheelDelta(deltaY, deltaMode, pageHeight)));
+  const factor = Math.exp(-delta * WHEEL_ZOOM_SENSITIVITY);
+  return Math.max(0.8, Math.min(1.25, factor));
+}

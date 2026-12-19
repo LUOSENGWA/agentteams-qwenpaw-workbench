@@ -1,3 +1,11 @@
+## 0.5.2-beta9.387 (2026-12-19): Workflow topology gestures, pointer anchoring, and display improvements (Figma/OpenPencil canvas convention)
+
+- Shared topology viewport layer: wheel or two-finger trackpad scroll pans, Shift+wheel pans horizontally, Ctrl/⌘ + wheel or pinch zooms around the pointer; no explicit mode toggle; drag blank space or one-finger touch pans, two-finger touch pinch zooms, middle-button drag works; node clicks and drags no longer misfire and a trailing click is suppressed after a gesture.
+- Real fit: fits the actual visible node bounds centered, removing the 0.7 pseudo-fit floor and fixed 3-depth width; keeps 100% reset; packs project-root subtrees by bounding box into columns (QP002's 43 projects now form a 5×9 grid instead of one long column); initial auto-fit only before the user moves the view.
+- Packing/switch fixes: wrap width follows the canvas width (narrow canvases no longer force 1160 and clip); group labels anchor to the first project in their group; auto-fit recomputes on data-identity changes and non-interacted resize/orientation changes while expanding a subtree does not steal the viewport.
+- Keyboard and accessibility: +/-, 0, F, arrows, Shift+arrows; nodes are native buttons with aria-label/aria-expanded/aria-pressed; keyboard focus auto-pans into view; toolbar aria-labels; SVG flow animation respects reduced motion; TopologyView shares the same viewport layer with fit and focus handling.
+- Tests: tsc; `node --test tests/*.test.mts` **284/284** (six new `topology-viewport` math cases plus four `aggregate-layout` cases); default vitest gate 8/8; a11y 13/13; i18n `DICT=4342 missing=0 duplicate=0`; vite build (851 modules); QP002/QP003 Playwright checks (wheel pan, Ctrl/⌘+wheel anchor, Shift+wheel, touch pan/pinch, fit/100%, node click).
+
 ## 0.5.2-beta9.386 (2026-12-19): Draft attachment preview and active-run media steer (Dashboard #355 alignment)
 
 - Local files selected or dropped now enter a draft attachment rail first instead of uploading immediately; images show thumbnails, while text/PDF/PPT files can be previewed locally through FilePreview and removed individually before sending.
@@ -623,7 +631,7 @@
 
 - **In-app**: the top bar and Home title now use the new AgentTeams green-A mark; the asset is a transparent mark centered on a 128×128 square canvas (same `frontend/src/assets/agentteams-logo.svg` path; existing 28/24/18px slots keep the aspect ratio).
 - **QwenPaw App Center**: `plugin.json meta.pawapp.icon_url` now embeds the new black app icon (1024 PNG data URI); the `icon` emoji remains the load-failure fallback.
-- **Verification**: tsc / i18n / node `.mts` 144 / vitest-gate 8 / vite build; QP002/QP003 health reports `.292`.
+- **Verification**: tsc / i18n / node `.mts` 144 / vitest-gate 8 / vite build (851 modules); QP002/QP003 health reports `.292`.
 - **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.292; dist rebuilt.
 
 ## 0.5.2-beta9.291 (2026-12-15): controller route-capability probes — old controllers hide new features
