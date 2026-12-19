@@ -88,6 +88,52 @@ async def _controller_call(
     }
 
 
+async def _login_legacy_matrix(
+    cfg: Dict[str, Any], username: str, password: str
+) -> Dict[str, Any]:
+    """Log in with the saved account after a password change when the
+    deployment uses legacy multi-address mode (entry_auth only handles the
+    single-entry slot). Updates matrix.* on success."""
+    from .. import matrix_client  # noqa: PLC0415
+
+    homes = [
+        str(url).strip().rstrip("/")
+        for url in (cfg.get("matrix_homeservers") or [])
+        if str(url).strip()
+    ]
+    last_error = "未配置 Matrix 地址"
+    for hs in homes:
+        try:
+            data = await asyncio.to_thread(matrix_client.login, hs, username, password)
+        except matrix_client.MatrixError as exc:
+            last_error = str(exc)
+            break
+        except Exception as exc:  # noqa: BLE001 - try the next homeserver
+            last_error = type(exc).__name__
+            continue
+        merged = config_mod.update_config(
+            {
+                "matrix": {
+                    "user_id": data.get("user_id", ""),
+                    "access_token": data.get("access_token", ""),
+                    "device_id": data.get("device_id", ""),
+                }
+            },
+            source="self password relogin",
+        )
+        from .. import router as router_mod  # noqa: PLC0415
+
+        router_mod.invalidate_data_caches("self.password")
+        controller_auth.invalidate_controller_auth_cache()
+        try:
+            from .. import sync_watcher  # noqa: PLC0415
+
+            await sync_watcher.restart("self.password")
+        except Exception:  # noqa: BLE001 - token is already persisted
+            pass
+        return {"ok": True, "logged_in": True, "user_id": data.get("user_id", "")}
+    return {"ok": False, "error": last_error}
+
 def build_admin_router() -> APIRouter:
     router = APIRouter()
 
@@ -220,6 +266,8 @@ def build_admin_router() -> APIRouter:
                 from .. import entry_auth  # noqa: PLC0415
 
                 login = await entry_auth.ensure_admin_session(merged, force=True)
+                if not login.get("ok") and login.get("skipped"):
+                    login = await _login_legacy_matrix(merged, current_name, new_password)
                 local_updated = True
                 if not login.get("ok"):
                     warning = "密码已修改，但本地入口自动重新登录失败：请用新密码重新登录。"

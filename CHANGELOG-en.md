@@ -1,3 +1,8 @@
+## 0.5.2-beta9.429 (2026-12-19): legacy-mode self password relogin
+
+- The QP connector now signs back in against legacy Matrix addresses after a self password change; `ensure_admin_session` only covers single-entry mode.
+- Updates `matrix.*`, clears controller/aggregation caches and restarts sync; on failure it keeps the new local password and reports a warning.
+
 ## 0.5.2-beta9.428 (2026-12-19): self-service password change for the signed-in account
 
 - Settings gains “Change my password”: current account enters its current password, a new password and confirmation. L2 and non-system-admin L1 can use it; root Admin still uses administrator password rotation.

@@ -1,3 +1,8 @@
+## 0.5.2-beta9.429（2026-12-19）：legacy 多地址自助改密自动重登
+
+- QP connector 自助改密在 legacy 多地址模式下补充 Matrix 重新登录（single-entry 的 `ensure_admin_session` 在 legacy 会 skipped，导致改密后本地 token 失效）。
+- 成功后更新 `matrix.*`、清理控制器/聚合缓存并重启 sync；失败则保留新本地密码并返回 warning。
+
 ## 0.5.2-beta9.428（2026-12-19）：当前登录账号自助改密
 
 - Settings 新增「修改我的密码」：当前账号输入当前密码、新密码并确认；L2/非 systemAdmin L1 可用，root Admin 仍走管理员密码轮换。
