@@ -1184,4 +1184,6 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "可新建 Worker": { en: "Can create workers" },
   "上限（0=不限）": { en: "Limit (0 = unlimited)" },
 
+  "系统管理员密码请在「设置」→「入口管理员与 HTTPS」中修改；人员列表不提供密码重置。": { en: "Change the system administrator password in Settings → Entry administrator & HTTPS; the people list does not reset it." },
+
 };

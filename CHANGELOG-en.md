@@ -1,3 +1,8 @@
+## 0.5.2-beta9.427 (2026-12-19): admin password guidance in People
+
+- The people detail shows a clear hint for system-admin accounts: use Settings → Entry administrator & HTTPS to rotate the administrator password; the people list does not provide reset.
+- Adds `HumanInfo.systemAdmin`; existing admin rotation and normal reset behavior are unchanged.
+
 ## 0.5.2-beta9.426 (2026-12-19): fluid width and vertical centering for L2 limit inputs
 
 - The root now uses `flex:1` (min 80px) instead of a fixed 110/120px width.

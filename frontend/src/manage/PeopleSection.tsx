@@ -853,6 +853,12 @@ function PeopleDetail({ nav, data, t, tr }: SubProps) {
             passwordResetAvailable（部署已启用 且 账号可重置：非系统管理员 /
             非外部身份源 / Matrix 账号已建）+ canControl（L1）；有值才渲染，
             旧 Controller 无字段 = 不显。 */}
+        {canControl && human.systemAdmin ? (
+          <div style={{ fontSize: 11, color: t.textSecondary, lineHeight: 1.6 }}>
+            {tr("系统管理员密码请在「设置」→「入口管理员与 HTTPS」中修改；人员列表不提供密码重置。")}
+          </div>
+        ) : null}
+
         {canControl && human.passwordResetAvailable === true ? (
           <button
             type="button"
