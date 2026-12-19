@@ -1,3 +1,11 @@
+## 0.5.2-beta9.394（2026-12-19）：平台模型目录（Model Catalog）只读接入
+
+- 新增 `api/domains/modelCatalog.ts`：`fetchModelCatalog` / 类型，消费 Controller `GET /api/v1/model-catalog`（模板库 + entries），支持 provider/model/templateId 查询；空参数不发送。
+- Models 页新增“平台模型目录”入口 + 90vw Drawer：显示目录版本、模板数、只读标记、搜索、刷新；模板表展示模型/提供方/上下文窗口/最大输出/输入模态/工具调用/推理/计费/过期，展开行显示 provenance/source/unknownFields；有 entries 时显示条目表（provider/model/template/能力/计费/provenance）。
+- 降级：404 显示“模型目录端点未部署”、403 显示“当前身份无权读取模型目录”、其他显示加载失败并可刷新，不阻塞原网关配置页；旧 Controller 无端点时安全退化。
+- 测试：新增 `model-catalog.vitest.test.ts` 2/2（路径/查询编码/空参数）；tsc 0；node 299/299；默认 vitest 8/8；topology/service-merge 19/19；kanban 2/2；a11y 13/13；i18n `DICT=4361 缺=0 重=0`；build **859 modules**；QP002 live 目录 197 模板/版本 2026.12.16.1、搜索 qwen3.8 命中 2 行、0 pageerror；mock 404 降级文案通过；QP003 端点 200。
+- 边界：ModelPicker/ModelAccess 的目录元数据映射未做；L2 的管理导航仍不暴露 Models 域；模板/条目写入不在本只读切片；entries 当前 live 为 0。
+
 ## 0.5.2-beta9.393（2026-12-19）：任务源统一——nodes/taskDetails 共用单一派生器
 
 - 新增 `lib/workflowTasks.ts`：`workflowTaskEntries` / `tasksForEvent` 统一 nodes-only、details-only、两者都有三种事件；node.id/node.task 与 taskDetails.task_id 忽略大小写匹配，detail 字段优先（状态/标题/验收/任务房），缺失字段由 node 补，无 detail 的 node 合成任务行，无 node 的 detail 追加。避免同一条任务在两代际间重复或漏算。

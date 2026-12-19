@@ -1,3 +1,11 @@
+## 0.5.2-beta9.394 (2026-12-19): read-only Model Catalog integration
+
+- New `api/domains/modelCatalog.ts`: `fetchModelCatalog` and response types consume Controller `GET /api/v1/model-catalog` (template library + entries), with optional provider/model/templateId queries; empty parameters are omitted.
+- Models page adds a "Platform model catalog" entry and a 90vw Drawer: version, template count, read-only marker, search, refresh; the template table shows model/provider/context window/max output/input modalities/tool calling/reasoning/billing/stale, with provenance/source/unknownFields in expandable rows; when entries exist, a second entries table shows provider/model/template/capabilities/billing/provenance.
+- Degradation: 404 shows "Model catalog endpoint is not deployed", 403 shows "Current identity cannot read the model catalog", and other failures show a retryable load error; the existing gateway page is never blocked, and old Controllers degrade safely.
+- Verification: new `model-catalog.vitest.test.ts` 2/2 (path/query encoding/empty params); tsc 0; node 299/299; default vitest 8/8; topology/service-merge 19/19; kanban 2/2; a11y 13/13; i18n `DICT=4361 missing=0 duplicate=0`; build **859 modules**; QP002 live catalog 197 templates/version 2026.12.16.1, searching qwen3.8 matched 2 rows, 0 page errors; mocked 404 fallback passed; QP003 endpoint 200.
+- Boundaries: ModelPicker/ModelAccess metadata mapping is not done; L2 Manage navigation still does not expose the Models domain; template/entry writes are outside this read-only slice; live entries are currently 0.
+
 ## 0.5.2-beta9.393 (2026-12-19): unified task source — one derivation for nodes and taskDetails
 
 - New `lib/workflowTasks.ts`: `workflowTaskEntries` / `tasksForEvent` unify nodes-only, details-only, and dual-source events; node.id/node.task match taskDetails.task_id case-insensitively, detail fields win (status/title/outcome/room), missing fields fall back to the node, node-only entries become task rows, and detail-only entries are appended. Prevents both duplication and missing counts across generations.

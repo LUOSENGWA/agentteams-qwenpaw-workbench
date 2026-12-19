@@ -31,6 +31,7 @@ import {
   type RouteEditSource,
 } from "./GatewayCreateModals";
 import { invalidateTags } from "./requestCache";
+import ModelCatalogPanel from "./components/ModelCatalogPanel";
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
@@ -138,6 +139,7 @@ function ModelsTab() {
   const [fallbackConfigWritable, setFallbackConfigWritable] = React.useState<
     boolean | undefined
   >(undefined);
+  const [catalogOpen, setCatalogOpen] = React.useState(false);
   const [consoleRoutes, setConsoleRoutes] = React.useState<AiRouteLite[]>([]);
   const [consoleProviders, setConsoleProviders] = React.useState<
     LlmProviderLite[]
@@ -377,6 +379,9 @@ function ModelsTab() {
         <antd.Button size="small" onClick={() => void load(true)} loading={loading}>
           {tr("刷新")}
         </antd.Button>
+        <antd.Button size="small" onClick={() => setCatalogOpen(true)}>
+          {tr("平台模型目录")}
+        </antd.Button>
         {source === "console" ? (
           <>
             <antd.Button
@@ -591,6 +596,14 @@ function ModelsTab() {
         initial={editingRoute}
         fallbackConfigWritable={fallbackConfigWritable}
       />
+      <antd.Drawer
+        open={catalogOpen}
+        onClose={() => setCatalogOpen(false)}
+        width="90vw"
+        title={tr("平台模型目录")}
+      >
+        {catalogOpen ? <ModelCatalogPanel /> : null}
+      </antd.Drawer>
       {/* 主题引用保留（表格外框与页面底色一致）——防 t 未用告警。 */}
       <div style={{ display: "none", background: t.bg }} />
     </div>
