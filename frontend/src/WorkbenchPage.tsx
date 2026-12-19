@@ -11,6 +11,7 @@ import {
   type WorkflowEvent,
   type AuthStatus,
   fetchProjectRooms,
+  fetchProjectSummaries,
   type ProjectRoomsResponse,
   acceptInvite,
   fetchTeamsSync,
@@ -19,6 +20,7 @@ import RoomChat from "./components/RoomChat";
 import { MobileQuickBar, useQuickBarVisible } from "./components/MobileQuickBar";
 import { WbViewportProvider } from "./WbViewportContext";
 import { logoUrl as LOGO_URL } from "./lib/logo";
+import { mergeRegistryProjects } from "./lib/projectRegistry.ts";
 import HomePage from "./components/HomePage";
 import WorkflowBoard from "./components/WorkflowBoard";
 import Artifacts from "./components/Artifacts";
@@ -202,6 +204,11 @@ export default function WorkbenchPage() {
   const [roomError, setRoomError] = React.useState("");
   const [sending, setSending] = React.useState(false);
   const [workflowEvents, setWorkflowEvents] = React.useState<WorkflowEvent[]>([]);
+  // Registry rows keep empty/new projects selectable in the main pane, not
+  // only in ProjectSidebar. One shared fetch feeds both consumers.
+  const [projectRegistry, setProjectRegistry] = React.useState<
+    Record<string, unknown>[]
+  >([]);
   const [workflowLoading, setWorkflowLoading] = React.useState(false);
   // 正源状态——降级时工作流 tab 顶部横幅提示（不静默）。
   const [workflowSource, setWorkflowSource] = React.useState<
@@ -212,6 +219,24 @@ export default function WorkbenchPage() {
   >("error");
   // error 分支的真实上游错误（横幅展示，不再只显示「正源不可用」）。
   const [workflowFailDetail, setWorkflowFailDetail] = React.useState("");
+  React.useEffect(() => {
+    let alive = true;
+    const load = () => {
+      fetchProjectSummaries()
+        .then((rows) => {
+          if (alive) setProjectRegistry(rows);
+        })
+        .catch(() => {
+          /* keep workflow rows when the registry endpoint is down */
+        });
+    };
+    load();
+    const timer = setInterval(load, 60_000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, []);
   const [selectedRunId, setSelectedRunId] = React.useState("");
   // beta9.17 UI 层级改造：项目页右栏开合态提升到本层——顶部 tab 栏右侧的
   // 显式按钮是开合入口（ProjectWorkspace 内悬浮按钮已退役）。初值语义 =
@@ -1165,10 +1190,14 @@ export default function WorkbenchPage() {
     </div>
   );
   // 阶段 1：项目概览（主区）——选中项目才渲染；未选中 → null（中栏落回聊天/占位）。
+  const projectEventsAll = React.useMemo(
+    () => mergeRegistryProjects(workflowEvents, projectRegistry),
+    [workflowEvents, projectRegistry],
+  );
   const selectedProjectEv = React.useMemo(
     () =>
-      workflowEvents.find((ev) => ev.runId === selectedProjectId) ?? null,
-    [workflowEvents, selectedProjectId],
+      projectEventsAll.find((ev) => ev.runId === selectedProjectId) ?? null,
+    [projectEventsAll, selectedProjectId],
   );
   // 项目成员弹窗上下文：身份候选（Controller 名称 / Matrix 账号 / 同账号
   // Human CR 名）与可选的人员/团队候选。人员列表在 L2 下为空（L1-only），
@@ -1326,6 +1355,7 @@ export default function WorkbenchPage() {
   const projectSidebarEl = (
     <ProjectSidebar
       projects={workflowEvents}
+      registryProjects={projectRegistry}
       loading={workflowLoading}
       rooms={rooms}
       selectedProjectId={selectedProjectId}

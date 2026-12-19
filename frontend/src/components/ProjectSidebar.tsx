@@ -30,6 +30,7 @@ import {
 } from "../lib/projectSort";
 import { orderProjectDisplay } from "../lib/projectViewOrder";
 import { tasksForEvent } from "../lib/workflowTasks.ts";
+import { mergeRegistryProjects } from "../lib/projectRegistry.ts";
 import { TASK_STATUS_LABEL } from "../kanban/types";
 import { useThemeColors } from "../theme";
 import { MessageIcon, RobotIcon, SearchIcon } from "./icons";
@@ -73,48 +74,11 @@ function fmtTime(ts?: number): string {
   );
 }
 
-/** Map a controller project summary row onto the sidebar's WorkflowEvent row
- * shape. Projects without workflow events (a freshly created project, or an
- * empty project) are absent from the workflow snapshot, but they are still
- * real projects: the /api/v1/projects registry is the authoritative list. */
-function workflowEventFromSummary(summary: Record<string, unknown>): WorkflowEvent | null {
-  const runId = String(summary.project_id || summary.project_uid || "");
-  if (!runId) return null;
-  const teamId = typeof summary.team_id === "string" ? summary.team_id : undefined;
-  return {
-    runId,
-    title: String(summary.title || summary.name || runId),
-    status: String(summary.status || "active"),
-    summary: "",
-    room_id: String(summary.room_id || summary.source_room_id || ""),
-    room_name: "",
-    sender: "",
-    ts: 0,
-    ...(teamId ? { team_id: teamId } : {}),
-    ...(typeof summary.source === "string" ? { source: summary.source } : {}),
-  };
-}
-
-/** Merge registry projects into the workflow rows; workflow rows win when the
- * same project id is present (they carry the live DAG/status data). */
-function mergeRegistryProjects(
-  events: WorkflowEvent[],
-  summaries: Record<string, unknown>[],
-): WorkflowEvent[] {
-  const seen = new Set(events.map((event) => event.runId));
-  const merged = events.slice();
-  for (const summary of summaries) {
-    const row = workflowEventFromSummary(summary);
-    if (!row || seen.has(row.runId)) continue;
-    seen.add(row.runId);
-    merged.push(row);
-  }
-  return merged;
-}
-
 export interface ProjectSidebarProps {
   /** 项目流（workflow 快照映射）——col1 一级 = 项目列表。 */
   projects: WorkflowEvent[];
+  /** 项目注册表（由页面层共享拉取；缺省时侧栏自行 30s/60s 拉取）。 */
+  registryProjects?: Record<string, unknown>[];
   loading?: boolean;
   /** 房间缓存（已加入判定 / col2 元数据）。 */
   rooms: TeamRoom[];
@@ -155,6 +119,7 @@ export interface ProjectSidebarProps {
 
 export function ProjectSidebar({
   projects: workflowProjects,
+  registryProjects,
   loading,
   rooms,
   selectedProjectId,
@@ -181,15 +146,16 @@ export function ProjectSidebar({
   // The registry is authoritative for "which projects exist"; the workflow
   // snapshot only covers projects that already have DAG data. Merge the
   // registry so a newly created (still empty) project appears in the sidebar.
-  const [projectSummaries, setProjectSummaries] = React.useState<
+  const [localProjectSummaries, setLocalProjectSummaries] = React.useState<
     Record<string, unknown>[]
   >([]);
   React.useEffect(() => {
+    if (registryProjects !== undefined) return;
     let alive = true;
     const load = () => {
       fetchProjectSummaries()
         .then((rows) => {
-          if (alive) setProjectSummaries(rows);
+          if (alive) setLocalProjectSummaries(rows);
         })
         .catch(() => {
           /* sidebar keeps the workflow rows when the registry endpoint is down */
@@ -201,7 +167,8 @@ export function ProjectSidebar({
       alive = false;
       clearInterval(timer);
     };
-  }, []);
+  }, [registryProjects]);
+  const projectSummaries = registryProjects ?? localProjectSummaries;
   const projects = React.useMemo(
     () => mergeRegistryProjects(workflowProjects, projectSummaries),
     [workflowProjects, projectSummaries],

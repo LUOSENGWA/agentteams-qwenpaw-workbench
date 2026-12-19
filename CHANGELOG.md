@@ -1,3 +1,12 @@
+## 0.5.2-beta9.397（2026-12-19）：registry-only 项目主区回退
+
+- 抽出 `frontend/src/lib/projectRegistry.ts`（`workflowEventFromSummary` / `mergeRegistryProjects`），ProjectSidebar 与 WorkbenchPage 共用同一合并口径。
+- WorkbenchPage 共享拉取 `/api/v1/projects` 注册表（30s 缓存、60s 周期），ProjectSidebar 通过 `registryProjects` prop 使用；不再由侧栏独立拉取。
+- `selectedProjectEv` 改为从 workflowEvents + registry 合并结果查找：仅注册表存在、尚无 workflow/DAG 的空项目选中后主区正常显示项目概览/0 任务/空房间，不再“左侧能选、主区空白”。
+- 测试：新增 `project-registry.test.mts` 2 项；node 301/301；默认 vitest 8/8；tsc 0；i18n `DICT=4367 缺=0 重=0`；build 861 modules。
+- QP002 live mock：注入仅注册表项目 `Registry Only Test`（Projects 45），侧栏出现并可选中；主区显示项目头、`0 task(s)`、空房间，无“Select a project”空白、0 pageerror（`state/r1-2/evidence/workbench-397-registry-only-20261219/`）。
+- 边界：registry-only 项目进入工作流/任务总图仍取决于后端 workflow 真实数据；不伪造任务/DAG；下次继续 inbox 分页/HITL/其他 gap。
+
 ## 0.5.2-beta9.396（2026-12-19）：DSH 插件 enable/disable UI 补齐
 
 - `startWorkerDshPluginOperation` 扩展 action `enable | disable` 与 `plugin` 字段，按 Controller 现役 `cordis.patch.yml` 禁用覆盖契约提交；仍走统一 operation task 轮询与缓存失效。

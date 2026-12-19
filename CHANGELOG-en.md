@@ -1,3 +1,12 @@
+## 0.5.2-beta9.397 (2026-12-19): registry-only project main-pane fallback
+
+- Extracted `frontend/src/lib/projectRegistry.ts` (`workflowEventFromSummary` / `mergeRegistryProjects`) so ProjectSidebar and WorkbenchPage share one merge rule.
+- WorkbenchPage now owns the `/api/v1/projects` registry fetch (30s cache, 60s refresh) and passes `registryProjects` to ProjectSidebar; the sidebar no longer fetches independently.
+- `selectedProjectEv` resolves from workflowEvents + registry: selecting a registry-only/empty project now shows the project overview with 0 tasks and honest empty rooms instead of a blank main pane.
+- Verification: new `project-registry.test.mts` 2 cases; node **301/301**; default vitest 8/8; tsc 0; i18n `DICT=4367 missing=0 duplicate=0`; build 861 modules.
+- QP002 live mock: injected registry-only project `Registry Only Test` (Projects 45); the sidebar shows it and selecting it renders the project header, `0 task(s)`, and empty rooms with no "Select a project" blank state and 0 page errors.
+- Boundary: registry-only projects still appear in workflow/task graph views only when the backend has real workflow data; no task/DAG is fabricated. Next: inbox pagination/HITL/other gaps.
+
 ## 0.5.2-beta9.396 (2026-12-19): DSH plugin enable/disable UI
 
 - `startWorkerDshPluginOperation` now accepts `enable | disable` actions and a `plugin` field, following the Controller's `cordis.patch.yml` disable-override contract; it shares the existing operation-task polling and cache invalidation path.
