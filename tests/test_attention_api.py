@@ -428,8 +428,8 @@ def test_task_list_403_falls_back_to_project_tasks(client):
     tc, _ = client
     _FakeClient.get_spec = {
         "/api/v1/tasks/01M8TASKA/attention": (200, TF_ATTENTION),
-        "/api/v1/tasks?project_uid=p1": (200, TASKS_LIST),
-        "/api/v1/tasks?limit=200": (
+        "/api/v1/tasks?project_uid=p1&limit=200&offset=0": (200, TASKS_LIST),
+        "/api/v1/tasks?limit=200&offset=0": (
             403,
             {"error": {"code": "forbidden", "message": "task: forbidden"}},
         ),
@@ -444,8 +444,8 @@ def test_task_list_403_falls_back_to_project_tasks(client):
     assert d["items"][0]["task_id"] == "01M8TASKA"
     assert d["errors"] == []
     calls = _FakeClient.get_calls()
-    assert any("/api/v1/tasks?limit=200" in c for c in calls)
-    assert any("/api/v1/tasks?project_uid=p1&limit=200" in c for c in calls)
+    assert any("/api/v1/tasks?limit=200&offset=0" in c for c in calls)
+    assert any("/api/v1/tasks?project_uid=p1&limit=200&offset=0" in c for c in calls)
     assert len([c for c in calls if c.endswith("/api/v1/projects")]) == 1
 
 

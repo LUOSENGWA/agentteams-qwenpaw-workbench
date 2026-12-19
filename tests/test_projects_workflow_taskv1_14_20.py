@@ -109,6 +109,14 @@ def _reset_and_cfg(monkeypatch):
         cfgmod, "load_config", lambda: json.loads(json.dumps(CFG))
     )
     yield
+    # 本文件直接调用 _sweep 写模块级 _snap（非 *_cache），全量跑时若不清理
+    # 会泄漏进后续 /workflow/events 等用例。
+    pw._snap["projects"] = []
+    pw._snap["workflows"] = {}
+    pw._snap["projects_status"] = 0
+    pw._snap["projects_error"] = ""
+    pw._snap["scan_at"] = 0.0
+    pw._snap["scanning"] = False
 
 
 def test_sweep_taskv1_normalized_and_grouped(monkeypatch):
@@ -164,7 +172,9 @@ def test_sweep_taskv1_taskless_project_lands_empty(monkeypatch):
     （项目进快照、前端按无任务渲染；不落 = 项目整体消失，误）。"""
     fake = _FakeCtlGetNewgen()
     monkeypatch.setattr(ws, "_ctl_get", fake)
-    TASKS["tasks"] = [t for t in TASKS["tasks"] if t["project_uid"] == "uid-a"]
+    monkeypatch.setitem(
+        TASKS, "tasks", [t for t in TASKS["tasks"] if t["project_uid"] == "uid-a"]
+    )
 
     asyncio.run(pw._sweep())
 
@@ -254,3 +264,50 @@ def test_normalize_matrix_handle_pure():
     assert pw._normalize_matrix_handle("d41-w2") == "d41-w2"
     assert pw._normalize_matrix_handle("") == ""
     assert pw._normalize_matrix_handle("  @x:dom  ") == "x"
+
+
+def test_sweep_taskv1_follows_task_list_has_more(monkeypatch):
+    """A project task list with >200 rows must follow has_more instead of
+    silently dropping the second page (the backend's SQL page cap)."""
+    tasks = [
+        {"id": "task-1", "project_uid": "uid-a", "status": "in_progress"},
+        {"id": "task-2", "project_uid": "uid-a", "status": "cancelled"},
+        {"id": "task-3", "project_uid": "uid-b", "status": "pending"},
+    ]
+
+    class _Paged:
+        def __init__(self):
+            self.calls = []
+
+        async def __call__(self, url, token):
+            self.calls.append(url)
+            p = _up.urlparse(url)
+            if p.path == "/api/v1/projects":
+                return 200, json.loads(json.dumps(NEWGEN_PROJECTS)), ""
+            if p.path == "/api/v1/tasks":
+                q = _up.parse_qs(p.query)
+                if q.get("offset") == ["0"]:
+                    return 200, {
+                        "tasks": [tasks[0]],
+                        "limit": 200,
+                        "offset": 0,
+                        "has_more": True,
+                    }, ""
+                return 200, {
+                    "tasks": [tasks[1], tasks[2]],
+                    "limit": 200,
+                    "offset": 200,
+                    "has_more": False,
+                }, ""
+            return 404, {}, "not found"
+
+    fake = _Paged()
+    monkeypatch.setattr(ws, "_ctl_get", fake)
+    asyncio.run(pw._sweep())
+    calls = [u for u in fake.calls if _up.urlparse(u).path == "/api/v1/tasks"]
+    assert len(calls) == 2
+    assert "offset=0" in calls[0] and "offset=200" in calls[1]
+    wf_a = pw._snap["workflows"]["uid-a"]
+    assert [d["task_id"] for d in wf_a["tasks_detail"]] == ["task-1", "task-2"]
+    wf_b = pw._snap["workflows"]["uid-b"]
+    assert [d["task_id"] for d in wf_b["tasks_detail"]] == ["task-3"]

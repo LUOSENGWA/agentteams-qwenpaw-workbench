@@ -57,7 +57,7 @@ _ANSWERED_FILENAME = "attention-answered.json"
 _MAX_ANSWER_LEN = 500  # 无 options 时自由文本上限（契约）
 _MAX_PROJECTS = 100  # 项目数上限（与 projects_workflow 一致，防失控）
 _CONCURRENCY = 4  # 逐项目并发（与 projects_workflow 一致）
-_TASK_LIST_LIMIT = 200  # task List 默认 50 / 上限 200（显式取满，防静默截断）
+_TASK_LIST_LIMIT = 200  # task List 分页步长（service 上限 200）
 
 
 # ── 本地 answered 持久化（去重 + UI 状态） ──────────────────────────
@@ -141,6 +141,7 @@ async def _fetch_all(include_resolved: bool) -> Dict[str, Any]:
     from . import controller_auth
     from . import router as router_mod
     from . import worker_status
+    from .task_paging import fetch_all_tasks
 
     cfg = config_mod.load_config()
     # 管理面凭据：显式管理员 token，或能力探测已确认可用的 Matrix token
@@ -173,8 +174,8 @@ async def _fetch_all(include_resolved: bool) -> Dict[str, Any]:
     # 404 = task 不在此域（legacy 形 id）或无读权限 → 跳过。
     raw_tasks: List[Any] = []
     projects_prefetched: Optional[tuple] = None
-    st, data, _text = await worker_status._ctl_get(
-        f"{base}/api/v1/tasks?limit={_TASK_LIST_LIMIT}", token
+    st, data, _text = await fetch_all_tasks(
+        base, token, limit=_TASK_LIST_LIMIT
     )
     if st == 200:
         if isinstance(data, dict):
@@ -216,10 +217,8 @@ async def _fetch_all(include_resolved: bool) -> Dict[str, Any]:
                     return
                 async with sem:
                     try:
-                        tst, tdata, _ttext = await worker_status._ctl_get(
-                            f"{base}/api/v1/tasks?project_uid={_quote(pid, safe='')}"
-                            f"&limit={_TASK_LIST_LIMIT}",
-                            token,
+                        tst, tdata, _ttext = await fetch_all_tasks(
+                            base, token, project_uid=pid, limit=_TASK_LIST_LIMIT
                         )
                     except Exception as exc:  # noqa: BLE001
                         errors.append(f"{pid}: {str(exc)[:120]}")
@@ -253,9 +252,7 @@ async def _fetch_all(include_resolved: bool) -> Dict[str, Any]:
     else:
         errors.append("任务列表: " + ("unreachable" if st == 0 else f"Controller {st}"))
 
-    tasks = [t for t in raw_tasks if isinstance(t, dict) and t.get("id")][
-        :_TASK_LIST_LIMIT
-    ]
+    tasks = [t for t in raw_tasks if isinstance(t, dict) and t.get("id")]
 
     async def _one_task(t: Dict[str, Any]) -> None:
         tid = str(t.get("id") or "")

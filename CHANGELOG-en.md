@@ -1,3 +1,13 @@
+## 0.5.2-beta9.395 (2026-12-19): task-list >200 pagination (service/controller/connector/frontend)
+
+- Service contract (AgentTeams local branch `feat/task-list-pagination-20261219` @ `d9be4a3c1`, image `task-pagination-20261219`): task.list accepts `offset` and adds `limit`/`offset`/`has_more` additively; the default 50/max 200 and the old no-offset single-page path are unchanged; `has_more` conservatively means underlying rows remain (worker/ACL filtering happens after the query; clients advance by the effective limit).
+- Controller: gateway forwards `offset`; `ListProjectTasks`, sync/reconcile, and ListTaskDocs now aggregate/dedupe pages so meta mirroring, closure checks, and recovery do not stop at the first 200/50 rows; operation catalog and task skill docs include offset.
+- Connector: new `task_paging.fetch_all_tasks`; `projects_workflow` global/per-project task enumeration and `attention_api` follow pages; the attention 200-row hard cap is removed; old service/controller responses without `has_more` stay single-page compatible.
+- Frontend: `fetchProjectServiceTasks` and the task/v1 fallback in `fetchProjectWorkflow` share `fetchAllTaskRows` (start at `limit=200&offset=0`, advance by the server's effective limit, dedupe by id, 500-page guard); old Controllers that drop offset still work as one page.
+- Verification: service task pagination handler + full service `go test ./...`; controller gateway whitelist + client pagination + full controller `go test ./...`; connector new `test_task_paging.py` 3 cases + `projects_workflow` paging integration 1, full suite **1060 passed**; frontend new `workflow-task-paging.vitest.test.ts` 2/2; node 299/299, default vitest 8/8, model-catalog 2/2, topology 19/19, kanban 2/2, a11y 13/13, i18n 4361, build 859 modules.
+- Images: `agentteams-service:task-pagination-20261219`, `agentteams-controller:task-pagination-20261219`, `agentteams-embedded:task-pagination-20261219` built locally (not pushed); r182 live containers are not replaced yet (to avoid interrupting the current test session); deploy order service → controller/embedded → workbench.
+- Boundaries: no ACL-exact `total`; no `main_task_id`/`task_kind` request filters; `ListTeamTasks` has no callers and is not paged; the live r182 stack is not switched yet.
+
 ## 0.5.2-beta9.394 (2026-12-19): read-only Model Catalog integration
 
 - New `api/domains/modelCatalog.ts`: `fetchModelCatalog` and response types consume Controller `GET /api/v1/model-catalog` (template library + entries), with optional provider/model/templateId queries; empty parameters are omitted.

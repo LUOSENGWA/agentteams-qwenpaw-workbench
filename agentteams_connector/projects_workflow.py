@@ -41,6 +41,7 @@ from . import worker_status
 from .bg_aggregator import BgTicker
 # 前台让权需读全局拨号在飞数（聊天忙则 sweep 退避）。
 from .dial_gate import dial_stats
+from .task_paging import fetch_all_tasks
 
 logger = logging.getLogger(
     "qwenpaw.plugins.agentteams_qwenpaw_workbench.projects_workflow"
@@ -51,7 +52,7 @@ _TTL = 30.0  # 快照新鲜度阈值（ensure_fresh 判据）
 _CONCURRENCY = 4  # 扫描并发（与旧前端扇出同档）
 _STARTUP_DELAY = 6.0  # 启动让行（比 worker_status 稍后，避开启动风暴）
 _MAX_PROJECTS = 100  # 逐项目扇出安全上限（与旧前端 slice(0, 100) 一致）
-_TASK_LIST_LIMIT = 200  # task List 契约默认 50 / 上限 200（不传 limit 会静默截断）
+_TASK_LIST_LIMIT = 200  # task List 分页步长（service 上限 200）
 
 
 def _project_pid(p: Dict[str, Any]) -> str:
@@ -341,9 +342,9 @@ async def _do_sweep() -> None:
     _snap["scan_at"] = time.time()  # 本轮开始即记新鲜（单飞防 ensure_fresh 重入）
 
     # 2) 工作流取数，两代际（代际判定见 _is_newgen）：
-    #    - task/v1 代际：整名单任务一次 /api/v1/tasks 往返按 project_uid
-    #      分组（新面没有逐项目 workflow 子端点，实测 404）→ 本地装配
-    #      快照，零扇出；
+    #    - task/v1 代际：整名单任务按 /api/v1/tasks 的 has_more 分页读全，
+    #      再按 project_uid 分组（新面没有逐项目 workflow 子端点，实测
+    #      404）→ 本地装配快照，零逐项目扇出；
     #    - 旧代际：逐项目 /workflow?includeTasks=true（并发 4 + 渐进 + 让权）。
     newgen = any(_is_newgen(p) for p in projects)
     tasks_by_project: Optional[Dict[str, list]] = None
@@ -352,8 +353,8 @@ async def _do_sweep() -> None:
         # 旧面 404 → 该 pid 保旧值，与旧行为一致）。
         await _yield_to_foreground()
         try:
-            tst, tdata, _ttext = await worker_status._ctl_get(
-                f"{base}/api/v1/tasks?limit={_TASK_LIST_LIMIT}", token
+            tst, tdata, _ttext = await fetch_all_tasks(
+                base, token, limit=_TASK_LIST_LIMIT
             )
         except Exception:  # noqa: BLE001 - 枚举失败按回落处理
             tst, tdata = 0, {}
@@ -384,12 +385,10 @@ async def _do_sweep() -> None:
         if per_project_tasks:
             await _yield_to_foreground()
             async with sem:
-                url = (
-                    f"{base}/api/v1/tasks?project_uid={_quote(pid, safe='')}"
-                    f"&limit={_TASK_LIST_LIMIT}"
-                )
                 try:
-                    pst, pdata, _ptext = await worker_status._ctl_get(url, token)
+                    pst, pdata, _ptext = await fetch_all_tasks(
+                        base, token, project_uid=pid, limit=_TASK_LIST_LIMIT
+                    )
                 except Exception:  # noqa: BLE001
                     pst, pdata = 0, {}
             if pst == 200:

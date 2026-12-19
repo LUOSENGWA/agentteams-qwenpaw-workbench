@@ -524,6 +524,46 @@ function mapServiceTaskDetails(tasks: unknown[] | undefined): WorkflowTaskDetail
   });
 }
 
+/**
+ * Fetch every visible task row for one project. The task API is limit-clamped
+ * (default 50 / max 200) and may contain more than 200 rows, so callers that
+ * need the complete project view must page through it. New Controller/service
+ * responses add offset/has_more/effective limit; old responses omit them and
+ * stop after the first page so legacy deployments keep the previous behavior.
+ */
+async function fetchAllTaskRows(projectUid: string): Promise<unknown[]> {
+  const out: unknown[] = [];
+  const seen = new Set<string>();
+  const pageLimit = 200;
+  let offset = 0;
+  for (let page = 0; page < 500; page++) {
+    const raw = (await requestJson(
+      `/agentteams-proxy/controller/api/v1/tasks?project_uid=${encodeURIComponent(projectUid)}&limit=${pageLimit}&offset=${offset}`,
+    )) as { tasks?: unknown[]; limit?: unknown; has_more?: unknown };
+    const rows = Array.isArray(raw.tasks) ? raw.tasks : [];
+    for (const row of rows) {
+      const id =
+        row && typeof row === "object"
+          ? String((row as Record<string, unknown>).id || "")
+          : "";
+      if (id) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+      }
+      out.push(row);
+    }
+    if (raw.has_more !== true) break;
+    const effectiveLimit =
+      typeof raw.limit === "number" && Number.isFinite(raw.limit) && raw.limit > 0
+        ? raw.limit
+        : rows.length > 0
+          ? rows.length
+          : pageLimit;
+    offset += effectiveLimit;
+  }
+  return out;
+}
+
 export async function fetchProjectWorkflow(
   projectId: string,
   teamId?: string,
@@ -549,10 +589,8 @@ export async function fetchProjectWorkflow(
           // empty tasks list for a project whose service tasks exist; hydrate
           // from the authoritative task surface instead of showing an empty DAG.
           try {
-            const raw = (await requestJson(
-              `/agentteams-proxy/controller/api/v1/tasks?project_uid=${encodeURIComponent(projectId)}&limit=200`,
-            )) as { tasks?: unknown[] };
-            const rows = mapServiceTaskDetails(raw.tasks);
+            const all = await fetchAllTaskRows(projectId);
+            const rows = mapServiceTaskDetails(all);
             if (rows.length) return { ...detail, tasks_detail: rows };
           } catch {
             // Keep the workflow payload; the project may genuinely have no tasks.
@@ -568,10 +606,7 @@ export async function fetchProjectWorkflow(
         // WB-REGRESSION D2：/api/v1/tasks 只认 project_uid 过滤参数
         // （?project= 被后端忽略 → 返回全栈 tasks → 项目面板泄漏他项目
         // 任务）；此处 projectId = 项目 id = 新代际即 project_uid。
-        const raw = (await requestJson(
-          `/agentteams-proxy/controller/api/v1/tasks?project_uid=${encodeURIComponent(projectId)}&limit=200`,
-        )) as { tasks?: unknown[] };
-        return { tasks_detail: mapServiceTaskDetails(raw.tasks) };
+        return { tasks_detail: mapServiceTaskDetails(await fetchAllTaskRows(projectId)) };
       }
     },
     {
@@ -611,10 +646,7 @@ export interface ServiceTaskRow {
 export async function fetchProjectServiceTasks(
   projectUid: string,
 ): Promise<ServiceTaskRow[]> {
-  const raw = (await requestJson(
-    `/agentteams-proxy/controller/api/v1/tasks?project_uid=${encodeURIComponent(projectUid)}&limit=200`,
-  )) as { tasks?: unknown[] };
-  const list = Array.isArray(raw.tasks) ? raw.tasks : [];
+  const list = await fetchAllTaskRows(projectUid);
   return list
     .filter((t): t is Record<string, unknown> => !!t && typeof t === "object")
     .map((o) => ({

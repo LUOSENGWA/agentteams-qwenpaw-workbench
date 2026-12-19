@@ -1,3 +1,13 @@
+## 0.5.2-beta9.395（2026-12-19）：任务列表 >200 分页收口（service/controller/connector/前端）
+
+- 服务端契约（AgentTeams 本地分支 `feat/task-list-pagination-20261219` @ `d9be4a3c1`，镜像 `task-pagination-20261219`）：service task.list 增加 `offset`，响应 additive 增加 `limit`/`offset`/`has_more`；默认 50/上限 200 与未带 offset 的旧单页路径保持；`has_more` 保守表示底层还有行（worker/ACL 在查询后过滤，客户端按有效 limit 推进）。
+- Controller：gateway 白名单转发 `offset`；内部 `ListProjectTasks`、sync/reconcile、ListTaskDocs 同步改为分页聚合/去重，避免元数据镜像、项目关闭检查和任务恢复只看前 200/50 行；operation catalog 与 task skill 文档加入 offset。
+- Connector：新增 `task_paging.fetch_all_tasks`；`projects_workflow` 全局/逐项目任务枚举与 `attention_api` 全链路翻页；移除 attention 的 200 条硬切；旧 service/controller 无 `has_more` 时保持单页兼容。
+- 前端：`fetchProjectServiceTasks` / `fetchProjectWorkflow` 的 task/v1 回落统一走 `fetchAllTaskRows`（`limit=200&offset=0` 起页，按服务端有效 limit 推进、按 id 去重、500 页保护）；旧 Controller 静默丢 offset 时仍按单页工作。
+- 测试：service task 分页 handler + service 全量 `go test ./...`；controller gateway 白名单 + client 分页 + controller 全量 `go test ./...`；connector 新增 `test_task_paging.py` 3 项、`projects_workflow` 分页整合 1 项，全量 **1060 passed**；前端新增 `workflow-task-paging.vitest.test.ts` 2/2；node 299/299、默认 vitest 8/8、model-catalog 2/2、topology 19/19、kanban 2/2、a11y 13/13、i18n 4361、build 859 modules。
+- 镜像：`agentteams-service:task-pagination-20261219`、`agentteams-controller:task-pagination-20261219`、`agentteams-embedded:task-pagination-20261219` 本地构建完成（不 push）；尚未替换 r182 live 容器（避免打断当前测试会话），部署顺序 service → controller/embedded → workbench。
+- 边界：未提供跨 ACL 的精确 `total`；`main_task_id`/`task_kind` 请求过滤未新增；`ListTeamTasks` 当前无调用方未改分页；live r182 尚未切新镜像。
+
 ## 0.5.2-beta9.394（2026-12-19）：平台模型目录（Model Catalog）只读接入
 
 - 新增 `api/domains/modelCatalog.ts`：`fetchModelCatalog` / 类型，消费 Controller `GET /api/v1/model-catalog`（模板库 + entries），支持 provider/model/templateId 查询；空参数不发送。
