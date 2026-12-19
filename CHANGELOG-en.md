@@ -1,3 +1,8 @@
+## 0.5.2-beta9.425 (2026-12-19): fix centered L2 limit inputs
+
+- Fixes beta9.424: the host antd InputNumber does not forward `classNames.input`; use a root `className` and `.wb-l2-limit input` CSS to center the team/Worker limit digits.
+- Version bump for re-verification.
+
 ## 0.5.2-beta9.424 (2026-12-19): centered L2 limits + password change semantics
 
 - The L2 creation limit inputs (team limit / Worker limit) are now centered in both the creation form and the person access modal.

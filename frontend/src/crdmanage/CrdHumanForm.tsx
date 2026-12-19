@@ -36,7 +36,7 @@ export default function CrdHumanForm({
         styles={{ body: { padding: 10 } }}
       >
         <div style={{ display: "grid", gap: 8 }}>
-          <style>{".wb-l2-limit-input { text-align: center; }"}</style>
+          <style>{".wb-l2-limit input { text-align: center !important; }"}</style>
           <antd.Input
             size="small"
             placeholder={tr("账号名（Matrix localpart，如 alice）")}
@@ -112,7 +112,7 @@ export default function CrdHumanForm({
                 >{tr("可新建团队")}</antd.Checkbox>
                 <antd.InputNumber
                   size="small" min={0} style={{ width: 110 }}
-                  classNames={{ input: "wb-l2-limit-input" }}
+                  className="wb-l2-limit"
                   value={hForm.maxTeams}
                   onChange={(v: number | string | null) => setHForm({ ...hForm, maxTeams: Number(v) || 0 })}
                   placeholder={tr("上限（0=不限）")}
@@ -125,7 +125,7 @@ export default function CrdHumanForm({
                 >{tr("可新建 Worker")}</antd.Checkbox>
                 <antd.InputNumber
                   size="small" min={0} style={{ width: 110 }}
-                  classNames={{ input: "wb-l2-limit-input" }}
+                  className="wb-l2-limit"
                   value={hForm.maxWorkers}
                   onChange={(v: number | string | null) => setHForm({ ...hForm, maxWorkers: Number(v) || 0 })}
                   placeholder={tr("上限（0=不限）")}
