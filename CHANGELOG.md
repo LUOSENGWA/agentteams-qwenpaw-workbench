@@ -1,3 +1,8 @@
+## 0.5.2-beta9.451（2026-12-20）：模型编辑弹窗 a11y
+
+- 通用字段 Select/Switch/Input 使用字段 label；子代理同模 Switch、Provider/Model 选择补 label。
+- ModelEditModal 纳入 a11y 门禁；不改业务逻辑。
+
 ## 0.5.2-beta9.450（2026-12-20）：模块更新面板 a11y
 
 - TargetPick、版本选择、源/仓库/ref/通道控件补 label。

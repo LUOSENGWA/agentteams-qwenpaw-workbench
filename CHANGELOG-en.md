@@ -1,3 +1,8 @@
+## 0.5.2-beta9.451 (2026-12-20): ModelEditModal a11y
+
+- Generic field Select/Switch/Input use the field label; the subagent same-model switch and Provider/Model selects get labels.
+- ModelEditModal joins the a11y gate; no business logic changes.
+
 ## 0.5.2-beta9.450 (2026-12-20): module updates panel a11y
 
 - TargetPick, version select, source/repo/ref/channel controls get labels.

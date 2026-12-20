@@ -50,6 +50,7 @@ const PAGES = {
   "Manager 详情": ["src/manage/ManagerDetailPane.tsx"],
   "Worker 频道": ["src/components/WorkerChannels.tsx"],
   "模块更新": ["src/components/ModuleUpdatesBody.tsx"],
+  "模型编辑": ["src/manage/ModelEditModal.tsx"],
 } as const;
 
 describe("a11y 静态扫描器（纯函数）", () => {

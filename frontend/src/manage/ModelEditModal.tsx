@@ -658,6 +658,7 @@ export default function ModelEditModal({
                       <div style={labelStyle}>{label}</div>
                       {Array.isArray(f.enum) && f.enum.length > 0 ? (
                         <antd.Select
+                          aria-label={label}
                           style={{ width: "100%" }}
                           value={typeof value === "string" ? value : undefined}
                           options={(f.enum ?? []).map((x) => ({ value: x, label: x }))}
@@ -671,11 +672,13 @@ export default function ModelEditModal({
                         />
                       ) : f.type === "bool" || f.type === "boolean" ? (
                         <antd.Switch
+                          aria-label={label}
                           checked={value === true}
                           onChange={set}
                         />
                       ) : (
                         <antd.Input
+                          aria-label={label}
                           value={typeof value === "string" ? value : ""}
                           onChange={(e: { target: { value: string } }) => set(e.target.value)}
                         />
@@ -705,7 +708,7 @@ export default function ModelEditModal({
               </span>
               {/* C2：子代理区授权徽标（五态；无授权信息 / L1 → 不显示） */}
               {!l1 ? accessBadge(access?.capabilities?.spawn, tr) : null}
-              <antd.Switch size="small" checked={subagentSame} disabled={locked} onChange={(v: boolean) => setSubagentSame(v)} />
+              <antd.Switch aria-label={tr("与主模型相同")} size="small" checked={subagentSame} disabled={locked} onChange={(v: boolean) => setSubagentSame(v)} />
               <span style={{ fontSize: 12, color: t.textSecondary }}>{tr("与主模型相同")}</span>
             </div>
             <div style={{ display: "grid", gap: 8 }}>
@@ -714,6 +717,7 @@ export default function ModelEditModal({
               <div>
                 <div style={labelStyle}>{tr("子代理 Provider（留空=跟随主模型 Provider）")}</div>
                 <antd.Select
+                  aria-label={tr("子代理 Provider（留空=跟随主模型 Provider）")}
                   style={{ width: "100%" }}
                   size="large"
                   showSearch
@@ -741,6 +745,7 @@ export default function ModelEditModal({
               <div>
                 <div style={labelStyle}>{tr("子代理模型（留空=跟随主模型）")}</div>
                 <antd.Select
+                  aria-label={tr("子代理模型（留空=跟随主模型）")}
                   style={{ width: "100%" }}
                   size="large"
                   showSearch
