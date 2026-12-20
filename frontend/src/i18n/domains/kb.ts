@@ -172,6 +172,7 @@ export const kbDict: Record<string, { en: string }> = {
   "工具执行安全": { en: "Tool execution security" },
   "「{name}」工具执行安全已设为 {lv}（live 生效）": { en: "{name} tool execution security set to {lv} (live)" },
   "审批已 live 生效，但写入 Worker CR 失败（重启后可能回退）：{detail}": { en: "Approval is live, but writing the Worker CR failed (may revert after restart): {detail}" },
+  "当前账号无权写 Worker CR（L2/只读身份）；审批仅运行期生效，重启后可能回退；持久化需 L1 管理员": { en: "This account cannot write the Worker CR (L2/read-only); approval is runtime-only and may revert after restart; persistence requires an L1 admin" },
   "「{name}」{lv} 仅运行期生效；重启后由 Worker CR 决定": { en: "{name} {lv} applies to the running worker only; the Worker CR decides after restart" },
   "通知筛选": { en: "Notification filter" },
   "待处理状态": { en: "Pending status" },

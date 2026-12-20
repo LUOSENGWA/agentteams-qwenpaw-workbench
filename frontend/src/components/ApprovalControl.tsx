@@ -312,12 +312,20 @@ function ApprovalControl({
                 approvalMode: lv === "OFF" ? "allow" : "ask",
               });
             } catch (e) {
-              antd.message.warning(
-                tr(
-                  "审批已 live 生效，但写入 Worker CR 失败（重启后可能回退）：{detail}",
-                  { detail: e instanceof Error ? e.message : String(e) },
-                ),
-              );
+              if (httpErrorStatus(e) === 403) {
+                antd.message.info(
+                  tr(
+                    "当前账号无权写 Worker CR（L2/只读身份）；审批仅运行期生效，重启后可能回退；持久化需 L1 管理员",
+                  ),
+                );
+              } else {
+                antd.message.warning(
+                  tr(
+                    "审批已 live 生效，但写入 Worker CR 失败（重启后可能回退）：{detail}",
+                    { detail: e instanceof Error ? e.message : String(e) },
+                  ),
+                );
+              }
             }
           } else {
             antd.message.info(

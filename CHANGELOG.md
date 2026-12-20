@@ -1,3 +1,8 @@
+## 0.5.2-beta9.440（2026-12-20）：L2 审批持久化权限提示
+
+- L2/只读账号设置 OFF/AUTO 时，Worker CR 写入 403 改为明确提示：仅运行期生效，持久化需 L1 管理员；其他 CR 错误仍 warning。
+- 不改 controller 权限边界。
+
 ## 0.5.2-beta9.439（2026-12-20）：通知/审批/运行配置 a11y
 
 - NotificationCenter 3 个可点卡片补 button 语义/键盘；通知筛选、团队视角、待处理 Segmented/Select 补 label。

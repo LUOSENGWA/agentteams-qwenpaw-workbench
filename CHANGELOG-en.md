@@ -1,3 +1,8 @@
+## 0.5.2-beta9.440 (2026-12-20): L2 approval persistence permission note
+
+- When an L2/read-only account sets OFF/AUTO, a 403 writing the Worker CR now reports that it is runtime-only and persistence needs an L1 admin; other CR errors remain warnings.
+- Controller permissions are unchanged.
+
 ## 0.5.2-beta9.439 (2026-12-20): notifications, approval, runtime-config a11y
 
 - NotificationCenter clickable cards get button semantics/keyboard activation; notification filter, team scope, and pending status controls get labels.
