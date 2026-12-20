@@ -1,3 +1,8 @@
+## 0.5.2-beta9.453（2026-12-20）：Schema 字段渲染器 a11y
+
+- 数组/record/object 及 string/enum/bool/secret 控件使用字段 label 或明确名称；补 Select/Switch/Password/TextArea 的 label。
+- SchemaField 纳入 a11y 门禁；不改业务逻辑。
+
 ## 0.5.2-beta9.452（2026-12-20）：网关创建弹窗 a11y
 
 - Provider/Route 两个弹窗的输入、选择、开关、文本域全部补 label（含阈值/权重/模型映射等）。

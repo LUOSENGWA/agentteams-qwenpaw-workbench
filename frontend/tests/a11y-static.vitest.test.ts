@@ -52,6 +52,7 @@ const PAGES = {
   "模块更新": ["src/components/ModuleUpdatesBody.tsx"],
   "模型编辑": ["src/manage/ModelEditModal.tsx"],
   "网关创建": ["src/GatewayCreateModals.tsx"],
+  "Schema 字段": ["src/components/schema/SchemaField.tsx"],
 } as const;
 
 describe("a11y 静态扫描器（纯函数）", () => {
