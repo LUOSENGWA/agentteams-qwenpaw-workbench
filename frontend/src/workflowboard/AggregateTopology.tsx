@@ -8,7 +8,7 @@ import type { ThemeColors } from "../theme";
 import { statusMeta } from "./helpers";
 import { tasksForEvent } from "../lib/workflowTasks.ts";
 import type { GraphBounds, GraphFitAxis } from "./graphViewport";
-import { CARD_H, CARD_W, PAD, layoutAggGroupLabels, layoutAggTree, type AggKind, type AggNode } from "./aggregateLayout";
+import { CARD_H, CARD_W, CARD_W_COMPACT, PAD, layoutAggGroupLabels, layoutAggTree, type AggKind, type AggNode } from "./aggregateLayout";
 import { useGraphViewport } from "./useGraphViewport";
 import { useTopoWheelMode } from "./useTopoWheelMode";
 export type { AggKind, AggNode };
@@ -375,7 +375,24 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     return () => media?.removeEventListener?.("change", onChange);
   }, []);
 
-  // 可见集：默认前 3 层；更深层 = 有任意祖先展开。
+  // Orientation follows the actual canvas viewport (not the window), so a
+  // resized/dragged canvas flips as soon as its own aspect ratio does.
+  const [canvasBox, setCanvasBox] = React.useState<{ w: number; h: number } | null>(null);
+  React.useEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+    const update = () => setCanvasBox({ w: el.clientWidth, h: el.clientHeight });
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [nodes.size]);
+  // Narrow rails get compact cards and a shallower default so sibling task
+  // groups can sit in two columns instead of collapsing into one chain.
+  const compactCards = Boolean(canvasBox && canvasBox.w < 620);
+  const cardWidths = compactCards ? CARD_W_COMPACT : CARD_W;
+
+  // 可见集：默认前 3 层（窄栏 compact 时 2 层）；更深层 = 有任意祖先展开。
   const visible = React.useMemo(() => {
     const set = new Set<string>();
     const parentOf = new Map<string, string | undefined>();
@@ -403,35 +420,23 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     nodes.forEach((n) => {
       if (!n.parent) rootCount += 1;
     });
-    const maxDefaultDepth = rootCount > 12 ? 0 : 2;
+    const maxDefaultDepth = rootCount > 12 ? 0 : compactCards ? 1 : 2;
     nodes.forEach((n) => {
       if (depthOf(n.id) <= maxDefaultDepth || ancestorExpanded(n.id)) set.add(n.id);
     });
     return set;
-  }, [nodes, expanded]);
-
-  // Orientation follows the actual canvas viewport (not the window), so a
-  // resized/dragged canvas flips as soon as its own aspect ratio does.
-  const [canvasBox, setCanvasBox] = React.useState<{ w: number; h: number } | null>(null);
-  React.useEffect(() => {
-    const el = contentRef.current;
-    if (!el) return;
-    const update = () => setCanvasBox({ w: el.clientWidth, h: el.clientHeight });
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [nodes.size]);
+  }, [nodes, expanded, compactCards]);
   const vertical = canvasBox
     ? canvasBox.w < 720 || canvasBox.w / Math.max(1, canvasBox.h) < 1.1
     : window.innerWidth < 900 || window.innerHeight > window.innerWidth * 1.05;
   const fitAxis: GraphFitAxis = vertical ? "width" : "height";
+  const minWrapWidth = compactCards ? CARD_W_COMPACT.workflow * 2 + 12 : 0;
   const wrapWidth = canvasBox
-    ? Math.max(CARD_W.project, Math.min(1160, canvasBox.w - PAD * 2))
+    ? Math.max(cardWidths.project, minWrapWidth, Math.min(1160, canvasBox.w - PAD * 2))
     : 1160;
   const layout = React.useMemo(
-    () => layoutAggTree(nodes, visible, vertical ? "vertical" : "horizontal", wrapWidth),
-    [nodes, visible, vertical, wrapWidth],
+    () => layoutAggTree(nodes, visible, vertical ? "vertical" : "horizontal", wrapWidth, cardWidths),
+    [nodes, visible, vertical, wrapWidth, cardWidths],
   );
   const visibleBounds = React.useMemo<GraphBounds | null>(() => {
     let minX = Infinity;
@@ -444,12 +449,12 @@ export function AggregateTopology(props: AggregateTopologyProps) {
       if (!n || !p) return;
       minX = Math.min(minX, p.x);
       minY = Math.min(minY, p.y);
-      maxX = Math.max(maxX, p.x + CARD_W[n.kind]);
+      maxX = Math.max(maxX, p.x + cardWidths[n.kind]);
       maxY = Math.max(maxY, p.y + CARD_H);
     });
     if (!Number.isFinite(minX) || !Number.isFinite(minY)) return null;
     return { minX, minY, maxX, maxY };
-  }, [layout, nodes, visible]);
+  }, [layout, nodes, visible, cardWidths]);
   const fitIdentity = React.useMemo(() => {
     const ids: string[] = [];
     nodes.forEach((n) => {
@@ -468,6 +473,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   const lastVerticalRef = React.useRef<boolean | null>(null);
   const lastCanvasSizeRef = React.useRef<{ w: number; h: number } | null>(null);
   const fitIdentityRef = React.useRef<string | null>(null);
+  const lastVisibleSizeRef = React.useRef(0);
   React.useLayoutEffect(() => {
     const el = contentRef.current;
     if (
@@ -486,9 +492,13 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     const sizeChanged = !lastSize || lastSize.w !== size.w || lastSize.h !== size.h;
     const verticalChanged = lastVerticalRef.current !== vertical;
     const identityChanged = fitIdentityRef.current !== fitIdentity;
+    const visibleSize = visible.size;
+    const visibleGrewFromRoot =
+      lastVisibleSizeRef.current > 0 && lastVisibleSizeRef.current <= 1 && visibleSize > 1;
     if (
       !didInitialFitRef.current ||
       identityChanged ||
+      visibleGrewFromRoot ||
       ((sizeChanged || verticalChanged) && !viewport.hasUserMoved())
     ) {
       if (identityChanged) viewport.resetUserMoved();
@@ -498,7 +508,8 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     lastVerticalRef.current = vertical;
     lastCanvasSizeRef.current = size;
     fitIdentityRef.current = fitIdentity;
-  }, [visibleBounds, vertical, fitAxis, canvasBox, canvasBox?.w, canvasBox?.h, viewport, fitIdentity]);
+    lastVisibleSizeRef.current = visibleSize;
+  }, [visibleBounds, vertical, fitAxis, canvasBox, canvasBox?.w, canvasBox?.h, viewport, fitIdentity, visible.size]);
 
   // 单击 = 选择（信息显示在画布下方），再点取消；双击 = 打开信息抽屉。
   // 单击 = 选中 + 展开子拓扑；再点同一节点 = 取消选中并收起。
@@ -791,9 +802,9 @@ export function AggregateTopology(props: AggregateTopologyProps) {
               const parent = nodes.get(e.from);
               const child = nodes.get(e.to);
               if (!a || !b || !parent || !child) return null;
-              const x1 = vertical ? a.x + CARD_W[parent.kind] / 2 : a.x + CARD_W[parent.kind];
+              const x1 = vertical ? a.x + cardWidths[parent.kind] / 2 : a.x + cardWidths[parent.kind];
               const y1 = vertical ? a.y + CARD_H : a.y + CARD_H / 2;
-              const x2 = vertical ? b.x + CARD_W[child.kind] / 2 : b.x;
+              const x2 = vertical ? b.x + cardWidths[child.kind] / 2 : b.x;
               const y2 = vertical ? b.y : b.y + CARD_H / 2;
               const color = edgeColor(child.status);
               const running = isRunning(child.status);
@@ -875,7 +886,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
             const sm = statusOf(n);
             const isSel = selected === n.id;
             const isHover = hoverId === n.id;
-            const w = CARD_W[n.kind];
+            const w = cardWidths[n.kind];
             const childrenVisible = n.children.length > 0
               ? n.children.some((childId) => visible.has(childId))
               : undefined;
@@ -953,6 +964,14 @@ export function AggregateTopology(props: AggregateTopologyProps) {
                   <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: n.kind === "project" ? 700 : 500 }}>
                     {tr(n.label)}
                   </span>
+                  {childrenVisible !== undefined ? (
+                    <span
+                      aria-hidden="true"
+                      style={{ fontSize: 9, color: t.textSecondary, flexShrink: 0, lineHeight: "10px" }}
+                    >
+                      {childrenVisible ? "▾" : "▸"}
+                    </span>
+                  ) : null}
                 </div>
                 <div style={{ fontSize: 10.5, color: t.textSecondary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   <span style={{ color: sm.color }}>{sm.label}</span>
@@ -967,7 +986,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
           const hn = nodes.get(hoverId)!;
           const hp = layout.pos.get(hoverId)!;
           const hm = statusOf(hn);
-          const rawLeft = viewport.pan.x + (hp.x + CARD_W[hn.kind] + 10) * viewport.zoom;
+          const rawLeft = viewport.pan.x + (hp.x + cardWidths[hn.kind] + 10) * viewport.zoom;
           const rawTop = viewport.pan.y + hp.y * viewport.zoom;
           const left = Math.min(
             Math.max(8, rawLeft),

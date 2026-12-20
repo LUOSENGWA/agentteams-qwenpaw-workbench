@@ -27,6 +27,13 @@ export const CARD_W: Record<AggKind, number> = {
   room: 160,
   workflow: 156,
 };
+/** Narrow rails use compact cards so at least two siblings can share a row. */
+export const CARD_W_COMPACT: Record<AggKind, number> = {
+  project: 124,
+  subproject: 124,
+  room: 124,
+  workflow: 124,
+};
 
 type Pos = { x: number; y: number };
 
@@ -67,6 +74,7 @@ export function layoutAggTree(
   visible: Set<string>,
   orientation: "horizontal" | "vertical" = "horizontal",
   wrapWidth = 1160,
+  cardWidths: Record<AggKind, number> = CARD_W,
 ): { pos: Map<string, Pos>; edges: { from: string; to: string }[]; width: number; height: number } {
   const roots: string[] = [];
   nodes.forEach((n) => {
@@ -74,21 +82,22 @@ export function layoutAggTree(
   });
   const vertical = orientation === "vertical";
   const rowStep = vertical ? CARD_H + 36 : ROW_H;
-  const colStep = vertical ? CARD_W.workflow + 24 : COL_W;
+  const colStep = vertical ? cardWidths.workflow + 24 : COL_W;
   type TreeLayout = {
     pos: Map<string, Pos>;
     edges: { from: string; to: string }[];
     width: number;
     height: number;
   };
-  const vGapX = 24;
+  const compactCards = cardWidths.workflow < CARD_W.workflow;
+  const vGapX = compactCards ? 12 : 24;
   const vGapY = 28;
   const vParentGap = 36;
   /** Vertical trees wrap siblings into rows inside wrapWidth. Each subtree is
    * a rectangular block, so a tall/wide project still fits a narrow rail
    * instead of one endless horizontal lane row. */
   const layoutVerticalRootTree = (rootId: string): TreeLayout => {
-    const limit = Math.max(CARD_W.project, wrapWidth);
+    const limit = Math.max(cardWidths.project, wrapWidth);
     const build = (id: string): TreeLayout => {
       const n = nodes.get(id)!;
       const kids = n.children.filter((child) => visible.has(child));
@@ -96,7 +105,7 @@ export function layoutAggTree(
         return {
           pos: new Map([[id, { x: 0, y: 0 }]]),
           edges: [],
-          width: CARD_W[n.kind],
+          width: cardWidths[n.kind],
           height: CARD_H,
         };
       }
@@ -127,9 +136,9 @@ export function layoutAggTree(
       });
       flush();
       const maxRowWidth = rows.reduce((m, row) => Math.max(m, row.width), 0);
-      const blockWidth = Math.max(CARD_W[n.kind], maxRowWidth);
+      const blockWidth = Math.max(cardWidths[n.kind], maxRowWidth);
       const pos = new Map<string, Pos>([
-        [id, { x: (blockWidth - CARD_W[n.kind]) / 2, y: 0 }],
+        [id, { x: (blockWidth - cardWidths[n.kind]) / 2, y: 0 }],
       ]);
       const edges: { from: string; to: string }[] = [];
       let y = CARD_H + vParentGap;
@@ -176,7 +185,7 @@ export function layoutAggTree(
     let maxY = 0;
     pos.forEach((p, id) => {
       const n = nodes.get(id)!;
-      maxX = Math.max(maxX, p.x + CARD_W[n.kind]);
+      maxX = Math.max(maxX, p.x + cardWidths[n.kind]);
       maxY = Math.max(maxY, p.y + CARD_H);
     });
     return { pos, edges, width: Math.max(1, maxX), height: Math.max(1, maxY) };

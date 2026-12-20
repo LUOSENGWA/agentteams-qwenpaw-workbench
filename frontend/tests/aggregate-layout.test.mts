@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   CARD_H,
   CARD_W,
+  CARD_W_COMPACT,
   PAD,
   layoutAggGroupLabels,
   layoutAggTree,
@@ -109,6 +110,35 @@ test("vertical tree wraps a wide sibling layer into rows inside wrapWidth", () =
     assert.ok(kp.y > rp.y);
   }
   assert.ok(rp.x > 0);
+});
+
+test("compact vertical tree keeps two task-group columns in a 304px rail", () => {
+  const root: AggNode = {
+    id: "p1",
+    kind: "project",
+    label: "p1",
+    status: "active",
+    children: ["g1", "g2", "g3", "g4", "g5", "g6"],
+    projectId: "p1",
+  };
+  const groups: AggNode[] = ["g1", "g2", "g3", "g4", "g5", "g6"].map((id) => ({
+    id,
+    kind: "subproject",
+    label: id,
+    status: "planned",
+    parent: "p1",
+    children: [],
+    projectId: "p1",
+  }));
+  const nodes = mapOf([root, ...groups]);
+  const layout = layoutAggTree(nodes, new Set(nodes.keys()), "vertical", 260, CARD_W_COMPACT);
+  const rows = new Map<number, number>();
+  groups.forEach((g) => {
+    const p = layout.pos.get(g.id)!;
+    rows.set(p.y, (rows.get(p.y) || 0) + 1);
+  });
+  assert.deepEqual([...rows.values()], [2, 2, 2]);
+  assert.equal(layout.width, PAD * 2 + CARD_W_COMPACT.subproject * 2 + 12);
 });
 
 test("group labels anchor to the first project of each packed group", () => {

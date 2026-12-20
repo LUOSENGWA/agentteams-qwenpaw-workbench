@@ -1,3 +1,19 @@
+## 0.5.2-beta9.471 (2026-12-20): initial topology fit without blank space
+
+- When the visible set grows from root-only to children, refit unconditionally so the initial view cannot stay at the root-only scale/position.
+
+## 0.5.2-beta9.470 (2026-12-20): compact topology affordance and stable fit
+
+- The compact threshold now matches compact chrome at canvas <620px; the 525px rail also uses 124px task-group cards (three columns) and defaults to project → task group.
+- Nodes show ▸/▾ expand affordances so task-group workflows are discoverable.
+- Fixed the initial fit staying on the root-only tree after children load, which could leave a large blank area above the graph.
+
+## 0.5.2-beta9.469 (2026-12-20): restore branching in narrow vertical topology
+
+- Root cause: the 304px default rail could fit only one 170px card per row, so 29 task groups became a 45-row single column and branches disappeared.
+- Narrow canvases (<420px) now use 124px compact cards, 12px gaps, and a minimum two-column wrap; the default depth is project → task group, with workflows expanding on click.
+- Wide/525px layouts and default visibility keep the old behavior.
+
 ## 0.5.2-beta9.468 (2026-12-20): project list room/task summary and wizard N+1 removal
 
 - Service `/projects` list now includes `room_id` (batched primary res.project_rooms), `source_room_id` (origin column), and `task_count` (batched aggregation); live: 37/44 rooms, 11/44 sources, 26/44 counts.
