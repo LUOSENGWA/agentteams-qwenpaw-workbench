@@ -1,3 +1,7 @@
+## 0.5.2-beta9.473 (2026-12-20): keyboard navigation for the tree list
+
+- AggregateTreeList now supports ARIA tree keys: ↑/↓ move, → expand/focus first child, ← collapse/focus parent, Home/End; Enter/Space keep native button activation.
+
 ## 0.5.2-beta9.472 (2026-12-20): narrow project tree uses an indented list
 
 - Project-page rail with `railW < 640` now renders `AggregateTreeList`: project → task group → room → workflow with indentation and native scrolling instead of cramming a card tree into a narrow canvas.
