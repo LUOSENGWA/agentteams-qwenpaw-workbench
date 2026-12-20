@@ -960,4 +960,8 @@ export const workflowDict: Record<string, { en: string }> = {
   "展开子项目和任务": { en: "Expand subprojects and tasks" },
   "收起子项目和任务": { en: "Collapse subprojects and tasks" },
   "归属：{project}": { en: "Belongs to: {project}" },
+  "任务组 → 房间 → 任务；单击展开；": { en: "Task groups → rooms → tasks; click to expand;" },
+  "项目 → 任务组 → 群 → 房间 → 任务；单击选中看信息，双击项目进项目页、其他节点看详情；▸ 展开子拓扑；": { en: "Projects → task groups → rooms → tasks; click to select and inspect, double-click a project for its page, other nodes for details; ▸ expands the subgraph;" },
+  "蓝色虚线箭头 = 任务依赖": { en: "Blue dashed arrow = task dependency" },
+  "项目 → 任务组 → 房间 → 任务；单击选中看信息，双击项目进项目页、其他节点看详情；▸ 展开子拓扑；": { en: "Projects → task groups → rooms → tasks; click to select and inspect, double-click a project for its page, other nodes for details; ▸ expands the subgraph;" },
 };

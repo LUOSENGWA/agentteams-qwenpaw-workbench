@@ -1,6 +1,7 @@
 // Aggregate topology: Home overview, team scope and the project rail all use
 // this one hierarchy — project → task group → (room) → workflow/task. The
-// project page passes hideProject + hideRooms; Home passes neither. Node cards
+// project page passes hideProject only (rooms retained); Home passes neither.
+// True task dependency edges are drawn on top of the containment edges. Node cards
 // come from AggregateNodeCard, the pure data builder from aggregateModel, the
 // layout from aggregateLayout and viewport/gesture handling from
 // useGraphViewport. Cards show kind (shape icon), state (bar + word), title,
@@ -13,7 +14,7 @@ import { shortActor, statusMeta, taskKindLabel } from "./helpers";
 import type { GraphBounds, GraphFitAxis } from "./graphViewport";
 import { CARD_H, CARD_H_COMPACT, CARD_W, CARD_W_COMPACT, PAD, PAD_COMPACT, layoutAggGroupLabels, layoutAggTree } from "./aggregateLayout";
 import { AggregateNodeCard } from "./AggregateNodeCard";
-import { buildAggTree, type AggKind, type AggNode } from "./aggregateModel";
+import { buildAggDependencyEdges, buildAggTree, type AggKind, type AggNode } from "./aggregateModel";
 import { useGraphViewport } from "./useGraphViewport";
 import { useTopologySelection } from "./useTopologySelection";
 import { useTopoWheelMode } from "./useTopoWheelMode";
@@ -40,12 +41,17 @@ export type AggregateTopologyProps = {
   onOpenProject?: (runId: string) => void;
   onOpenRoom?: (roomId: string) => void;
   onSelectTask?: (taskId: string) => void;
-  /** 项目页作用域：不需要「群」层，任务组下直接挂工作流（隐藏房间节点）。 */
+  /** Optional overview collapsing: hide the room layer (team-scope overview
+   * uses this); the project page keeps rooms. */
   hideRooms?: boolean;
   /** 项目页右栏：项目名已在面板头，图里不再重复项目根节点；顶层是任务组。 */
   hideProject?: boolean;
   /** Project page / home share one persisted order; ids rank the project rows. */
   projectOrder?: string[];
+  /** Authoritative room labels from /projects/{id}/rooms; takes precedence over
+   * the ambient Matrix cache so a project-page room card does not flicker
+   * between two names while the cache warms up. */
+  roomNames?: Map<string, string>;
 };
 
 function edgeColor(status: string): string {
@@ -95,6 +101,34 @@ function routeAggBusEdge(input: {
   ];
 }
 
+/** Curved dependency edge between two node boxes. Unlike containment bus
+ * edges this may point sideways or upward; choose the dominant axis and use a
+ * simple C-curve so cross-group dependencies remain readable. */
+function dependencyCurve(source: RouteNode, target: RouteNode): string {
+  const sw = source.w ?? CARD_W.workflow;
+  const sh = source.h ?? CARD_H;
+  const tw = target.w ?? CARD_W.workflow;
+  const th = target.h ?? CARD_H;
+  const ax = source.x + sw / 2;
+  const ay = source.y + sh / 2;
+  const bx = target.x + tw / 2;
+  const by = target.y + th / 2;
+  if (Math.abs(bx - ax) > Math.abs(by - ay)) {
+    const right = bx >= ax;
+    const sx = right ? source.x + sw : source.x;
+    const tx = right ? target.x : target.x + tw;
+    const c1 = sx + (tx - sx) * 0.45;
+    const c2 = sx + (tx - sx) * 0.55;
+    return `M ${sx} ${ay} C ${c1} ${ay}, ${c2} ${by}, ${tx} ${by}`;
+  }
+  const down = by >= ay;
+  const sy = down ? source.y + sh : source.y;
+  const ty = down ? target.y : target.y + th;
+  const c1 = sy + (ty - sy) * 0.45;
+  const c2 = sy + (ty - sy) * 0.55;
+  return `M ${ax} ${sy} C ${ax} ${c1}, ${bx} ${c2}, ${bx} ${ty}`;
+}
+
 function kindLabel(kind: AggKind, tr: (k: string) => string): string {
   if (kind === "project") return tr("项目");
   if (kind === "subproject") return tr("任务组");
@@ -121,7 +155,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     onOpenRoom,
     onSelectTask,
   } = props;
-  const { hideRooms, hideProject, projectOrder } = props;
+  const { hideRooms, hideProject, projectOrder, roomNames } = props;
   const nodes = React.useMemo(() => {
     const roomNameById = new Map<string, string>();
     const cachedRooms = getCachedRooms();
@@ -130,6 +164,9 @@ export function AggregateTopology(props: AggregateTopologyProps) {
         if (room.room_id && room.name) roomNameById.set(room.room_id, room.name);
       }
     }
+    roomNames?.forEach((name, id) => {
+      if (id && name) roomNameById.set(id, name);
+    });
     return buildAggTree(
       events,
       orgGroups,
@@ -139,7 +176,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
       hideProject,
       roomNameById,
     );
-  }, [events, orgGroups, projectGroupOf, hideRooms, projectOrder, hideProject]);
+  }, [events, orgGroups, projectGroupOf, hideRooms, projectOrder, hideProject, roomNames]);
   const [expanded, setExpanded] = React.useState<Set<string>>(() => new Set());
   const {
     selectedId: selected,
@@ -173,6 +210,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   const canvasHRef = React.useRef(canvasH);
   canvasHRef.current = canvasH;
   const contentRef = React.useRef<HTMLDivElement | null>(null);
+  const depMarkerId = "dep-" + React.useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const [reduceMotion, setReduceMotion] = React.useState<boolean>(() => {
     try {
       return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
@@ -245,6 +283,10 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     });
     return set;
   }, [nodes, expanded, compactCards]);
+  const dependencyEdges = React.useMemo(
+    () => buildAggDependencyEdges(nodes, visible),
+    [nodes, visible],
+  );
   const vertical = canvasBox
     ? !isWideTopology(canvasBox.w, canvasBox.h, 720)
     : window.innerWidth < 900 || window.innerHeight > window.innerWidth * 1.05;
@@ -320,6 +362,16 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     });
     return out;
   }, [compactCards, layout, routeById, routeNodes, vertical]);
+  const dependencyPaths = React.useMemo(() => {
+    const out: { edge: (typeof dependencyEdges)[number]; d: string }[] = [];
+    dependencyEdges.forEach((edge) => {
+      const a = routeById.get(edge.from);
+      const b = routeById.get(edge.to);
+      if (!a || !b) return;
+      out.push({ edge, d: dependencyCurve(a, b) });
+    });
+    return out;
+  }, [dependencyEdges, routeById]);
   const activeHoverEdgeId =
     hoverEdgeId &&
     routedEdges.some(({ edge }) => edge.from + "->" + edge.to === hoverEdgeId)
@@ -518,9 +570,10 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     ? layoutAggGroupLabels(nodes, visible, layout.pos, projectGroupOf, orgGroups, tr("未分组"))
     : [];
   const compactChrome = !canvasBox || canvasBox.w < 620;
+  const dependencyHint = tr("蓝色虚线箭头 = 任务依赖");
   const instruction = hideProject
-    ? tr("任务组 → 工作流；单击选中看信息，双击节点看详情；▸ 展开子拓扑")
-    : tr("项目 → 任务组 → 群 → 工作流；单击选中看信息，双击项目进项目页、其他节点看详情；▸ 展开子拓扑");
+    ? tr("任务组 → 房间 → 任务；单击展开；") + " " + dependencyHint
+    : tr("项目 → 任务组 → 房间 → 任务；单击选中看信息，双击项目进项目页、其他节点看详情；▸ 展开子拓扑；") + " " + dependencyHint;
   const wheelHelp = tr(
     wheelMode === "zoom"
       ? "滚轮缩放（光标锚定）；Shift+滚轮或横向触控板平移；Ctrl/⌘ + 滚轮与捏合缩放；拖动空白处平移；触屏单指平移、双指捏合；键盘 +/-、方向键、F 适应、0 100%"
@@ -533,7 +586,10 @@ export function AggregateTopology(props: AggregateTopologyProps) {
         <span style={{ width: 18, height: 2, background: t.textSecondary, borderRadius: 2, opacity: 0.55 }} />{tr("包含")}
       </span>
       <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-        <span style={{ width: 18, height: 3, background: "#FF7F16", borderRadius: 2 }} />{tr("执行中（流光）")}
+        <span style={{ width: 18, height: 0, borderTop: "2px dashed #1677ff" }} />{tr("任务依赖")}
+      </span>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+        <span style={{ width: 18, height: 3, background: "#FF7F16", borderRadius: 2 }} />{tr("执行中")}
       </span>
       <span>{tr("节点左条 = 状态")}</span>
     </span>
@@ -587,7 +643,11 @@ export function AggregateTopology(props: AggregateTopologyProps) {
         <span style={{ width: 9, height: 9, borderRadius: 5, background: statusOf(selectedNode).color }} />
         <span style={{ fontWeight: 700 }}>{selectedNode.label}</span>
         <span style={{ fontSize: 11, color: t.textSecondary }}>
-          {nodeKindLabel(selectedNode, tr) + " · " + statusOf(selectedNode).label}
+          {(() => {
+            const k = nodeKindLabel(selectedNode, tr);
+            const s = statusOf(selectedNode).label;
+            return k === s ? k : k + " · " + s;
+          })()}
         </span>
         <span style={{ flex: 1 }} />
         <button
@@ -618,11 +678,21 @@ export function AggregateTopology(props: AggregateTopologyProps) {
           </button>
         ) : null}
       </div>
-      {selectedNode.assignedTo || selectedNode.children.length > 0 ? (
+      {selectedNode.assignedTo ||
+      selectedNode.children.length > 0 ||
+      (selectedNode.taskCount ?? 0) > 0 ||
+      (selectedNode.dependsOn?.length ?? 0) > 0 ? (
         <div style={{ marginTop: 4, fontSize: 11, color: t.textSecondary }}>
-          {selectedNode.assignedTo ? tr("执行者") + ": " + shortActor(selectedNode.assignedTo) : ""}
-          {selectedNode.assignedTo && selectedNode.children.length > 0 ? " · " : ""}
-          {selectedNode.children.length > 0 ? tr("下级") + ": " + selectedNode.children.length : ""}
+          {[
+            selectedNode.assignedTo ? tr("执行者") + ": " + shortActor(selectedNode.assignedTo) : "",
+            selectedNode.children.length > 0 ? tr("下级") + ": " + selectedNode.children.length : "",
+            selectedNode.taskCount ? tr("任务") + ": " + selectedNode.taskCount : "",
+            selectedNode.dependsOn && selectedNode.dependsOn.length > 0
+              ? tr("依赖") + ": " + selectedNode.dependsOn.length
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </div>
       ) : null}
     </div>
@@ -630,7 +700,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
 
   return (
     <div>
-      <style>{TOPOLOGY_FLOW_STYLE + "@keyframes agg-breath { 0%,100% { opacity: 0.35 } 50% { opacity: 1 } } .agg-breath { animation: agg-breath 1.3s ease-in-out infinite } @media (prefers-reduced-motion: reduce) { .agg-breath { animation: none; opacity: 0.9 } } .agg-canvas:focus-visible { outline: 2px solid var(--app-accent, #FF7F16); outline-offset: 2px; } .agg-node:focus-visible { outline: 2px solid var(--app-accent, #FF7F16); outline-offset: 2px; } @media (any-pointer: coarse) { .topo-zoom-btn, .agg-ctl { min-width: 44px; min-height: 44px; padding: 6px 8px; } .topo-popover button { min-width: 44px; min-height: 44px; padding: 6px 8px; } }"}</style>
+      <style>{TOPOLOGY_FLOW_STYLE + "@media (prefers-reduced-motion: reduce) { .agg-breath { opacity: 0.9 } } .agg-canvas:focus-visible { outline: 2px solid var(--app-accent, #FF7F16); outline-offset: 2px; } .agg-node:focus-visible { outline: 2px solid var(--app-accent, #FF7F16); outline-offset: 2px; } @media (any-pointer: coarse) { .topo-zoom-btn, .agg-ctl { min-width: 44px; min-height: 44px; padding: 6px 8px; } .topo-popover button { min-width: 44px; min-height: 44px; padding: 6px 8px; } }"}</style>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
         {compactChrome ? null : (
           <span style={{ fontSize: 11.5, color: t.textSecondary }}>
@@ -711,6 +781,20 @@ export function AggregateTopology(props: AggregateTopologyProps) {
           }}
         >
           <svg width={layout.width} height={layout.height} style={{ position: "absolute", left: 0, top: 0, pointerEvents: "none" }}>
+            <defs>
+              <marker
+                id={depMarkerId}
+                viewBox="0 0 6 6"
+                markerWidth="6"
+                markerHeight="6"
+                refX="5.2"
+                refY="3"
+                orient="auto"
+                markerUnits="strokeWidth"
+              >
+                <path d="M0,0 L6,3 L0,6 z" fill="#1677ff" />
+              </marker>
+            </defs>
             {routedEdges.map(({ edge: e, d }) => {
               const parent = nodes.get(e.from);
               const child = nodes.get(e.to);
@@ -741,6 +825,19 @@ export function AggregateTopology(props: AggregateTopologyProps) {
                 </TopologyEdgePath>
               );
             })}
+            {dependencyPaths.map(({ edge, d }) => (
+              <TopologyEdgePath
+                key={edge.id}
+                edgeId={edge.id}
+                d={d}
+                stroke="#1677ff"
+                width={1.25 / Math.max(viewport.zoom, 0.01)}
+                dash="6 4"
+                opacity={0.9}
+                markerEnd={`url(#${depMarkerId})`}
+                zoom={viewport.zoom}
+              />
+            ))}
           </svg>
           {groupLabels.map((g) => (
             <div

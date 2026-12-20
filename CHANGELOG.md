@@ -1,3 +1,11 @@
+## 0.5.2-beta9.525（2026-12-20）：项目页恢复房间层 + 真实任务依赖边 + 修右栏持续流光刷新
+
+- **纠正 9.522 的两个过度收窄**：项目页是 `rootless` 仅指“不画最顶部项目节点”，不是隐藏房间层。项目页 project 已恢复房间层（`hideProject` only），链路为任务组→房间→任务；任务组卡的子项数仍按真实任务数计（不因多出房间层变成“1 task”）。顶部项目节点仍不画。
+- **真实任务依赖边**：Aggregate 数据模型读取 `main_task_id`（执行→主任务）与 `depends_on`，在任务卡可见时画任务→任务依赖；任务被折叠时映射到最近可见的任务组/房间并按两端去重，跨组依赖不会消失。依赖为蓝色虚线箭头（与灰色包含线区分），图例/说明/选中卡“依赖: n”同步；这是叠加在包含链路上的真实边，现在图同时显示任务状态、房间/任务结构、任务依赖。
+- **右栏“无限刷新/卡爆”根因与修复**：9.522 (e642404) 移除了 `TopologyFlow` 的暂停墙，改成所有 running 边一直动画；鼠标停在画布/房间层上时右栏持续重绘，CPU 飙升。现恢复“默认 paused、仅悬停那条边才播流光”，单 glint（10/90）并降低重绘；不再有整张图持续流光。另对 36s workflow 轮询返回的相同 service task 行做内容签名去重，避免同数据重建/重 fit 右栏图；本机 40s 空跑无请求回环、无 DOM mutation。
+- **房间名称**：group room label 优先用 `projectRooms` 权威 title / room cache 名称并去 `TASK:/PROJECT:/任务：/项目：` 前缀；不再把 source room_name 当成 group room 标签。
+- 验证：tsc/build；node 372/372；topology 9/9；default 8/8；merge 13+12+2；a11y 36/36；i18n DICT 4565/缺0/重0；QP002 T11 展开：18 节点、1 room、2 tasks、1 dep arrow（main→exec）、flow animation paused；QP003 9.525 smoke。
+
 ## 0.5.2-beta9.524（2026-12-20）：左栏展开 DB 子项目/任务名 + 任务房去 TASK 前缀/自动换行
 
 - 左栏项目箭头：现在展开 `work.project_nodes`（**DB 子项目**，`GET /projects/{id}/nodes`）+ 任务；任务按 `main_task_id` 分组缩进，主/子任务都显示人类标题。不再显示 `task-xxx` / 长 ULID；无标题回退“未命名任务”。箭头对所有项目可见；DB 子项目空时仍显示任务/空态。子项目节点行只显示名称（tooltip 也用名称）。

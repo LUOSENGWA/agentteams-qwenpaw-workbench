@@ -1,6 +1,6 @@
 // 项目页右栏「工作流」：
 // - 选中项目：与首页同一套 AggregateTopology 卡片/缩放/展开交互，只去掉项目根
-//   层（项目名已在面板头），顶层是任务组；项目页按既有口径隐藏冗余房间层。
+//   层（项目名已在面板头），顶层是任务组；房间层保留，任务组→房间→任务全链路。
 // - 未选项目 + 团队 scope：团队项目群 AggregateTopology；无 scope 走空态。
 // - 数据用 workflowEvents[runId] 快照 + 权威 /rooms 绑定 + service task 行；
 //   房间作用域先经 scopeProjectWorkflow 裁剪。
@@ -158,6 +158,7 @@ function ProjectTopologyBody(
   const [serviceRows, setServiceRows] = React.useState<ServiceTaskRow[] | null>(null);
   const [serviceNonce, setServiceNonce] = React.useState(0);
   const servicePidRef = React.useRef("");
+  const serviceSigRef = React.useRef("");
   const refreshServiceRows = React.useCallback(
     () => setServiceNonce((n) => n + 1),
     [],
@@ -166,11 +167,19 @@ function ProjectTopologyBody(
     let dead = false;
     if (servicePidRef.current !== project.runId) {
       servicePidRef.current = project.runId;
+      serviceSigRef.current = "";
       setServiceRows(null);
     }
     void fetchProjectServiceTasks(project.runId)
       .then((rows) => {
-        if (!dead) setServiceRows(rows);
+        if (dead) return;
+        // The 36s workflow poll can hand us a new project object with the same
+        // task rows. Keep the previous array identity when content is equal so
+        // the right-rail graph does not rebuild/re-fit for an unchanged poll.
+        const sig = JSON.stringify(rows);
+        if (sig === serviceSigRef.current) return;
+        serviceSigRef.current = sig;
+        setServiceRows(rows);
       })
       .catch(() => {
         if (!dead) setServiceRows(null);
@@ -215,6 +224,13 @@ function ProjectTopologyBody(
         : baseProject,
     [baseProject, isTaskRoomScope, tasksScoped, nodesScoped],
   );
+  const roomNames = React.useMemo(() => {
+    const m = new Map<string, string>();
+    for (const r of projectRooms?.rooms ?? []) {
+      if (r.room_id && r.title) m.set(r.room_id, r.title);
+    }
+    return m;
+  }, [projectRooms]);
   const projectEvents = React.useMemo(() => [scopedProject], [scopedProject]);
   const meta = statusMeta(project.status || "unknown");
 
@@ -347,8 +363,8 @@ function ProjectTopologyBody(
         <SubprojectTree projectId={project.runId} />
         <AggregateTopology
           events={projectEvents}
-          hideRooms
           hideProject
+          roomNames={roomNames}
           t={t}
           tr={tr}
           onSelectTask={(taskId: string) =>

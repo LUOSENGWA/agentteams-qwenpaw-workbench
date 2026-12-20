@@ -74,12 +74,15 @@ export function AggregateNodeCard({
 }: AggregateNodeCardProps) {
   const Icon = KIND_ICON[node.kind];
   const childCount = node.children.length;
-  const countText = compact ? "" : childCountLabel(node.kind, childCount, tr);
+  const shownCount =
+    node.kind === "project" ? childCount : node.taskCount ?? childCount;
+  const countText = compact ? "" : childCountLabel(node.kind, shownCount, tr);
   const execution = node.kind === "workflow" && (node.taskKind || "").toLowerCase() === "execution";
   const actor = shortActor(node.assignedTo);
-  const actorText = !compact && !childCount && actor ? actor : "";
-  const fullTitle = `${node.label} · ${kindLabel} · ${status.label}` +
-    (childCount ? ` · ${childCountLabel(node.kind, childCount, tr)}` : "");
+  const actorText = !compact && !shownCount && actor ? actor : "";
+  const kindStatus = kindLabel === status.label ? kindLabel : `${kindLabel} · ${status.label}`;
+  const fullTitle = `${node.label} · ${kindStatus}` +
+    (shownCount ? ` · ${childCountLabel(node.kind, shownCount, tr)}` : "");
   return (
     <button
       type="button"
@@ -170,7 +173,7 @@ export function AggregateNodeCard({
             aria-hidden="true"
             style={{ display: "inline-flex", alignItems: "baseline", gap: 2, fontSize: 9, color: t.textSecondary, flexShrink: 0, lineHeight: "10px" }}
           >
-            {compact && childCount > 0 ? childCount : null}
+            {compact && shownCount > 0 ? shownCount : null}
             {childrenVisible ? "▾" : "▸"}
           </span>
         ) : null}
