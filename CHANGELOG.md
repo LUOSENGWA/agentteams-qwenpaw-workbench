@@ -1,3 +1,8 @@
+## 0.5.2-beta9.450（2026-12-20）：模块更新面板 a11y
+
+- TargetPick、版本选择、源/仓库/ref/通道控件补 label。
+- ModuleUpdatesBody 纳入 a11y 门禁；不改业务逻辑。
+
 ## 0.5.2-beta9.449（2026-12-20）：Worker 频道面板 a11y
 
 - Worker 选择、频道启用、bot_prefix、字段 Switch/Password/Input、新字段名/值补 label。

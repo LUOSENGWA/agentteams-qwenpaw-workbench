@@ -149,6 +149,7 @@ function TargetPick({
     return (
       <antd.Select
         size="small"
+        aria-label={label}
         style={{ minWidth: 180, maxWidth: 300 }}
         value={value || undefined}
         placeholder={label}
@@ -161,6 +162,7 @@ function TargetPick({
   return (
     <antd.Input
       size="small"
+      aria-label={label}
       style={{ minWidth: 180, maxWidth: 300 }}
       placeholder={manualPlaceholder}
       value={value}
@@ -342,6 +344,7 @@ function ModuleCard(props: {
           <>
             <antd.Select
               size="middle"
+              aria-label={tr("选择版本")}
               style={{ minWidth: 160, maxWidth: 280, height: 44 }}
               value={picked ?? undefined}
               placeholder={tr("选择版本")}
@@ -879,6 +882,7 @@ export function ModuleUpdatesBody({
           <div style={{ fontSize: 12, color: t.textSecondary, marginBottom: 4 }}>{tr("源")}</div>
           <antd.Select
             size="small"
+            aria-label={tr("源")}
             style={{ width: "100%" }}
             value={q.source}
             onChange={(v: unknown) =>
@@ -898,6 +902,7 @@ export function ModuleUpdatesBody({
           </div>
           <antd.Input
             size="small"
+            aria-label={tr("仓库（owner/repo，支持自有 Fork）")}
             value={draftRepo}
             placeholder={DEFAULT_MODULE_REPO}
             onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
@@ -913,6 +918,7 @@ export function ModuleUpdatesBody({
           </div>
           <antd.Input
             size="small"
+            aria-label={tr("分支/标签（ref）")}
             value={draftRef}
             placeholder="main"
             onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
@@ -926,6 +932,7 @@ export function ModuleUpdatesBody({
           <div style={{ fontSize: 12, color: t.textSecondary, marginBottom: 4 }}>{tr("通道")}</div>
           <antd.Select
             size="small"
+            aria-label={tr("通道")}
             style={{ width: "100%" }}
             value={q.channel}
             onChange={(v: unknown) =>
