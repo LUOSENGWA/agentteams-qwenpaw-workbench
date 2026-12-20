@@ -1,3 +1,9 @@
+## 0.5.2-beta9.472（2026-12-20）：窄栏项目树改缩进列表
+
+- 项目页右栏 `railW < 640` 时改用 `AggregateTreeList`：项目→任务组→群→工作流逐层缩进，原生滚动，不再把卡片树塞进窄画布。
+- 默认展开项目根；任务组/群点击展开；顶部 `展开全部/收起全部`；行内状态、类型、子项数；双击项目/群打开；任务行点击进入 NodeDetailPanel。
+- 显式保留群层（不再 `hideRooms`）；宽栏仍用 AggregateTopology；两者共用 `buildAggTree`。清理 ProjectWorkflowPanel/WorkbenchPage 过时 TopologyView/DagTopo 注释。
+
 ## 0.5.2-beta9.471（2026-12-20）：初始拓扑 fit 无空白
 
 - visible 只从根节点增长到子节点时无条件重算 fit，不再被子节点加载前的用户状态或旧尺度卡住。

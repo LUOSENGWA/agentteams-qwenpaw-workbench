@@ -1,26 +1,11 @@
-// 项目页右栏「工作流」= TopologyView 承载面（项目级图，initialLevel="project"）。
-//
-// 数据 = 全局快照 workflowEvents[runId]（零额外回源请求）+ 全局 events 快照
-// （TopologyView 的 portfolio/group 级需要全量事件）：
-// - 未选项目 → 诚实空态（不提供看板入口；看板唯一入口 = 首页快捷操作行）；
-// - 选中项目 → TopologyView（房间作用域先经 scopeProjectWorkflow（F4 归属过滤，
-//   语义在 lib/workflowScope.ts 原样保留）裁剪出 scopedProject 再传入；0 任务项目
-//   画单项目节点 = 诚实，不再用任务行冒充 DAG）；
-// - 朝向（窄屏状态色点阵倒置树 + 信息卡 / 宽屏节点卡拓扑）由 TopologyView 内部
-//   useWbViewport() 判定（聊天同源容器宽），本面板不再实测宽（旧 ResizeObserver
-//   panelW 度量已删）。
-// 交互：点项目节点 = onOpenProject 下钻（切左栏选中项目）；点任务节点 =
-// NodeDetailPanel 内联详情（元信息 + 事件流 + 产物→MFGraph 定位 + 动作；
-// TaskInspectionDrawer / MetaEditorModal 原样复用，由面板内「任务巡检」/「元数据」
-// 按钮触发；触发源 = TopologyView onSelectTask → detailTaskId）。
-// beta9.43 P8：未选项目 + 团队 scope（teamScopeId）= 该团队「项目群」子图
-//（group 级 TopologyView，events 按 team_id 过滤）；无项目且无 scope = 诚实空态。
-// beta9.44 P1（spec line 项 8）：真实 DAG 路径复活——project.nodes 非空 =
-// 恢复 beta9.26「nodes>0 → DagTopo（真实依赖图，workflowDagLayout 正源）」判定；
-// nodes 空（D+ 派生代际）= TopologyView 子项目图（现状）。DagTopo 节点点击 =
-// 同一 NodeDetailPanel 主面（TOPO-Q1 裁定，n.id 经 detailNode memo 命中真实节点）。
-// 孤儿处置定稿：NodeDetailPanel（beta9.41 复活）+ DagTopo（本批复活）= 两孤儿
-// 全部有消费者，不再有失联组件。
+// 项目页右栏「工作流」：
+// - 选中项目：窄栏（railW < 640）用 AggregateTreeList 缩进树（项目→任务组→群→
+//   工作流，原生滚动）；宽栏用 AggregateTopology 画布（hideRooms 的包含树）。
+// - 未选项目 + 团队 scope：团队项目群 AggregateTopology；无 scope 走空态。
+// - 数据用 workflowEvents[runId] 快照 + 权威 /rooms 绑定 + service task 行；
+//   房间作用域先经 scopeProjectWorkflow 裁剪。
+// - 点击任务 → NodeDetailPanel；项目/群双击 → 项目页/房间；详情/巡检/元数据动作
+//   由本面板持有，拓扑组件只上报选择。
 
 import {
   type WorkflowEvent,
@@ -37,6 +22,7 @@ import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
 import { statusMeta, fmtTime } from "../workflowboard/helpers";
 import { AggregateTopology } from "../workflowboard/AggregateTopology";
+import { AggregateTreeList } from "../workflowboard/AggregateTreeList";
 import { NodeDetailPanel } from "../workflowboard/NodeDetailPanel";
 import { tasksForEvent } from "../lib/workflowTasks.ts";
 import { TaskInspectionDrawer } from "../workflowboard/panels";
@@ -55,7 +41,7 @@ const antd = host.antd;
 export interface ProjectWorkflowPanelProps {
   /** 当前选中项目（null = 未选中 → 诚实空态）。 */
   project: WorkflowEvent | null;
-  /** 全局工作流事件快照（TopologyView 的 portfolio/group 级需要全量 events）。 */
+  /** 全局工作流事件快照（团队 scope / 宽栏拓扑使用）。 */
   events?: WorkflowEvent[];
   /** beta9.43 P8：团队 scope id（未选项目时渲染该团队「项目群」子图）。 */
   teamScopeId?: string;
@@ -73,6 +59,8 @@ export interface ProjectWorkflowPanelProps {
   onOpenProject?: (runId: string) => void;
   /** 节点详情动作：打开任务房。 */
   onGotoRoom?: (roomId: string) => void;
+  /** 项目页右栏实际宽度；窄于 640 时用缩进树，避免把卡片树塞进 304px 画布。 */
+  railW?: number;
   /** 节点详情 MFGraph 定位 → 切右栏「产物」面板。 */
   onOpenArtifacts?: (locator: MfgraphLocator) => void;
 }
@@ -162,7 +150,7 @@ export function ProjectWorkflowPanel(props: ProjectWorkflowPanelProps) {
 function ProjectTopologyBody(
   props: ProjectWorkflowPanelProps & { project: WorkflowEvent },
 ) {
-  const { project, scopeRoomId, scopeRoomName, projectRooms, onOpenProject, onGotoRoom, onOpenArtifacts } = props;
+  const { project, scopeRoomId, scopeRoomName, projectRooms, onOpenProject, onGotoRoom, onOpenArtifacts, railW } = props;
   const t = useThemeColors();
   const tr = useT();
 
@@ -170,7 +158,7 @@ function ProjectTopologyBody(
   // controller 下任务数据面的正源（/workflow 回 nodes:0/tasks_detail:0，服务行
   // 携带 status/room_id/history/spec/main_task_id）。面板级取数 = 仅选中项目
   // 一次往返；未选项目零额外请求；失败/空 = 静默回退 legacy 投影（诚实，
-  // 不造数据）。baseProject = 下游全部消费方（F4 作用域 / TopologyView /
+  // 不造数据）。baseProject = 下游全部消费方（F4 作用域 / 拓扑 /
   // NodeDetailPanel / TaskInspectionDrawer）的单一数据源。
   const [serviceRows, setServiceRows] = React.useState<ServiceTaskRow[] | null>(null);
   const [serviceNonce, setServiceNonce] = React.useState(0);
@@ -224,7 +212,7 @@ function ProjectTopologyBody(
     [baseProject, scopeRoomId],
   );
   const { tasksScoped, nodesScoped, isTaskRoomScope } = scoped;
-  // 任务房作用域 → 给 TopologyView 传裁剪子集（项目级图只画该房间任务/节点）。
+  // 任务房作用域 → 给拓扑传裁剪子集（只画该房间任务/节点）。
   const scopedProject = React.useMemo(
     () =>
       isTaskRoomScope
@@ -238,16 +226,11 @@ function ProjectTopologyBody(
     () => [scopedProject],
     [scopedProject],
   );
-  // beta9.44 P1：真实 DAG 判定（恢复 beta9.26「nodes>0 → DagTopo else D+」）。scopedProject
-  // = F4 房间作用域已裁剪（任务房 scope 下 nodes 已过滤 = 该房间真实节点）。
-  // 真实 DAG 面的 level 切换（P1.1 TopoSurface 契约的 level 维 = 两态）：
-  // "dag" = DagTopo 真实依赖图（默认）；"group" = 事件派生项目群图（drill-up 同语义）。
+  // projectScopedEvents = 当前项目单事件；任务房 scope 已由 scopedProject 裁剪。
   const meta = statusMeta(project.status || "unknown");
 
-  // beta9.41 P4（TOPO-Q1 裁定）：点任务节点 = NodeDetailPanel 内联详情（面板 = 节点
-  // 点击主面；巡检 Drawer 降为面板内「任务巡检」按钮的次级下钻）。节点输入优先取
-  // nodes 快照中的真实节点（DAG 代际，携带 dependsOn）；nodes 为空（D+ 派生代际）
-  // = 由 task_id 合成最小节点（matchTaskForNode 按 node.task 精确匹配 taskDetail）。
+  // 点任务节点 = NodeDetailPanel 内联详情（巡检 Drawer 仍由面板按钮触发）。
+  // 节点输入优先取 nodes 快照；没有时按 task_id 合成最小节点。
   const [detailTaskId, setDetailTaskId] = React.useState<string | null>(null);
   const detailNode = React.useMemo<WorkflowNode | null>(() => {
     if (!detailTaskId) return null;
@@ -284,8 +267,8 @@ function ProjectTopologyBody(
     };
   }, [project.runId, project.team_id]);
 
-  // T3 动作：任务巡检 Drawer / 元数据 Modal（既有组件复用；触发源 =
-  // TopologyView onSelectTask / MetaEditorModal）。
+  // T3 动作：任务巡检 Drawer / 元数据 Modal（触发源 =
+  // 拓扑 onSelectTask / MetaEditorModal）。
   const [inspectTaskId, setInspectTaskId] = React.useState<string | null>(null);
   const [metaTarget, setMetaTarget] = React.useState<{
     id: string;
@@ -386,19 +369,28 @@ function ProjectTopologyBody(
       </div>
 
       <div style={{ flex: "1 1 auto", minHeight: 0, overflow: "auto", padding: 8 }}>
-        {/* beta9.128：项目页工作流与首页共用 AggregateTopology（单一实现），
-            层级 = 项目 → 任务组 → 群（项目主房/任务房）→ 工作流；默认 3 层，
-            点节点展开/看详情，再点取消；不再保留独立 TopologyView/DagTopo 两套。 */}
+        {/* 窄栏使用缩进列表；宽栏继续用画布树。两者共用 buildAggTree 模型。 */}
         <SubprojectTree projectId={project.runId} />
-        <AggregateTopology
-          events={projectScopedEvents}
-          hideRooms
-          t={t}
-          tr={tr}
-          onOpenProject={onOpenProject}
-          onOpenRoom={onGotoRoom}
-          onSelectTask={(taskId: string) => setDetailTaskId(taskId)}
-        />
+        {typeof railW === "number" && railW < 640 ? (
+          <AggregateTreeList
+            events={projectScopedEvents}
+            t={t}
+            tr={tr}
+            onOpenProject={onOpenProject}
+            onOpenRoom={onGotoRoom}
+            onSelectTask={(taskId: string) => setDetailTaskId(taskId)}
+          />
+        ) : (
+          <AggregateTopology
+            events={projectScopedEvents}
+            hideRooms
+            t={t}
+            tr={tr}
+            onOpenProject={onOpenProject}
+            onOpenRoom={onGotoRoom}
+            onSelectTask={(taskId: string) => setDetailTaskId(taskId)}
+          />
+        )}
         {/* P4：选中任务节点的内联详情（元信息 + 事件流 + 产物→MFGraph + 动作）。 */}
         {detailNode ? (
           <NodeDetailPanel

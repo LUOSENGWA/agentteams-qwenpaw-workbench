@@ -1,3 +1,9 @@
+## 0.5.2-beta9.472 (2026-12-20): narrow project tree uses an indented list
+
+- Project-page rail with `railW < 640` now renders `AggregateTreeList`: project → task group → room → workflow with indentation and native scrolling instead of cramming a card tree into a narrow canvas.
+- The project root is expanded by default; groups/rooms expand on click; toolbar has expand all/collapse all; rows show status/kind/child count; double-click opens project/room; task rows feed NodeDetailPanel.
+- The room level is explicit (no hideRooms); wide rails keep AggregateTopology; both share `buildAggTree`. Removed stale TopologyView/DagTopo comments.
+
 ## 0.5.2-beta9.471 (2026-12-20): initial topology fit without blank space
 
 - When the visible set grows from root-only to children, refit unconditionally so the initial view cannot stay at the root-only scale/position.
