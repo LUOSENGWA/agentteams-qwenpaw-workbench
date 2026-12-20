@@ -288,6 +288,7 @@ export function ProviderCreateModal({
         <div>
           <div style={LBL}>{tr("名称")}</div>
           <antd.Input
+            aria-label={tr("名称")}
             value={name}
             disabled={isEdit}
             onChange={(e: { target: { value: string } }) => setName(e.target.value)}
@@ -312,6 +313,7 @@ export function ProviderCreateModal({
           <div style={{ flex: 1 }}>
             <div style={LBL}>{tr("类型")}</div>
             <antd.Select
+              aria-label={tr("类型")}
               style={{ width: "100%" }}
               showSearch
               value={ptype}
@@ -322,6 +324,7 @@ export function ProviderCreateModal({
           <div style={{ flex: 1 }}>
             <div style={LBL}>{tr("协议")}</div>
             <antd.Select
+              aria-label={tr("协议")}
               style={{ width: "100%" }}
               value={protocol}
               options={[
@@ -337,6 +340,11 @@ export function ProviderCreateModal({
             {isEdit ? tr("令牌（每行一个，留空=保持现有凭据）") : tr("令牌（每行一个）")}
           </div>
           <antd.Input.TextArea
+            aria-label={
+              isEdit
+                ? tr("令牌（每行一个，留空=保持现有凭据）")
+                : tr("令牌（每行一个）")
+            }
             rows={3}
             value={tokensText}
             onChange={(e: { target: { value: string } }) => setTokensText(e.target.value)}
@@ -352,6 +360,7 @@ export function ProviderCreateModal({
           <div>
             <div style={LBL}>{tr("Base URL（可选）")}</div>
             <antd.Input
+              aria-label={tr("Base URL（可选）")}
               value={baseUrl}
               onChange={(e: { target: { value: string } }) => setBaseUrl(e.target.value)}
               placeholder="https://api.deepseek.com"
@@ -365,6 +374,7 @@ export function ProviderCreateModal({
         <div>
           <div style={LBL}>{tr("模型映射（每行 pattern=目标模型，可选）")}</div>
           <antd.Input.TextArea
+            aria-label={tr("模型映射（每行 pattern=目标模型，可选）")}
             rows={2}
             value={mappingsText}
             onChange={(e: { target: { value: string } }) => setMappingsText(e.target.value)}
@@ -374,6 +384,7 @@ export function ProviderCreateModal({
         <div>
           <div style={LBL}>{tr("高级 rawConfigs（JSON，可选；仅未结构化字段）")}</div>
           <antd.Input.TextArea
+            aria-label={tr("高级 rawConfigs（JSON，可选；仅未结构化字段）")}
             rows={5}
             value={extrasText}
             onChange={(e: { target: { value: string } }) => setExtrasText(e.target.value)}
@@ -385,7 +396,7 @@ export function ProviderCreateModal({
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <antd.Switch checked={failover} onChange={(v: boolean) => setFailover(v)} />
+          <antd.Switch aria-label={tr("令牌故障转移（可选）")} checked={failover} onChange={(v: boolean) => setFailover(v)} />
           <span>{tr("令牌故障转移（可选）")}</span>
         </div>
         {failover ? (
@@ -394,6 +405,7 @@ export function ProviderCreateModal({
               <div style={{ flex: 1 }}>
                 <div style={LBL}>{tr("最少连续失败次数（令牌不可用阈值）")}</div>
                 <antd.InputNumber
+                  aria-label={tr("最少连续失败次数（令牌不可用阈值）")}
                   style={{ width: "100%" }}
                   min={1}
                   value={failureThreshold}
@@ -403,6 +415,7 @@ export function ProviderCreateModal({
               <div style={{ flex: 1 }}>
                 <div style={LBL}>{tr("最少连续成功次数（令牌恢复阈值）")}</div>
                 <antd.InputNumber
+                  aria-label={tr("最少连续成功次数（令牌恢复阈值）")}
                   style={{ width: "100%" }}
                   min={1}
                   value={successThreshold}
@@ -414,6 +427,7 @@ export function ProviderCreateModal({
               <div style={{ flex: 1 }}>
                 <div style={LBL}>{tr("健康检测间隔（毫秒）")}</div>
                 <antd.InputNumber
+                  aria-label={tr("健康检测间隔（毫秒）")}
                   style={{ width: "100%" }}
                   min={1}
                   value={healthCheckInterval}
@@ -423,6 +437,7 @@ export function ProviderCreateModal({
               <div style={{ flex: 1 }}>
                 <div style={LBL}>{tr("健康检测超时（毫秒）")}</div>
                 <antd.InputNumber
+                  aria-label={tr("健康检测超时（毫秒）")}
                   style={{ width: "100%" }}
                   min={1}
                   value={healthCheckTimeout}
@@ -433,6 +448,7 @@ export function ProviderCreateModal({
             <div>
               <div style={LBL}>{tr("健康检查模型（可选）")}</div>
               <antd.Input
+                aria-label={tr("健康检查模型（可选）")}
                 value={failoverModel}
                 onChange={(e: { target: { value: string } }) => setFailoverModel(e.target.value)}
                 placeholder={tr("健康检查模型（可选）")}
@@ -621,6 +637,7 @@ export function RouteCreateModal({
           <div style={{ flex: 1 }}>
             <div style={LBL}>{tr("名称")}</div>
             <antd.Input
+              aria-label={tr("名称")}
               value={name}
               disabled={isEdit}
               onChange={(e: { target: { value: string } }) => setName(e.target.value)}
@@ -630,6 +647,7 @@ export function RouteCreateModal({
           <div style={{ flex: 1 }}>
             <div style={LBL}>{tr("路径匹配")}</div>
             <antd.Input
+              aria-label={tr("路径匹配")}
               value={pathValue}
               onChange={(e: { target: { value: string } }) => setPathValue(e.target.value)}
               placeholder="/"
@@ -639,6 +657,7 @@ export function RouteCreateModal({
         <div>
           <div style={LBL}>{tr("请求模型匹配（每行 EQUAL:模型 / PRE:前缀，可选）")}</div>
           <antd.Input.TextArea
+            aria-label={tr("请求模型匹配（每行 EQUAL:模型 / PRE:前缀，可选）")}
             rows={2}
             value={predsText}
             onChange={(e: { target: { value: string } }) => setPredsText(e.target.value)}
@@ -651,6 +670,7 @@ export function RouteCreateModal({
             {rows.map((r, idx) => (
               <div key={idx} style={{ display: "flex", gap: 6, alignItems: "center" }}>
                 <antd.AutoComplete
+                  aria-label={tr("提供商")}
                   style={{ width: 210 }}
                   options={providerOptions}
                   value={r.provider}
@@ -658,6 +678,7 @@ export function RouteCreateModal({
                   placeholder={tr("提供商")}
                 />
                 <antd.InputNumber
+                  aria-label={tr("权重")}
                   style={{ width: 90 }}
                   min={1}
                   max={100}
@@ -665,6 +686,7 @@ export function RouteCreateModal({
                   onChange={(v: number | null) => updateRow(idx, { weight: Number(v) || 0 })}
                 />
                 <antd.Input
+                  aria-label={tr("模型映射 pattern=目标（可选）")}
                   style={{ flex: 1 }}
                   value={r.mapping}
                   onChange={(e: { target: { value: string } }) => updateRow(idx, { mapping: e.target.value })}
@@ -691,7 +713,7 @@ export function RouteCreateModal({
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <antd.Switch checked={authEnabled} onChange={(v: boolean) => setAuthEnabled(v)} />
+          <antd.Switch aria-label={tr("启用认证")} checked={authEnabled} onChange={(v: boolean) => setAuthEnabled(v)} />
           <span>{tr("启用认证")}</span>
           {authEnabled ? (
             <antd.Checkbox
@@ -706,6 +728,7 @@ export function RouteCreateModal({
           <div>
             <div style={LBL}>{tr("授权 Consumer（可选，可多选/输入）")}</div>
             <antd.Select
+              aria-label={tr("授权 Consumer（可选，可多选/输入）")}
               mode="tags"
               style={{ width: "100%" }}
               allowClear

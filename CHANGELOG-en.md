@@ -1,3 +1,8 @@
+## 0.5.2-beta9.452 (2026-12-20): gateway create modals a11y
+
+- All inputs, selects, switches, and textareas in the Provider/Route modals get labels, including thresholds/weights/model mapping.
+- GatewayCreateModals joins the a11y gate; no business logic changes.
+
 ## 0.5.2-beta9.451 (2026-12-20): ModelEditModal a11y
 
 - Generic field Select/Switch/Input use the field label; the subagent same-model switch and Provider/Model selects get labels.
