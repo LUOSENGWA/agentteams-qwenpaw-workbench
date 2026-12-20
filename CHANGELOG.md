@@ -1,3 +1,8 @@
+## 0.5.2-beta9.455（2026-12-20）：Human CRD 表单 a11y
+
+- 账号/显示名/邮箱/备注、权限/团队/Worker 选择补 label；L2 团队/Worker 上限 InputNumber 补明确 label。
+- CrdHumanForm 纳入 a11y 门禁；不改业务逻辑。
+
 ## 0.5.2-beta9.454（2026-12-20）：Team CRD 表单 a11y
 
 - 创建团队字段、Worker 行 mode/name/runtime/role/删除、SOUL、心跳输入/开关补 label。

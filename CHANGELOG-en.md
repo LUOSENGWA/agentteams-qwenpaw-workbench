@@ -1,3 +1,8 @@
+## 0.5.2-beta9.455 (2026-12-20): Human CRD form a11y
+
+- Account/display/email/note and permission/team/worker selects get labels; L2 team/worker limit InputNumbers get explicit labels.
+- CrdHumanForm joins the a11y gate; no business logic changes.
+
 ## 0.5.2-beta9.454 (2026-12-20): Team CRD form a11y
 
 - Team creation fields, worker row mode/name/runtime/role/remove, SOUL, heartbeat input/switch get labels.

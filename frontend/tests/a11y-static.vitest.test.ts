@@ -54,6 +54,7 @@ const PAGES = {
   "网关创建": ["src/GatewayCreateModals.tsx"],
   "Schema 字段": ["src/components/schema/SchemaField.tsx"],
   "Team CRD 表单": ["src/crdmanage/CrdTeamForm.tsx"],
+  "Human CRD 表单": ["src/crdmanage/CrdHumanForm.tsx"],
 } as const;
 
 describe("a11y 静态扫描器（纯函数）", () => {
