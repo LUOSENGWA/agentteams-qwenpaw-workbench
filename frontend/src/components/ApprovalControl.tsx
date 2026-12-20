@@ -8,6 +8,7 @@ import {
   httpErrorStatus,
   setApprovalLevel,
   setWorkerApproval,
+  updateWorker,
 } from "../api";
 import { useT } from "../i18n";
 import { isQwenpawOnlyDisabled, RuntimeNotice } from "../runtimeGuard";
@@ -293,7 +294,32 @@ function ApprovalControl({
         let primary502 = false;
         try {
           const d = await setWorkerApproval(workerName, v);
-          ok(String(d.approval_level || v).toUpperCase());
+          const lv = String(d.approval_level || v).toUpperCase();
+          if (lv === "OFF" || lv === "AUTO") {
+            try {
+              await updateWorker(workerName, {
+                approvalMode: lv === "OFF" ? "allow" : "ask",
+              });
+            } catch (e) {
+              antd.message.warning(
+                tr(
+                  "审批已 live 生效，但写入 Worker CR 失败（重启后可能回退）：{detail}",
+                  { detail: e instanceof Error ? e.message : String(e) },
+                ),
+              );
+            }
+          } else {
+            antd.message.info(
+              tr(
+                "「{name}」{lv} 仅运行期生效；重启后由 Worker CR 决定",
+                {
+                  name: workerName,
+                  lv: tr(APPROVAL_LABEL[lv] || lv),
+                },
+              ),
+            );
+          }
+          ok(lv);
           return;
         } catch (e) {
           if (!approvalUpstreamGone(e)) throw e; // 403/400 等 = 透传

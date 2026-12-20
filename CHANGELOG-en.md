@@ -1,3 +1,9 @@
+## 0.5.2-beta9.437 (2026-12-20): persist APPROVAL OFF/AUTO in the Worker CR
+
+- After setting OFF/AUTO, the approval control now syncs Worker CR `approvalMode` (OFF=allow, AUTO=ask), so the level survives restarts.
+- STRICT/SMART remain running-only and the UI says the Worker CR decides after restart; CR write failures are surfaced.
+- No backend/protocol changes.
+
 ## 0.5.2-beta9.436 (2026-12-20): Home and Skill Center a11y
 
 - Home team/task/worker/artifact cards and room rows now expose button semantics, focusability, and Enter/Space activation; TeamOverviewCards room cards match.

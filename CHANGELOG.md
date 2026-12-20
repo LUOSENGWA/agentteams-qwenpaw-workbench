@@ -1,3 +1,9 @@
+## 0.5.2-beta9.437（2026-12-20）：审批 OFF/AUTO 写入 Worker CR 持久化
+
+- 审批控件设置 OFF/AUTO 成功后同步 Worker CR `approvalMode`（OFF=allow、AUTO=ask），重启后按 CR 恢复。
+- STRICT/SMART 仍为运行期设置，UI 明确提示重启后由 Worker CR 决定；失败时提示 CR 写入错误。
+- 不改后端/协议。
+
 ## 0.5.2-beta9.436（2026-12-20）：首页/技能中心 a11y 补齐
 
 - 首页团队/任务进展/Worker/产物卡片与房间行补 `role=button`、可聚焦、Enter/Space；TeamOverviewCards 房间卡同样处理。
