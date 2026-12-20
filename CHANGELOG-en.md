@@ -1,3 +1,8 @@
+## 0.5.2-beta9.447 (2026-12-20): Worker env panel a11y
+
+- Env key/value inputs, RTE filter, group select, MCP select, and LLM heartbeat switch get labels; the RTE header exposes button semantics and keyboard activation.
+- WorkerEnvPanel joins the a11y gate; no business logic changes.
+
 ## 0.5.2-beta9.446 (2026-12-20): New Task wizard a11y
 
 - Entry/mode selection cards expose button semantics and Enter/Space; project select and title/description/expected inputs get labels.

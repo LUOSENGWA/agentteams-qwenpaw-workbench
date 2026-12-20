@@ -189,6 +189,7 @@ export const kbDict: Record<string, { en: string }> = {
   "读取 Controller Agent 列表失败，使用本地名册：": { en: "Failed to read the Controller Agent list; using the local roster: " },
   "确认删除该外部 Agent？将永久删除 CR 并撤销其 Matrix 身份（不可恢复）。": { en: "Delete this external Agent? The CR will be removed permanently and its Matrix identity revoked (irreversible)." },
   "已删除：": { en: "Deleted: " },
+  "环境变量分组": { en: "Environment variable group" },
   "设置失败": { en: "Failed to set" },
   "应用": { en: "Apply" },
   "该 Worker 未读到 approval_level（容器布局差异）": { en: "Could not read approval_level for this worker (container layout difference)" },

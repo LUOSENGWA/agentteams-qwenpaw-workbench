@@ -1,3 +1,8 @@
+## 0.5.2-beta9.447（2026-12-20）：Worker 环境变量面板 a11y
+
+- env 键/值输入、RTE 过滤、变量分组、MCP 选择、LLM 心跳开关补 label；RTE 展开 header 补 button 语义与键盘。
+- WorkerEnvPanel 纳入 a11y 门禁；不改业务逻辑。
+
 ## 0.5.2-beta9.446（2026-12-20）：新建任务向导 a11y
 
 - 入口/模式选择卡补 button 语义与 Enter/Space；项目 Select、标题/描述/期望输入补 label。

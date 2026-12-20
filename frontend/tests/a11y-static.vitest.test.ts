@@ -46,6 +46,7 @@ const PAGES = {
   "项目侧栏": ["src/components/ProjectSidebar.tsx"],
   "外部智能体": ["src/manage/ExternalSection.tsx"],
   "新建任务向导": ["src/components/HomePageNewTask.tsx"],
+  "环境变量": ["src/components/WorkerEnvPanel.tsx"],
 } as const;
 
 describe("a11y 静态扫描器（纯函数）", () => {

@@ -56,6 +56,14 @@ const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
 const antd = host.antd;
 
+const activateOnKey = (e: ReactNS.KeyboardEvent<HTMLElement>) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.click();
+  }
+};
+
 /** 键名规则——镜像服务端 workerEnvName（worker_env.go:14）。 */
 const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** 系统保留键——镜像服务端 validateWorkerEnvRequest 拒绝列表
@@ -681,6 +689,7 @@ function WorkerEnvPanel({
         <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
           <antd.Input
             size="small"
+            aria-label={tr("键名（如 MY_VAR）")}
             style={{ width: 190, fontFamily: "monospace" }}
             placeholder={tr("键名（如 MY_VAR）")}
             value={newKey}
@@ -692,6 +701,7 @@ function WorkerEnvPanel({
           />
           <antd.Input
             size="small"
+            aria-label={tr("值（可空）")}
             style={{ flex: 1, minWidth: 120, fontFamily: "monospace" }}
             placeholder={tr("值（可空）")}
             value={newValue}
@@ -723,6 +733,8 @@ function WorkerEnvPanel({
         <StreamTimeoutQuickEdit name={worker.name} l1={l1} onChanged={onChanged} />
       ) : null}
       <div
+        role="button"
+        tabIndex={0}
         style={{
           display: "flex",
           alignItems: "center",
@@ -731,6 +743,7 @@ function WorkerEnvPanel({
           cursor: "pointer",
         }}
         onClick={() => setRteOpen((v) => !v)}
+        onKeyDown={activateOnKey}
       >
         <span style={{ width: 12, fontSize: 10, color: "#888" }}>
           {rteOpen ? "▾" : "▸"}
@@ -760,6 +773,7 @@ function WorkerEnvPanel({
           >
             <antd.Input
               size="small"
+              aria-label={tr("过滤键名…")}
               style={{ width: 190, fontFamily: "monospace" }}
               placeholder={tr("过滤键名…")}
               value={rteQuery}
@@ -769,6 +783,7 @@ function WorkerEnvPanel({
             />
             <antd.Select
               size="small"
+              aria-label={tr("环境变量分组")}
               style={{ width: 130 }}
               value={rteGroup}
               onChange={(v: "all" | "qwenpaw" | "platform" | "other") =>
@@ -889,6 +904,7 @@ function WorkerEnvPanel({
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <antd.Switch
               size="small"
+              aria-label={tr("模型驱动自主检查（LLM 心跳）")}
               checked={worker.llmHeartbeatEnabled === true}
               loading={hbBusy}
               onChange={(v: boolean) => void setHb(v)}
@@ -963,6 +979,7 @@ function WorkerEnvPanel({
           <React.Fragment>
             <antd.Select
               size="small"
+              aria-label={tr("选择 MCP 端点")}
               style={{ width: 180 }}
               value={probeMcpSel || undefined}
               placeholder={tr("选择 MCP 端点")}
