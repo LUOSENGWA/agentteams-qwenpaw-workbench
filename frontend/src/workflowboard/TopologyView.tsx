@@ -9,6 +9,7 @@ import { statusMeta } from "./helpers";
 import type { GraphBounds, GraphFitAxis } from "./graphViewport";
 import { useGraphViewport } from "./useGraphViewport";
 import { useTopoWheelMode } from "./useTopoWheelMode";
+import { buildRoundedPath } from "./topologyPath";
 import {
   buildGroupGraph,
   buildPortfolioGraph,
@@ -134,10 +135,10 @@ export function TopologyView(props: TopologyViewProps) {
     return levelDefs.some((l) => l.id === base) ? base : (levelDefs[0]?.id ?? base);
   })();
   const graph: TopoGraph = React.useMemo(() => {
-    if (effLevel === "project" && project) return buildProjectGraph(project);
+    if (effLevel === "project" && project) return buildProjectGraph(project, !compact);
     if (effLevel === "group") return buildGroupGraph(events);
     return buildPortfolioGraph(events);
-  }, [effLevel, project, events]);
+  }, [effLevel, project, events, compact]);
   React.useEffect(() => {
     const el = containerRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -268,9 +269,10 @@ export function TopologyView(props: TopologyViewProps) {
   }, [selected, graph, byId]);
 
   const hasDepends = graph.edges.some((e) => e.kind === "depends");
+  const hasExecutes = graph.edges.some((e) => e.kind === "executes");
+  const hasBelongs = graph.edges.some((e) => e.kind === "belongs");
   // beta9.48 T4：真实边型存在（依赖或执行）才渲染图例。
-  const hasRealEdgeTypes =
-    hasDepends || graph.edges.some((e) => e.kind === "executes");
+  const hasRealEdgeTypes = hasDepends || hasExecutes;
 
   const onNodeClick = (n: TopoNode) => {
     // 再次点击已选中节点 = 取消选择（用户要求）。
@@ -360,6 +362,11 @@ export function TopologyView(props: TopologyViewProps) {
         </span>
       </div>
       {selected.sub ? <div style={{ color: t.textSecondary, marginTop: 2 }}>{selected.sub}</div> : null}
+      {selected.kind === "task" && selected.assignedTo ? (
+        <div style={{ color: t.textSecondary, marginTop: 2 }}>
+          {tr("执行者")}：{selected.assignedTo}
+        </div>
+      ) : null}
       {selected.counts && selected.counts.total > 0 ? (
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
           {chip(tr("进行中"), selected.counts.running, "#1677ff")}
@@ -424,15 +431,21 @@ export function TopologyView(props: TopologyViewProps) {
           渲染，纯归属视图不挂图例 = 不误导）。 */}
       {hasRealEdgeTypes ? (
         <span style={{ display: "inline-flex", alignItems: "center", gap: 10, fontSize: 11, color: t.textSecondary }}>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-            <span style={{ width: 14, borderTop: "2px solid #1677ff", display: "inline-block" }} />{tr("依赖")}
-          </span>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-            <span style={{ width: 14, borderTop: "2px solid var(--app-accent, #FF7F16)", display: "inline-block" }} />{tr("执行")}
-          </span>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-            <span style={{ width: 14, borderTop: "2px dashed " + t.border, display: "inline-block" }} />{tr("归属")}
-          </span>
+          {hasDepends ? (
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+              <span style={{ width: 14, borderTop: "2px solid #1677ff", display: "inline-block" }} />{tr("依赖")}
+            </span>
+          ) : null}
+          {hasExecutes ? (
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+              <span style={{ width: 14, borderTop: "2px solid var(--app-accent, #FF7F16)", display: "inline-block" }} />{tr("执行")}
+            </span>
+          ) : null}
+          {hasBelongs ? (
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+              <span style={{ width: 14, borderTop: "2px dashed " + t.border, display: "inline-block" }} />{tr("归属")}
+            </span>
+          ) : null}
           <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
             <span style={{ width: 7, height: 7, borderRadius: 999, background: "#ff4d4f", display: "inline-block" }} />{tr("卡住")}
           </span>
@@ -566,7 +579,7 @@ export function TopologyView(props: TopologyViewProps) {
                 <path d="M 0 0 L 8 4 L 0 8 z" fill="var(--app-accent, #FF7F16)" />
               </marker>
             </defs>
-            {layout.edges.map((e) => {
+            {layout.edges.map((e, edgeIndex) => {
               const a = posById.get(e.from);
               const b = posById.get(e.to);
               if (!a || !b) return null;
@@ -585,7 +598,10 @@ export function TopologyView(props: TopologyViewProps) {
                 (e.kind === "depends" &&
                   classifyStatus(targetNode?.status) === "running" &&
                   classifyStatus(sourceNode?.status) === "done") ||
-                (e.kind === "executes" && classifyStatus(sourceNode?.status) === "running");
+                (e.kind === "executes" && classifyStatus(sourceNode?.status) === "running") ||
+                (e.kind === "belongs" &&
+                  sourceNode?.kind === "project" &&
+                  classifyStatus(targetNode?.status) === "running");
               const showFlow = flow && !dimmed;
               // beta9.48 T4：边三型（LangGraph Edge.conditional 三分对应）=
               // depends 实线蓝（依赖）/ executes 实线主色（任务→执行者）/
@@ -600,13 +616,25 @@ export function TopologyView(props: TopologyViewProps) {
                     : hot
                       ? t.text
                       : t.border;
-              // Smooth cubic routing follows the reference DAG canvases
-              // (dsh-workflow-canvas / Dify) while the final 7px retreat keeps
-              // the arrow marker clear of the target card.
+              // Rounded orthogonal routing (circuit-board style). Small,
+              // type-biased lane offsets keep parallel edges distinguishable.
               const mid = horizontalFlow ? (x1 + x2) / 2 : (y1 + y2) / 2;
-              const d = horizontalFlow
-                ? "M " + x1 + " " + y1 + " C " + mid + " " + y1 + ", " + mid + " " + y2 + ", " + (x2 - 7) + " " + y2
-                : "M " + x1 + " " + y1 + " C " + x1 + " " + mid + ", " + x2 + " " + mid + ", " + x2 + " " + (y2 - 7);
+              const laneBias = e.kind === "belongs" ? -6 : e.kind === "executes" ? 6 : 0;
+              const lane = mid + laneBias + ((edgeIndex % 5) - 2) * 3;
+              const points = horizontalFlow
+                ? [
+                    { x: x1, y: y1 },
+                    { x: lane, y: y1 },
+                    { x: lane, y: y2 },
+                    { x: x2 - 7, y: y2 },
+                  ]
+                : [
+                    { x: x1, y: y1 },
+                    { x: x1, y: lane },
+                    { x: x2, y: lane },
+                    { x: x2, y: y2 - 7 },
+                  ];
+              const d = buildRoundedPath(points, compact ? 8 : 12);
               const markerId =
                 e.kind === "depends"
                   ? "url(#topo-arrow-depends)"
@@ -629,7 +657,7 @@ export function TopologyView(props: TopologyViewProps) {
                     <path
                       d={d}
                       fill="none"
-                      stroke={stroke}
+                      stroke={e.kind === "belongs" ? "#1677ff" : stroke}
                       strokeWidth={hot ? 2.4 : 2}
                       strokeLinecap="round"
                       strokeDasharray="7 93"

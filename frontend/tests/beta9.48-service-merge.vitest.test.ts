@@ -284,6 +284,29 @@ describe("buildProjectGraph（beta9.48 数据面）", () => {
     expect(belongs.map((e) => e.to)).toEqual(["task:main-1"]);
   });
 
+  it("compact 模式可省略 executor 节点/边，任务仍保留 assignedTo", () => {
+    const ev = {
+      runId: "P2c",
+      title: "compact",
+      status: "active",
+      room_id: "",
+      room_name: "",
+      ts: 0,
+      taskDetails: [
+        {
+          task_id: "task-1",
+          status: "running",
+          title: "compact task",
+          assigned_to: "worker-a",
+        },
+      ],
+    };
+    const g = buildProjectGraph(ev as never, false);
+    expect(g.nodes.some((n) => n.kind === "executor")).toBe(false);
+    expect(g.edges.some((e) => e.kind === "executes")).toBe(false);
+    expect(g.nodes.find((n) => n.kind === "task")!.assignedTo).toBe("worker-a");
+  });
+
   it("main_task_id 指向不存在节点 = 边不炸（渲染层 posById 守卫丢弃）", () => {
     const ev = {
       runId: "P3",

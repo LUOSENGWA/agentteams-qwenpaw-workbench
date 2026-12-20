@@ -1,3 +1,13 @@
+## 0.5.2-beta9.481 (2026-12-20): compact DAG entry flow
+
+- With executor edges hidden in compact mode, project-entry → running root task now carries an active flow (blue overlay over the dashed affiliation edge); the default 304 rail regains one active path flow.
+
+## 0.5.2-beta9.480 (2026-12-20): rounded DAG edges, lanes, compact denoise
+
+- Project DAG edges now use rounded orthogonal routing (radius 12/8, circuit-board style) with small edge-type/index lane offsets to reduce overlap.
+- Compact overview hides executor nodes and task→executor edges (304/525 drops from 32 nodes/58 edges to 30 nodes/29 edges); 640/full-screen cards retain executors; compact details show assignedTo.
+- Legend only shows edge types present (no phantom Executes/Affiliation); flat/flow/pulse/dim preserved.
+
 ## 0.5.2-beta9.479 (2026-12-20): smooth Task DAG edges
 
 - Project DAG depends/executes/belongs edges now use cubic Bezier curves (dsh-workflow-canvas/Dify style); arrows, dashed affiliation and active flow overlays are preserved.

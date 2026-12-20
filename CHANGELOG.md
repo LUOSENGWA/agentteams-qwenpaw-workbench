@@ -1,3 +1,13 @@
+## 0.5.2-beta9.481（2026-12-20）：compact DAG 入口流光
+
+- compact 隐藏 executor 后补项目入口→运行中根任务的 belongs 流光（蓝色 overlay，底边仍为归属虚线）；默认 304 重新有 1 条活跃路径流光。
+
+## 0.5.2-beta9.480（2026-12-20）：Task DAG 圆角折线 + 分轨 + compact 去噪
+
+- 项目 DAG 连线改圆角正交折线（rank 12/8，电路板风格），按边型/序号做小车道偏移，减少平行线重叠。
+- compact 概览隐藏 executor 节点及 task→executor 执行边（304/525 从 32节点/58边降为 30节点/29边），640/全屏卡片保留执行者节点；compact 节点详情显示 assignedTo。
+- 图例按实际边型显示（不再显示不存在的 Executes/归属）；flat/flow/pulse/dim 仍保留。
+
 ## 0.5.2-beta9.479（2026-12-20）：Task DAG 平滑连线
 
 - 项目 DAG 的 depends/executes/belongs 边改为 cubic Bezier 平滑曲线，参考 dsh-workflow-canvas/Dify；箭头、归属虚线、活跃流光 overlay 保留。

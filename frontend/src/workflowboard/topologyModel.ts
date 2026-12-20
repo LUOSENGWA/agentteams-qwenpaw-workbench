@@ -37,6 +37,8 @@ export type TopoNode = {
   roomId?: string;
   /** beta9.49：任务房显示名（权威端点 title；缺 = 用房间 id 本地部分）。 */
   roomTitle?: string;
+  /** 执行者（task 节点；compact 模式不画 executor 节点时仍可查看）。 */
+  assignedTo?: string;
 };
 
 export type TopoEdge = {
@@ -210,7 +212,10 @@ export function buildGroupGraph(events: WorkflowEvent[]): TopoGraph {
 }
 
 /** 子项目图：项目 → 任务（状态着色）→ 执行者；有 depends_on 时叠加依赖边。 */
-export function buildProjectGraph(ev: WorkflowEvent): TopoGraph {
+export function buildProjectGraph(
+  ev: WorkflowEvent,
+  includeExecutors = true,
+): TopoGraph {
   const nodes: TopoNode[] = [];
   const edges: TopoEdge[] = [];
   const rootId = "project:" + ev.runId;
@@ -261,6 +266,7 @@ export function buildProjectGraph(ev: WorkflowEvent): TopoGraph {
       status: tk.status || "planned",
       taskId: tk.task_id,
       projectId: ev.runId,
+      assignedTo: tk.assigned_to || undefined,
       // beta9.48 T3：执行高亮 + 卡住标记（纯数据面，渲染在 TopologyView）。
       active: classifyStatus(tk.status) === "running",
       stuck: isStuckTask(tk),
@@ -270,7 +276,7 @@ export function buildProjectGraph(ev: WorkflowEvent): TopoGraph {
       roomTitle: tk.room_title || undefined,
     });
     const who = tk.assigned_to || "";
-    if (who) {
+    if (includeExecutors && who) {
       const eid = "executor:" + who;
       if (!executors.has(who)) {
         const en: TopoNode = { id: eid, kind: "executor", label: who, status: "active", teamId: ev.team_id };
