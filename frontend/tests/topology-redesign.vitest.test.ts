@@ -266,3 +266,37 @@ describe("P3 layoutGraph 朝向（D+ 派生面）", () => {
     expect(l2.nodes).toEqual([]);
   });
 });
+
+describe("layoutGraph 层内换行（窄容器纵向/横向）", () => {
+  const graph: TopoGraph = {
+    level: "portfolio",
+    nodes: [
+      { id: "a", kind: "project", label: "A", status: "running" },
+      { id: "b", kind: "project", label: "B", status: "planned" },
+      { id: "c", kind: "project", label: "C", status: "done" },
+    ],
+    edges: [],
+  };
+  it("vertical-flow wraps same-layer nodes into rows when maxCross is narrow", () => {
+    const m = { nodeW: 100, nodeH: 60, gapX: 20, gapY: 30 };
+    const l = layoutGraph(graph, m, "vertical-flow", 150);
+    expect(l.width).toBe(100);
+    expect(l.height).toBe(240);
+    expect(l.nodes.map((n) => [n.id, n.x, n.y])).toEqual([
+      ["a", 0, 0],
+      ["b", 0, 90],
+      ["c", 0, 180],
+    ]);
+  });
+  it("horizontal-flow wraps same-layer nodes into columns when maxCross is short", () => {
+    const m = { nodeW: 100, nodeH: 60, gapX: 20, gapY: 30 };
+    const l = layoutGraph(graph, m, "horizontal-flow", 90);
+    expect(l.width).toBe(340);
+    expect(l.height).toBe(60);
+    expect(l.nodes.map((n) => [n.id, n.x, n.y])).toEqual([
+      ["a", 0, 0],
+      ["b", 120, 0],
+      ["c", 240, 0],
+    ]);
+  });
+});

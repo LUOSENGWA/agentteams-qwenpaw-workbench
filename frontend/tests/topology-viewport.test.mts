@@ -93,3 +93,17 @@ test("panning changes only pan coordinates", () => {
     pan: { x: 7, y: 42 },
   });
 });
+
+test("width-fit keeps the cross axis readable and leaves tall content scrollable", () => {
+  const v = fitGraphView(300, 420, { minX: 0, minY: 0, maxX: 180, maxY: 1200 }, 24, "width");
+  assert.equal(v.zoom, 1);
+  assert.equal(v.pan.x, 60);
+  assert.equal(v.pan.y, 24);
+});
+
+test("height-fit keeps the cross axis readable and leaves wide content scrollable", () => {
+  const v = fitGraphView(420, 300, { minX: 0, minY: 0, maxX: 1200, maxY: 200 }, 24, "height");
+  assert.equal(v.zoom, 1);
+  assert.equal(v.pan.x, 24);
+  assert.equal(v.pan.y, 50);
+});

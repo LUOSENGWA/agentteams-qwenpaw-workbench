@@ -13,6 +13,11 @@ export interface GraphBounds {
   maxY: number;
 }
 
+/** Which axis an automatic fit should prioritize. `both` keeps the historic
+ * fit-all behavior; `width`/`height` keep the cross axis readable and let the
+ * main (scrollable) axis overflow. */
+export type GraphFitAxis = "both" | "width" | "height";
+
 export const MIN_GRAPH_ZOOM = 0.25;
 export const MAX_GRAPH_ZOOM = 2.5;
 /** Ctrl/Cmd-wheel and trackpad pinch both arrive as ctrl/meta wheel events. */
@@ -53,6 +58,7 @@ export function fitGraphView(
   viewportHeight: number,
   bounds: GraphBounds,
   padding = 24,
+  axis: GraphFitAxis = "both",
 ): GraphViewport {
   if (
     !Number.isFinite(viewportWidth) ||
@@ -69,17 +75,28 @@ export function fitGraphView(
   const contentWidth = Math.max(1, bounds.maxX - bounds.minX);
   const contentHeight = Math.max(1, bounds.maxY - bounds.minY);
   const pad = Math.max(0, Math.min(padding, viewportWidth / 2, viewportHeight / 2));
-  const scale = Math.min(
-    1,
-    (viewportWidth - pad * 2) / contentWidth,
-    (viewportHeight - pad * 2) / contentHeight,
-  );
+  const widthScale = (viewportWidth - pad * 2) / contentWidth;
+  const heightScale = (viewportHeight - pad * 2) / contentHeight;
+  const scale =
+    axis === "width"
+      ? Math.min(1, widthScale)
+      : axis === "height"
+        ? Math.min(1, heightScale)
+        : Math.min(1, widthScale, heightScale);
   const zoom = clampGraphZoom(scale);
+  const scaledWidth = contentWidth * zoom;
+  const scaledHeight = contentHeight * zoom;
   return {
     zoom,
     pan: {
-      x: (viewportWidth - contentWidth * zoom) / 2 - bounds.minX * zoom,
-      y: (viewportHeight - contentHeight * zoom) / 2 - bounds.minY * zoom,
+      x:
+        (axis === "height" && scaledWidth > viewportWidth - pad * 2
+          ? pad - bounds.minX * zoom
+          : (viewportWidth - scaledWidth) / 2 - bounds.minX * zoom),
+      y:
+        (axis === "width" && scaledHeight > viewportHeight - pad * 2
+          ? pad - bounds.minY * zoom
+          : (viewportHeight - scaledHeight) / 2 - bounds.minY * zoom),
     },
   };
 }

@@ -359,6 +359,14 @@ html[data-wb-fx="light"] [class*="ambientLight"] {
   overflow-y: hidden;
   scrollbar-width: none;
 }
+/* Page-level tab panes are not horizontal scrollers: keep transient
+   overflow from creating a page scrollbar; tables/code blocks keep their
+   own inner horizontal scrolling. */
+.wb-main .ant-tabs-tabpane,
+.wb-main .qwenpaw-tabs-tabpane {
+  min-width: 0;
+  overflow-x: hidden;
+}
 .wb-main .ant-tabs-nav-wrap::-webkit-scrollbar,
 .wb-main .qwenpaw-tabs-nav-wrap::-webkit-scrollbar {
   display: none;
@@ -558,7 +566,12 @@ if (typeof document !== "undefined") {
         const vScroll =
           (s.overflowY === "auto" || s.overflowY === "scroll") &&
           el.scrollHeight > el.clientHeight + 4;
-        if (hScroll && !vScroll) {
+        if (
+          hScroll &&
+          !vScroll &&
+          (el.matches(".ant-tabs-nav-wrap, .qwenpaw-tabs-nav-wrap") ||
+            el.matches("[data-wheel-x='1']"))
+        ) {
           const atStart = el.scrollLeft <= 0;
           const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
           if ((e.deltaY < 0 && atStart) || (e.deltaY > 0 && atEnd)) return;

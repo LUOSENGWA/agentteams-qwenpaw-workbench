@@ -1,3 +1,14 @@
+## 0.5.2-beta9.461 (2026-12-20): topology layout optimization (layer wrapping + axis fit)
+
+- TopologyView adds container-level compact mode (dot matrix in narrow containers) and per-layer wrapping: vertical flow constrains width, horizontal flow constrains height; vertical fits width and horizontal fits height, avoiding the 8686px-wide / 25%-zoom Graph view.
+- AggregateTopology initial fit now prioritizes the cross axis for readability (scale 1 with vertical scrolling at 620px); the Fit button follows the same axis.
+- Added layoutGraph wrapping and graphViewport axis-fit tests; the no-wrap layout contract is unchanged.
+
+## 0.5.2-beta9.460 (2026-12-20): project page horizontal overflow / wheel misrouting fix
+
+- The right rail header wraps and its buttons no longer shrink, removing the horizontal overflow from English labels in a 320px rail.
+- Page-level antd tab panes are clipped horizontally; the global wheel delegation now applies only to real tab strips (top bar / antd Tabs nav), not to project page containers.
+
 ## 0.5.2-beta9.459 (2026-12-20): Millforge custom tab a11y
 
 - Members/task-types/runtime/team-name/pains and LLM JSON inputs get labels.

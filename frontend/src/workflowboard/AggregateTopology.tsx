@@ -7,7 +7,7 @@ import { fetchProjectSignalEvents, fetchProjectTransitionEvents, fetchTaskTimeli
 import type { ThemeColors } from "../theme";
 import { statusMeta } from "./helpers";
 import { tasksForEvent } from "../lib/workflowTasks.ts";
-import type { GraphBounds } from "./graphViewport";
+import type { GraphBounds, GraphFitAxis } from "./graphViewport";
 import { CARD_H, CARD_W, PAD, layoutAggGroupLabels, layoutAggTree, type AggKind, type AggNode } from "./aggregateLayout";
 import { useGraphViewport } from "./useGraphViewport";
 export type { AggKind, AggNode };
@@ -420,6 +420,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   const vertical = canvasBox
     ? canvasBox.w < 720 || canvasBox.w / Math.max(1, canvasBox.h) < 1.1
     : window.innerWidth < 900 || window.innerHeight > window.innerWidth * 1.05;
+  const fitAxis: GraphFitAxis = vertical ? "width" : "height";
   const wrapWidth = canvasBox
     ? Math.max(CARD_W.project, Math.min(1160, canvasBox.w - PAD * 2))
     : 1160;
@@ -463,8 +464,15 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   const fitIdentityRef = React.useRef<string | null>(null);
   React.useLayoutEffect(() => {
     const el = contentRef.current;
-    if (!el || !visibleBounds || el.clientWidth <= 0 || el.clientHeight <= 0) {
-      if (!el || !visibleBounds) didInitialFitRef.current = false;
+    if (
+      !el ||
+      !visibleBounds ||
+      el.clientWidth <= 0 ||
+      el.clientHeight <= 0 ||
+      !canvasBox ||
+      canvasBox.w <= 0
+    ) {
+      if (!el || !visibleBounds || !canvasBox || canvasBox.w <= 0) didInitialFitRef.current = false;
       return;
     }
     const size = { w: el.clientWidth, h: el.clientHeight };
@@ -478,13 +486,13 @@ export function AggregateTopology(props: AggregateTopologyProps) {
       ((sizeChanged || verticalChanged) && !viewport.hasUserMoved())
     ) {
       if (identityChanged) viewport.resetUserMoved();
-      viewport.fitTo(visibleBounds, { interactive: false });
+      viewport.fitTo(visibleBounds, { interactive: false, axis: fitAxis });
       didInitialFitRef.current = true;
     }
     lastVerticalRef.current = vertical;
     lastCanvasSizeRef.current = size;
     fitIdentityRef.current = fitIdentity;
-  }, [visibleBounds, vertical, canvasBox?.w, canvasBox?.h, viewport, fitIdentity]);
+  }, [visibleBounds, vertical, fitAxis, canvasBox, canvasBox?.w, canvasBox?.h, viewport, fitIdentity]);
 
   // 单击 = 选择（信息显示在画布下方），再点取消；双击 = 打开信息抽屉。
   // 单击 = 选中 + 展开子拓扑；再点同一节点 = 取消选中并收起。
@@ -583,7 +591,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
           type="button"
           aria-label={tr("适应画布")}
           title={tr("适应画布")}
-          onClick={() => viewport.fitTo(visibleBounds)}
+          onClick={() => viewport.fitTo(visibleBounds, { axis: fitAxis })}
           style={{
             border: "1px solid " + t.border,
             background: "transparent",

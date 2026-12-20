@@ -195,6 +195,8 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
           color: active ? PRIMARY : t.textSecondary,
           fontWeight: active ? 700 : 400,
           borderBottom: `2px solid ${active ? PRIMARY : "transparent"}`,
+          whiteSpace: "nowrap",
+          flexShrink: 0,
         }}
       >
         <Icon size={14} /> {label}
@@ -208,6 +210,8 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
         style={{
           display: "flex",
           alignItems: "center",
+          flexWrap: "wrap",
+          rowGap: 2,
           gap: 2,
           padding: "2px 6px",
           borderBottom: `1px solid ${t.border}`,
@@ -232,6 +236,8 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
               fontSize: 11,
               padding: "1px 6px",
               lineHeight: "16px",
+              whiteSpace: "nowrap",
+              flexShrink: 0,
             }}
           >
             {tr("成员")}
@@ -294,6 +300,7 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
             display: "inline-flex",
             alignItems: "center",
             padding: 4,
+            flexShrink: 0,
           }}
         >
           <CloseIcon size={13} />

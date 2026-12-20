@@ -303,6 +303,7 @@ export function layoutGraph(
   graph: TopoGraph,
   m: LayoutMetrics,
   orientation: TopoOrientation = "vertical-flow",
+  maxCross?: number,
 ): TopoLayout {
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
   const incoming = new Map<string, number>();
@@ -328,40 +329,62 @@ export function layoutGraph(
     layers.get(d)!.push(n);
   });
   const depths = [...layers.keys()].sort((a, b) => a - b);
-  const widest = Math.max(1, ...depths.map((d) => (layers.get(d) || []).length));
   // 主轴 = 层轴（horizontal-flow → x / vertical-flow → y）；副轴 = 层内轴
-  // （horizontal-flow → y / vertical-flow → x）。vertical-flow 下 width =
-  // widest*nodeW+(widest-1)*gapX、height = 层数*nodeH+…，与改动前逐式一致。
+  // （horizontal-flow → y / vertical-flow → x）。未指定 maxCross 时保留
+  // 旧的单行/单列层布局；指定后同层节点按副轴可用尺寸换行（vertical-flow
+  // 换行成多行、horizontal-flow 换行成多列），避免窄容器里长距离横拖。
   const horizontal = orientation === "horizontal-flow";
-  const mainExtent =
-    depths.length * (horizontal ? m.nodeW : m.nodeH) +
-    Math.max(0, depths.length - 1) * (horizontal ? m.gapX : m.gapY);
-  const crossExtent =
-    widest * (horizontal ? m.nodeH : m.nodeW) +
-    (widest - 1) * (horizontal ? m.gapY : m.gapX);
-  const mainStep = horizontal ? m.nodeW + m.gapX : m.nodeH + m.gapY;
-  const crossStep = horizontal ? m.nodeH + m.gapY : m.nodeW + m.gapX;
-  const nodes: PositionedNode[] = [];
-  depths.forEach((d, layerIdx) => {
+  const crossNode = horizontal ? m.nodeH : m.nodeW;
+  const crossGap = horizontal ? m.gapY : m.gapX;
+  const mainNode = horizontal ? m.nodeW : m.nodeH;
+  const mainGap = horizontal ? m.gapX : m.gapY;
+  const crossStep = crossNode + crossGap;
+  const mainStep = mainNode + mainGap;
+  const perChunk =
+    maxCross && maxCross > 0 && Number.isFinite(maxCross)
+      ? Math.max(1, Math.floor((maxCross + crossGap) / crossStep))
+      : Number.POSITIVE_INFINITY;
+  const chunksByDepth = depths.map((d) => {
     const row = layers.get(d) || [];
-    const rowLen =
-      row.length * (horizontal ? m.nodeH : m.nodeW) +
-      Math.max(0, row.length - 1) * (horizontal ? m.gapY : m.gapX);
-    const startCross = (crossExtent - rowLen) / 2;
-    row.forEach((n, i) => {
-      const mainPos = layerIdx * mainStep;
-      const crossPos = startCross + i * crossStep;
-      nodes.push(
-        horizontal
-          ? { ...n, layer: layerIdx, x: mainPos, y: crossPos }
-          : { ...n, layer: layerIdx, x: crossPos, y: mainPos },
-      );
+    const chunks: TopoNode[][] = [];
+    for (let i = 0; i < row.length; i += perChunk) chunks.push(row.slice(i, i + perChunk));
+    return chunks.length ? chunks : [[]];
+  });
+  let crossExtent = crossNode;
+  chunksByDepth.forEach((chunks) => {
+    chunks.forEach((chunk) => {
+      const extent =
+        chunk.length * crossNode +
+        Math.max(0, chunk.length - 1) * crossGap;
+      crossExtent = Math.max(crossExtent, extent);
     });
+  });
+  const nodes: PositionedNode[] = [];
+  let mainCursor = 0;
+  depths.forEach((_, layerIdx) => {
+    const chunks = chunksByDepth[layerIdx];
+    const blockMain =
+      chunks.length * mainNode + Math.max(0, chunks.length - 1) * mainGap;
+    chunks.forEach((chunk, chunkIdx) => {
+      const chunkCross =
+        chunk.length * crossNode + Math.max(0, chunk.length - 1) * crossGap;
+      const startCross = (crossExtent - chunkCross) / 2;
+      const mainBase = mainCursor + chunkIdx * mainStep;
+      chunk.forEach((n, i) => {
+        const crossPos = startCross + i * crossStep;
+        nodes.push(
+          horizontal
+            ? { ...n, layer: layerIdx, x: mainBase, y: crossPos }
+            : { ...n, layer: layerIdx, x: crossPos, y: mainBase },
+        );
+      });
+    });
+    mainCursor += blockMain + (layerIdx < depths.length - 1 ? mainGap : 0);
   });
   return {
     nodes,
     edges: graph.edges,
-    width: horizontal ? mainExtent : crossExtent,
-    height: horizontal ? crossExtent : mainExtent,
+    width: horizontal ? mainCursor : crossExtent,
+    height: horizontal ? crossExtent : mainCursor,
   };
 }

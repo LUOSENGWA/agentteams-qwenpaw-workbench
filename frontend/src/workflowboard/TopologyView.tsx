@@ -6,7 +6,7 @@ import type { WorkflowEvent } from "../api/domains/workflow";
 import type { ThemeColors } from "../theme";
 import { useWbViewport } from "../WbViewportContext";
 import { statusMeta } from "./helpers";
-import type { GraphBounds } from "./graphViewport";
+import type { GraphBounds, GraphFitAxis } from "./graphViewport";
 import { useGraphViewport } from "./useGraphViewport";
 import {
   buildGroupGraph,
@@ -109,8 +109,8 @@ export function TopologyView(props: TopologyViewProps) {
   // TOPO-Q5 用户确认）。容器宽由 ResizeObserver 实测 containerRef（初值 0 =
   // 按纵向流处理 = 与现状零视觉跳变）。
   const [containerW, setContainerW] = React.useState(0);
-  const orientation: TopoOrientation =
-    narrow || containerW < 560 ? "vertical-flow" : "horizontal-flow";
+  const compact = narrow || containerW < 560;
+  const orientation: TopoOrientation = compact ? "vertical-flow" : "horizontal-flow";
 
   // P10：levels prop 限制本上下文允许层级（按钮只渲染允许项）；缺省 = 全三级。
   const levelDefs: LevelDef[] = React.useMemo(() => {
@@ -143,12 +143,21 @@ export function TopologyView(props: TopologyViewProps) {
     return () => ro.disconnect();
   }, [graph.nodes.length, graph.edges.length]);
 
-  const metrics = narrow
+  const metrics = compact
     ? { nodeW: 30, nodeH: 30, gapX: 20, gapY: 52 }
     : { nodeW: 172, nodeH: 80, gapX: 26, gapY: 88 };
+  const fitAxis: GraphFitAxis = orientation === "vertical-flow" ? "width" : "height";
+  const maxCross =
+    orientation === "vertical-flow"
+      ? containerW > 0
+        ? Math.max(metrics.nodeW, containerW - 32)
+        : undefined
+      : canvasH > 0
+        ? Math.max(metrics.nodeH, canvasH - 32)
+        : undefined;
   const layout = React.useMemo(
-    () => layoutGraph(graph, metrics, orientation),
-    [graph, narrow, orientation],
+    () => layoutGraph(graph, metrics, orientation, maxCross),
+    [graph, compact, orientation, maxCross],
   );
   const bounds = React.useMemo<GraphBounds | null>(() => {
     if (!layout.nodes.length) return null;
@@ -181,8 +190,14 @@ export function TopologyView(props: TopologyViewProps) {
   const fitIdentityRef = React.useRef<string | null>(null);
   React.useLayoutEffect(() => {
     const el = containerRef.current;
-    if (!el || !bounds || el.clientWidth <= 0 || el.clientHeight <= 0) {
-      if (!el || !bounds) didInitialFitRef.current = false;
+    if (
+      !el ||
+      !bounds ||
+      el.clientWidth <= 0 ||
+      el.clientHeight <= 0 ||
+      containerW <= 0
+    ) {
+      if (!el || !bounds || containerW <= 0) didInitialFitRef.current = false;
       return;
     }
     const size = { w: el.clientWidth, h: el.clientHeight };
@@ -196,13 +211,13 @@ export function TopologyView(props: TopologyViewProps) {
       ((sizeChanged || orientationChanged) && !viewport.hasUserMoved())
     ) {
       if (identityChanged) viewport.resetUserMoved();
-      viewport.fitTo(bounds, { interactive: false });
+      viewport.fitTo(bounds, { interactive: false, axis: fitAxis });
       didInitialFitRef.current = true;
     }
     lastOrientationRef.current = orientation;
     lastCanvasSizeRef.current = size;
     fitIdentityRef.current = fitIdentity;
-  }, [bounds, orientation, viewport, containerW, canvasH, fitIdentity]);
+  }, [bounds, orientation, fitAxis, viewport, containerW, canvasH, fitIdentity]);
 
   const byId = React.useMemo(() => {
     const m = new Map<string, TopoNode>();
@@ -464,7 +479,7 @@ export function TopologyView(props: TopologyViewProps) {
           <button type="button" aria-label={tr("缩小")} title={tr("缩小")} onClick={() => viewport.zoomBy(1 / 1.2)} style={{ border: "none", background: "transparent", color: t.textSecondary, cursor: "pointer", fontSize: 13, lineHeight: "18px", padding: "0 4px" }}>−</button>
           <span style={{ fontSize: 11, color: t.textSecondary, minWidth: 36, textAlign: "center" }}>{Math.round(viewport.zoom * 100)}%</span>
           <button type="button" aria-label={tr("放大")} title={tr("放大")} onClick={() => viewport.zoomBy(1.2)} style={{ border: "none", background: "transparent", color: t.textSecondary, cursor: "pointer", fontSize: 13, lineHeight: "18px", padding: "0 4px" }}>+</button>
-          <button type="button" aria-label={tr("适应画布")} title={tr("适应画布")} onClick={() => viewport.fitTo(bounds)} style={{ border: "none", background: "transparent", color: t.textSecondary, cursor: "pointer", fontSize: 11, lineHeight: "18px", padding: "0 4px" }}>{tr("适应画布")}</button>
+          <button type="button" aria-label={tr("适应画布")} title={tr("适应画布")} onClick={() => viewport.fitTo(bounds, { axis: fitAxis })} style={{ border: "none", background: "transparent", color: t.textSecondary, cursor: "pointer", fontSize: 11, lineHeight: "18px", padding: "0 4px" }}>{tr("适应画布")}</button>
           <button type="button" aria-label={tr("重置")} title={tr("重置")} onClick={() => viewport.reset()} style={{ border: "none", background: "transparent", color: t.textSecondary, cursor: "pointer", fontSize: 11, lineHeight: "18px", padding: "0 4px" }}>{tr("重置")}</button>
         </div>
         <div
@@ -563,7 +578,7 @@ export function TopologyView(props: TopologyViewProps) {
               }
               viewport.ensureContentBoxVisible(focusBox, 24);
             };
-            if (narrow) {
+            if (compact) {
               const d = 24;
               // beta9.48 T4：激活态 = 主色描边（执行当前在哪）；卡住 =
               // 红色光环（dashboard 卡住节点原义）；选中态优先于两者。
@@ -710,7 +725,7 @@ export function TopologyView(props: TopologyViewProps) {
         : null}
       {infoCard}
       <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 6 }}>
-        {narrow ? tr("点击圆点查看该点：状态 / 计数 / 关系") : tr("点击节点卡片查看状态 / 计数 / 关系")}
+        {compact ? tr("点击圆点查看该点：状态 / 计数 / 关系") : tr("点击节点卡片查看状态 / 计数 / 关系")}
       </div>
     </div>
   );

@@ -8,6 +8,7 @@ import {
   wheelZoomFactor,
   zoomGraphAtPoint,
   type GraphBounds,
+  type GraphFitAxis,
   type GraphPoint,
   type GraphViewport,
 } from "./graphViewport";
@@ -181,11 +182,11 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
     setPanning(false);
   }, [suppressNextClick]);
 
-  const fitTo = React.useCallback((bounds: GraphBounds | null | undefined, opts?: { interactive?: boolean; padding?: number }) => {
+  const fitTo = React.useCallback((bounds: GraphBounds | null | undefined, opts?: { interactive?: boolean; padding?: number; axis?: GraphFitAxis }) => {
     if (!bounds) return;
     const metrics = viewportMetrics();
     if (!metrics || metrics.width <= 0 || metrics.height <= 0) return;
-    const next = fitGraphView(metrics.width, metrics.height, bounds, opts?.padding ?? fitPadding);
+    const next = fitGraphView(metrics.width, metrics.height, bounds, opts?.padding ?? fitPadding, opts?.axis ?? "both");
     applyViewport(next, opts?.interactive !== false);
   }, [applyViewport, fitPadding, viewportMetrics]);
 

@@ -1890,6 +1890,7 @@ export default function WorkbenchPage() {
  高度链断导致头部不固定。自写 tab bar + 内容容器 flex 布局） */}
       <div
         ref={tabBarRef}
+        data-wheel-x="1"
         onScroll={updateTabFade}
         className={`wb-tabs-fade-${tabFade}`}
         style={{
