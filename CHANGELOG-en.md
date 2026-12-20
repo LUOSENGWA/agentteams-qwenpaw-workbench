@@ -1,3 +1,8 @@
+## 0.5.2-beta9.492 (2026-12-20): fix React #310 (TopologyView hook order)
+
+- Moved the empty/single-project early returns below posById/orderedEdges/routedEdges hooks, so hook count stays stable when an empty project later gets tasks. Fixes “Rendered more hooks than during the previous render” introduced in 9.490/9.491.
+- No layout/routing/popover/flow semantics changed.
+
 ## 0.5.2-beta9.491 (2026-12-20): memoize TopologyFlow
 
 - `TopologyFlow` is wrapped in `React.memo`; unchanged active edges no longer re-render for unrelated hover/selection updates, complementing the 9.490 layout-scoped route cache.

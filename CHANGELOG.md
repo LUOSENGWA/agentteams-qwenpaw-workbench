@@ -1,3 +1,8 @@
+## 0.5.2-beta9.492（2026-12-20）：修复 React #310（TopologyView hook 顺序）
+
+- 空态/单项目空态 early return 下移到 posById/orderedEdges/routedEdges 等 hooks 之后，保证空项目→有任务时 hook 数量恒定；修复 9.490/9.491 引入的 “Rendered more hooks than during the previous render”。
+- 不改布局/路由/弹窗/流光语义。
+
 ## 0.5.2-beta9.491（2026-12-20）：TopologyFlow 记忆化
 
 - `TopologyFlow` 改为 `React.memo`：未变化的活跃边不再随无关 hover/selection 重渲染；与 9.490 的 layout 级路由缓存配套。

@@ -527,32 +527,6 @@ export function TopologyView(props: TopologyViewProps) {
     </div>
   );
 
-  if (!graph.nodes.length) {
-    return (
-      <div style={{ color: t.textSecondary, fontSize: 12, padding: "12px 2px" }}>
-        {tr("暂无拓扑数据——项目/任务登记后自动出现")}
-      </div>
-    );
-  }
-
-  // beta9.48 T4：0 任务项目 = 明确空态（图标 + 指引），不再是旧的
-  // 「1 个孤点 / 1 条线」（用户原话「这么小一条给谁看啊」= 本空态的靶子）。
-  const onlyProjectRoot =
-    graph.nodes.length === 1 &&
-    graph.nodes[0].kind === "project" &&
-    graph.edges.length === 0;
-  if (onlyProjectRoot) {
-    return (
-      <div style={{ color: t.textSecondary, fontSize: 12, padding: "16px 2px", textAlign: "center" }}>
-        <div style={{ fontSize: 22, opacity: 0.45, marginBottom: 6 }}>⛓</div>
-        {tr("该项目还没有任务")}
-        <div style={{ fontSize: 11, marginTop: 4 }}>
-          {tr("服务域任务行 / DAG 节点登记后自动出现")}
-        </div>
-      </div>
-    );
-  }
-
   const svgW = Math.max(layout.width, 40);
   const svgH = Math.max(layout.height, 40);
   const nodeW = metrics.nodeW;
@@ -612,6 +586,33 @@ export function TopologyView(props: TopologyViewProps) {
     orientation,
     posById,
   ]);
+
+  if (!graph.nodes.length) {
+    return (
+      <div style={{ color: t.textSecondary, fontSize: 12, padding: "12px 2px" }}>
+        {tr("暂无拓扑数据——项目/任务登记后自动出现")}
+      </div>
+    );
+  }
+
+  // beta9.48 T4：0 任务项目 = 明确空态（图标 + 指引），不再是旧的
+  // 「1 个孤点 / 1 条线」（用户原话「这么小一条给谁看啊」= 本空态的靶子）。
+  const onlyProjectRoot =
+    graph.nodes.length === 1 &&
+    graph.nodes[0].kind === "project" &&
+    graph.edges.length === 0;
+  if (onlyProjectRoot) {
+    return (
+      <div style={{ color: t.textSecondary, fontSize: 12, padding: "16px 2px", textAlign: "center" }}>
+        <div style={{ fontSize: 22, opacity: 0.45, marginBottom: 6 }}>⛓</div>
+        {tr("该项目还没有任务")}
+        <div style={{ fontSize: 11, marginTop: 4 }}>
+          {tr("服务域任务行 / DAG 节点登记后自动出现")}
+        </div>
+      </div>
+    );
+  }
+
   const onCanvasClick = (e: ReactNS.MouseEvent<HTMLDivElement>) => {
     const target = e.target as Element | null;
     if (!target || target.closest("button, .topo-controls, .topo-popover")) return;
