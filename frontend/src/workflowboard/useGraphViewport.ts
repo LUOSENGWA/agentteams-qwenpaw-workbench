@@ -204,6 +204,9 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
   const reset = React.useCallback(() => {
     applyViewport({ zoom: 1, pan: { x: 0, y: 0 } }, true);
   }, [applyViewport]);
+  const setViewport = React.useCallback((next: GraphViewport) => {
+    applyViewport(next, false);
+  }, [applyViewport]);
 
   const ensureContentBoxVisible = React.useCallback((box: GraphBounds, margin = 24) => {
     const metrics = viewportMetrics();
@@ -474,6 +477,7 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
     fitTo,
     zoomBy,
     reset,
+    setViewport,
     ensureContentBoxVisible,
     hasUserMoved: () => userMovedRef.current,
     resetUserMoved: () => {

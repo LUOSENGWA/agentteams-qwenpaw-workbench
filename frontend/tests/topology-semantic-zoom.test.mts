@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { dotStatusGlyph } from "../src/workflowboard/topologyStatusGlyph.ts";
 import {
   isWideTopology,
   nextTopologyDetailMode,
@@ -25,4 +26,14 @@ test("detail thresholds use hysteresis and both size regimes", () => {
   assert.equal(nextTopologyDetailMode("card", 0.62, false), "dot");
   assert.equal(nextTopologyDetailMode("dot", 0.81, false), null);
   assert.equal(nextTopologyDetailMode("dot", 0.82, false), "card");
+});
+
+test("dot glyphs add state information without text labels", () => {
+  assert.equal(dotStatusGlyph("completed"), "✓");
+  assert.equal(dotStatusGlyph("running"), "▶");
+  assert.equal(dotStatusGlyph("blocked"), "!");
+  assert.equal(dotStatusGlyph("failed"), "×");
+  assert.equal(dotStatusGlyph("cancelled"), "⊘");
+  assert.equal(dotStatusGlyph("revision"), "↻");
+  assert.equal(dotStatusGlyph("planned"), "");
 });

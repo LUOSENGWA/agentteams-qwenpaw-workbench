@@ -15,6 +15,7 @@ import { routeTopoEdge } from "./topologyRouting";
 import { TopologyFlow, TOPOLOGY_FLOW_STYLE } from "./TopologyFlow";
 import { TopologyPopover } from "./TopologyPopover";
 import { TopologyEdgePath } from "./TopologyEdge";
+import { dotStatusGlyph } from "./topologyStatusGlyph";
 import { isWideTopology, nextTopologyDetailMode } from "./topologyViewport";
 import {
   buildGroupGraph,
@@ -101,6 +102,7 @@ export function TopologyView(props: TopologyViewProps) {
   const [hoverId, setHoverId] = React.useState<string | null>(null);
   const [hoverEdgeId, setHoverEdgeId] = React.useState<string | null>(null);
   const [zoomMode, setZoomMode] = React.useState<"dot" | "card" | null>(null);
+  const [detailOrigin, setDetailOrigin] = React.useState<{ x: number; y: number } | null>(null);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const nestedRef = React.useRef<HTMLDivElement | null>(null);
   const [wheelMode, setWheelMode] = useTopoWheelMode();
@@ -226,6 +228,25 @@ export function TopologyView(props: TopologyViewProps) {
     setZoomMode(null);
     setHoverEdgeId(null);
   }, [effLevel, project?.runId]);
+  const prevLayoutRef = React.useRef<{
+    layout: typeof layout;
+    nodeW: number;
+    nodeH: number;
+    panX: number;
+    panY: number;
+    zoom: number;
+    compact: boolean;
+  } | null>(null);
+  const morphAnchorRef = React.useRef<string | null>(null);
+  const morphFromRef = React.useRef<{
+    layout: typeof layout;
+    nodeW: number;
+    nodeH: number;
+    panX: number;
+    panY: number;
+    zoom: number;
+    compact: boolean;
+  } | null>(null);
   React.useEffect(() => {
     if (containerW <= 0) return;
     const next = nextTopologyDetailMode(
@@ -233,8 +254,103 @@ export function TopologyView(props: TopologyViewProps) {
       viewport.zoom,
       sizeDense,
     );
-    if (next) setZoomMode(next);
-  }, [compact, containerW, sizeDense, viewport.zoom]);
+    if (!next) return;
+    // Anchor to the last actually painted frame, not to the intermediate
+    // zoomed-but-not-yet-reflowed frame. That keeps the user's focal point
+    // stable across the zoom step and the detail re-layout.
+    const from = prevLayoutRef.current;
+    const base = from ?? {
+      layout,
+      nodeW: metrics.nodeW,
+      nodeH: metrics.nodeH,
+      panX: viewport.pan.x,
+      panY: viewport.pan.y,
+      zoom: viewport.zoom,
+      compact,
+    };
+    let anchor = selectedId || hoverId || null;
+    let node = anchor ? base.layout.nodes.find((n) => n.id === anchor) : undefined;
+    if (node) {
+      const sx = base.panX + (node.x + base.nodeW / 2) * base.zoom;
+      const sy = base.panY + (node.y + base.nodeH / 2) * base.zoom;
+      if (sx < -24 || sx > containerW + 24 || sy < -24 || sy > canvasH + 24) {
+        node = undefined;
+        anchor = null;
+      }
+    }
+    if (!node) {
+      const cx = containerW / 2;
+      const cy = canvasH / 2;
+      let best = Infinity;
+      for (const candidate of base.layout.nodes) {
+        const sx = base.panX + (candidate.x + base.nodeW / 2) * base.zoom;
+        const sy = base.panY + (candidate.y + base.nodeH / 2) * base.zoom;
+        const d = Math.hypot(sx - cx, sy - cy);
+        if (d < best) {
+          best = d;
+          node = candidate;
+          anchor = candidate.id;
+        }
+      }
+    }
+    morphAnchorRef.current = anchor;
+    morphFromRef.current = from;
+    setDetailOrigin(
+      node
+        ? {
+            x: base.panX + (node.x + base.nodeW / 2) * base.zoom,
+            y: base.panY + (node.y + base.nodeH / 2) * base.zoom,
+          }
+        : null,
+    );
+    setZoomMode(next);
+  }, [
+    compact,
+    containerW,
+    sizeDense,
+    viewport.zoom,
+    viewport.pan.x,
+    viewport.pan.y,
+    layout,
+    metrics.nodeW,
+    metrics.nodeH,
+    selectedId,
+    hoverId,
+    canvasH,
+  ]);
+  React.useLayoutEffect(() => {
+    const from = morphFromRef.current;
+    if (from && morphAnchorRef.current) {
+      const oldNode = from.layout.nodes.find((n) => n.id === morphAnchorRef.current);
+      const newNode = layout.nodes.find((n) => n.id === morphAnchorRef.current);
+      if (oldNode && newNode) {
+        const sx = from.panX + (oldNode.x + from.nodeW / 2) * from.zoom;
+        const sy = from.panY + (oldNode.y + from.nodeH / 2) * from.zoom;
+        viewport.setViewport({
+          zoom: viewport.zoom,
+          pan: {
+            x: sx - (newNode.x + metrics.nodeW / 2) * viewport.zoom,
+            y: sy - (newNode.y + metrics.nodeH / 2) * viewport.zoom,
+          },
+        });
+      }
+    }
+    morphFromRef.current = null;
+    morphAnchorRef.current = null;
+  }, [layout, metrics.nodeW, metrics.nodeH, viewport]);
+  React.useEffect(() => {
+    // Passive effect so the mode effect above reads the previous painted
+    // snapshot before this one is advanced.
+    prevLayoutRef.current = {
+      layout,
+      nodeW: metrics.nodeW,
+      nodeH: metrics.nodeH,
+      panX: viewport.pan.x,
+      panY: viewport.pan.y,
+      zoom: viewport.zoom,
+      compact,
+    };
+  });
   const fitIdentity = React.useMemo(() => {
     if (effLevel === "project" && project) {
       // Executor nodes/edges appear only in card detail; keep the fit identity
@@ -665,12 +781,12 @@ export function TopologyView(props: TopologyViewProps) {
     <div>
       <style>{
         TOPOLOGY_FLOW_STYLE +
-        "@keyframes topo-detail-in { from { opacity: 0.15; } to { opacity: 1; } }" +
-        ".topo-detail-in { animation: topo-detail-in 180ms ease-out both; }" +
+        "@keyframes topo-detail-zoom { from { transform: scale(0.94); } to { transform: scale(1); } }" +
+        ".topo-detail-zoom { animation: topo-detail-zoom 170ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }" +
         "@keyframes topo-node-pulse { 0%, 100% { box-shadow: 0 0 0 1px rgba(255,127,22,0.35), 0 0 8px rgba(255,127,22,0.14); } 50% { box-shadow: 0 0 0 2px rgba(255,127,22,0.8), 0 0 18px rgba(255,127,22,0.35); } }" +
         ".topo-node-pulse { animation: topo-node-pulse 1.8s ease-in-out infinite; }" +
         "@media (pointer: coarse) { .topo-dot { position: absolute; } .topo-dot::after { content: ''; position: absolute; inset: -16px; border-radius: inherit; } }" +
-        "@media (prefers-reduced-motion: reduce) { .topo-node-pulse, .topo-detail-in { animation: none; } }"
+        "@media (prefers-reduced-motion: reduce) { .topo-node-pulse, .topo-detail-zoom { animation: none; } }"
       }</style>
       {header}
       <div
@@ -720,7 +836,15 @@ export function TopologyView(props: TopologyViewProps) {
         </div>
         <div
           key={(compact ? "dot" : "card") + ":" + orientation}
-          className="topo-detail-in"
+          className="topo-detail-zoom"
+          style={{
+            position: "relative",
+            width: "100%",
+            height: "100%",
+            transformOrigin: detailOrigin ? detailOrigin.x + "px " + detailOrigin.y + "px" : "50% 50%",
+          }}
+        >
+        <div
           style={{
             position: "relative",
             width: svgW,
@@ -873,6 +997,9 @@ export function TopologyView(props: TopologyViewProps) {
                     width: d,
                     height: d,
                     borderRadius: compactShape,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
                     background: sm.color,
                     border: isSel ? "2px solid " + t.text : n.active ? "2px solid var(--app-accent, #FF7F16)" : isHot ? "2px solid " + t.textSecondary : "2px solid transparent",
                     boxShadow: isSel ? "0 0 0 4px " + t.accentBg : n.stuck ? "0 0 0 3px rgba(255,77,79,0.4)" : "none",
@@ -880,7 +1007,23 @@ export function TopologyView(props: TopologyViewProps) {
                     padding: 0,
                     cursor: "pointer",
                   }}
-                />
+                >
+                  {n.kind === "task" && dotStatusGlyph(n.status) ? (
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        color: "#fff",
+                        fontSize: 11,
+                        fontWeight: 700,
+                        lineHeight: 1,
+                        opacity: 0.95,
+                        pointerEvents: "none",
+                      }}
+                    >
+                      {dotStatusGlyph(n.status)}
+                    </span>
+                  ) : null}
+                </button>
               );
             }
             return (
@@ -955,6 +1098,7 @@ export function TopologyView(props: TopologyViewProps) {
               </button>
             );
           })}
+        </div>
         </div>
         {selected && popoverPlacement ? (
           <TopologyPopover

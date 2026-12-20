@@ -1,3 +1,21 @@
+## 0.5.2-beta9.506 (2026-12-20): pure glyph module
+
+- Moves `dotStatusGlyph` from topologyModel to `topologyStatusGlyph.ts` so node tests avoid the i18n import graph; no behavior change.
+
+## 0.5.2-beta9.505 (2026-12-20): anchor visibility guard
+
+- If the selected node has moved off-canvas, anchor the node nearest the canvas centre instead of locking focus off-screen.
+
+## 0.5.2-beta9.504 (2026-12-20): anchor from last painted snapshot
+
+- Mode switch anchors to the last painted layout/viewport, keeping the selected node at its pre-switch screen position.
+
+## 0.5.2-beta9.503 (2026-12-20): focus-anchored zoom transition + dot state glyphs
+
+- Dot↔card no longer opacity-fades: capture the selected/hovered/center node, keep its screen position by adjusting pan, then settle the new layout with a 0.94→1 170ms zoom at that origin.
+- Compact task dots show a status glyph (✓/▶/!/×/⊘/↻) alongside color and shape; no text.
+- Adds viewport `setViewport`; keeps 9.502 shared viewport/glass work.
+
 ## 0.5.2-beta9.502 (2026-12-20): stronger glass + shared viewport policy
 
 - Node popover glass: surface gradient 78%→62%, backdrop-filter blur(24px) saturate(1.55), 1px highlight border and inset/shadow.
