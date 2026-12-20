@@ -1,9 +1,17 @@
-import type { TopoOrientation, PositionedNode } from "./topologyModel";
+import type { TopoOrientation } from "./topologyModel";
 import type { TopoPathPoint } from "./topologyPath";
 
 const MARGIN = 2;
 
-function boxOf(n: PositionedNode, w: number, h: number) {
+export type RouteNode = {
+  id: string;
+  x: number;
+  y: number;
+  w?: number;
+  h?: number;
+};
+
+function boxOf(n: RouteNode, w: number, h: number) {
   return { x1: n.x - MARGIN, y1: n.y - MARGIN, x2: n.x + w + MARGIN, y2: n.y + h + MARGIN };
 }
 
@@ -38,25 +46,28 @@ function pathHitsObstacles(
 }
 
 function freeChannels(
-  nodes: PositionedNode[],
-  w: number,
-  h: number,
+  nodes: RouteNode[],
   axis: "x" | "y",
   extent: number,
   rangeStart: number,
   rangeEnd: number,
+  sizeOf: (n: RouteNode) => { w: number; h: number },
 ): number[] {
   const relevant = nodes.filter((n) =>
-    axis === "x"
-      ? n.y + h > rangeStart && n.y < rangeEnd
-      : n.x + w > rangeStart && n.x < rangeEnd,
+    (() => {
+      const s = sizeOf(n);
+      return axis === "x"
+        ? n.y + s.h > rangeStart && n.y < rangeEnd
+        : n.x + s.w > rangeStart && n.x < rangeEnd;
+    })(),
   );
   const spans = relevant
-    .map((n) =>
-      axis === "x"
-        ? [n.x - MARGIN, n.x + w + MARGIN]
-        : [n.y - MARGIN, n.y + h + MARGIN],
-    )
+    .map((n) => {
+      const s = sizeOf(n);
+      return axis === "x"
+        ? [n.x - MARGIN, n.x + s.w + MARGIN]
+        : [n.y - MARGIN, n.y + s.h + MARGIN];
+    })
     .sort((a, b) => a[0] - b[0]);
   const out: number[] = [];
   let cursor = 0;
@@ -73,9 +84,9 @@ function freeChannels(
  * two-bend path; edges that collide go through a free column/row gutter.
  */
 export function routeTopoEdge(input: {
-  source: PositionedNode;
-  target: PositionedNode;
-  nodes: PositionedNode[];
+  source: RouteNode;
+  target: RouteNode;
+  nodes: RouteNode[];
   nodeW: number;
   nodeH: number;
   gapX: number;
@@ -98,14 +109,20 @@ export function routeTopoEdge(input: {
     layoutWidth,
     layoutHeight,
   } = input;
+  const sizeOf = (n: RouteNode) => ({ w: n.w ?? nodeW, h: n.h ?? nodeH });
+  const sourceSize = sizeOf(source);
+  const targetSize = sizeOf(target);
   const vertical = orientation === "vertical-flow";
-  const sx = vertical ? source.x + nodeW / 2 : source.x + nodeW;
-  const sy = vertical ? source.y + nodeH : source.y + nodeH / 2;
-  const tx = vertical ? target.x + nodeW / 2 : target.x - 7;
-  const ty = vertical ? target.y - 7 : target.y + nodeH / 2;
+  const sx = vertical ? source.x + sourceSize.w / 2 : source.x + sourceSize.w;
+  const sy = vertical ? source.y + sourceSize.h : source.y + sourceSize.h / 2;
+  const tx = vertical ? target.x + targetSize.w / 2 : target.x - 7;
+  const ty = vertical ? target.y - 7 : target.y + targetSize.h / 2;
   const obstacles = nodes
     .filter((n) => n.id !== source.id && n.id !== target.id)
-    .map((n) => boxOf(n, nodeW, nodeH));
+    .map((n) => {
+      const s = sizeOf(n);
+      return boxOf(n, s.w, s.h);
+    });
   const mid = vertical ? (sy + ty) / 2 + laneOffset : (sx + tx) / 2 + laneOffset;
   const simple: TopoPathPoint[] = vertical
     ? [
@@ -125,11 +142,11 @@ export function routeTopoEdge(input: {
   if (vertical) {
     if (target.y <= source.y) return simple;
     const stub = Math.max(4, Math.min(10, gapY / 2));
-    const yStart = source.y + nodeH + stub;
+    const yStart = source.y + sourceSize.h + stub;
     const yEnd = target.y - stub;
     if (yEnd <= yStart) return simple;
     const channels = [
-      ...freeChannels(nodes, nodeW, nodeH, "x", layoutWidth, yStart, yEnd),
+      ...freeChannels(nodes, "x", layoutWidth, yStart, yEnd, sizeOf),
       -gapX / 2,
       layoutWidth + gapX / 2,
     ];
@@ -168,11 +185,11 @@ export function routeTopoEdge(input: {
 
   if (target.x <= source.x) return simple;
   const stub = Math.max(4, Math.min(10, gapX / 2));
-  const xStart = source.x + nodeW + stub;
+  const xStart = source.x + sourceSize.w + stub;
   const xEnd = target.x - stub;
   if (xEnd <= xStart) return simple;
   const channels = [
-    ...freeChannels(nodes, nodeW, nodeH, "y", layoutHeight, xStart, xEnd),
+    ...freeChannels(nodes, "y", layoutHeight, xStart, xEnd, sizeOf),
     -gapY / 2,
     layoutHeight + gapY / 2,
   ];

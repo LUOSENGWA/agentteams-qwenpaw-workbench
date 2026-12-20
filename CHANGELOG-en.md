@@ -1,3 +1,8 @@
+## 0.5.2-beta9.489 (2026-12-20): Aggregate uses shared obstacle routing
+
+- `topologyRouting` supports per-node widths/heights; Aggregate containment-tree edges use the same rounded/obstacle/outer-gutter routing with padded fit bounds; Aggregate drops its own verticalPath/orthPath.
+- Home and project pages share viewport/selection/popover/flow/rounded-obstacle routing; containment-tree and Task DAG semantics remain separate.
+
 ## 0.5.2-beta9.488 (2026-12-20): compact touch targets
 
 - Compact dots get `topo-dot`; under `pointer: coarse`, a pseudo-element expands the 24px visual dot to a touch hit area (~56 world-px) without changing mouse/trackpad visuals or layout.

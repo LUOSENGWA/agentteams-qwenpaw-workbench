@@ -12,7 +12,9 @@ import { CARD_H, CARD_W, CARD_W_COMPACT, PAD, layoutAggGroupLabels, layoutAggTre
 import { useGraphViewport } from "./useGraphViewport";
 import { useTopologySelection } from "./useTopologySelection";
 import { useTopoWheelMode } from "./useTopoWheelMode";
+import { buildRoundedPath } from "./topologyPath";
 import { placeTopologyPopover } from "./topologyPopover";
+import { routeTopoEdge, type RouteNode } from "./topologyRouting";
 import { TopologyFlow, TOPOLOGY_FLOW_STYLE } from "./TopologyFlow";
 import { TopologyPopover } from "./TopologyPopover";
 export type { AggKind, AggNode };
@@ -210,33 +212,6 @@ export function buildAggTree(
     });
   });
   return nodes;
-}
-
-function verticalPath(x1: number, y1: number, x2: number, y2: number): string {
-  // Keep the horizontal branch close to the parent. With compact row heights the
-  // midpoint leaves only ~4px before the child, which is shorter than the arrow
-  // marker; the marker then straddles the branch line and reads as a funnel.
-  const midY = y1 + Math.min(8, Math.max(2, (y2 - y1) / 3));
-  return "M " + x1 + " " + y1 + " L " + x1 + " " + midY + " L " + x2 + " " + midY + " L " + x2 + " " + (y2 - 7);
-}
-
-function orthPath(x1: number, y1: number, x2: number, y2: number, r = 12, off = 7): string {
-  // 竖直段落在两列之间的空隙（子列左侧 26px），不会穿过同列其它节点。
-  const xm = x2 - 26;
-  const sx = x2 >= x1 ? 1 : -1;
-  const sy = y2 >= y1 ? 1 : -1;
-  if (Math.abs(y2 - y1) < 1) {
-    return "M " + x1 + " " + y1 + " L " + (x2 - off) + " " + y2;
-  }
-  const rr = Math.min(r, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2);
-  return [
-    "M " + x1 + " " + y1,
-    "L " + (xm - rr) + " " + y1,
-    "Q " + xm + " " + y1 + ", " + xm + " " + (y1 + sy * rr),
-    "L " + xm + " " + (y2 - sy * rr),
-    "Q " + xm + " " + y2 + ", " + (xm + sx * rr) + " " + y2,
-    "L " + (x2 - off) + " " + y2,
-  ].join(" ");
 }
 
 export function AggregateTopology(props: AggregateTopologyProps) {
@@ -462,8 +437,27 @@ export function AggregateTopology(props: AggregateTopologyProps) {
       maxY = Math.max(maxY, p.y + CARD_H);
     });
     if (!Number.isFinite(minX) || !Number.isFinite(minY)) return null;
-    return { minX, minY, maxX, maxY };
+    const routePad = 32;
+    return {
+      minX: minX - routePad,
+      minY: minY - routePad,
+      maxX: maxX + routePad,
+      maxY: maxY + routePad,
+    };
   }, [layout, nodes, visible, cardWidths]);
+  const routeNodes = React.useMemo<RouteNode[]>(() => {
+    const out: RouteNode[] = [];
+    layout.pos.forEach((p, id) => {
+      const n = nodes.get(id);
+      if (!n) return;
+      out.push({ id, x: p.x, y: p.y, w: cardWidths[n.kind], h: CARD_H });
+    });
+    return out;
+  }, [layout, nodes, cardWidths]);
+  const routeById = React.useMemo(
+    () => new Map(routeNodes.map((n) => [n.id, n])),
+    [routeNodes],
+  );
   const fitIdentity = React.useMemo(() => {
     const ids: string[] = [];
     nodes.forEach((n) => {
@@ -881,21 +875,30 @@ export function AggregateTopology(props: AggregateTopologyProps) {
               </filter>
             </defs>
             {layout.edges.map((e, i) => {
-              const a = layout.pos.get(e.from);
-              const b = layout.pos.get(e.to);
               const parent = nodes.get(e.from);
               const child = nodes.get(e.to);
-              if (!a || !b || !parent || !child) return null;
-              const x1 = vertical ? a.x + cardWidths[parent.kind] / 2 : a.x + cardWidths[parent.kind];
-              const y1 = vertical ? a.y + CARD_H : a.y + CARD_H / 2;
-              const x2 = vertical ? b.x + cardWidths[child.kind] / 2 : b.x;
-              const y2 = vertical ? b.y : b.y + CARD_H / 2;
+              const ra = routeById.get(e.from);
+              const rb = routeById.get(e.to);
+              if (!ra || !rb || !parent || !child) return null;
               const color = edgeColor(child.status);
               const running = isRunning(child.status);
               const stopped = child.status === "blocked" || child.status === "failed";
               const done = child.status === "done" || child.status === "completed";
               const planned = child.status === "planned" || child.status === "unknown";
-              const d = vertical ? verticalPath(x1, y1, x2, y2) : orthPath(x1, y1, x2, y2);
+              const points = routeTopoEdge({
+                source: ra,
+                target: rb,
+                nodes: routeNodes,
+                nodeW: CARD_W.workflow,
+                nodeH: CARD_H,
+                gapX: compactCards ? 12 : 24,
+                gapY: 36,
+                orientation: vertical ? "vertical-flow" : "horizontal-flow",
+                laneOffset: ((i % 5) - 2) * 3,
+                layoutWidth: layout.width,
+                layoutHeight: layout.height,
+              });
+              const d = buildRoundedPath(points, 12);
               return (
                 <g key={"e" + i}>
                   <path

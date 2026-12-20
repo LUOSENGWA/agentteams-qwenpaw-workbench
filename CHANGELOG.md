@@ -1,3 +1,8 @@
+## 0.5.2-beta9.489（2026-12-20）：Aggregate 接入共享避障路由
+
+- `topologyRouting` 支持每节点可变宽高；`AggregateTopology` 包含树边改用同一套圆角/避障/外侧 gutter 路由，fit bounds 加 pad；Aggregate 不再使用独立的 verticalPath/orthPath。
+- 首页和项目页共享 viewport/selection/popover/flow/rounded-obstacle routing；包含树与 Task DAG 语义仍分开。
+
 ## 0.5.2-beta9.488（2026-12-20）：compact 点触屏命中区
 
 - compact 圆点增加 `topo-dot`；`pointer: coarse` 下用伪元素把 24px 视觉点扩成 touch hit area（约 56px 世界坐标），不改变鼠标/触摸板视觉与布局。
