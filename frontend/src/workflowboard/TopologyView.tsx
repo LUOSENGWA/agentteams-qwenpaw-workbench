@@ -5,7 +5,7 @@ import type * as ReactNS from "react";
 import type { WorkflowEvent } from "../api/domains/workflow";
 import type { ThemeColors } from "../theme";
 import { useWbViewport } from "../WbViewportContext";
-import { statusMeta } from "./helpers";
+import { shortId, statusMeta } from "./helpers";
 import type { GraphBounds, GraphFitAxis } from "./graphViewport";
 import { useGraphViewport } from "./useGraphViewport";
 import { useTopoWheelMode } from "./useTopoWheelMode";
@@ -45,6 +45,8 @@ export type TopologyViewProps = {
   expandProjects?: boolean;
   /** 项目页 Task DAG 的全屏入口；缺省不渲染按钮。 */
   onOpenFullscreen?: () => void;
+  /** 画布空白点击清除节点选中（项目页同时关闭内联详情）。 */
+  onClearSelection?: () => void;
 };
 
 type LevelDef = { id: TopoLevel; label: string };
@@ -67,8 +69,17 @@ function roomLocalName(roomId: string): string {
   return s || roomId;
 }
 
+/** Show the local part of a Matrix actor / executor id on compact cards. */
+function actorDisplayName(id: string): string {
+  let s = id.trim();
+  if (s.startsWith("@")) s = s.slice(1);
+  const colon = s.indexOf(":");
+  if (colon > 0) s = s.slice(0, colon);
+  return s || id;
+}
+
 export function TopologyView(props: TopologyViewProps) {
-  const { events, project, scope, t, tr, initialLevel, onSelectProject, onSelectTask, onSelectRoom, levels, expandProjects, onOpenFullscreen } = props;
+  const { events, project, scope, t, tr, initialLevel, onSelectProject, onSelectTask, onSelectRoom, levels, expandProjects, onOpenFullscreen, onClearSelection } = props;
   const { narrow } = useWbViewport();
   // 初值取 initialLevel（useState 仅首次渲染读取）；未传 = "portfolio"，行为不变。
   const [level, setLevel] = React.useState<TopoLevel>(initialLevel ?? "portfolio");
@@ -76,6 +87,10 @@ export function TopologyView(props: TopologyViewProps) {
   // beta9.112：项目节点单击 = 展开/收起该项目拓扑；双击 = 跳转项目页。
   const [expandedProjectId, setExpandedProjectId] = React.useState<string | null>(null);
   const [hoverId, setHoverId] = React.useState<string | null>(null);
+  const clearSelection = React.useCallback(() => {
+    setSelectedId(null);
+    onClearSelection?.();
+  }, [onClearSelection]);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const nestedRef = React.useRef<HTMLDivElement | null>(null);
   const [wheelMode, setWheelMode] = useTopoWheelMode();
@@ -192,7 +207,7 @@ export function TopologyView(props: TopologyViewProps) {
     viewportRef: containerRef,
     attachKey: `${layout.width}:${layout.height}:${graph.nodes.length}:${graph.edges.length}`,
     getFitBounds: () => bounds,
-    onEscape: () => setSelectedId(null),
+    onEscape: clearSelection,
     wheelMode,
   });
   const fitIdentity = React.useMemo(
@@ -277,7 +292,7 @@ export function TopologyView(props: TopologyViewProps) {
   const onNodeClick = (n: TopoNode) => {
     // 再次点击已选中节点 = 取消选择（用户要求）。
     if (selectedId === n.id) {
-      setSelectedId(null);
+      clearSelection();
       if (n.kind === "project" && expandedProjectId === n.projectId) setExpandedProjectId(null);
       return;
     }
@@ -348,7 +363,9 @@ export function TopologyView(props: TopologyViewProps) {
     >
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <span style={{ fontSize: 11, color: t.textSecondary }}>{kindLabel(selected.kind, tr)}</span>
-        <strong style={{ fontSize: 13 }}>{selected.label}</strong>
+        <strong title={selected.label} style={{ fontSize: 13 }}>
+          {selected.kind === "executor" ? actorDisplayName(selected.label) : selected.label}
+        </strong>
         <span
           style={{
             fontSize: 11,
@@ -361,10 +378,20 @@ export function TopologyView(props: TopologyViewProps) {
           {statusMeta(selected.status).label}
         </span>
       </div>
-      {selected.sub ? <div style={{ color: t.textSecondary, marginTop: 2 }}>{selected.sub}</div> : null}
-      {selected.kind === "task" && selected.assignedTo ? (
+      {selected.sub ? (
         <div style={{ color: t.textSecondary, marginTop: 2 }}>
-          {tr("执行者")}：{selected.assignedTo}
+          {selected.kind === "task" ? "ID " : ""}
+          {selected.sub}
+        </div>
+      ) : null}
+      {selected.kind === "task" && selected.assignedTo ? (
+        <div title={selected.assignedTo} style={{ color: t.textSecondary, marginTop: 2 }}>
+          {tr("执行者")}：{actorDisplayName(selected.assignedTo)}
+        </div>
+      ) : null}
+      {selected.roomId ? (
+        <div title={selected.roomId} style={{ color: t.textSecondary, marginTop: 2 }}>
+          {tr("房间")}：{selected.roomTitle || roomLocalName(selected.roomId)}
         </div>
       ) : null}
       {selected.counts && selected.counts.total > 0 ? (
@@ -401,7 +428,7 @@ export function TopologyView(props: TopologyViewProps) {
               key={lv.id}
               type="button"
               disabled={disabled}
-              onClick={() => { if (!disabled) { setLevel(lv.id); setSelectedId(null); } }}
+              onClick={() => { if (!disabled) { setLevel(lv.id); clearSelection(); } }}
               style={{
                 padding: "5px 12px",
                 fontSize: 12,
@@ -503,6 +530,15 @@ export function TopologyView(props: TopologyViewProps) {
   const nodeW = metrics.nodeW;
   const nodeH = metrics.nodeH;
   const posById = new Map(layout.nodes.map((n) => [n.id, n]));
+  const edgeRank = { belongs: 0, executes: 1, depends: 2 } as const;
+  const orderedEdges = [...layout.edges].sort(
+    (a, b) => edgeRank[a.kind] - edgeRank[b.kind],
+  );
+  const onCanvasClick = (e: ReactNS.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as Element | null;
+    if (!target || target.closest("button, .topo-controls")) return;
+    clearSelection();
+  };
 
   return (
     <div>
@@ -521,6 +557,7 @@ export function TopologyView(props: TopologyViewProps) {
         aria-label={tr("工作流拓扑画布")}
         tabIndex={0}
         {...viewport.bind}
+        onClick={onCanvasClick}
         style={{
           position: "relative",
           height: canvasH,
@@ -535,6 +572,7 @@ export function TopologyView(props: TopologyViewProps) {
         }}
       >
         <div
+          className="topo-controls"
           style={{
             position: "absolute",
             top: 6,
@@ -579,7 +617,7 @@ export function TopologyView(props: TopologyViewProps) {
                 <path d="M 0 0 L 8 4 L 0 8 z" fill="var(--app-accent, #FF7F16)" />
               </marker>
             </defs>
-            {layout.edges.map((e, edgeIndex) => {
+            {orderedEdges.map((e, edgeIndex) => {
               const a = posById.get(e.from);
               const b = posById.get(e.to);
               if (!a || !b) return null;
@@ -641,6 +679,7 @@ export function TopologyView(props: TopologyViewProps) {
                   : e.kind === "executes"
                     ? "url(#topo-arrow-executes)"
                     : undefined;
+              const flowStroke = e.kind === "belongs" ? "#1677ff" : stroke;
               return (
                 <g key={e.id}>
                   <path
@@ -657,8 +696,18 @@ export function TopologyView(props: TopologyViewProps) {
                     <path
                       d={d}
                       fill="none"
-                      stroke={e.kind === "belongs" ? "#1677ff" : stroke}
-                      strokeWidth={hot ? 2.4 : 2}
+                      stroke={flowStroke}
+                      strokeWidth={hot ? 9 : 8}
+                      strokeLinecap="round"
+                      opacity={0.12}
+                    />
+                  ) : null}
+                  {showFlow ? (
+                    <path
+                      d={d}
+                      fill="none"
+                      stroke={flowStroke}
+                      strokeWidth={hot ? 2.8 : 2.4}
                       strokeLinecap="round"
                       strokeDasharray="7 93"
                       pathLength={100}
@@ -676,6 +725,22 @@ export function TopologyView(props: TopologyViewProps) {
             const isHot = activeId === n.id;
             const dimmed = Boolean(activeId) && !linkedIds?.has(n.id);
             const pulse = Boolean(n.active && !isSel);
+            const cardSub =
+              n.kind === "task" && n.assignedTo
+                ? tr("执行者") + " · " + actorDisplayName(n.assignedTo)
+                : n.kind === "task" && n.sub
+                  ? shortId(n.sub, 10)
+                  : n.sub;
+            const displayLabel = n.kind === "executor" ? actorDisplayName(n.label) : n.label;
+            const compactShape = n.kind === "project" ? 6 : n.kind === "executor" ? 4 : 999;
+            const nodeTitle = [
+              n.label,
+              n.kind === "task" && n.sub ? "ID " + n.sub : "",
+              n.assignedTo ? tr("执行者") + ": " + n.assignedTo : "",
+              n.roomId ? tr("房间") + ": " + (n.roomTitle || n.roomId) : "",
+            ]
+              .filter(Boolean)
+              .join("\n");
             const focusBox = {
               minX: n.x,
               minY: n.y,
@@ -707,14 +772,18 @@ export function TopologyView(props: TopologyViewProps) {
                   onMouseEnter={() => setHoverId(n.id)}
                   onMouseLeave={() => setHoverId((v) => (v === n.id ? null : v))}
                   onFocus={onNodeFocus}
-                  title={n.label + (n.stuck ? ("（" + tr("卡住") + "）") : "") + (n.active ? ("（" + tr("执行中") + "）") : "")}
+                  title={
+                    nodeTitle +
+                    (n.stuck ? ("（" + tr("卡住") + "）") : "") +
+                    (n.active ? ("（" + tr("执行中") + "）") : "")
+                  }
                   style={{
                     position: "absolute",
                     left: n.x + (nodeW - d) / 2,
                     top: n.y + (nodeH - d) / 2,
                     width: d,
                     height: d,
-                    borderRadius: 999,
+                    borderRadius: compactShape,
                     background: sm.color,
                     border: isSel ? "2px solid " + t.text : n.active ? "2px solid var(--app-accent, #FF7F16)" : isHot ? "2px solid " + t.textSecondary : "2px solid transparent",
                     boxShadow: isSel ? "0 0 0 4px " + t.accentBg : n.stuck ? "0 0 0 3px rgba(255,77,79,0.4)" : "none",
@@ -735,6 +804,7 @@ export function TopologyView(props: TopologyViewProps) {
                 onMouseEnter={() => setHoverId(n.id)}
                 onMouseLeave={() => setHoverId((v) => (v === n.id ? null : v))}
                 onFocus={onNodeFocus}
+                title={nodeTitle}
                 style={{
                   position: "absolute",
                   left: n.x,
@@ -773,24 +843,24 @@ export function TopologyView(props: TopologyViewProps) {
                   <span style={{ fontSize: 11, color: t.textSecondary }}>{kindLabel(n.kind, tr)}</span>
                   <span style={{ fontSize: 10, color: sm.color }}>{sm.label}</span>
                 </div>
-                <div style={{ fontSize: 12, fontWeight: 600, lineHeight: "16px", maxHeight: 32, overflow: "hidden" }}>{n.label}</div>
+                <div style={{ fontSize: 12, fontWeight: 600, lineHeight: "16px", maxHeight: 32, overflow: "hidden" }}>{displayLabel}</div>
                 {n.counts && n.counts.total > 0 ? (
                   <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 2 }}>
                     {tr("任务")} {n.counts.total} · {tr("进行中")} {n.counts.running} · {tr("阻塞")} {n.counts.blocked} · {tr("完成")} {n.counts.done}
                   </div>
-                ) : n.sub ? (
-                  <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{n.sub}</div>
+                ) : cardSub ? (
+                  <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{cardSub}</div>
                 ) : null}
                 {/* beta9.49（指令②房间归属上图面）：任务房归属行——仅
                     kind="task" 且 mergeServiceTaskRows 注入了 room_id
                     （权威 /rooms 绑定 > metadata_json fallback）时渲染；
                     无数据 = 零变化（诚实空态语义同现有 sub 行）。 */}
-                {n.kind === "task" && n.roomId ? (
+                {n.kind === "task" && n.roomTitle ? (
                   <div
-                    title={"⌂ " + (n.roomTitle || n.roomId)}
+                    title={"⌂ " + n.roomTitle}
                     style={{ fontSize: 10.5, color: t.textSecondary, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
                   >
-                    ⌂ {n.roomTitle || roomLocalName(n.roomId)}
+                    ⌂ {n.roomTitle}
                   </div>
                 ) : null}
               </button>

@@ -1,3 +1,19 @@
+## 0.5.2-beta9.484 (2026-12-20): move low-value IDs out of cards
+
+- Cards show rooms only when a room title exists; full room ID / task ID / MXID live in details and tooltips. Task cards without an executor show a 10-char short ID; with one they show the short executor name.
+- Details add room attribution (roomTitle or local room name; full room ID in title).
+
+## 0.5.2-beta9.483 (2026-12-20): short executor labels
+
+- Cards/details show the local part of Matrix actor IDs (e.g. mobiledev-lead); full MXID remains in tooltips/aria. Avoids truncated long IDs.
+
+## 0.5.2-beta9.482 (2026-12-20): Task DAG node info, blank deselect, flow glow
+
+- Card info hierarchy: kind + localized status, title, compact executor line; task ID moved to tooltip/details; project counts/room retained; localized status labels.
+- Compact dots distinguish kind by shape (project square, task circle, executor square); details retain task ID, assignedTo, relations.
+- Blank canvas click, Esc, and second click on a selected node clear selection and close the project inline NodeDetailPanel; drag does not clear.
+- Active path flow gets a colored halo (9px/0.12) plus a clearer 2.4px moving dash; render order belongs→executes→depends.
+
 ## 0.5.2-beta9.481 (2026-12-20): compact DAG entry flow
 
 - With executor edges hidden in compact mode, project-entry → running root task now carries an active flow (blue overlay over the dashed affiliation edge); the default 304 rail regains one active path flow.

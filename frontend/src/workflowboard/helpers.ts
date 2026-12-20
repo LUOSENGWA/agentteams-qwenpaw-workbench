@@ -33,6 +33,14 @@ export const STATUS_COLOR: Record<string, string> = {
 };
 
 const STATUS_LABEL: Record<string, string> = {
+  planned: "计划",
+  assigned: "已分配",
+  running: "执行中",
+  active: "进行中",
+  completed: "完成",
+  done: "完成",
+  failed: "失败",
+  blocked: "阻塞",
   cancelled: "已取消",
   canceled: "已取消",
 };

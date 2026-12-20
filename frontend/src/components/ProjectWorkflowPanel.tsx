@@ -381,6 +381,7 @@ function ProjectTopologyBody(
           onSelectProject={onOpenProject}
           onSelectTask={(taskId: string) => setDetailTaskId(taskId)}
           onOpenFullscreen={() => setDagFullOpen(true)}
+          onClearSelection={() => setDetailTaskId(null)}
         />
         {/* P4：选中任务节点的内联详情（元信息 + 事件流 + 产物→MFGraph + 动作）。 */}
         {detailNode ? (
@@ -465,6 +466,7 @@ function ProjectTopologyBody(
               setDagFullOpen(false);
               setDetailTaskId(taskId);
             }}
+            onClearSelection={() => setDetailTaskId(null)}
           />
         </antd.Drawer>
       ) : null}

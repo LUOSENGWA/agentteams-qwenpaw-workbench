@@ -1,3 +1,19 @@
+## 0.5.2-beta9.484（2026-12-20）：节点卡低价值信息下移
+
+- 节点卡只显示有标题的房间；完整 room ID / task ID / 完整 MXID 放详情和 tooltip。无执行者的 task 卡片 meta 显示短 ID（10 字符），有执行者时显示短执行者名。
+- 详情卡补房间信息（roomTitle 或 room 本地名，title 保留完整 room ID）。
+
+## 0.5.2-beta9.483（2026-12-20）：节点卡执行者短名
+
+- 节点卡/详情里的执行者与 executor 节点显示 MXID 本地短名（如 mobiledev-lead），完整 MXID 保留在 tooltip/节点标题；避免长 ID 截断。
+
+## 0.5.2-beta9.482（2026-12-20）：Task DAG 节点信息 / 空白取消选择 / 流光增强
+
+- 节点卡信息重排：kind + 本地化状态、标题、compact 显示执行者；task ID 移入 tooltip/详情；project 计数/房间保留；状态标签统一中文（计划/已分配/执行中/进行中/完成/失败/阻塞/已取消）。
+- compact 点按 kind 区分形状（project 方形、task 圆形、executor 方形）；详情卡保留 task ID、assignedTo、所属/包含。
+- 画布空白点击 / Esc / 再次点击节点均清除选择，并关闭项目页内联 NodeDetailPanel；拖动画布不触发。
+- 活跃路径流光增加蓝色/主题色 halo（9px、0.12 opacity）与更清晰 2.4px 移动光段；渲染顺序 belongs→executes→depends。
+
 ## 0.5.2-beta9.481（2026-12-20）：compact DAG 入口流光
 
 - compact 隐藏 executor 后补项目入口→运行中根任务的 belongs 流光（蓝色 overlay，底边仍为归属虚线）；默认 304 重新有 1 条活跃路径流光。
