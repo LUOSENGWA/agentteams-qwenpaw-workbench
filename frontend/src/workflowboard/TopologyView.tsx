@@ -41,6 +41,8 @@ export type TopologyViewProps = {
   /** 项目节点单击是否展开内联拓扑（首页工作流页面 = true；项目页 group 面 = false，
    * 避免“项目群下面再出现工作流 DAG”的双图屎山）。 */
   expandProjects?: boolean;
+  /** 项目页 Task DAG 的全屏入口；缺省不渲染按钮。 */
+  onOpenFullscreen?: () => void;
 };
 
 type LevelDef = { id: TopoLevel; label: string };
@@ -64,7 +66,7 @@ function roomLocalName(roomId: string): string {
 }
 
 export function TopologyView(props: TopologyViewProps) {
-  const { events, project, scope, t, tr, initialLevel, onSelectProject, onSelectTask, onSelectRoom, levels, expandProjects } = props;
+  const { events, project, scope, t, tr, initialLevel, onSelectProject, onSelectTask, onSelectRoom, levels, expandProjects, onOpenFullscreen } = props;
   const { narrow } = useWbViewport();
   // 初值取 initialLevel（useState 仅首次渲染读取）；未传 = "portfolio"，行为不变。
   const [level, setLevel] = React.useState<TopoLevel>(initialLevel ?? "portfolio");
@@ -418,6 +420,24 @@ export function TopologyView(props: TopologyViewProps) {
             <span style={{ width: 7, height: 7, borderRadius: 999, background: "#ff4d4f", display: "inline-block" }} />{tr("卡住")}
           </span>
         </span>
+      ) : null}
+      {onOpenFullscreen ? (
+        <button
+          type="button"
+          onClick={onOpenFullscreen}
+          style={{
+            border: "1px solid " + t.border,
+            background: "transparent",
+            borderRadius: 6,
+            cursor: "pointer",
+            fontSize: 11,
+            color: t.textSecondary,
+            padding: "1px 7px",
+            marginLeft: "auto",
+          }}
+        >
+          {tr("全屏")}
+        </button>
       ) : null}
     </div>
   );

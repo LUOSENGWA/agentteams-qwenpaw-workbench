@@ -1,3 +1,8 @@
+## 0.5.2-beta9.476（2026-12-20）：Task DAG 全屏视图
+
+- 项目页 Task DAG 增加“全屏”入口，打开 92vw Drawer，内部仍使用 project 级 DAG（宽屏节点卡）；点击任务关闭 Drawer 并回到面板内 NodeDetailPanel。
+- TopologyView 新增可选 `onOpenFullscreen`，其他承载面不受影响。
+
 ## 0.5.2-beta9.475（2026-12-20）：项目 DAG 标签明确化
 
 - TopologyView project 级层级按钮从“子项目图/Project graph”改为“任务 DAG/Task DAG”，与已恢复的任务依赖 DAG 语义一致；依赖/执行/归属边图例保持不变。

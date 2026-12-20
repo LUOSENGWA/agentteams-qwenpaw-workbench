@@ -1,3 +1,8 @@
+## 0.5.2-beta9.476 (2026-12-20): Task DAG full-screen view
+
+- Project Task DAG adds a Full screen entry opening a 92vw Drawer with the project-level DAG (wide card mode); selecting a task closes the Drawer and returns to the panel's NodeDetailPanel.
+- TopologyView adds optional `onOpenFullscreen`; other surfaces unaffected.
+
 ## 0.5.2-beta9.475 (2026-12-20): label the project DAG explicitly
 
 - The TopologyView project-level label changed from "子项目图/Project graph" to "任务 DAG/Task DAG"; dependency/executes/belongs legends unchanged.

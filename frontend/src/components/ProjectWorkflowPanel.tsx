@@ -230,6 +230,7 @@ function ProjectTopologyBody(
   // 点任务节点 = NodeDetailPanel 内联详情（巡检 Drawer 仍由面板按钮触发）。
   // 节点输入优先取 nodes 快照；没有时按 task_id 合成最小节点。
   const [detailTaskId, setDetailTaskId] = React.useState<string | null>(null);
+  const [dagFullOpen, setDagFullOpen] = React.useState(false);
   const detailNode = React.useMemo<WorkflowNode | null>(() => {
     if (!detailTaskId) return null;
     const real = (scopedProject.nodes || []).find(
@@ -280,6 +281,7 @@ function ProjectTopologyBody(
     setDetailTaskId(null);
     setInspectTaskId(null);
     setMetaTarget(null);
+    setDagFullOpen(false);
   }, [project.runId, scopeRoomId]);
 
   const scopeTag = (
@@ -378,6 +380,7 @@ function ProjectTopologyBody(
           tr={tr}
           onSelectProject={onOpenProject}
           onSelectTask={(taskId: string) => setDetailTaskId(taskId)}
+          onOpenFullscreen={() => setDagFullOpen(true)}
         />
         {/* P4：选中任务节点的内联详情（元信息 + 事件流 + 产物→MFGraph + 动作）。 */}
         {detailNode ? (
@@ -439,6 +442,32 @@ function ProjectTopologyBody(
         )}
       </div>
 
+      {dagFullOpen ? (
+        <antd.Drawer
+          open
+          onClose={() => setDagFullOpen(false)}
+          placement="right"
+          width="92vw"
+          title={tr("任务 DAG")}
+        >
+          <TopologyView
+            events={projectScopedEvents}
+            project={scopedProject}
+            initialLevel="project"
+            levels={["project"]}
+            t={t}
+            tr={tr}
+            onSelectProject={(runId) => {
+              setDagFullOpen(false);
+              onOpenProject?.(runId);
+            }}
+            onSelectTask={(taskId) => {
+              setDagFullOpen(false);
+              setDetailTaskId(taskId);
+            }}
+          />
+        </antd.Drawer>
+      ) : null}
       <TaskInspectionDrawer
         ev={baseProject}
         taskId={inspectTaskId}
