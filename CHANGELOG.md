@@ -1,3 +1,9 @@
+## 0.5.2-beta9.494（2026-12-20）：真实任务依赖读路径（depends_on）
+
+- service `/internal/v1/tasks?include_depends=1` 批量读 `task_dependencies`，taskView 增加 `depends_on`；不传参数时零额外查询、既有调用不变。
+- Workbench ServiceTaskRow/TaskDetail/fetch/merge 透传 `depends_on`；面板请求带 `include_depends=1`；真实依赖可由项目 DAG 消费。
+- 不改变调度/写入语义；live 数据仍无依赖行时保持派生 main_task_id DAG。
+
 ## 0.5.2-beta9.493（2026-12-20）：React #310 防回归门
 
 - 新增 `tests/topology-hook-order.test.mts`：静态检查 TopologyView/AggregateTopology 所有 hooks 均位于 early return 之前；空态→有数据 hook 顺序回归将直接失败。

@@ -24,6 +24,37 @@ describe("mergeServiceTaskRows", () => {
     expect(out[0].result_status).toBe("ok");
   });
 
+  it("服务域 depends_on 透传到 TaskDetail，进入项目 DAG 依赖边", () => {
+    const rows: ServiceTaskRow[] = [
+      { id: "dep", status: "completed", title: "dependency" },
+      { id: "task", status: "planned", title: "dependent", depends_on: ["dep"] },
+    ];
+    const out = mergeServiceTaskRows([], rows);
+    expect(out.find((t) => t.task_id === "task")?.depends_on).toEqual(["dep"]);
+    const g = buildProjectGraph(
+      {
+        runId: "P-deps",
+        title: "deps",
+        status: "active",
+        taskDetails: out.map((t) => ({
+          task_id: t.task_id,
+          status: t.status,
+          title: t.title,
+          depends_on: t.depends_on,
+        })),
+      } as never,
+      false,
+    );
+    expect(
+      g.edges.some(
+        (e) =>
+          e.kind === "depends" &&
+          e.from === "task:dep" &&
+          e.to === "task:task",
+      ),
+    ).toBe(true);
+  });
+
   it("服务行命中 legacy = 服务域优先覆盖，legacy 独有字段保留", () => {
     const legacy: TaskDetail[] = [
       {

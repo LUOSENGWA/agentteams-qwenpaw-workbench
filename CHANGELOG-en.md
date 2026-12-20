@@ -1,3 +1,9 @@
+## 0.5.2-beta9.494 (2026-12-20): real task dependency read path (depends_on)
+
+- Service `/internal/v1/tasks?include_depends=1` batches `task_dependencies` and adds `depends_on` to taskView; requests without the flag add zero queries and keep existing behavior.
+- Workbench ServiceTaskRow/TaskDetail/fetch/merge pass `depends_on`; the panel sends `include_depends=1`; real dependencies are consumable by the project DAG.
+- Scheduling/write semantics unchanged; with no live dependency rows, the main_task_id-derived DAG remains.
+
 ## 0.5.2-beta9.493 (2026-12-20): React #310 regression guard
 
 - Adds `tests/topology-hook-order.test.mts`: statically checks all TopologyView/AggregateTopology hooks are above early returns; an empty→data hook-order regression now fails.

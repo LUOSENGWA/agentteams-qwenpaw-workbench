@@ -69,6 +69,8 @@ export interface TaskDetail {
   /** ===== beta9.48 T1：服务域任务行合并字段（mergeServiceTaskRows 注入，全可选） ===== */
   /** 父任务 id（execution→main 任务；任务→任务依赖边正源）。 */
   main_task_id?: string;
+  /** 真实任务依赖（服务域 task_dependencies；被依赖的 task id 列表）。 */
+  depends_on?: string[];
   /** 任务类型（main | execution，服务域行字段）。 */
   task_kind?: string;
   /** 创建者（服务域 creator_id；责任 Agent 来源之一）。 */
@@ -481,6 +483,7 @@ export interface WorkflowTaskDetail {
   project_id?: string;
   room_id?: string;
   main_task_id?: string;
+  depends_on?: string[];
   task_kind?: string;
 }
 
@@ -511,6 +514,11 @@ function mapServiceTaskDetails(tasks: unknown[] | undefined): WorkflowTaskDetail
     if (typeof o.title === "string") d.title = o.title;
     if (typeof o.project_uid === "string" && o.project_uid) d.project_id = o.project_uid;
     if (typeof o.main_task_id === "string" && o.main_task_id) d.main_task_id = o.main_task_id;
+    if (Array.isArray(o.depends_on)) {
+      d.depends_on = o.depends_on
+        .filter((x) => typeof x === "string" && x.trim().length > 0)
+        .map((x) => String(x));
+    }
     if (typeof o.task_kind === "string") d.task_kind = o.task_kind;
     let meta: Record<string, unknown> = {};
     if (typeof o.metadata_json === "string") {
@@ -538,7 +546,7 @@ async function fetchAllTaskRows(projectUid: string): Promise<unknown[]> {
   let offset = 0;
   for (let page = 0; page < 500; page++) {
     const raw = (await requestJson(
-      `/agentteams-proxy/controller/api/v1/tasks?project_uid=${encodeURIComponent(projectUid)}&limit=${pageLimit}&offset=${offset}`,
+      `/agentteams-proxy/controller/api/v1/tasks?project_uid=${encodeURIComponent(projectUid)}&include_depends=1&limit=${pageLimit}&offset=${offset}`,
     )) as { tasks?: unknown[]; limit?: unknown; has_more?: unknown };
     const rows = Array.isArray(raw.tasks) ? raw.tasks : [];
     for (const row of rows) {
@@ -632,6 +640,8 @@ export interface ServiceTaskRow {
   cancel_reason?: string;
   /** execution→main 任务指向（任务→任务依赖边正源）。 */
   main_task_id?: string;
+  /** 真实任务依赖（服务域 task_dependencies；被依赖的 task id 列表）。 */
+  depends_on?: string[];
   /** 服务域 tasks.origin_room_id（创建路径写入；任务→房间归属直接字段）。 */
   origin_room_id?: string;
   lease_until?: string;
@@ -677,6 +687,13 @@ export async function fetchProjectServiceTasks(
         : {}),
       ...(typeof o.main_task_id === "string" && o.main_task_id
         ? { main_task_id: o.main_task_id }
+        : {}),
+      ...(Array.isArray(o.depends_on)
+        ? {
+            depends_on: o.depends_on
+              .filter((x) => typeof x === "string" && x.trim().length > 0)
+              .map((x) => String(x)),
+          }
         : {}),
       ...(typeof o.origin_room_id === "string" && o.origin_room_id
         ? { origin_room_id: o.origin_room_id }
@@ -814,6 +831,7 @@ export function mergeServiceTaskRows(
       ...(row.cancel_reason ? { cancel_reason: row.cancel_reason } : {}),
       ...(row.task_kind ? { task_kind: row.task_kind } : {}),
       ...(row.main_task_id ? { main_task_id: row.main_task_id } : {}),
+      ...(row.depends_on ? { depends_on: row.depends_on } : {}),
       ...(row.lease_until ? { lease_until: row.lease_until } : {}),
       ...(roomId ? { room_id: roomId } : {}),
       ...(roomTitle ? { room_title: roomTitle } : {}),
