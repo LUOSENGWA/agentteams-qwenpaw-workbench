@@ -18,9 +18,12 @@ import {
   fetchArtifacts,
   fetchRoomApprovals,
   fetchSglangLoads,
+  fetchTaskApprovals,
+  decideTaskApproval,
   sendApprovalCommand,
   type Artifact,
   type RoomApproval,
+  type TaskApproval,
   type SglangRank,
   type ManagerInfo,
   type TeamRoom,
@@ -47,6 +50,7 @@ import {
 } from "./HomePageShared";
 import { QuickBtn } from "./HomePageQuick";
 import { ApprovalsCard } from "./HomePageApprovals";
+import { TaskApprovalsCard } from "./HomePageTaskApprovals";
 import { SglangCard } from "./HomePageSglang";
 import { NewTaskWizard } from "./HomePageNewTask";
 import { TeamAssistantModal } from "./TeamAssistantModal";
@@ -184,6 +188,17 @@ function HomePage(props: HomePageProps) {
  // Worker 的审批发生在 Worker 所在进程，本机队列恒 0（首页没有）。
   const [approvals, setApprovals] = React.useState<RoomApproval[]>([]);
   const [approvalBusy, setApprovalBusy] = React.useState<string>("");
+  const [taskApprovals, setTaskApprovals] = React.useState<TaskApproval[]>([]);
+  const [taskApprovalBusy, setTaskApprovalBusy] = React.useState<string>("");
+
+  const refreshTaskApprovals = React.useCallback(async () => {
+    try {
+      const items = await fetchTaskApprovals(20);
+      setTaskApprovals((prev) => (JSON.stringify(prev) === JSON.stringify(items) ? prev : items));
+    } catch {
+      /* older controller / not signed in: keep the last view */
+    }
+  }, []);
 
   const refreshApprovals = React.useCallback(async () => {
     try {
@@ -214,6 +229,31 @@ function HomePage(props: HomePageProps) {
     intervalMs: 30000,
     active: homeActive,
   });
+
+  React.useEffect(() => {
+    void refreshTaskApprovals();
+  }, [refreshTaskApprovals]);
+  usePoller({
+    fn: refreshTaskApprovals,
+    intervalMs: 30000,
+    active: homeActive,
+  });
+
+  const handleTaskApproval = React.useCallback(
+    async (action: "approve" | "reject", item: TaskApproval) => {
+      setTaskApprovalBusy(item.approval_id);
+      try {
+        await decideTaskApproval(item.approval_id, action, "", item.version);
+        setTaskApprovals((prev) => prev.filter((x) => x.approval_id !== item.approval_id));
+        await refreshTaskApprovals();
+      } catch (e) {
+        antd.message.error(e instanceof Error ? e.message : tr("操作失败"));
+      } finally {
+        setTaskApprovalBusy("");
+      }
+    },
+    [refreshTaskApprovals],
+  );
 
   const handleApproval = React.useCallback(
     async (action: "approve" | "deny", item: RoomApproval) => {
@@ -724,6 +764,7 @@ function HomePage(props: HomePageProps) {
       </antd.Row>
 
       <ApprovalsCard approvals={approvals} busy={approvalBusy} onAction={handleApproval} />
+      <TaskApprovalsCard approvals={taskApprovals} busy={taskApprovalBusy} onAction={handleTaskApproval} />
 
       {/* 第二行：最近动态（左宽）/ 右列=产物+集群负载堆叠（重排） */}
       <antd.Row gutter={[12, 12]} style={{ marginTop: 0 }}>

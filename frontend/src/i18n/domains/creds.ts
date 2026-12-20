@@ -67,7 +67,6 @@ export const credsDict: Record<string, { en: string; zh?: string }> = {
   "事件流：已断开——自动重连中（上次断开 {time}）": {
     en: "Event stream: disconnected — auto-reconnecting (last down {time})",
   },
-  "详情": { en: "Detail" },
   "测试目标": { en: "Target" },
   "分步过程": { en: "Steps" },
   "完整原始异常": { en: "Raw exception" },

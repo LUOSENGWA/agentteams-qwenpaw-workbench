@@ -1,3 +1,9 @@
+## 0.5.2-beta9.434 (2026-12-20): TaskForge approval entry
+
+- Home now includes a Task Approvals card backed by `GET /api/v1/approvals?status=pending`, with detail and approve/reject (`POST /api/v1/approvals/{id}`, If-Match version).
+- Authorization and decision semantics remain server-side; the card only renders approvals visible to the signed-in caller.
+- Reuses ApprovalDetailModal; no approval backend or room-approval changes.
+
 ## 0.5.2-beta9.433 (2026-12-19): full approval details + in-flight lock
 
 - Home/room approval cards now open a details modal with the complete approval text; room approval actions are locked while a command is in flight.

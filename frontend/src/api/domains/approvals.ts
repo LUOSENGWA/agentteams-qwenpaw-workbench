@@ -176,3 +176,69 @@ export async function fetchRoomApprovalsPage(
 ): Promise<RoomApprovalPage> {
   return loadRoomApprovalsPage(limit, force);
 }
+// ── TaskForge 通用审批（work.approvals，服务端已有；按 caller ACL 过滤）──
+export interface TaskApproval {
+  approval_id: string;
+  subject_type: string;
+  subject_id: string;
+  action: string;
+  requested_by: string;
+  status: string;
+  reason?: string;
+  comment?: string;
+  decision?: string;
+  version: number;
+  created_at: string;
+  required_role?: string;
+  quorum?: number;
+  approver_type?: string;
+  approver_uid?: string;
+  resolved_role?: string;
+  resolved_via?: string;
+  resolved_actor?: string;
+  expires_at?: string;
+  decided_at?: string;
+}
+
+/** Pending TaskForge approvals (generic work.approvals surface). */
+export async function fetchTaskApprovals(
+  limit = 20,
+  force = false,
+): Promise<TaskApproval[]> {
+  return cachedRequest(
+    `task-approvals:${limit}`,
+    15000,
+    async () => {
+      const raw = (await requestJson(
+        `/agentteams-proxy/controller/api/v1/approvals?status=pending&limit=${limit}`,
+      )) as { approvals?: TaskApproval[] };
+      return Array.isArray(raw.approvals) ? raw.approvals : [];
+    },
+    { force, tags: ["task-approvals"] },
+  );
+}
+
+/** Approve or reject one TaskForge approval; version is sent via If-Match. */
+export async function decideTaskApproval(
+  approvalId: string,
+  decision: "approve" | "reject",
+  comment = "",
+  version?: number,
+): Promise<TaskApproval> {
+  const r = (await requestJson(
+    `/agentteams-proxy/controller/api/v1/approvals/${encodeURIComponent(
+      approvalId,
+    )}`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(version && version > 0 ? { "If-Match": String(version) } : {}),
+      },
+      body: JSON.stringify({ decision, comment }),
+    },
+  )) as TaskApproval;
+  invalidateTags(["task-approvals"]);
+  return r;
+}
+

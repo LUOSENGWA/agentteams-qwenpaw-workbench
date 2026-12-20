@@ -1,3 +1,9 @@
+## 0.5.2-beta9.434（2026-12-20）：TaskForge 通用审批入口
+
+- 首页新增任务审批卡：读取 Controller `GET /api/v1/approvals?status=pending`，支持查看详情、批准/拒绝（`POST /api/v1/approvals/{id}`，If-Match version）。
+- 权限/批准语义完全由服务端 ACL 与审批表控制；前端只展示当前登录用户可见的 pending 项。
+- 复用 ApprovalDetailModal；不改审批后端、房间审批链路或其他入口。
+
 ## 0.5.2-beta9.433（2026-12-19）：审批全文详情 + 发送中锁
 
 - 首页/房间审批卡新增“详情/查看全文”弹窗，展示完整审批正文；房间审批动作加 in-flight 锁，避免重复发送。
