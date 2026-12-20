@@ -108,6 +108,7 @@ export const workflowDict: Record<string, { en: string }> = {
   },
   "AI 路由（{n}）": { en: "AI routes ({n})" },
   "上游提供商": { en: "Upstream provider" },
+  "权重": { en: "Weight" },
   "上游提供商（权重）": { en: "Upstream provider (weight)" },
   "授权 Consumer": { en: "Allowed consumers" },
   "请求模型（alias）": { en: "Request model (alias)" },

@@ -1,3 +1,8 @@
+## 0.5.2-beta9.465 (2026-12-20): i18n coverage and duplicate-key cleanup
+
+- Added English entries for 权重, Worker 运行时, and 删除 Worker; i18n coverage 2/2.
+- Removed 4 duplicate keys shared between the KB domain and workflow/manage domains; i18n gate back to DICT=4516, missing=0, duplicates=0.
+
 ## 0.5.2-beta9.464 (2026-12-20): rooms fetch consolidation and topology resource fixes
 
 - Consolidated the project page rooms effect: fetch only for expanded/selected projects and refresh the selected project once per selection, instead of refetching/replacing rooms objects on every workflow array refresh.

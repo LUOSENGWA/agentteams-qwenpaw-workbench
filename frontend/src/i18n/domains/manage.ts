@@ -624,6 +624,8 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "删除 Worker CR 及其容器。": {
     en: "Deletes the Worker CR and its container.",
   },
+  "Worker 运行时": { en: "Worker runtime" },
+  "删除 Worker": { en: "Delete Worker" },
   "重试 / 限流 + 流式超时（流式组热生效）": {
     en: "Retry / rate-limit + stream timeout (stream group applies hot)",
   },
