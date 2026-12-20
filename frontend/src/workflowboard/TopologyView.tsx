@@ -13,6 +13,7 @@ import {
   buildGroupGraph,
   buildPortfolioGraph,
   buildProjectGraph,
+  classifyStatus,
   layoutGraph,
   type TopoGraph,
   type TopoLevel,
@@ -239,6 +240,15 @@ export function TopologyView(props: TopologyViewProps) {
   }, [graph]);
   const selected = selectedId ? byId.get(selectedId) || null : null;
   const activeId = hoverId || selectedId;
+  const linkedIds = React.useMemo(() => {
+    if (!activeId) return null;
+    const ids = new Set<string>([activeId]);
+    graph.edges.forEach((e) => {
+      if (e.from === activeId) ids.add(e.to);
+      if (e.to === activeId) ids.add(e.from);
+    });
+    return ids;
+  }, [activeId, graph]);
 
   const relations = React.useMemo(() => {
     if (!selected) return { parents: [] as TopoNode[], children: [] as TopoNode[] };
@@ -483,6 +493,13 @@ export function TopologyView(props: TopologyViewProps) {
 
   return (
     <div>
+      <style>{
+        "@keyframes topo-edge-flow { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -100; } }" +
+        "@keyframes topo-node-pulse { 0%, 100% { box-shadow: 0 0 0 1px rgba(255,127,22,0.35), 0 0 8px rgba(255,127,22,0.14); } 50% { box-shadow: 0 0 0 2px rgba(255,127,22,0.8), 0 0 18px rgba(255,127,22,0.35); } }" +
+        ".topo-edge-flow { animation: topo-edge-flow 1.6s linear infinite; }" +
+        ".topo-node-pulse { animation: topo-node-pulse 1.8s ease-in-out infinite; }" +
+        "@media (prefers-reduced-motion: reduce) { .topo-edge-flow, .topo-node-pulse { animation: none; } .topo-edge-flow { stroke-dasharray: none; } }"
+      }</style>
       {header}
       <div
         ref={containerRef}
@@ -561,6 +578,15 @@ export function TopologyView(props: TopologyViewProps) {
               const x2 = horizontalFlow ? b.x : b.x + nodeW / 2;
               const y2 = horizontalFlow ? b.y + nodeH / 2 : b.y;
               const hot = activeId && (e.from === activeId || e.to === activeId);
+              const dimmed = Boolean(activeId) && !hot;
+              const sourceNode = byId.get(e.from);
+              const targetNode = byId.get(e.to);
+              const flow =
+                (e.kind === "depends" &&
+                  classifyStatus(targetNode?.status) === "running" &&
+                  classifyStatus(sourceNode?.status) === "done") ||
+                (e.kind === "executes" && classifyStatus(sourceNode?.status) === "running");
+              const showFlow = flow && !dimmed;
               // beta9.48 T4：边三型（LangGraph Edge.conditional 三分对应）=
               // depends 实线蓝（依赖）/ executes 实线主色（任务→执行者）/
               // belongs 灰虚线（归属）；hover 高亮语义不变。
@@ -589,17 +615,31 @@ export function TopologyView(props: TopologyViewProps) {
                     ? "url(#topo-arrow-executes)"
                     : undefined;
               return (
-                <path
-                  key={e.id}
-                  d={d}
-                  fill="none"
-                  stroke={stroke}
-                  strokeWidth={e.kind === "depends" || e.kind === "executes" ? (hot ? 1.8 : 1.4) : hot ? 1.6 : 1}
-                  strokeLinecap="round"
-                  strokeDasharray={e.kind === "belongs" ? "4 4" : "0"}
-                  markerEnd={markerId}
-                  opacity={hot ? 1 : 0.6}
-                />
+                <g key={e.id}>
+                  <path
+                    d={d}
+                    fill="none"
+                    stroke={stroke}
+                    strokeWidth={e.kind === "depends" || e.kind === "executes" ? (hot ? 1.8 : 1.4) : hot ? 1.6 : 1}
+                    strokeLinecap="round"
+                    strokeDasharray={e.kind === "belongs" ? "4 4" : "0"}
+                    markerEnd={markerId}
+                    opacity={dimmed ? 0.18 : hot ? 1 : 0.6}
+                  />
+                  {showFlow ? (
+                    <path
+                      d={d}
+                      fill="none"
+                      stroke={stroke}
+                      strokeWidth={hot ? 2.4 : 2}
+                      strokeLinecap="round"
+                      strokeDasharray="7 93"
+                      pathLength={100}
+                      className="topo-edge-flow"
+                      opacity={0.95}
+                    />
+                  ) : null}
+                </g>
               );
             })}
           </svg>
@@ -607,6 +647,8 @@ export function TopologyView(props: TopologyViewProps) {
             const sm = statusMeta(n.status);
             const isSel = selectedId === n.id;
             const isHot = activeId === n.id;
+            const dimmed = Boolean(activeId) && !linkedIds?.has(n.id);
+            const pulse = Boolean(n.active && !isSel);
             const focusBox = {
               minX: n.x,
               minY: n.y,
@@ -629,7 +671,7 @@ export function TopologyView(props: TopologyViewProps) {
                 <button
                   key={n.id}
                   type="button"
-                  className="topo-node"
+                  className={"topo-node" + (pulse ? " topo-node-pulse" : "")}
                   aria-label={`${n.label} · ${kindLabel(n.kind, tr)} · ${sm.label}`}
                   onClick={() => onNodeClick(n)}
                   onDoubleClick={() => {
@@ -649,6 +691,7 @@ export function TopologyView(props: TopologyViewProps) {
                     background: sm.color,
                     border: isSel ? "2px solid " + t.text : n.active ? "2px solid var(--app-accent, #FF7F16)" : isHot ? "2px solid " + t.textSecondary : "2px solid transparent",
                     boxShadow: isSel ? "0 0 0 4px " + t.accentBg : n.stuck ? "0 0 0 3px rgba(255,77,79,0.4)" : "none",
+                    opacity: dimmed ? 0.35 : 1,
                     padding: 0,
                     cursor: "pointer",
                   }}
@@ -659,7 +702,7 @@ export function TopologyView(props: TopologyViewProps) {
               <button
                 key={n.id}
                 type="button"
-                className="topo-node"
+                className={"topo-node" + (pulse ? " topo-node-pulse" : "")}
                 aria-label={`${n.label} · ${kindLabel(n.kind, tr)} · ${sm.label}`}
                 onClick={() => onNodeClick(n)}
                 onMouseEnter={() => setHoverId(n.id)}
@@ -680,6 +723,7 @@ export function TopologyView(props: TopologyViewProps) {
                   color: t.text,
                   cursor: "pointer",
                   boxShadow: isHot || isSel ? "0 2px 8px rgba(0,0,0,0.10)" : "none",
+                  opacity: dimmed ? 0.35 : 1,
                 }}
               >
                 {/* beta9.48 T4（D2）：卡住节点红点徽标（dashboard 原义）。 */}
@@ -698,7 +742,10 @@ export function TopologyView(props: TopologyViewProps) {
                     }}
                   />
                 ) : null}
-                <div style={{ fontSize: 11, color: t.textSecondary }}>{kindLabel(n.kind, tr)}</div>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 }}>
+                  <span style={{ fontSize: 11, color: t.textSecondary }}>{kindLabel(n.kind, tr)}</span>
+                  <span style={{ fontSize: 10, color: sm.color }}>{sm.label}</span>
+                </div>
                 <div style={{ fontSize: 12, fontWeight: 600, lineHeight: "16px", maxHeight: 32, overflow: "hidden" }}>{n.label}</div>
                 {n.counts && n.counts.total > 0 ? (
                   <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 2 }}>

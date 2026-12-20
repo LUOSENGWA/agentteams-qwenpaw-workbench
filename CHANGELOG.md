@@ -1,3 +1,9 @@
+## 0.5.2-beta9.478（2026-12-20）：Task DAG 节点/连线/流光优化
+
+- 活跃链路流光只挂在 depends（target running + source done）与 executes（source running），不在 58 条边上全动。
+- 运行节点 pulse ring；选中/悬停时压暗无关节点/边（参考 dsh-workflow-canvas 的 dim 规则）；卡片补状态文字。
+- 尊重 prefers-reduced-motion；不新增数据请求，仍使用 project 派生 DAG。
+
 ## 0.5.2-beta9.477（2026-12-20）：compact Task DAG 完整 fit
 
 - compact dots（304/525px）Task DAG 改用 both-axis fit，避免只按宽度 fit 时下半层被裁掉；全屏/宽栏卡片仍按原高度 fit。

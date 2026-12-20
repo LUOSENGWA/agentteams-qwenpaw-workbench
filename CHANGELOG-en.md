@@ -1,3 +1,9 @@
+## 0.5.2-beta9.478 (2026-12-20): Task DAG node/edge/flow polish
+
+- Active path flow only on depends (target running + source done) and executes (source running), not on all 58 edges.
+- Running nodes get a pulse ring; selection/hover dims unrelated nodes/edges (dsh-workflow-canvas-style dim); cards show status text.
+- Respects prefers-reduced-motion; no new data requests; still the project-derived DAG.
+
 ## 0.5.2-beta9.477 (2026-12-20): complete compact Task DAG fit
 
 - Compact dots (304/525px) now fit both axes, so the lower layers are not clipped by the height limit; full-screen/wide cards keep their height-axis fit.
