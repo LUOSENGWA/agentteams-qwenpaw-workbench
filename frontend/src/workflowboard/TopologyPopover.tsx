@@ -37,12 +37,14 @@ export function TopologyPopover(props: {
           overflowY: "auto",
           zIndex: 40,
           transformOrigin: placement.transformOrigin,
-          borderRadius: 10,
-          border: "1px solid " + borderColor,
-          background: "color-mix(in srgb, " + surface + " 82%, transparent)",
-          backdropFilter: "blur(18px) saturate(1.3)",
-          WebkitBackdropFilter: "blur(18px) saturate(1.3)",
-          boxShadow: "0 16px 40px rgba(0,0,0,0.24)",
+          borderRadius: 12,
+          border: "1px solid color-mix(in srgb, " + surface + " 62%, " + borderColor + ")",
+          background:
+            "linear-gradient(135deg, color-mix(in srgb, " + surface + " 78%, transparent) 0%, color-mix(in srgb, " + surface + " 62%, transparent) 100%)",
+          backdropFilter: "blur(24px) saturate(1.55)",
+          WebkitBackdropFilter: "blur(24px) saturate(1.55)",
+          boxShadow:
+            "0 20px 56px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.65), inset 0 0 0 1px rgba(255,255,255,0.10)",
         }}
       >
         {children}

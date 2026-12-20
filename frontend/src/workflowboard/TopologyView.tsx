@@ -15,6 +15,7 @@ import { routeTopoEdge } from "./topologyRouting";
 import { TopologyFlow, TOPOLOGY_FLOW_STYLE } from "./TopologyFlow";
 import { TopologyPopover } from "./TopologyPopover";
 import { TopologyEdgePath } from "./TopologyEdge";
+import { isWideTopology, nextTopologyDetailMode } from "./topologyViewport";
 import {
   buildGroupGraph,
   buildPortfolioGraph,
@@ -31,14 +32,6 @@ import {
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
 
-// Semantic zoom thresholds. Dot/card detail is independent of flow
-// orientation; the hysteresis prevents flicker when a wheel crosses a band.
-const DETAIL_ZOOM = {
-  compactToCard: 1.45,
-  cardToCompact: 1.15,
-  wideCardToDot: 0.62,
-  wideDotToCard: 0.82,
-} as const;
 
 export type TopologyViewProps = {
   events: WorkflowEvent[];
@@ -147,10 +140,9 @@ export function TopologyView(props: TopologyViewProps) {
   const [containerW, setContainerW] = React.useState(0);
   const sizeDense = containerW === 0 || containerW < 560;
   const compact = zoomMode ? zoomMode === "dot" : sizeDense;
-  const orientation: TopoOrientation =
-    containerW >= 560 && canvasH > 0 && containerW >= canvasH * 1.1
-      ? "horizontal-flow"
-      : "vertical-flow";
+  const orientation: TopoOrientation = isWideTopology(containerW, canvasH, 560)
+    ? "horizontal-flow"
+    : "vertical-flow";
 
   // P10：levels prop 限制本上下文允许层级（按钮只渲染允许项）；缺省 = 全三级。
   const levelDefs: LevelDef[] = React.useMemo(() => {
@@ -236,15 +228,12 @@ export function TopologyView(props: TopologyViewProps) {
   }, [effLevel, project?.runId]);
   React.useEffect(() => {
     if (containerW <= 0) return;
-    const z = viewport.zoom;
-    if (!Number.isFinite(z) || z <= 0) return;
-    if (compact) {
-      if (z >= (sizeDense ? DETAIL_ZOOM.compactToCard : DETAIL_ZOOM.wideDotToCard)) {
-        setZoomMode("card");
-      }
-    } else if (z <= (sizeDense ? DETAIL_ZOOM.cardToCompact : DETAIL_ZOOM.wideCardToDot)) {
-      setZoomMode("dot");
-    }
+    const next = nextTopologyDetailMode(
+      compact ? "dot" : "card",
+      viewport.zoom,
+      sizeDense,
+    );
+    if (next) setZoomMode(next);
   }, [compact, containerW, sizeDense, viewport.zoom]);
   const fitIdentity = React.useMemo(() => {
     if (effLevel === "project" && project) {

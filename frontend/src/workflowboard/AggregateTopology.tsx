@@ -18,6 +18,7 @@ import { routeTopoEdge, type RouteNode } from "./topologyRouting";
 import { TopologyFlow, TOPOLOGY_FLOW_STYLE } from "./TopologyFlow";
 import { TopologyPopover } from "./TopologyPopover";
 import { TopologyEdgePath } from "./TopologyEdge";
+import { isWideTopology } from "./topologyViewport";
 export type { AggKind, AggNode };
 export { layoutAggTree };
 
@@ -413,7 +414,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     return set;
   }, [nodes, expanded, compactCards]);
   const vertical = canvasBox
-    ? canvasBox.w < 720 || canvasBox.w / Math.max(1, canvasBox.h) < 1.1
+    ? !isWideTopology(canvasBox.w, canvasBox.h, 720)
     : window.innerWidth < 900 || window.innerHeight > window.innerWidth * 1.05;
   const fitAxis: GraphFitAxis = vertical ? "width" : "height";
   const minWrapWidth = compactCards ? CARD_W_COMPACT.workflow * 2 + 12 : 0;

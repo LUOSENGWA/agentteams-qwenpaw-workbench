@@ -1,3 +1,9 @@
+## 0.5.2-beta9.502（2026-12-20）：更明显的毛玻璃 + 共享视口策略
+
+- 节点弹窗 glass 加强：渐变 surface 78%→62%、backdrop-filter blur(24px) saturate(1.55)、1px 高光边框与内高光/阴影。
+- 方向/缩放 detail 阈值提炼为 `topologyViewport.ts` 纯函数；Aggregate/TopologyView 共用方向判定（Aggregate 保留 720 最小宽）并新增单测。
+- 不改数据/路由语义。
+
 ## 0.5.2-beta9.501（2026-12-20）：stale edge hover 守卫
 
 - zoom 切模式使 executor 边消失时，旧 hover id 不再压暗全部边。

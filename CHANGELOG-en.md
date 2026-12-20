@@ -1,3 +1,9 @@
+## 0.5.2-beta9.502 (2026-12-20): stronger glass + shared viewport policy
+
+- Node popover glass: surface gradient 78%→62%, backdrop-filter blur(24px) saturate(1.55), 1px highlight border and inset/shadow.
+- Direction/detail thresholds move to shared `topologyViewport.ts` pure functions; Aggregate/TopologyView share orientation logic (Aggregate keeps min width 720) with new unit tests.
+- No data/routing semantics change.
+
 ## 0.5.2-beta9.501 (2026-12-20): stale edge-hover guard
 
 - A zoom-driven mode switch that removes executor edges no longer leaves a stale hover id dimming every remaining edge.
