@@ -266,6 +266,26 @@ describe("P3 layoutGraph 朝向（D+ 派生面）", () => {
     expect(l2.nodes).toEqual([]);
   });
 
+  it("barycenter ordering removes a crossed pair within a layer", () => {
+    const graph: TopoGraph = {
+      level: "project",
+      nodes: [
+        { id: "a", kind: "project", label: "A", status: "running" },
+        { id: "b", kind: "project", label: "B", status: "running" },
+        { id: "c", kind: "task", label: "C", status: "running" },
+        { id: "d", kind: "task", label: "D", status: "running" },
+      ],
+      // Deliberately crossed: a→d and b→c, while layer order is a,b / c,d.
+      edges: [
+        { id: "ad", from: "a", to: "d", kind: "depends" },
+        { id: "bc", from: "b", to: "c", kind: "depends" },
+      ],
+    };
+    const l = layoutGraph(graph, TM);
+    const layer1 = l.nodes.filter((n) => n.layer === 1).map((n) => n.id);
+    expect(layer1).toEqual(["d", "c"]);
+  });
+
   it("longest-path 分层：直接边不会掩盖更深的依赖路径", () => {
     const graph: TopoGraph = {
       level: "project",

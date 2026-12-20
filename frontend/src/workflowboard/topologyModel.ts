@@ -267,7 +267,7 @@ export function buildProjectGraph(
       taskId: tk.task_id,
       projectId: ev.runId,
       assignedTo: tk.assigned_to || undefined,
-      // beta9.48 T3：执行高亮 + 卡住标记（纯数据面，渲染在 TopologyView）。
+      // beta9.48 T3：执行高亮 + 卡住标记（纯数据面；项目页现由 AggregateTopology 隐藏项目根渲染）。
       active: classifyStatus(tk.status) === "running",
       stuck: isStuckTask(tk),
       // beta9.49（指令②房间归属上图面）：任务房归属（mergeServiceTaskRows
@@ -377,6 +377,68 @@ export function layoutGraph(
     layers.get(d)!.push(n);
   });
   const depths = [...layers.keys()].sort((a, b) => a - b);
+
+  // Sugiyama-style crossing reduction: alternate barycenter sweeps over the
+  // layered DAG. The input order comes from the API and often interleaves
+  // independent subtrees; without this, a 2-column narrow layout produces a
+  // visible web of crossing dependency edges. Node positions within a layer
+  // are all that change, so existing layer assignment/focus semantics hold.
+  const incoming = new Map<string, string[]>();
+  const outgoing = new Map<string, string[]>();
+  graph.edges.forEach((e) => {
+    if (!byId.has(e.from) || !byId.has(e.to)) return;
+    if (!outgoing.has(e.from)) outgoing.set(e.from, []);
+    if (!incoming.has(e.to)) incoming.set(e.to, []);
+    outgoing.get(e.from)!.push(e.to);
+    incoming.get(e.to)!.push(e.from);
+  });
+  const originalIndex = new Map(graph.nodes.map((n, i) => [n.id, i]));
+  const orderInLayer = new Map<string, number>();
+  const refreshOrder = () => {
+    for (const d of depths) {
+      (layers.get(d) || []).forEach((n, i) => orderInLayer.set(n.id, i));
+    }
+  };
+  const normalizedOrder = (id: string, rowLength: number) => {
+    const oi = orderInLayer.get(id) ?? 0;
+    return rowLength <= 1 ? 0 : oi / (rowLength - 1);
+  };
+  const neighborBarycenter = (
+    node: TopoNode,
+    neighbors: Map<string, string[]>,
+  ): number | null => {
+    const ids = neighbors.get(node.id) || [];
+    if (!ids.length) return null;
+    let total = 0;
+    for (const id of ids) {
+      const target = byId.get(id);
+      if (!target) continue;
+      const ld = layer.get(id) ?? 0;
+      total += normalizedOrder(id, (layers.get(ld) || []).length);
+    }
+    return total / ids.length;
+  };
+  refreshOrder();
+  for (let pass = 0; pass < 4; pass += 1) {
+    const down = pass % 2 === 0;
+    const order = down ? depths.slice(1) : depths.slice(0, -1).reverse();
+    for (const d of order) {
+      const row = layers.get(d) || [];
+      if (row.length < 2) continue;
+      const sorted = [...row].sort((a, b) => {
+        const ba = neighborBarycenter(a, down ? incoming : outgoing);
+        const bb = neighborBarycenter(b, down ? incoming : outgoing);
+        // Nodes without neighbours keep their relative order by falling back
+        // to their current layer index.
+        const va = ba ?? normalizedOrder(a.id, row.length);
+        const vb = bb ?? normalizedOrder(b.id, row.length);
+        if (va !== vb) return va - vb;
+        return (originalIndex.get(a.id) ?? 0) - (originalIndex.get(b.id) ?? 0);
+      });
+      layers.set(d, sorted);
+      refreshOrder();
+    }
+  }
   // 主轴 = 层轴（horizontal-flow → x / vertical-flow → y）；副轴 = 层内轴
   // （horizontal-flow → y / vertical-flow → x）。未指定 maxCross 时保留
   // 旧的单行/单列层布局；指定后同层节点按副轴可用尺寸换行（vertical-flow

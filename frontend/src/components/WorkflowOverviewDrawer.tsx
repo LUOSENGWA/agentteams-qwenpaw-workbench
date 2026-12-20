@@ -1,9 +1,9 @@
 // 首页工作流总图面（beta9.41 P11，TOPO-Q5 裁定 = 全高 Drawer，非首页 tab 独占页）。
 //
-// 内容 = TopologyView portfolio 级（三级全开——总图面是反向导航发起处：
+// 内容 = AggregateTopology portfolio 级（三级全开——总图面是反向导航发起处：
 // 点项目节点 = 跳项目页；点任务节点 = 巡检 Drawer；P10 约束只作用于项目页
 // B 面，本面不受 levels 限制）。数据 = 全局快照 workflowEvents（零额外
-// 请求）；空快照 = TopologyView 自带诚实空态。大窗口契约 = P7 同款
+// 请求）；空快照 = AggregateTopology 自带诚实空态。大窗口契约 = P7 同款
 // min(960px, 68vw) 全高 Drawer。
 import type { WorkflowEvent } from "../api";
 import { useThemeColors } from "../theme";

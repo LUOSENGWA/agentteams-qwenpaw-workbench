@@ -16,6 +16,11 @@ export function TopologyEdgePath(props: {
   haloColor?: string;
   haloOpacity?: number;
   edgeId?: string;
+  /** World-to-screen scale of the enclosing viewport. Stroke widths in the
+   * project/aggregate canvases are specified in screen pixels and divided by
+   * this value so zooming cards does not turn edges into ribbons and the
+   * hover hit strip stays ~14px at every zoom. */
+  zoom?: number;
   onPointerEnter?: (pointerType: string) => void;
   onPointerLeave?: () => void;
   children?: ReactNS.ReactNode;
@@ -30,10 +35,12 @@ export function TopologyEdgePath(props: {
     haloColor,
     haloOpacity = Math.min(1, opacity + 0.25),
     edgeId,
+    zoom = 1,
     onPointerEnter,
     onPointerLeave,
     children,
   } = props;
+  const scale = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
   return (
     <g
       data-edge-id={edgeId}
@@ -46,7 +53,7 @@ export function TopologyEdgePath(props: {
           d={d}
           fill="none"
           stroke={haloColor}
-          strokeWidth={width + 2.8}
+          strokeWidth={width + 2.8 / scale}
           strokeLinecap="round"
           strokeDasharray={dash && dash !== "0" ? dash : undefined}
           opacity={haloOpacity}
@@ -69,7 +76,7 @@ export function TopologyEdgePath(props: {
         d={d}
         fill="none"
         stroke="transparent"
-        strokeWidth={Math.max(14, width + 10)}
+        strokeWidth={Math.max(14, width * scale + 10) / scale}
         strokeLinecap="round"
         pointerEvents="stroke"
         style={{ cursor: "pointer" }}

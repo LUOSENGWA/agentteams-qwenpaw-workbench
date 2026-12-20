@@ -19,6 +19,7 @@ export function TopologyCanvasSurface(props: {
   panning: boolean;
   viewportBind: ReactNS.HTMLAttributes<HTMLDivElement>;
   onClick?: (event: ReactNS.MouseEvent<HTMLDivElement>) => void;
+  onPointerLeave?: () => void;
   dataDetail?: "dot" | "card";
   dataOrientation?: string;
   children?: ReactNS.ReactNode;
@@ -33,6 +34,7 @@ export function TopologyCanvasSurface(props: {
     panning,
     viewportBind,
     onClick,
+    onPointerLeave,
     dataDetail,
     dataOrientation,
     children,
@@ -48,6 +50,10 @@ export function TopologyCanvasSurface(props: {
       tabIndex={0}
       {...viewportBind}
       onClick={onClick}
+      onPointerLeave={(ev) => {
+        viewportBind.onPointerLeave?.(ev);
+        onPointerLeave?.();
+      }}
       style={{
         position: "relative",
         height,

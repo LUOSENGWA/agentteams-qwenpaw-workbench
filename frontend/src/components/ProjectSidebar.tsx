@@ -2,9 +2,8 @@
 // col1 = 项目列表（搜索 + 时间|名称|自定义排序 + 项目行 + 子任务展开）；
 //   beta9.43 P8 = 团队 scope Select（「群」级作用域，"" = 全部团队）——选中时
 //   col1 过滤到该团队项目（WorkbenchPage B 面未选项目态渲染该团队「项目群」图）；
-//   beta9.43 P12 =「列表/图」形态 Segmented（与产物面板 树/图形 同构）：「图」形态
-//   = 左栏内 portfolio/group 级缩略 TopologyView，点节点 = 同一 selectedProjectId 选择器。
-//   排序/搜索/自定义排序状态跨形态保留（状态在组件级，形态只换内容区）。
+//   左栏只承担项目列表（搜索/排序/分组/拖拽）；拓扑 DAG 留在右栏与 Expand，
+//   不再提供列表/图形态切换或全屏关系图。
 // col2 = 选中项目的群/会话列表（ProjectRoomsColumn，权威 /rooms 端点数据；
 //   未选中项目时 = 团队级房间列表（TeamRoomsPanel）——beta9.28 起不再摊开
 //   全量会话列表：只展示能归属到团队/项目的房间，来源未知房间过滤不渲染）；
@@ -35,7 +34,6 @@ import { TASK_STATUS_LABEL } from "../kanban/types";
 import { useThemeColors } from "../theme";
 import { MessageIcon, RobotIcon, SearchIcon } from "./icons";
 import { ProjectRoomsColumn } from "./ProjectRoomsColumn";
-import { TopologyView } from "../workflowboard/TopologyView";
 import {
   assignProjectGroup,
   createProjectGroup,
@@ -145,11 +143,6 @@ export function ProjectSidebar({
   managers,
   onDm,
 }: ProjectSidebarProps) {
-  // beta9.43 P12：形态 = 列表（现状）| 图（portfolio/group 缩略 TopologyView）。
-  // 会话级 UI 偏好（不持久化；排序/搜索/自定义顺序状态与本开关同在组件级，
-  // 切形态不丢状态）。
-  const [viewForm, setViewForm] = React.useState<"list" | "graph">("list");
-  const [graphOpen, setGraphOpen] = React.useState(false);
   const t = useThemeColors();
   const tr = useT();
   // The registry is authoritative for "which projects exist"; the workflow
@@ -187,6 +180,7 @@ export function ProjectSidebar({
   //（同页写盘事件 + 跨标签页 storage 事件驱动刷新）。
   const { sort, customOrder, groupOrders } = useProjectSortSettings();
   const [dragId, setDragId] = React.useState<string | null>(null);
+  const [dragOverId, setDragOverId] = React.useState<string | null>(null);
   const dragIdRef = React.useRef<string | null>(null);
 
   // 窗口宽追踪（rAF 合并，同 ProjectWorkspace 模式）→ 窄屏自动切换。
@@ -229,7 +223,7 @@ export function ProjectSidebar({
   // Very narrow project columns can't fit count + List/Graph + a text button.
   // Keep the primary structure (title, view switch, filter icon) visible.
   const compactTitle = compactToolbar && col1W > 0 && col1W < 250;
-  const iconOnlyFilter = compactToolbar && col1W > 0 && col1W < 320;
+  const iconOnlyFilter = compactToolbar && col1W > 0 && col1W < 120;
 
   // beta9.43 P8：团队列表 = 项目流去重 team_id（展示原样 = 与拓扑图团队节点
   // teamLabel 同口径）。"" = 未 scope（全部团队）。
@@ -396,18 +390,6 @@ export function ProjectSidebar({
             ({visible.length})
           </span>
         )}
-        {/* beta9.43 P12：形态切换（与产物面板 树/图形 Segmented 同构）。
-            「图」形态下排序无意义 = 不渲染排序段。 */}
-        <antd.Segmented
-          size="small"
-          aria-label={tr("项目视图")}
-          value={viewForm}
-          onChange={(v: string | number) => setViewForm(v === "graph" ? "graph" : "list")}
-          options={[
-            { label: tr("列表"), value: "list" },
-            { label: tr("图"), value: "graph" },
-          ]}
-        />
         <div style={{ flex: 1 }} />
         {!compactToolbar && teamOptions.length > 1 ? (
           // beta9.43 P8：团队 scope（"" = 全部团队）——≥2 团队才渲染（单团队无选择意义）。
@@ -425,6 +407,27 @@ export function ProjectSidebar({
               })),
             ]}
           />
+        ) : null}
+        {compactToolbar ? (
+          <antd.Dropdown
+            trigger={["click"]}
+            menu={{
+              selectedKeys: [sort],
+              items: [
+                { key: "recent", label: tr("最近"), onClick: () => writeProjectSort("recent") },
+                { key: "name", label: tr("名称"), onClick: () => writeProjectSort("name") },
+                { key: "custom", label: tr("自定义"), onClick: () => writeProjectSort("custom") },
+              ],
+            }}
+          >
+            <antd.Button
+              size="small"
+              aria-label={tr("项目排序")}
+              style={{ padding: "0 6px", flexShrink: 0 }}
+            >
+              {sort === "recent" ? tr("最近") : sort === "name" ? tr("名称") : tr("自定义")}
+            </antd.Button>
+          </antd.Dropdown>
         ) : null}
         {compactToolbar ? (
           <antd.Dropdown
@@ -451,31 +454,27 @@ export function ProjectSidebar({
                       },
                     ]
                   : []),
-                ...(viewForm === "list"
-                  ? [
-                      {
-                        key: "sort",
-                        label: tr("项目排序"),
-                        children: [
-                          {
-                            key: "sort:recent",
-                            label: (sort === "recent" ? "✓ " : "") + tr("时间 ↓"),
-                            onClick: () => writeProjectSort("recent"),
-                          },
-                          {
-                            key: "sort:name",
-                            label: (sort === "name" ? "✓ " : "") + tr("名称 A-Z"),
-                            onClick: () => writeProjectSort("name"),
-                          },
-                          {
-                            key: "sort:custom",
-                            label: (sort === "custom" ? "✓ " : "") + tr("自定义"),
-                            onClick: () => writeProjectSort("custom"),
-                          },
-                        ],
-                      },
-                    ]
-                  : []),
+                {
+                  key: "sort",
+                  label: tr("项目排序"),
+                  children: [
+                    {
+                      key: "sort:recent",
+                      label: (sort === "recent" ? "✓ " : "") + tr("时间 ↓"),
+                      onClick: () => writeProjectSort("recent"),
+                    },
+                    {
+                      key: "sort:name",
+                      label: (sort === "name" ? "✓ " : "") + tr("名称 A-Z"),
+                      onClick: () => writeProjectSort("name"),
+                    },
+                    {
+                      key: "sort:custom",
+                      label: (sort === "custom" ? "✓ " : "") + tr("自定义"),
+                      onClick: () => writeProjectSort("custom"),
+                    },
+                  ],
+                },
                 {
                   key: "archive",
                   label: tr("项目归档状态"),
@@ -543,7 +542,20 @@ export function ProjectSidebar({
             </antd.Button>
           </antd.Dropdown>
         ) : null}
-        {!compactToolbar && viewForm === "list" ? (
+        {/* 分组入口常显：图形态移除后左栏只做导航，但分组/拖拽是主交互，
+            不能藏进仅有图标的筛选菜单。 */}
+        {compactToolbar ? (
+          <antd.Button
+            size="small"
+            aria-label={tr("新建分组")}
+            title={tr("新建分组")}
+            onClick={() => setNewGroupName("")}
+            style={{ padding: "0 6px" }}
+          >
+            +
+          </antd.Button>
+        ) : null}
+        {!compactToolbar ? (
           <div data-testid="project-sort-control">
             <antd.Segmented
               size="small"
@@ -633,66 +645,6 @@ export function ProjectSidebar({
           </antd.Dropdown>
         ) : null}
       </div>
-      {viewForm === "graph" ? (
-        // beta9.43 P12：图形态 = 左栏内 portfolio/group 级缩略 TopologyView
-        // （点节点 = 同一 selectedProjectId 选择器）；团队 scope = 该团队子图
-        // （group 级，levels=["group"]），无 scope = portfolio 级全量。
-        <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "2px 6px 8px" }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              padding: "2px 2px 4px",
-            }}
-          >
-            <span style={{ fontSize: 11, color: t.textSecondary }}>
-              {tr("项目关系图")}
-            </span>
-            <span style={{ flex: 1 }} />
-            <antd.Button
-              size="small"
-              onClick={() => setGraphOpen(true)}
-              title={tr("全屏项目关系图")}
-            >
-              {tr("全屏")}
-            </antd.Button>
-          </div>
-          {graphOpen ? null : (
-            <TopologyView
-              events={scopedProjects}
-              initialLevel={effTeamId ? "group" : "portfolio"}
-              levels={effTeamId ? ["group"] : ["portfolio", "group"]}
-              scope={effTeamId ? "team" : "all"}
-              t={t}
-              tr={tr}
-              onSelectProject={(rid) => onSelectProject(rid)}
-            />
-          )}
-          {graphOpen ? (
-            <antd.Drawer
-              open
-              onClose={() => setGraphOpen(false)}
-              placement="right"
-              width="92vw"
-              title={tr("项目关系图")}
-            >
-              <TopologyView
-                events={scopedProjects}
-                initialLevel={effTeamId ? "group" : "portfolio"}
-                levels={effTeamId ? ["group"] : ["portfolio", "group"]}
-                scope={effTeamId ? "team" : "all"}
-                t={t}
-                tr={tr}
-                onSelectProject={(rid) => {
-                  onSelectProject(rid);
-                  setGraphOpen(false);
-                }}
-              />
-            </antd.Drawer>
-          ) : null}
-        </div>
-      ) : (
         <>
           <div style={{ padding: "4px 10px", flexShrink: 0 }}>
         <antd.Input
@@ -712,7 +664,9 @@ export function ProjectSidebar({
             <antd.Spin size="small" />
           ) : (
             <antd.Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {tr("暂无项目——项目经 projectflow 登记后显示")}
+              {query.trim()
+                ? tr("没有匹配的项目")
+                : tr("暂无项目——项目经 projectflow 登记后显示")}
             </antd.Typography.Text>
           )}
         </div>
@@ -782,6 +736,7 @@ export function ProjectSidebar({
                   }}
                   onDrop={(e) => {
                     e.preventDefault();
+                    setDragOverId(null);
                     const dragged = dragIdRef.current || e.dataTransfer.getData("text/plain");
                     if (!dragged) return;
                     assignProjectGroup(
@@ -827,14 +782,25 @@ export function ProjectSidebar({
                     selected ? onClearSelection() : onSelectProject(ev.runId)
                   }
                   onKeyDown={activateOnKey}
-                  draggable={sort === "custom" || groupHeaderMode}
+                  draggable
                   onDragStart={(e) => {
+                    // Dragging is the user's reorder gesture: implicit custom
+                    // sort is friendlier than a disabled drag that depends on
+                    // finding a hidden sort option first. Preserve the current
+                    // visual order as the seed.
+                    if (sort !== "custom") {
+                      if (customOrder.length === 0) {
+                        writeCustomOrder(visible.map((p) => p.runId));
+                      }
+                      writeProjectSort("custom");
+                    }
                     dragIdRef.current = ev.runId;
                     setDragId(ev.runId);
                     e.dataTransfer.effectAllowed = "move";
                     e.dataTransfer.setData("text/plain", ev.runId);
                   }}
                   onDragOver={(e) => {
+                    setDragOverId(ev.runId);
                     // 组内排序（）：同组悬停他行 = 拖动行移到该行
                     // 之前（实时预览，只写本组桶）；跨组悬停不重排（drop 时
                     // 分配 + 插入目标组），其他组顺序零变化。
@@ -892,6 +858,7 @@ export function ProjectSidebar({
                   onDragEnd={() => {
                     dragIdRef.current = null;
                     setDragId(null);
+                    setDragOverId(null);
                   }}
                   style={{
                     display: "flex",
@@ -904,6 +871,10 @@ export function ProjectSidebar({
                     border: selected
                       ? `1px solid ${t.border}`
                       : "1px solid transparent",
+                    boxShadow:
+                      dragOverId === ev.runId && dragId !== ev.runId
+                        ? "inset 0 2px 0 var(--app-accent, #FF7F16)"
+                        : undefined,
                     opacity: dragId === ev.runId ? 0.5 : 1,
                   }}
                 >
@@ -1020,6 +991,21 @@ export function ProjectSidebar({
                       </antd.Tag>
                     </div>
                   </div>
+                  <span
+                    aria-hidden="true"
+                    title={tr("拖动排序")}
+                    style={{
+                      color: t.textSecondary,
+                      cursor: "grab",
+                      flexShrink: 0,
+                      fontSize: 11,
+                      lineHeight: "18px",
+                      opacity: 0.65,
+                      userSelect: "none",
+                    }}
+                  >
+                    ⠿
+                  </span>
                   <antd.Dropdown
                     trigger={["click"]}
                     menu={{
@@ -1173,7 +1159,6 @@ export function ProjectSidebar({
         </div>
       )}
         </>
-      )}
     </div>
   );
 

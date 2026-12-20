@@ -1,5 +1,4 @@
-// Shared zoom/fit/reset controls for AggregateTopology and TopologyView.
-// Graph models stay separate; only the user-visible viewport controls are shared.
+// Shared zoom/fit/reset controls for the aggregate topology canvas.
 import type { ThemeColors } from "../theme";
 
 const host = window.QwenPaw.host;

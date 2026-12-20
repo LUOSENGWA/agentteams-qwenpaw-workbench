@@ -1,5 +1,5 @@
-// 聚合拓扑（beta9.128：首页工作流页与项目页工作流共用同一实现，替换
-// HomeTopology + TopologyView 两套独立代码）：单一层级 = 项目 → 子项目/任务组
+// 聚合拓扑（beta9.128：首页工作流页与团队 scope 工作流共用这一实现）：
+// 单一层级 = 项目 → 子项目/任务组
 // → 群（房间）→ 工作流（任务）。默认展示 3 层；单击节点=选中+展开后续拓扑+
 // 画布内浮层详情，再点取消；项目按 projectOrg 分组同步；连线=避障圆角+状态色+流光。
 import type * as ReactNS from "react";
@@ -39,6 +39,8 @@ export type AggregateTopologyProps = {
   onSelectTask?: (taskId: string) => void;
   /** 项目页作用域：不需要「群」层，任务组下直接挂工作流（隐藏房间节点）。 */
   hideRooms?: boolean;
+  /** 项目页右栏：项目名已在面板头，图里不再重复项目根节点；顶层是任务组。 */
+  hideProject?: boolean;
   /** Project page / home share one persisted order; ids rank the project rows. */
   projectOrder?: string[];
 };
@@ -135,6 +137,7 @@ export function buildAggTree(
   projectGroupOf?: (pid: string) => string,
   hideRooms = false,
   projectOrder: string[] = [],
+  hideProject = false,
 ): Map<string, AggNode> {
   const nodes = new Map<string, AggNode>();
   const groupRank = new Map<string, number>();
@@ -162,16 +165,18 @@ export function buildAggTree(
   });
   ordered.forEach((ev) => {
     const projId = "p:" + ev.runId;
-    nodes.set(projId, {
-      id: projId,
-      kind: "project",
-      label: ev.title || ev.runId,
-      sub: ev.runId,
-      status: ev.status || "active",
-      children: [],
-      projectId: ev.runId,
-      teamId: ev.team_id,
-    });
+    if (!hideProject) {
+      nodes.set(projId, {
+        id: projId,
+        kind: "project",
+        label: ev.title || ev.runId,
+        sub: ev.runId,
+        status: ev.status || "active",
+        children: [],
+        projectId: ev.runId,
+        teamId: ev.team_id,
+      });
+    }
     const tasks = tasksForEvent(ev);
     const mains = tasks.filter((tk) => {
       const mid = (tk as { main_task_id?: string }).main_task_id || "";
@@ -201,11 +206,11 @@ export function buildAggTree(
         label: g.title,
         sub: g.key,
         status: g.list[0]?.status || "planned",
-        parent: projId,
+        parent: hideProject ? undefined : projId,
         children: [],
         projectId: ev.runId,
       });
-      nodes.get(projId)!.children.push(subId);
+      if (!hideProject) nodes.get(projId)!.children.push(subId);
       const addWorkflow = (parentId: string, tk: (typeof tasks)[number]) => {
         const wfId = "w:" + ev.runId + ":" + tk.task_id;
         nodes.set(wfId, {
@@ -267,10 +272,10 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     onOpenRoom,
     onSelectTask,
   } = props;
-  const { hideRooms, projectOrder } = props;
+  const { hideRooms, hideProject, projectOrder } = props;
   const nodes = React.useMemo(
-    () => buildAggTree(events, orgGroups, projectGroupOf, hideRooms, projectOrder),
-    [events, orgGroups, projectGroupOf, hideRooms, projectOrder],
+    () => buildAggTree(events, orgGroups, projectGroupOf, hideRooms, projectOrder, hideProject),
+    [events, orgGroups, projectGroupOf, hideRooms, projectOrder, hideProject],
   );
   const [expanded, setExpanded] = React.useState<Set<string>>(() => new Set());
   const {
@@ -717,7 +722,9 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     ? layoutAggGroupLabels(nodes, visible, layout.pos, projectGroupOf, orgGroups, tr("未分组"))
     : [];
   const compactChrome = !canvasBox || canvasBox.w < 620;
-  const instruction = tr("项目 → 任务组 → 群 → 工作流；单击选中看信息，双击项目进项目页、其他节点看详情；▸ 展开子拓扑");
+  const instruction = hideProject
+    ? tr("任务组 → 工作流；单击选中看信息，双击节点看详情；▸ 展开子拓扑")
+    : tr("项目 → 任务组 → 群 → 工作流；单击选中看信息，双击项目进项目页、其他节点看详情；▸ 展开子拓扑");
   const wheelHelp = tr(
     wheelMode === "zoom"
       ? "滚轮缩放（光标锚定）；Shift+滚轮或横向触控板平移；Ctrl/⌘ + 滚轮与捏合缩放；拖动空白处平移；触屏单指平移、双指捏合；键盘 +/-、方向键、F 适应、0 100%"
@@ -893,6 +900,10 @@ export function AggregateTopology(props: AggregateTopologyProps) {
         panning={viewport.panning}
         viewportBind={viewport.bind}
         onClick={onCanvasClick}
+        onPointerLeave={() => {
+          setHoverId(null);
+          setHoverEdgeId(null);
+        }}
       >
         <div
           style={{
@@ -919,16 +930,17 @@ export function AggregateTopology(props: AggregateTopologyProps) {
                   edgeId={edgeKey}
                   d={d}
                   stroke={t.textSecondary}
-                  width={edgeHovered ? 2.2 : running ? 1.6 : 1.15}
+                  width={(edgeHovered ? 2.2 : running ? 1.6 : 1.15) / Math.max(viewport.zoom, 0.01)}
                   opacity={edgeHovered ? 1 : dimmed ? 0.18 : running ? 0.78 : 0.55}
                   haloColor={dimmed || !running ? undefined : t.cardBg}
+                  zoom={viewport.zoom}
                   onPointerEnter={(pt) => {
                     if (pt !== "touch") setHoverEdgeId(edgeKey);
                   }}
                   onPointerLeave={() => setHoverEdgeId((v) => (v === edgeKey ? null : v))}
                 >
                   {running && !dimmed ? (
-                    <TopologyFlow d={d} color={color} reduceMotion={reduceMotion} />
+                    <TopologyFlow d={d} color={color} zoom={viewport.zoom} reduceMotion={reduceMotion} />
                   ) : null}
                 </TopologyEdgePath>
               );

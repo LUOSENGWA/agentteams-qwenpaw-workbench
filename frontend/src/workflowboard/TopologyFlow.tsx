@@ -5,11 +5,9 @@ const React: typeof ReactNS = host.React;
 
 export const TOPOLOGY_FLOW_STYLE =
   "@keyframes topo-edge-flow { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -100; } }" +
-  // One glint instead of a dense dashed stream. Paused while the pointer is
-  // outside the canvas so an idle topology does not repaint every frame.
-  ".topo-edge-flow { animation: topo-edge-flow 2.4s linear infinite; animation-play-state: paused; }" +
-  ".topo-canvas:hover .topo-edge-flow, .topo-canvas:focus-within .topo-edge-flow, .agg-canvas:hover .topo-edge-flow, .agg-canvas:focus-within .topo-edge-flow { animation-play-state: running; }" +
-  "@media (hover: none) { .topo-edge-flow { animation-play-state: running; } }" +
+  // Multiple long dashes moving continuously; no hover/visibility gate, because
+  // the flow is the activity cue users asked not to wait for.
+  ".topo-edge-flow { animation: topo-edge-flow 1.6s linear infinite; }" +
   "html[data-wb-fx=\"off\"] .topo-edge-flow { animation: none; }" +
   "@media (prefers-reduced-motion: reduce) { .topo-edge-flow { animation: none; stroke-dasharray: none; } }";
 
@@ -17,16 +15,18 @@ function TopologyFlowImpl(props: {
   d: string;
   color: string;
   hot?: boolean;
+  zoom?: number;
   reduceMotion?: boolean;
 }) {
-  const { d, color, hot = false, reduceMotion = false } = props;
+  const { d, color, hot = false, zoom = 1, reduceMotion = false } = props;
+  const scale = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
   return (
     <g>
       <path
         d={d}
         fill="none"
         stroke={color}
-        strokeWidth={hot ? 9 : 8}
+        strokeWidth={(hot ? 5 : 4.5) / scale}
         strokeLinecap="round"
         opacity={0.12}
       />
@@ -34,9 +34,9 @@ function TopologyFlowImpl(props: {
         d={d}
         fill="none"
         stroke={color}
-        strokeWidth={hot ? 2.8 : 2.4}
+        strokeWidth={(hot ? 2.8 : 2.4) / scale}
         strokeLinecap="round"
-        strokeDasharray="10 90"
+        strokeDasharray="4 6"
         pathLength={100}
         className={reduceMotion ? undefined : "topo-edge-flow"}
         opacity={0.95}

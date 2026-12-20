@@ -556,6 +556,10 @@ export const workflowDict: Record<string, { en: string }> = {
   "节点左条 = 状态": { en: "Node left bar = status" },
   "项目总图": { en: "Portfolio" },
   "子项目图": { en: "Project graph" },
+  "任务组 → 工作流；单击选中看信息，双击节点看详情；▸ 展开子拓扑": { en: "Task groups → workflows; click to select and inspect, double-click for details; ▸ expands the subgraph" },
+  "最近": { en: "Recent" },
+  "拖动排序": { en: "Drag to reorder" },
+  "没有匹配的项目": { en: "No matching projects" },
   "任务 DAG": { en: "Task DAG" },
   // "项目群" 通用键在 kanban 域已有定义（跨域唯一）。
   "团队范围（ACL）": { en: "Team scope (ACL)" },

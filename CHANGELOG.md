@@ -1,3 +1,12 @@
+## 0.5.2-beta9.522（2026-12-20）：项目页复用首页拓扑（去项目根）+ 左栏纯列表 + 流/边修复
+
+- 项目页右栏改回**与首页同一套 `AggregateTopology`**，选中项目传 `hideProject + hideRooms`：顶层直接是任务组卡，点任务组展开任务；项目名只留在面板头，图里不再重复项目根。仍保留同一套缩放/适配/平移、节点 hover、任务巡检与详情；Expand 后是同一张图的大窗口，不再有另画的项目 DAG 网格。删除实验性的 `ProjectTaskDag` 模型/组件/测试。房间层沿用项目页既有 `hideRooms` 口径，不额外增加一层。
+- 删除已无消费者的 `TopologyView`、`topologyFocusLayout`、`topologyStatusGlyph` 和 zoom-only 辅助（约 2.4k 行）；9.521 的窄栏焦点卡路径随之退役，不再与首页维护两套项目页图。
+- 左栏只做项目列表：移除 List/Graph 切换、Graph 缩略图与全屏项目关系图；恢复组头、可见排序（Recent/Name/Custom）、Filters、＋新建分组；拖拽常开并在开始拖动时自动切到自定义排序，保留拖拽抓手、落点线、`aria-expanded` 与空搜索文案。
+- 窄栏 compact 根节点间距 12（304px 可放两列任务组卡）；首页/团队/项目三处共用 AggregateTopology 的 flow、zoom、`layoutAggTree`。流光恢复多段连续虚线、取消 hover 暂停；halo/边宽按屏幕恒定，hover/离开立即更新。
+- 参考核对：SC `dashboard-modules` 的 ProjectDagSvg/RepositoryGraph、**Sandglass**（阶段全景：项目作为外框、顶层是阶段卡、展开/折叠与 zoom/fit；项目关系图另做追查）、UI/UX Pro Max 与 Anthropic frontend-design 检查口径。用户明确选择“首页拓扑去掉顶层”，不再采用自绘簇状 DAG。
+- 验证：tsc/build；node 361/361、topology 22/22、default 8/8、a11y 36/36、i18n DICT 4533/缺0/重0；QP002（L1）1440：15 张任务组根卡、无 project 节点、两列，点组后 16 节点，Task inspection 打开详情；Expand 大窗保持同图；QP003（L2）页面 9.522、13 张任务组根卡、无 project 节点；两机 pageerror 0。左栏无 Graph，组头/排序/筛选/新建分组/拖拽可用。证据 `state/r1-2/evidence/workbench-9522-rootless-project-20261220/`。
+
 ## 0.5.2-beta9.521（2026-12-20）：窄栏焦点卡片 + 去全屏抽屉 + 动效性能
 
 - 窄栏缩放恢复语义扩展：`containerW < 560` 且 zoom 过点→卡阈值时，仅焦点节点在原位展开为 160×80 焦点卡片，其他节点保持点阵；不再全量排成一列。焦点卡片中心沿用节点中心缩放焦点，滚轮在 153%→187% 仍锁定同一节点；点击 Expand 后进入全量卡片大窗口。

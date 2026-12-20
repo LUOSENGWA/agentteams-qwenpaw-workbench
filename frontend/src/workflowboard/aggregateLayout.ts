@@ -195,7 +195,7 @@ export function layoutAggTree(
   }
   const pos = new Map<string, Pos>();
   const edges: { from: string; to: string }[] = [];
-  const gap = 28;
+  const gap = compactCards ? 12 : 28;
   let cursorX = 0;
   let cursorY = 0;
   let rowHeight = 0;

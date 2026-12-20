@@ -78,7 +78,7 @@ interface HomePageProps {
   onOpenRoom: (roomId: string) => void;
   onGotoTab: (tabKey: string) => void;
   /** beta9.41 P11（TOPO-Q5 裁定）：首页「工作流」= 工作流总图面（全高
-   * Drawer，portfolio 级 TopologyView）；未传 = 回落旧导航（项目页右栏）。 */
+   * Drawer，portfolio 级 AggregateTopology）；未传 = 回落旧导航（项目页右栏）。 */
   onWorkflowOverview?: () => void;
   /** SGLang 卡「去集群」入口 → 管理页集群管理域（10/29 运维 tab 下线后
    * 深链改走管理页 section 通道；未传时兜底落管理页团队域）。 */
