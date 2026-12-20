@@ -1,3 +1,10 @@
+## 0.5.2-beta9.521 (2026-12-20): narrow-rail focus card + no nested fullscreen + animation cost
+
+- Narrow-rail semantic zoom is restored as focus+context: past the dot→card threshold one focused node expands in place to a 160×80 card while the other nodes remain dots. The card is centred on the same node-centre zoom focus; 153%→187% wheel keeps the same node locked. Clicking Expand still opens the wide card view.
+- Removed the task DAG Full screen button and second Drawer (Expand already opens the wide workflow window), so expanded workflows no longer stack a nested drawer. The left project-list Graph full-screen remains.
+- Animation cost: removed the infinite box-shadow node pulse (static accent halo remains) and reduced edge flow to a single glint that runs only while the canvas is hovered/focused; stops with console_effects=off or reduced motion. Project-page 4s TaskDuration sample: 0.578s → 0.124s (~-79%, including the host RunningGlow animations).
+- a11y: accessible names for the Manage→Worker RuntimeHandoff Select and the workflow-overview status/sort Segmented and group Select; a11y static gate 36/36.
+- Gates: tsc/build, a11y 36/36, node 371/371, topology 21/21, default 8/8, i18n missing 0 duplicates 0; QP002 1440/1024/390 and QP003 1440 pageerror 0; full-screen buttons after Expand = 0; other nodes stay dots while the focus card is open.
 ## 0.5.2-beta9.520 (2026-12-20): no card reflow in the narrow rail + card layout anti-degeneration
 
 - Reproduction: in the 304px rail at 187% all 29 nodes had `x=1083` with `y` running to 1263 — an obvious single column. `layoutGraph` computed card wrapping from container width; 304px fits only one 172px card, so every layer collapsed to one node per row.

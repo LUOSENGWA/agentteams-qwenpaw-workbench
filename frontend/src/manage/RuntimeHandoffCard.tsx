@@ -272,6 +272,7 @@ export default function RuntimeHandoffCard({
                 <antd.Select
                   size="small"
                   style={{ flex: 1, minWidth: 140 }}
+                  aria-label={tr("选择目标运行时")}
                   value={target || undefined}
                   placeholder={tr("选择目标运行时")}
                   onChange={(v: string) => setTarget(v)}

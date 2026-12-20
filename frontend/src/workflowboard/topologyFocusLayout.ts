@@ -23,6 +23,15 @@ export const TOPOLOGY_CARD_METRICS: LayoutMetrics = {
   gapY: 88,
 };
 
+/** One focused node expands in the narrow rail; 160px stays inside 304px at
+ * the compact-to-card threshold and still fits at the 187% rail zoom. */
+export const TOPOLOGY_FOCUS_CARD_METRICS: LayoutMetrics = {
+  nodeW: 160,
+  nodeH: 80,
+  gapX: 26,
+  gapY: 88,
+};
+
 export function topologyMetrics(compact: boolean): LayoutMetrics {
   return compact ? TOPOLOGY_COMPACT_METRICS : TOPOLOGY_CARD_METRICS;
 }

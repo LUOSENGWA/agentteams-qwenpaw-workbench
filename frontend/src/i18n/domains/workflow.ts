@@ -742,6 +742,7 @@ export const workflowDict: Record<string, { en: string }> = {
   "当前项目：{p}": { en: "Current project: {p}" },
   "从左侧项目树选择项目后显示图形": { en: "Select a project from the left project tree to display the graph" },
   "全部分组": { en: "All groups" },
+  "筛选分组": { en: "Filter by group" },
   "分组管理": { en: "Group management" },
   "暂无分组": { en: "No groups yet" },
   "上移": { en: "Move up" },

@@ -117,6 +117,7 @@ export function WorkflowOverviewDrawer(props: WorkflowOverviewDrawerProps) {
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
             <antd.Segmented
               size="small"
+              aria-label={tr("状态")}
               value={orgTab}
               onChange={(v: string | number) => setOrgTab(v as "active" | "archived")}
               options={[
@@ -127,6 +128,7 @@ export function WorkflowOverviewDrawer(props: WorkflowOverviewDrawerProps) {
             <div data-testid="wf-overview-sort">
               <antd.Segmented
                 size="small"
+                aria-label={tr("排序方式")}
                 value={sort}
                 onChange={(v: string | number) =>
                   writeProjectSort(v as ProjectSort)
@@ -140,6 +142,7 @@ export function WorkflowOverviewDrawer(props: WorkflowOverviewDrawerProps) {
             </div>
             <antd.Select
               size="small"
+              aria-label={tr("筛选分组")}
               value={orgFilter}
               onChange={(v: unknown) => setOrgFilter(String(v))}
               style={{ width: 132 }}

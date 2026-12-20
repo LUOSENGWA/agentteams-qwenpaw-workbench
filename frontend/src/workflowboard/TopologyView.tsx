@@ -19,6 +19,7 @@ import { TopologyZoomBar } from "./TopologyZoomBar";
 import { TopologyCanvasSurface } from "./TopologyCanvasSurface";
 import {
   TOPOLOGY_DOT_VISUAL_SIZE,
+  TOPOLOGY_FOCUS_CARD_METRICS,
   shiftTopologyLayout,
   topologyFocusCenterShift,
   topologyFocusDistances,
@@ -64,12 +65,6 @@ export type TopologyViewProps = {
   /** 项目节点单击是否展开内联拓扑（首页工作流页面 = true；项目页 group 面 = false，
    * 避免“项目群下面再出现工作流 DAG”的双图屎山）。 */
   expandProjects?: boolean;
-  /** 项目页 Task DAG 的全屏入口；缺省不渲染按钮。 */
-  onOpenFullscreen?: () => void;
-  /** 全屏抽屉内用视口高度起步，避免沿用右栏保存的矮画布。 */
-  initialCanvasHeight?: number;
-  /** 全屏面直接以卡片起步，避免首量宽度后 dot→card 切换而 fit 到小图。 */
-  initialDetailMode?: "dot" | "card";
   /** 画布空白点击清除节点选中（项目页同时关闭内联详情）。 */
   onClearSelection?: () => void;
 };
@@ -109,7 +104,7 @@ const MORPH_WAVE_MAX_HOPS = 4;
 const MORPH_DETAIL_EXTRA_MS = 240;
 
 export function TopologyView(props: TopologyViewProps) {
-  const { events, project, scope, t, tr, initialLevel, onSelectProject, onSelectTask, onSelectRoom, levels, expandProjects, onOpenFullscreen, onClearSelection, initialCanvasHeight, initialDetailMode } = props;
+  const { events, project, scope, t, tr, initialLevel, onSelectProject, onSelectTask, onSelectRoom, levels, expandProjects, onClearSelection } = props;
   // 初值取 initialLevel（useState 仅首次渲染读取）；未传 = "portfolio"，行为不变。
   const [level, setLevel] = React.useState<TopoLevel>(initialLevel ?? "portfolio");
   const {
@@ -122,7 +117,8 @@ export function TopologyView(props: TopologyViewProps) {
   const [expandedProjectId, setExpandedProjectId] = React.useState<string | null>(null);
   const [hoverId, setHoverId] = React.useState<string | null>(null);
   const [hoverEdgeId, setHoverEdgeId] = React.useState<string | null>(null);
-  const [zoomMode, setZoomMode] = React.useState<"dot" | "card" | null>(initialDetailMode ?? null);
+  const [zoomMode, setZoomMode] = React.useState<"dot" | "card" | null>(null);
+  const [focusCardId, setFocusCardId] = React.useState<string | null>(null);
   // Executor nodes/edges are detail, not part of the task DAG's default story.
   // Keep task cards' "执行者 · name" line as the compact representation and make
   // the full executor constellation an explicit opt-in.
@@ -141,7 +137,6 @@ export function TopologyView(props: TopologyViewProps) {
   const [wheelMode, setWheelMode] = useTopoWheelMode();
   // beta9.118：画布高度可调（拖底缘；localStorage 记忆）。固定高度后拖宽不再把图压扁。
   const [canvasH, setCanvasH] = React.useState<number>(() => {
-    if (initialCanvasHeight && initialCanvasHeight >= 220) return Math.round(initialCanvasHeight);
     try {
       const saved = Number(window.localStorage.getItem("wb.topoCanvasH") || "");
       if (Number.isFinite(saved) && saved >= 220) return saved;
@@ -175,10 +170,9 @@ export function TopologyView(props: TopologyViewProps) {
   // 方向由画布比例决定；点阵/卡片由尺寸 + zoom 语义决定，两者解耦。
   const [containerW, setContainerW] = React.useState(0);
   const sizeDense = containerW === 0 || containerW < 560;
-  // The 304px rail cannot host a 2D card graph: cards are 172px before zoom,
-  // so even two columns overflow. Keep the dense dot map there and reserve the
-  // card tier for wide canvases/fullscreen. This also prevents the vertical
-  // "one card per row" collapse.
+  // The 304px rail cannot host a full 2D card graph: cards are 172px before
+  // zoom, so even two columns overflow. Narrow canvases keep the dot layout
+  // and use the single focus card below; the all-card tier is for wide views.
   const compact = sizeDense ? true : zoomMode ? zoomMode === "dot" : false;
   const prevCompactRef = React.useRef(compact);
   const orientation: TopoOrientation = isWideTopology(containerW, canvasH, 560)
@@ -263,6 +257,8 @@ export function TopologyView(props: TopologyViewProps) {
   zoomLayoutRef.current = layout;
   const zoomCompactRef = React.useRef(compact);
   zoomCompactRef.current = compact;
+  const focusCardIdRef = React.useRef<string | null>(null);
+  focusCardIdRef.current = focusCardId;
   const zoomFocusLockRef = React.useRef<{
     nodeId: string;
     pointer: { x: number; y: number };
@@ -293,6 +289,31 @@ export function TopologyView(props: TopologyViewProps) {
           };
         }
         zoomFocusLockRef.current = null;
+      }
+      const focusedId = focusCardIdRef.current;
+      if (focusedId) {
+        const focusedNode = nodes.find((n) => n.id === focusedId);
+        if (focusedNode) {
+          const fw = TOPOLOGY_FOCUS_CARD_METRICS.nodeW;
+          const fh = TOPOLOGY_FOCUS_CARD_METRICS.nodeH;
+          const fx = focusedNode.x + (currentMetrics.nodeW - fw) / 2;
+          const fy = focusedNode.y + (currentMetrics.nodeH - fh) / 2;
+          const fwup = (pointer.x - viewportNow.pan.x) / viewportNow.zoom;
+          const fyup = (pointer.y - viewportNow.pan.y) / viewportNow.zoom;
+          const fmargin = 6 / Math.max(viewportNow.zoom, 0.01);
+          if (
+            fwup >= fx - fmargin &&
+            fwup <= fx + fw + fmargin &&
+            fyup >= fy - fmargin &&
+            fyup <= fy + fh + fmargin
+          ) {
+            zoomFocusLockRef.current = { nodeId: focusedId, pointer: { ...pointer }, ts: now };
+            return {
+              x: viewportNow.pan.x + (focusedNode.x + currentMetrics.nodeW / 2) * viewportNow.zoom,
+              y: viewportNow.pan.y + (focusedNode.y + currentMetrics.nodeH / 2) * viewportNow.zoom,
+            };
+          }
+        }
       }
       const world = {
         x: (pointer.x - viewportNow.pan.x) / viewportNow.zoom,
@@ -342,6 +363,7 @@ export function TopologyView(props: TopologyViewProps) {
     setHoverEdgeId(null);
     setLayoutShift({ x: 0, y: 0 });
     setFocusNodeId(null);
+    setFocusCardId(null);
   }, [effLevel, project?.runId]);
   React.useEffect(() => {
     if (!sizeDense) return;
@@ -351,6 +373,84 @@ export function TopologyView(props: TopologyViewProps) {
     setFocusNodeId(null);
     setMorphing(false);
   }, [sizeDense]);
+  // Narrow rail focus+context: never re-layout all nodes into cards. Above the
+  // compact->card threshold one focused node expands in place; the focused
+  // node's centre stays fixed and the other nodes remain dots. This keeps the
+  // useful semantic zoom without the one-card-per-row collapse.
+  React.useEffect(() => {
+    if (containerW <= 0 || !sizeDense) {
+      setFocusCardId(null);
+      return;
+    }
+    const currentMode = focusCardId ? "card" : "dot";
+    const next = nextTopologyDetailMode(currentMode, viewport.zoom, true);
+    if (next === "dot") {
+      setFocusCardId(null);
+      return;
+    }
+    if (!next && !focusCardId) return;
+    const ids = new Set(layout.nodes.map((n) => n.id));
+    let target: string | null =
+      hoverId && ids.has(hoverId) ? hoverId : null;
+    const now = performance.now();
+    const locked = zoomFocusLockRef.current;
+    if (!target && locked && now - locked.ts < 1200 && ids.has(locked.nodeId)) {
+      target = locked.nodeId;
+    }
+    const anchor = viewport.lastZoomAnchorRef.current;
+    if (
+      !target &&
+      anchor &&
+      now - anchor.ts < 900 &&
+      anchor.source !== "center"
+    ) {
+      const ax = (anchor.x - viewport.pan.x) / Math.max(viewport.zoom, 0.01);
+      const ay = (anchor.y - viewport.pan.y) / Math.max(viewport.zoom, 0.01);
+      let best = Infinity;
+      for (const n of layout.nodes) {
+        const d = Math.hypot(
+          n.x + metrics.nodeW / 2 - ax,
+          n.y + metrics.nodeH / 2 - ay,
+        );
+        if (d < best) {
+          best = d;
+          target = n.id;
+        }
+      }
+    }
+    if (!target && selectedId && ids.has(selectedId)) target = selectedId;
+    if (!target) {
+      const cx = (containerW / 2 - viewport.pan.x) / Math.max(viewport.zoom, 0.01);
+      const cy = (canvasH / 2 - viewport.pan.y) / Math.max(viewport.zoom, 0.01);
+      let best = Infinity;
+      for (const n of layout.nodes) {
+        const d = Math.hypot(
+          n.x + metrics.nodeW / 2 - cx,
+          n.y + metrics.nodeH / 2 - cy,
+        );
+        if (d < best) {
+          best = d;
+          target = n.id;
+        }
+      }
+    }
+    if (target !== focusCardId) setFocusCardId(target);
+  }, [
+    containerW,
+    sizeDense,
+    viewport.zoom,
+    viewport.pan.x,
+    viewport.pan.y,
+    viewport.lastZoomAnchorRef,
+    hoverId,
+    selectedId,
+    focusCardId,
+    layout.nodes,
+    metrics.nodeW,
+    metrics.nodeH,
+    canvasH,
+  ]);
+
   React.useEffect(() => {
     if (!morphing) return;
     const id = window.setTimeout(() => setMorphing(false), 760);
@@ -366,8 +466,8 @@ export function TopologyView(props: TopologyViewProps) {
   // focus stays pointer-anchored until the switch, then uses the nearest node
   // centre as the reflow origin.
   React.useEffect(() => {
-    // Narrow canvases intentionally stop at the dot map; card details live in
-    // the full-screen view or the node popover.
+    // Narrow canvases use the focus-card effect; this tier switch only owns
+    // the all-card layouts of wide canvases.
     if (containerW <= 0 || sizeDense) return;
     const next = nextTopologyDetailMode(
       compact ? "dot" : "card",
@@ -848,24 +948,6 @@ export function TopologyView(props: TopologyViewProps) {
           </span>
         </span>
       ) : null}
-      {onOpenFullscreen ? (
-        <button
-          type="button"
-          onClick={onOpenFullscreen}
-          style={{
-            border: "1px solid " + t.border,
-            background: "transparent",
-            borderRadius: 6,
-            cursor: "pointer",
-            fontSize: 11,
-            color: t.textSecondary,
-            padding: "1px 7px",
-            marginLeft: "auto",
-          }}
-        >
-          {tr("全屏")}
-        </button>
-      ) : null}
     </div>
   );
 
@@ -883,10 +965,20 @@ export function TopologyView(props: TopologyViewProps) {
   const routeNodes = React.useMemo(
     () =>
       layout.nodes.map((n) => {
+        const focusedCard = compact && n.id === focusCardId;
+        if (focusedCard) {
+          return {
+            ...n,
+            x: n.x + (metrics.nodeW - TOPOLOGY_FOCUS_CARD_METRICS.nodeW) / 2,
+            y: n.y + (metrics.nodeH - TOPOLOGY_FOCUS_CARD_METRICS.nodeH) / 2,
+            w: TOPOLOGY_FOCUS_CARD_METRICS.nodeW,
+            h: TOPOLOGY_FOCUS_CARD_METRICS.nodeH,
+          };
+        }
         const box = topologyNodeVisualBox(n, compact, metrics);
         return { ...n, x: box.x, y: box.y, w: box.w, h: box.h };
       }),
-    [layout, compact, metrics],
+    [layout, compact, metrics, focusCardId],
   );
   const routeById = React.useMemo(
     () => new Map(routeNodes.map((n) => [n.id, n])),
@@ -1150,10 +1242,8 @@ export function TopologyView(props: TopologyViewProps) {
         ".topo-node { transition: left 260ms cubic-bezier(0.2,0.8,0.2,1), top 260ms cubic-bezier(0.2,0.8,0.2,1), width 260ms cubic-bezier(0.2,0.8,0.2,1), height 260ms cubic-bezier(0.2,0.8,0.2,1), border-radius 240ms ease, background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease; }" +
         ".topo-node-detail { transition: opacity 140ms ease 70ms, transform 140ms ease 70ms; }" +
         ".topo-node-glyph { transition: opacity 110ms ease; }" +
-        "@keyframes topo-node-pulse { 0%, 100% { box-shadow: 0 0 0 1px rgba(255,127,22,0.35), 0 0 8px rgba(255,127,22,0.14); } 50% { box-shadow: 0 0 0 2px rgba(255,127,22,0.8), 0 0 18px rgba(255,127,22,0.35); } }" +
-        ".topo-node-pulse { animation: topo-node-pulse 1.8s ease-in-out infinite; }" +
         "@media (pointer: coarse) { .topo-dot { position: absolute; } .topo-dot::after { content: ''; position: absolute; inset: -16px; border-radius: inherit; } }" +
-        "@media (prefers-reduced-motion: reduce) { .topo-node, .topo-node-detail, .topo-node-glyph { transition: none !important; } .topo-node-pulse { animation: none; } }"
+        "@media (prefers-reduced-motion: reduce) { .topo-node, .topo-node-detail, .topo-node-glyph { transition: none !important; } }"
       }</style>
       {header}
       <TopologyCanvasSurface
@@ -1330,7 +1420,6 @@ export function TopologyView(props: TopologyViewProps) {
             const isSel = selectedId === n.id;
             const isHot = activeId === n.id;
             const dimmed = Boolean(activeId) && !linkedIds?.has(n.id);
-            const pulse = Boolean(n.active && !isSel);
             const focusDistance = focusDistances.get(n.id) ?? 0;
             const nodeDelay =
               !focusNodeId || n.id === focusNodeId
@@ -1368,8 +1457,18 @@ export function TopologyView(props: TopologyViewProps) {
               viewport.ensureContentBoxVisible(focusBox, 24);
             };
             const dotD = TOPOLOGY_DOT_VISUAL_SIZE;
-            const visualW = compact ? dotD : nodeW;
-            const visualH = compact ? dotD : nodeH;
+            const focusedCard = compact && n.id === focusCardId;
+            const isCard = !compact || focusedCard;
+            const visualW = focusedCard
+              ? TOPOLOGY_FOCUS_CARD_METRICS.nodeW
+              : compact
+                ? dotD
+                : nodeW;
+            const visualH = focusedCard
+              ? TOPOLOGY_FOCUS_CARD_METRICS.nodeH
+              : compact
+                ? dotD
+                : nodeH;
             return (
               <button
                 key={n.id}
@@ -1377,8 +1476,8 @@ export function TopologyView(props: TopologyViewProps) {
                 type="button"
                 className={
                   "topo-node" +
-                  (compact ? " topo-dot" : "") +
-                  (pulse ? " topo-node-pulse" : "")
+                  (compact && !focusedCard ? " topo-dot" : "") +
+                  (focusedCard ? " topo-focus-card" : "")
                 }
                 aria-label={`${n.label} · ${kindLabel(n.kind, tr)} · ${sm.label}`}
                 onClick={() => onNodeClick(n)}
@@ -1398,8 +1497,14 @@ export function TopologyView(props: TopologyViewProps) {
                   // A dot is centered in its 30px slot; the card is top-left at
                   // the slot. Both are the same DOM node, so CSS can interpolate
                   // position, size, radius, border and background on mode flips.
-                  left: compact ? n.x + (nodeW - dotD) / 2 : n.x,
-                  top: compact ? n.y + (nodeH - dotD) / 2 : n.y,
+                  left: compact
+                    ? n.x +
+                      (nodeW - (focusedCard ? TOPOLOGY_FOCUS_CARD_METRICS.nodeW : dotD)) / 2
+                    : n.x,
+                  top: compact
+                    ? n.y +
+                      (nodeH - (focusedCard ? TOPOLOGY_FOCUS_CARD_METRICS.nodeH : dotD)) / 2
+                    : n.y,
                   width: visualW,
                   height: visualH,
                   minWidth: 0,
@@ -1408,36 +1513,40 @@ export function TopologyView(props: TopologyViewProps) {
                   boxSizing: "border-box",
                   overflow: "hidden",
                   textAlign: "left",
-                  borderRadius: compact ? compactShape : 10,
+                  borderRadius: isCard ? 10 : compactShape,
                   display: "block",
-                  background: compact ? sm.color : isSel ? t.accentBg : t.popoverBg,
-                  border: compact
-                    ? `2px solid ${
+                  background: isCard ? (isSel ? t.accentBg : t.popoverBg) : sm.color,
+                  border: isCard
+                    ? `1px solid ${isSel ? sm.color : n.active ? "var(--app-accent, #FF7F16)" : t.border}`
+                    : `2px solid ${
                         isSel ? t.text : n.active ? "var(--app-accent, #FF7F16)" : isHot ? t.textSecondary : "transparent"
-                      }`
-                    : `1px solid ${isSel ? sm.color : n.active ? "var(--app-accent, #FF7F16)" : t.border}`,
-                  borderLeft: compact ? undefined : "3px solid " + sm.color,
-                  boxShadow: compact
-                    ? isSel
+                      }`,
+                  borderLeft: isCard ? "3px solid " + sm.color : undefined,
+                  boxShadow: isCard
+                    ? isHot || isSel
+                      ? "0 2px 8px rgba(0,0,0,0.10)"
+                      : n.active
+                        ? "0 0 0 2px rgba(255,127,22,0.18)"
+                        : "none"
+                    : isSel
                       ? "0 0 0 4px " + t.accentBg
                       : n.stuck
                         ? "0 0 0 3px rgba(255,77,79,0.4)"
-                        : "none"
-                    : isHot || isSel
-                      ? "0 2px 8px rgba(0,0,0,0.10)"
-                      : "none",
+                        : n.active
+                          ? "0 0 0 3px rgba(255,127,22,0.22)"
+                          : "none",
                   opacity: dimmed ? 0.35 : 1,
                   // Focus node expands immediately; context nodes reflow after
                   // a short beat so the user's eye is not dragged everywhere.
-                  transitionDelay: morphing ? `${nodeDelay}ms` : undefined,
+                  transitionDelay: morphing && !focusedCard ? `${nodeDelay}ms` : undefined,
                   cursor: "pointer",
-                  zIndex: isSel || isHot ? 2 : 1,
+                  zIndex: focusedCard ? 3 : isSel || isHot ? 2 : 1,
                 }}
               >
                 {/* Dot-only state glyph: fades out as the card body arrives. */}
                 <span
                   className="topo-node-glyph"
-                  aria-hidden={!compact}
+                  aria-hidden={isCard}
                   style={{
                     position: "absolute",
                     inset: 0,
@@ -1448,7 +1557,7 @@ export function TopologyView(props: TopologyViewProps) {
                     fontSize: 11,
                     fontWeight: 700,
                     lineHeight: 1,
-                    opacity: compact ? 0.95 : 0,
+                    opacity: isCard ? 0 : 0.95,
                     transitionDelay: morphing
                       ? compact
                         ? `${
@@ -1467,14 +1576,14 @@ export function TopologyView(props: TopologyViewProps) {
                     information fades in after the node has a card-sized shape. */}
                 <div
                   className="topo-node-detail"
-                  aria-hidden={compact}
+                  aria-hidden={!isCard}
                   style={{
                     position: "absolute",
                     inset: 0,
                     padding: "8px 10px",
-                    opacity: compact ? 0 : 1,
-                    transform: compact ? "translateY(2px)" : "translateY(0)",
-                    pointerEvents: compact ? "none" : "auto",
+                    opacity: isCard ? 1 : 0,
+                    transform: isCard ? "translateY(0)" : "translateY(2px)",
+                    pointerEvents: isCard ? "auto" : "none",
                     transitionDelay: morphing
                       ? compact
                         ? "0ms"
@@ -1588,7 +1697,7 @@ export function TopologyView(props: TopologyViewProps) {
         : null}
       <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
         <span style={{ fontSize: 11, color: t.textSecondary }}>
-          {compact ? tr("点击圆点查看该点：状态 / 计数 / 关系") : tr("点击节点卡片查看状态 / 计数 / 关系")}
+          {compact && !focusCardId ? tr("点击圆点查看该点：状态 / 计数 / 关系") : tr("点击节点卡片查看状态 / 计数 / 关系")}
         </span>
         <button
           type="button"

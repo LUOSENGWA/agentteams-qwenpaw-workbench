@@ -1,3 +1,10 @@
+## 0.5.2-beta9.521（2026-12-20）：窄栏焦点卡片 + 去全屏抽屉 + 动效性能
+
+- 窄栏缩放恢复语义扩展：`containerW < 560` 且 zoom 过点→卡阈值时，仅焦点节点在原位展开为 160×80 焦点卡片，其他节点保持点阵；不再全量排成一列。焦点卡片中心沿用节点中心缩放焦点，滚轮在 153%→187% 仍锁定同一节点；点击 Expand 后进入全量卡片大窗口。
+- 删除 Task DAG 的 Full screen 按钮/第二层 Drawer（Expand 已是工作流派生的大窗口）；展开后不再有嵌套抽屉。全屏项目关系图（左侧项目 Graph 视图）保留。
+- 动效性能：去掉节点 pulse 的无限 box-shadow 动画，改静态 accent 光晕；连线流光改为单条 glint，仅 canvas hover/focus 时播放，`console_effects=off`/减少动态时停播。项目页 4s 主线程 TaskDuration 采样 0.578s→0.124s（约 -79%，含宿主 RunningGlow），不再每帧重绘大范围阴影。
+- a11y：Manage→Worker 的 RuntimeHandoff Select、工作流总图的 org/status/sort Segmented 与分组 Select 补可访问名称；a11y 静态门 36/36。
+- 验证：tsc/build、a11y 36/36、node 371/371、topology 21/21、default 8/8、i18n 缺0重0；QP002 1440/1024/390 与 QP003 1440 回归 pageerror 0；Expand 后 full-screen 按钮 0；焦点卡片存在时其余节点仍为 dots。
 ## 0.5.2-beta9.520（2026-12-20）：窄栏不再卡片重排 + 卡片布局防退化
 
 - 复现：304px 右栏放大到 187% 后进入全量卡片布局，29 个节点 `x` 全为 1083、`y` 一路到 1263——就是一列卡片。根因是 `layoutGraph` 用容器宽度算卡片 wrap，304px 只够 1 张 172px 卡，所有层都退化成单列。
