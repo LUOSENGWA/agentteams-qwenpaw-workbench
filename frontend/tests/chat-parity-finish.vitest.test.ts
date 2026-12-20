@@ -25,10 +25,10 @@ describe("chat-parity-finish", () => {
 
   it("R1 connector：room_message 载荷 body 不截断 + formatted 仅 html 时携带", () => {
     const py = read("../agentteams_connector/sync_watcher.py");
-    const i = py.indexOf('"type": "room_message"');
-    assert.ok(i >= 0, "未找到 room_message 事件段");
-    const j = py.indexOf("# ① 任务状态变化", i);
-    assert.ok(j > i, "未找到 room_message 事件段边界");
+    const i = py.indexOf("def room_message_event_payload(");
+    assert.ok(i >= 0, "未找到 room_message_event_payload");
+    const j = py.indexOf("def _approval_command_body(", i);
+    assert.ok(j > i, "未找到 room_message_event_payload 边界");
     const section = py.slice(i, j);
     assert.ok(
       section.includes('"body": str(content.get("body") or ""),'),
@@ -55,8 +55,8 @@ describe("chat-parity-finish", () => {
     const b = read("src/components/RoomChatBubbles.tsx");
     assert.equal(
       (b.match(/formattedBody=\{msg\.formatted_body\}/g) ?? []).length,
-      2,
-      "RoomChatBubbles 应 2 处（ATTENTION 分支 + 主气泡）",
+      5,
+      "RoomChatBubbles 应有 caption / secure / assistant-reminder / ATTENTION / 主气泡 5 处",
     );
     const th = read("src/components/RoomChatThread.tsx");
     assert.ok(
