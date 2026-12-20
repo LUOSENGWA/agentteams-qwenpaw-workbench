@@ -5,7 +5,7 @@
     "zh-CN": "AT工作台",
     "en-US": "AgentTeams Workbench"
   },
-  "version": "0.5.2-beta9.510",
+  "version": "0.5.2-beta9.515",
   "type": "app",
   "description": "AgentTeams Workbench: teams, workflows, projects, deliverables, worker management and knowledge graph through QwenPaw.",
   "description_i18n": {

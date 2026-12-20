@@ -102,7 +102,15 @@ export function TopologyView(props: TopologyViewProps) {
   const [hoverId, setHoverId] = React.useState<string | null>(null);
   const [hoverEdgeId, setHoverEdgeId] = React.useState<string | null>(null);
   const [zoomMode, setZoomMode] = React.useState<"dot" | "card" | null>(null);
-  const [detailOrigin, setDetailOrigin] = React.useState<{ x: number; y: number } | null>(null);
+  // Executor nodes/edges are detail, not part of the task DAG's default story.
+  // Keep task cards' "执行者 · name" line as the compact representation and make
+  // the full executor constellation an explicit opt-in.
+  const [showExecutors, setShowExecutors] = React.useState(false);
+  const [hiddenEdgeKinds, setHiddenEdgeKinds] = React.useState<{
+    depends: boolean;
+    executes: boolean;
+    belongs: boolean;
+  }>({ depends: false, executes: false, belongs: false });
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const nestedRef = React.useRef<HTMLDivElement | null>(null);
   const [wheelMode, setWheelMode] = useTopoWheelMode();
@@ -162,10 +170,12 @@ export function TopologyView(props: TopologyViewProps) {
     return levelDefs.some((l) => l.id === base) ? base : (levelDefs[0]?.id ?? base);
   })();
   const graph: TopoGraph = React.useMemo(() => {
-    if (effLevel === "project" && project) return buildProjectGraph(project, !compact);
+    if (effLevel === "project" && project) {
+      return buildProjectGraph(project, !compact && showExecutors);
+    }
     if (effLevel === "group") return buildGroupGraph(events);
     return buildPortfolioGraph(events);
-  }, [effLevel, project, events, compact]);
+  }, [effLevel, project, events, compact, showExecutors]);
   React.useEffect(() => {
     const el = containerRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -279,6 +289,25 @@ export function TopologyView(props: TopologyViewProps) {
       }
     }
     if (!node) {
+      // The wheel/pinch anchor is the user's actual focus. A semantic switch
+      // triggered by wheel-zooming a dot must expand that dot, not whichever
+      // node happens to be nearest the canvas centre.
+      const zoomAnchor = viewport.lastZoomAnchorRef.current;
+      if (zoomAnchor && performance.now() - zoomAnchor.ts < 900) {
+        let best = Infinity;
+        for (const candidate of base.layout.nodes) {
+          const sx = base.panX + (candidate.x + base.nodeW / 2) * base.zoom;
+          const sy = base.panY + (candidate.y + base.nodeH / 2) * base.zoom;
+          const d = Math.hypot(sx - zoomAnchor.x, sy - zoomAnchor.y);
+          if (d < best) {
+            best = d;
+            node = candidate;
+            anchor = candidate.id;
+          }
+        }
+      }
+    }
+    if (!node) {
       const cx = containerW / 2;
       const cy = canvasH / 2;
       let best = Infinity;
@@ -295,14 +324,6 @@ export function TopologyView(props: TopologyViewProps) {
     }
     morphAnchorRef.current = anchor;
     morphFromRef.current = from;
-    setDetailOrigin(
-      node
-        ? {
-            x: base.panX + (node.x + base.nodeW / 2) * base.zoom,
-            y: base.panY + (node.y + base.nodeH / 2) * base.zoom,
-          }
-        : null,
-    );
     setZoomMode(next);
   }, [
     compact,
@@ -589,6 +610,39 @@ export function TopologyView(props: TopologyViewProps) {
     </div>
   ) : null;
 
+  const canToggleExecutors =
+    effLevel === "project" &&
+    Boolean(project && (project.taskDetails || []).some((td) => td.assigned_to));
+  const toggleEdgeKind = (kind: "depends" | "executes" | "belongs") => {
+    setHiddenEdgeKinds((prev) => ({ ...prev, [kind]: !prev[kind] }));
+  };
+  const legendBtn = (kind: "depends" | "executes" | "belongs", label: string, sample: ReactNS.ReactNode) => {
+    const hidden = hiddenEdgeKinds[kind];
+    return (
+      <button
+        type="button"
+        aria-pressed={!hidden}
+        onClick={() => toggleEdgeKind(kind)}
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 3,
+          border: "none",
+          background: "transparent",
+          padding: 0,
+          cursor: "pointer",
+          fontSize: 11,
+          color: t.textSecondary,
+          opacity: hidden ? 0.45 : 1,
+          textDecoration: hidden ? "line-through" : "none",
+        }}
+      >
+        {sample}
+        {label}
+      </button>
+    );
+  };
+
   const header = (
     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
       <div style={{ display: "inline-flex", border: "1px solid " + t.border, borderRadius: 8, overflow: "hidden" }}>
@@ -626,25 +680,50 @@ export function TopologyView(props: TopologyViewProps) {
           {tr("归属视图（非依赖关系）")}
         </span>
       ) : null}
+      {!compact && canToggleExecutors ? (
+        <button
+          type="button"
+          aria-pressed={showExecutors}
+          onClick={() => setShowExecutors((v) => !v)}
+          title={tr("显示执行者")}
+          style={{
+            border: `1px solid ${showExecutors ? "var(--app-accent, #FF7F16)" : t.border}`,
+            background: showExecutors ? t.accentBg : "transparent",
+            color: showExecutors ? t.text : t.textSecondary,
+            borderRadius: 6,
+            padding: "1px 7px",
+            fontSize: 11,
+            cursor: "pointer",
+          }}
+        >
+          {tr("执行者")}
+        </button>
+      ) : null}
       {/* beta9.48 T4（D2）：图例 = 边三型 + 卡住红点（仅在依赖/执行边真实存在时
           渲染，纯归属视图不挂图例 = 不误导）。 */}
       {hasRealEdgeTypes ? (
         <span style={{ display: "inline-flex", alignItems: "center", gap: 10, fontSize: 11, color: t.textSecondary }}>
-          {hasDepends ? (
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-              <span style={{ width: 14, borderTop: "2px solid #1677ff", display: "inline-block" }} />{tr("依赖")}
-            </span>
-          ) : null}
-          {hasExecutes ? (
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-              <span style={{ width: 14, borderTop: "2px solid var(--app-accent, #FF7F16)", display: "inline-block" }} />{tr("执行")}
-            </span>
-          ) : null}
-          {hasBelongs ? (
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-              <span style={{ width: 14, borderTop: "2px dashed " + t.textSecondary, display: "inline-block" }} />{tr("归属")}
-            </span>
-          ) : null}
+          {hasDepends
+            ? legendBtn(
+                "depends",
+                tr("依赖"),
+                <span style={{ width: 14, borderTop: "2px solid #1677ff", display: "inline-block" }} />,
+              )
+            : null}
+          {hasExecutes
+            ? legendBtn(
+                "executes",
+                tr("执行"),
+                <span style={{ width: 14, borderTop: "2px solid var(--app-accent, #FF7F16)", display: "inline-block" }} />,
+              )
+            : null}
+          {hasBelongs
+            ? legendBtn(
+                "belongs",
+                tr("归属"),
+                <span style={{ width: 14, borderTop: "2px dashed " + t.textSecondary, display: "inline-block" }} />,
+              )
+            : null}
           <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
             <span style={{ width: 7, height: 7, borderRadius: 999, background: "#ff4d4f", display: "inline-block" }} />{tr("卡住")}
           </span>
@@ -690,12 +769,61 @@ export function TopologyView(props: TopologyViewProps) {
           canvasH,
         })
       : null;
+  const visibleEdges = React.useMemo(
+    () => layout.edges.filter((e) => !hiddenEdgeKinds[e.kind]),
+    [layout, hiddenEdgeKinds],
+  );
   const orderedEdges = React.useMemo(() => {
     const edgeRank = { belongs: 0, executes: 1, depends: 2 } as const;
-    return [...layout.edges].sort(
+    return [...visibleEdges].sort(
       (a, b) => edgeRank[a.kind] - edgeRank[b.kind],
     );
-  }, [layout]);
+  }, [visibleEdges]);
+  // Give multi-edge nodes separate ports along their side. Without ports, every
+  // outgoing line leaves the same pixel and three+ edges read as one thick
+  // smear even when their mid lanes differ.
+  const edgePorts = React.useMemo(() => {
+    const ports = new Map<string, { sourceOffset: number; targetOffset: number }>();
+    const groups = new Map<string, TopoEdge[]>();
+    const add = (side: "source" | "target") => {
+      groups.clear();
+      for (const e of orderedEdges) {
+        const nodeId = side === "source" ? e.from : e.to;
+        const list = groups.get(nodeId) || [];
+        list.push(e);
+        groups.set(nodeId, list);
+      }
+      for (const [nodeId, edges] of groups) {
+        if (edges.length < 2) continue;
+        const node = posById.get(nodeId);
+        if (!node) continue;
+        const cross = (e: TopoEdge) => {
+          const other = posById.get(side === "source" ? e.to : e.from);
+          if (!other) return 0;
+          return orientation === "horizontal-flow"
+            ? other.y + nodeH / 2
+            : other.x + nodeW / 2;
+        };
+        const sorted = [...edges].sort((a, b) => cross(a) - cross(b));
+        const spread = compact
+          ? 6
+          : orientation === "horizontal-flow"
+            ? Math.max(8, Math.min(24, nodeH / 2 - 12))
+            : Math.max(8, Math.min(40, nodeW / 2 - 24));
+        sorted.forEach((e, i) => {
+          const offset =
+            sorted.length <= 1 ? 0 : (i / (sorted.length - 1) - 0.5) * 2 * spread;
+          const cur = ports.get(e.id) || { sourceOffset: 0, targetOffset: 0 };
+          if (side === "source") cur.sourceOffset = offset;
+          else cur.targetOffset = offset;
+          ports.set(e.id, cur);
+        });
+      }
+    };
+    add("source");
+    add("target");
+    return ports;
+  }, [compact, nodeH, nodeW, orderedEdges, orientation, posById]);
   const routedEdges = React.useMemo(() => {
     const out: { edge: TopoEdge; d: string }[] = [];
     orderedEdges.forEach((e, edgeIndex) => {
@@ -703,6 +831,8 @@ export function TopologyView(props: TopologyViewProps) {
       const b = posById.get(e.to);
       if (!a || !b) return;
       const laneBias = e.kind === "belongs" ? -9 : e.kind === "executes" ? 9 : 0;
+      const port = edgePorts.get(e.id);
+      const laneStep = compact ? 2 : 4;
       const points = routeTopoEdge({
         source: a,
         target: b,
@@ -713,15 +843,18 @@ export function TopologyView(props: TopologyViewProps) {
         gapY: metrics.gapY,
         orientation,
         compact,
-        laneOffset: laneBias + ((edgeIndex % 3) - 1) * 4,
+        laneOffset: laneBias + ((edgeIndex % 7) - 3) * laneStep,
         layoutWidth: layout.width,
         layoutHeight: layout.height,
+        sourceOffset: port?.sourceOffset ?? 0,
+        targetOffset: port?.targetOffset ?? 0,
       });
       out.push({ edge: e, d: buildRoundedPath(points, compact ? 8 : 12) });
     });
     return out;
   }, [
     compact,
+    edgePorts,
     layout,
     metrics.gapX,
     metrics.gapY,
@@ -781,12 +914,13 @@ export function TopologyView(props: TopologyViewProps) {
     <div>
       <style>{
         TOPOLOGY_FLOW_STYLE +
-        "@keyframes topo-detail-zoom { from { transform: scale(0.94); } to { transform: scale(1); } }" +
-        ".topo-detail-zoom { animation: topo-detail-zoom 170ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }" +
+        ".topo-node { transition: left 260ms cubic-bezier(0.2,0.8,0.2,1), top 260ms cubic-bezier(0.2,0.8,0.2,1), width 260ms cubic-bezier(0.2,0.8,0.2,1), height 260ms cubic-bezier(0.2,0.8,0.2,1), border-radius 240ms ease, background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease; }" +
+        ".topo-node-detail { transition: opacity 140ms ease 70ms, transform 140ms ease 70ms; }" +
+        ".topo-node-glyph { transition: opacity 110ms ease; }" +
         "@keyframes topo-node-pulse { 0%, 100% { box-shadow: 0 0 0 1px rgba(255,127,22,0.35), 0 0 8px rgba(255,127,22,0.14); } 50% { box-shadow: 0 0 0 2px rgba(255,127,22,0.8), 0 0 18px rgba(255,127,22,0.35); } }" +
         ".topo-node-pulse { animation: topo-node-pulse 1.8s ease-in-out infinite; }" +
         "@media (pointer: coarse) { .topo-dot { position: absolute; } .topo-dot::after { content: ''; position: absolute; inset: -16px; border-radius: inherit; } }" +
-        "@media (prefers-reduced-motion: reduce) { .topo-node-pulse, .topo-detail-zoom { animation: none; } }"
+        "@media (prefers-reduced-motion: reduce) { .topo-node, .topo-node-detail, .topo-node-glyph { transition: none !important; } .topo-node-pulse { animation: none; } }"
       }</style>
       {header}
       <div
@@ -834,16 +968,7 @@ export function TopologyView(props: TopologyViewProps) {
           <button type="button" aria-label={tr("适应画布")} title={tr("适应画布")} onClick={() => viewport.fitTo(bounds, { axis: fitAxis })} style={{ border: "none", background: "transparent", color: t.textSecondary, cursor: "pointer", fontSize: 11, lineHeight: "18px", padding: "0 4px" }}>{tr("适应画布")}</button>
           <button type="button" aria-label={tr("重置")} title={tr("重置")} onClick={() => viewport.reset()} style={{ border: "none", background: "transparent", color: t.textSecondary, cursor: "pointer", fontSize: 11, lineHeight: "18px", padding: "0 4px" }}>{tr("重置")}</button>
         </div>
-        <div
-          key={(compact ? "dot" : "card") + ":" + orientation}
-          className="topo-detail-zoom"
-          style={{
-            position: "relative",
-            width: "100%",
-            height: "100%",
-            transformOrigin: detailOrigin ? detailOrigin.x + "px " + detailOrigin.y + "px" : "50% 50%",
-          }}
-        >
+        <div style={{ position: "relative", width: "100%", height: "100%" }}>
         <div
           style={{
             position: "relative",
@@ -968,133 +1093,140 @@ export function TopologyView(props: TopologyViewProps) {
               }
               viewport.ensureContentBoxVisible(focusBox, 24);
             };
-            if (compact) {
-              const d = 24;
-              // beta9.48 T4：激活态 = 主色描边（执行当前在哪）；卡住 =
-              // 红色光环（dashboard 卡住节点原义）；选中态优先于两者。
-              return (
-                <button
-                  key={n.id}
-                  type="button"
-                  className={"topo-node topo-dot" + (pulse ? " topo-node-pulse" : "")}
-                  aria-label={`${n.label} · ${kindLabel(n.kind, tr)} · ${sm.label}`}
-                  onClick={() => onNodeClick(n)}
-                  onDoubleClick={() => {
-                    if (n.kind === "project" && n.projectId) onSelectProject?.(n.projectId);
-                  }}
-                  onMouseEnter={() => setHoverId(n.id)}
-                  onMouseLeave={() => setHoverId((v) => (v === n.id ? null : v))}
-                  onFocus={onNodeFocus}
-                  title={
-                    nodeTitle +
-                    (n.stuck ? ("（" + tr("卡住") + "）") : "") +
-                    (n.active ? ("（" + tr("执行中") + "）") : "")
-                  }
-                  style={{
-                    position: "absolute",
-                    left: n.x + (nodeW - d) / 2,
-                    top: n.y + (nodeH - d) / 2,
-                    width: d,
-                    height: d,
-                    borderRadius: compactShape,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    background: sm.color,
-                    border: isSel ? "2px solid " + t.text : n.active ? "2px solid var(--app-accent, #FF7F16)" : isHot ? "2px solid " + t.textSecondary : "2px solid transparent",
-                    boxShadow: isSel ? "0 0 0 4px " + t.accentBg : n.stuck ? "0 0 0 3px rgba(255,77,79,0.4)" : "none",
-                    opacity: dimmed ? 0.35 : 1,
-                    padding: 0,
-                    cursor: "pointer",
-                  }}
-                >
-                  {n.kind === "task" && dotStatusGlyph(n.status) ? (
-                    <span
-                      aria-hidden="true"
-                      style={{
-                        color: "#fff",
-                        fontSize: 11,
-                        fontWeight: 700,
-                        lineHeight: 1,
-                        opacity: 0.95,
-                        pointerEvents: "none",
-                      }}
-                    >
-                      {dotStatusGlyph(n.status)}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            }
+            const dotD = 24;
+            const visualW = compact ? dotD : nodeW;
+            const visualH = compact ? dotD : nodeH;
             return (
               <button
                 key={n.id}
                 type="button"
-                className={"topo-node" + (pulse ? " topo-node-pulse" : "")}
+                className={
+                  "topo-node" +
+                  (compact ? " topo-dot" : "") +
+                  (pulse ? " topo-node-pulse" : "")
+                }
                 aria-label={`${n.label} · ${kindLabel(n.kind, tr)} · ${sm.label}`}
                 onClick={() => onNodeClick(n)}
+                onDoubleClick={() => {
+                  if (n.kind === "project" && n.projectId) onSelectProject?.(n.projectId);
+                }}
                 onMouseEnter={() => setHoverId(n.id)}
                 onMouseLeave={() => setHoverId((v) => (v === n.id ? null : v))}
                 onFocus={onNodeFocus}
-                title={nodeTitle}
+                title={
+                  nodeTitle +
+                  (n.stuck ? "（" + tr("卡住") + "）" : "") +
+                  (n.active ? "（" + tr("执行中") + "）" : "")
+                }
                 style={{
                   position: "absolute",
-                  left: n.x,
-                  top: n.y,
-                  width: nodeW,
-                  minHeight: nodeH,
+                  // A dot is centered in its 30px slot; the card is top-left at
+                  // the slot. Both are the same DOM node, so CSS can interpolate
+                  // position, size, radius, border and background on mode flips.
+                  left: compact ? n.x + (nodeW - dotD) / 2 : n.x,
+                  top: compact ? n.y + (nodeH - dotD) / 2 : n.y,
+                  width: visualW,
+                  height: visualH,
+                  minWidth: 0,
+                  minHeight: 0,
+                  padding: 0,
+                  boxSizing: "border-box",
+                  overflow: "hidden",
                   textAlign: "left",
-                  padding: "8px 10px",
-                  borderRadius: 10,
-                  border: "1px solid " + (isSel ? sm.color : n.active ? "var(--app-accent, #FF7F16)" : t.border),
-                  borderLeft: "3px solid " + sm.color,
-                  background: isSel ? t.accentBg : t.popoverBg,
-                  color: t.text,
-                  cursor: "pointer",
-                  boxShadow: isHot || isSel ? "0 2px 8px rgba(0,0,0,0.10)" : "none",
+                  borderRadius: compact ? compactShape : 10,
+                  display: "block",
+                  background: compact ? sm.color : isSel ? t.accentBg : t.popoverBg,
+                  border: compact
+                    ? `2px solid ${
+                        isSel ? t.text : n.active ? "var(--app-accent, #FF7F16)" : isHot ? t.textSecondary : "transparent"
+                      }`
+                    : `1px solid ${isSel ? sm.color : n.active ? "var(--app-accent, #FF7F16)" : t.border}`,
+                  borderLeft: compact ? undefined : "3px solid " + sm.color,
+                  boxShadow: compact
+                    ? isSel
+                      ? "0 0 0 4px " + t.accentBg
+                      : n.stuck
+                        ? "0 0 0 3px rgba(255,77,79,0.4)"
+                        : "none"
+                    : isHot || isSel
+                      ? "0 2px 8px rgba(0,0,0,0.10)"
+                      : "none",
                   opacity: dimmed ? 0.35 : 1,
+                  cursor: "pointer",
+                  zIndex: isSel || isHot ? 2 : 1,
                 }}
               >
-                {/* beta9.48 T4（D2）：卡住节点红点徽标（dashboard 原义）。 */}
-                {n.stuck ? (
-                  <span
-                    title={tr("卡住")}
-                    style={{
-                      position: "absolute",
-                      top: 6,
-                      right: 6,
-                      width: 8,
-                      height: 8,
-                      borderRadius: 999,
-                      background: "#ff4d4f",
-                      border: "1px solid " + t.cardBg,
-                    }}
-                  />
-                ) : null}
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 }}>
-                  <span style={{ fontSize: 11, color: t.textSecondary }}>{kindLabel(n.kind, tr)}</span>
-                  <span style={{ fontSize: 10, color: sm.color }}>{sm.label}</span>
+                {/* Dot-only state glyph: fades out as the card body arrives. */}
+                <span
+                  className="topo-node-glyph"
+                  aria-hidden={!compact}
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    color: "#fff",
+                    fontSize: 11,
+                    fontWeight: 700,
+                    lineHeight: 1,
+                    opacity: compact ? 0.95 : 0,
+                    pointerEvents: "none",
+                  }}
+                >
+                  {n.kind === "task" ? dotStatusGlyph(n.status) : null}
+                </span>
+                {/* Card body is always mounted; geometry expands first and
+                    information fades in after the node has a card-sized shape. */}
+                <div
+                  className="topo-node-detail"
+                  aria-hidden={compact}
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    padding: "8px 10px",
+                    opacity: compact ? 0 : 1,
+                    transform: compact ? "translateY(2px)" : "translateY(0)",
+                    pointerEvents: compact ? "none" : "auto",
+                    overflow: "hidden",
+                  }}
+                >
+                  {n.stuck ? (
+                    <span
+                      title={tr("卡住")}
+                      style={{
+                        position: "absolute",
+                        top: 6,
+                        right: 6,
+                        width: 8,
+                        height: 8,
+                        borderRadius: 999,
+                        background: "#ff4d4f",
+                        border: "1px solid " + t.cardBg,
+                      }}
+                    />
+                  ) : null}
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 }}>
+                    <span style={{ fontSize: 11, color: t.textSecondary }}>{kindLabel(n.kind, tr)}</span>
+                    <span style={{ fontSize: 10, color: sm.color }}>{sm.label}</span>
+                  </div>
+                  <div style={{ fontSize: 12, fontWeight: 600, lineHeight: "16px", maxHeight: 32, overflow: "hidden" }}>{displayLabel}</div>
+                  {n.counts && n.counts.total > 0 ? (
+                    <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 2 }}>
+                      {tr("任务")} {n.counts.total} · {tr("进行中")} {n.counts.running} · {tr("阻塞")} {n.counts.blocked} · {tr("完成")} {n.counts.done}
+                    </div>
+                  ) : cardSub ? (
+                    <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{cardSub}</div>
+                  ) : null}
+                  {n.kind === "task" && n.roomTitle ? (
+                    <div
+                      title={"⌂ " + n.roomTitle}
+                      style={{ fontSize: 10.5, color: t.textSecondary, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
+                    >
+                      ⌂ {n.roomTitle}
+                    </div>
+                  ) : null}
                 </div>
-                <div style={{ fontSize: 12, fontWeight: 600, lineHeight: "16px", maxHeight: 32, overflow: "hidden" }}>{displayLabel}</div>
-                {n.counts && n.counts.total > 0 ? (
-                  <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 2 }}>
-                    {tr("任务")} {n.counts.total} · {tr("进行中")} {n.counts.running} · {tr("阻塞")} {n.counts.blocked} · {tr("完成")} {n.counts.done}
-                  </div>
-                ) : cardSub ? (
-                  <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{cardSub}</div>
-                ) : null}
-                {/* beta9.49（指令②房间归属上图面）：任务房归属行——仅
-                    kind="task" 且 mergeServiceTaskRows 注入了 room_id
-                    （权威 /rooms 绑定 > metadata_json fallback）时渲染；
-                    无数据 = 零变化（诚实空态语义同现有 sub 行）。 */}
-                {n.kind === "task" && n.roomTitle ? (
-                  <div
-                    title={"⌂ " + n.roomTitle}
-                    style={{ fontSize: 10.5, color: t.textSecondary, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
-                  >
-                    ⌂ {n.roomTitle}
-                  </div>
-                ) : null}
               </button>
             );
           })}

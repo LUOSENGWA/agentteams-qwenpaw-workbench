@@ -243,7 +243,7 @@ export default function WorkbenchPage() {
   // 显式按钮是开合入口（ProjectWorkspace 内悬浮按钮已退役）。初值语义 =
   // 宽屏开 / 中窄屏关（与原内部 state 一致；窄屏自动收起逻辑仍在壳内）。
   const [railOpen, setRailOpen] = React.useState<boolean>(
-    () => window.innerWidth >= 1280,
+    () => window.innerWidth >= 1440,
   );
   // beta9.19 F2（beta9.20 定型）：任务看板独立页开合态——看板移出顶层 tab = 首页入口
   // 「任务看板」卡/旧 board 入口 resolveTabRoute("board") → home + openTaskBoard。
@@ -2067,8 +2067,14 @@ export default function WorkbenchPage() {
           overflowX: "hidden",
           maxWidth: "100%",
           paddingTop: 12,
-          // R2：窄屏底部固定快捷条不遮最后一行（44px + 呼吸）。
-          paddingBottom: quickBarVisible ? 60 : undefined,
+          // 快捷条固定在视口底部。只有主容器真的吃满视口时（iframe 宿主 /
+          // 满高 shell）才需要 44+safe 的让位；直接嵌入在宿主页内时主容器
+          // 已经结束在快捷条上方，再补 44 会制造整块空白（用户反馈）。
+          paddingBottom: quickBarVisible
+            ? shellH != null && Math.abs(shellH - window.innerHeight) <= 2
+              ? "calc(44px + env(safe-area-inset-bottom, 0px))"
+              : 4
+            : undefined,
         }}
       >
       <antd.Tabs

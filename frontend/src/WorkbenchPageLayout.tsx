@@ -262,11 +262,12 @@ export function useWorkbenchChatLayout(ctx: WorkbenchPageLayoutCtx) {
     [chatSplitW, mergeUiState],
   );
 
-   // 项目 tab 左栏宽（0.5.1-beta1.5 两列结构：col1 项目 + col2 项目群，
-  // 比聊天 tab 单列宽——独立持久化，默认 500，拖拽 380–680）。
+   // 项目 tab 左栏宽（两列结构：col1 项目 + col2 项目群；独立持久化）。
+  // 默认 460 给聊天留出更多宽度；实际渲染由 projectWorkspaceLayout 再按
+  // 聊天最小宽 560 做内容驱动 clamp。
   const [projSplitW, setProjSplitW] = React.useState<number>(() => {
     const v = Number(readUiState(UI_STATE_KEY).projSplitW);
-    return Number.isFinite(v) && v >= 380 && v <= 680 ? v : 500;
+    return Number.isFinite(v) && v >= 380 && v <= 680 ? v : 460;
   });
   // 拖拽期直接改 DOM + 松手提交 state（与 Artifacts useTreeColWidth 同款）：
   // 旧实现每个 mousemove 事件一次 setProjSplitW = 整工作台子树每指针事件

@@ -550,6 +550,8 @@ export const workflowDict: Record<string, { en: string }> = {
   // 注：团队/项目/任务/项目群/进行中/阻塞/完成 等通用键在 general/kanban/
   // chat/admin 域已有唯一定义（i18n 门要求跨域键唯一），此处不重复声明。
   "执行者": { en: "Executor" },
+  "显示执行者": { en: "Show executor nodes" },
+  "节点左条 = 状态": { en: "Node left bar = status" },
   "项目总图": { en: "Portfolio" },
   "子项目图": { en: "Project graph" },
   "任务 DAG": { en: "Task DAG" },

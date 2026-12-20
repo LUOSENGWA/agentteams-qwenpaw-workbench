@@ -12,7 +12,7 @@ import { CARD_H, CARD_W, CARD_W_COMPACT, PAD, layoutAggGroupLabels, layoutAggTre
 import { useGraphViewport } from "./useGraphViewport";
 import { useTopologySelection } from "./useTopologySelection";
 import { useTopoWheelMode } from "./useTopoWheelMode";
-import { buildRoundedPath } from "./topologyPath";
+import { buildRoundedPath, type TopoPathPoint } from "./topologyPath";
 import { placeTopologyPopover } from "./topologyPopover";
 import { routeTopoEdge, type RouteNode } from "./topologyRouting";
 import { TopologyFlow, TOPOLOGY_FLOW_STYLE } from "./TopologyFlow";
@@ -80,6 +80,44 @@ function barColor(status: string): string {
 function isRunning(status: string): boolean {
   // 流光/呼吸只跟随「任务正在进行」；assigned(已指派未执行) 不流动不呼吸。
   return status === "running" || status === "active" || status === "executing" || status === "in_progress";
+}
+
+/** Shared-trunk tree route: one parent bus, then branches per child. */
+function routeAggBusEdge(input: {
+  source: RouteNode;
+  target: RouteNode;
+  vertical: boolean;
+  gap: number;
+}): TopoPathPoint[] | null {
+  const { source, target, vertical, gap } = input;
+  const sw = source.w ?? 0;
+  const sh = source.h ?? CARD_H;
+  if (vertical) {
+    const sx = source.x + sw / 2;
+    const sy = source.y + sh;
+    const tx = target.x + (target.w ?? 0) / 2;
+    const ty = target.y - 2;
+    const busY = sy + Math.max(6, gap / 2);
+    if (ty <= busY) return null;
+    return [
+      { x: sx, y: sy },
+      { x: sx, y: busY },
+      { x: tx, y: busY },
+      { x: tx, y: ty },
+    ];
+  }
+  const sx = source.x + sw;
+  const sy = source.y + sh / 2;
+  const tx = target.x - 2;
+  const ty = target.y + (target.h ?? CARD_H) / 2;
+  const busX = sx + Math.max(6, gap / 2);
+  if (tx <= busX) return null;
+  return [
+    { x: sx, y: sy },
+    { x: busX, y: sy },
+    { x: busX, y: ty },
+    { x: tx, y: ty },
+  ];
 }
 
 function kindLabel(kind: AggKind, tr: (k: string) => string): string {
@@ -463,23 +501,26 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   );
   const routedEdges = React.useMemo(() => {
     const out: { edge: { from: string; to: string }; d: string }[] = [];
-    layout.edges.forEach((edge, i) => {
+    layout.edges.forEach((edge) => {
       const ra = routeById.get(edge.from);
       const rb = routeById.get(edge.to);
       if (!ra || !rb) return;
-      const points = routeTopoEdge({
-        source: ra,
-        target: rb,
-        nodes: routeNodes,
-        nodeW: CARD_W.workflow,
-        nodeH: CARD_H,
-        gapX: compactCards ? 12 : 24,
-        gapY: 36,
-        orientation: vertical ? "vertical-flow" : "horizontal-flow",
-        laneOffset: ((i % 5) - 2) * 3,
-        layoutWidth: layout.width,
-        layoutHeight: layout.height,
-      });
+      const gap = compactCards ? 12 : 24;
+      const points =
+        routeAggBusEdge({ source: ra, target: rb, vertical, gap }) ||
+        routeTopoEdge({
+          source: ra,
+          target: rb,
+          nodes: routeNodes,
+          nodeW: CARD_W.workflow,
+          nodeH: CARD_H,
+          gapX: gap,
+          gapY: 36,
+          orientation: vertical ? "vertical-flow" : "horizontal-flow",
+          laneOffset: 0,
+          layoutWidth: layout.width,
+          layoutHeight: layout.height,
+        });
       out.push({ edge, d: buildRoundedPath(points, 12) });
     });
     return out;
@@ -683,11 +724,13 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   const legend = (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 10, fontSize: 10.5, color: t.textSecondary, flexWrap: "wrap" }}>
       <span>{tr("图例")}:</span>
-      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 18, height: 3, background: "#FF7F16", borderRadius: 2 }} />{tr("执行中（流光）")}</span>
-      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 18, height: 3, background: "#FF7F16", borderRadius: 2, opacity: 0.65 }} />{tr("已指派")}</span>
-      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 18, height: 0, borderTop: "2px dashed #8c8c8c" }} />{tr("计划")}</span>
-      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 18, height: 3, background: "#52c41a", borderRadius: 2 }} />{tr("已完成")}</span>
-      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 18, height: 0, borderTop: "2px dashed #ff4d4f" }} />{tr("阻塞/失败")}</span>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+        <span style={{ width: 18, height: 2, background: t.textSecondary, borderRadius: 2, opacity: 0.55 }} />{tr("包含")}
+      </span>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+        <span style={{ width: 18, height: 3, background: "#FF7F16", borderRadius: 2 }} />{tr("执行中（流光）")}
+      </span>
+      <span>{tr("节点左条 = 状态")}</span>
     </span>
   );
   const wheelModeButton = (
@@ -900,9 +943,6 @@ export function AggregateTopology(props: AggregateTopologyProps) {
               if (!parent || !child) return null;
               const color = edgeColor(child.status);
               const running = isRunning(child.status);
-              const stopped = child.status === "blocked" || child.status === "failed";
-              const done = child.status === "done" || child.status === "completed";
-              const planned = child.status === "planned" || child.status === "unknown";
               const edgeKey = e.from + "->" + e.to;
               const edgeHovered = activeHoverEdgeId === edgeKey;
               const dimmed = Boolean(activeHoverEdgeId) && !edgeHovered;
@@ -911,21 +951,10 @@ export function AggregateTopology(props: AggregateTopologyProps) {
                   key={edgeKey}
                   edgeId={edgeKey}
                   d={d}
-                  stroke={color}
-                  width={
-                    edgeHovered
-                      ? Math.max(3, running ? 3 : stopped ? 2.6 : 2.4)
-                      : running
-                        ? 2.4
-                        : stopped
-                          ? 2
-                          : done
-                            ? 1.8
-                            : 1.5
-                  }
-                  dash={running ? undefined : planned ? "5 4" : stopped ? "3 3" : undefined}
-                  opacity={edgeHovered ? 1 : dimmed ? 0.18 : planned ? 0.75 : 0.95}
-                  haloColor={dimmed ? undefined : running || done ? t.cardBg : undefined}
+                  stroke={t.textSecondary}
+                  width={edgeHovered ? 2.2 : running ? 1.6 : 1.15}
+                  opacity={edgeHovered ? 1 : dimmed ? 0.18 : running ? 0.78 : 0.55}
+                  haloColor={dimmed || !running ? undefined : t.cardBg}
                   onPointerEnter={(pt) => {
                     if (pt !== "touch") setHoverEdgeId(edgeKey);
                   }}

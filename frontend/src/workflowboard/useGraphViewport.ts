@@ -82,6 +82,10 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
   const pointersRef = React.useRef<Map<number, PointerEntry>>(new Map());
   const gestureRef = React.useRef<Gesture>({ mode: "idle", panPointerId: -1, moved: false });
   const pinchRef = React.useRef<Pinch | null>(null);
+  // Last real zoom gesture anchor (canvas-local CSS px). Semantic detail switches
+  // use this to keep the point under the cursor/pinch stable; without it, a
+  // wheel zoom at a node could re-anchor to "nearest to canvas centre".
+  const lastZoomAnchorRef = React.useRef<{ x: number; y: number; ts: number } | null>(null);
   const userMovedRef = React.useRef(false);
   const suppressClickRef = React.useRef(false);
   const suppressTimerRef = React.useRef<number | null>(null);
@@ -170,12 +174,14 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
     const midA = toLocalPoint(a.x, a.y);
     const midB = toLocalPoint(b.x, b.y);
     const distance = Math.hypot(midA.x - midB.x, midA.y - midB.y);
+    const midpoint = { x: (midA.x + midB.x) / 2, y: (midA.y + midB.y) / 2 };
     pinchRef.current = {
       pointerIds: [idA, idB],
       viewport: currentViewport(),
-      midpoint: { x: (midA.x + midB.x) / 2, y: (midA.y + midB.y) / 2 },
+      midpoint,
       distance,
     };
+    lastZoomAnchorRef.current = { ...midpoint, ts: performance.now() };
     gestureRef.current = { mode: "pinch", panPointerId: -1, moved: false };
   }, [currentViewport, toLocalPoint]);
 
@@ -191,6 +197,7 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
     const metrics = viewportMetrics();
     if (!metrics || metrics.width <= 0 || metrics.height <= 0) return;
     const next = fitGraphView(metrics.width, metrics.height, bounds, opts?.padding ?? fitPadding, opts?.axis ?? "both");
+    lastZoomAnchorRef.current = null;
     applyViewport(next, opts?.interactive !== false);
   }, [applyViewport, fitPadding, viewportMetrics]);
 
@@ -198,10 +205,12 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
     const metrics = viewportMetrics();
     const point = opts?.at ?? (metrics ? { x: metrics.width / 2, y: metrics.height / 2 } : { x: 0, y: 0 });
     const next = zoomGraphAtPoint(currentViewport(), currentViewport().zoom * factor, point);
+    lastZoomAnchorRef.current = { ...point, ts: performance.now() };
     applyViewport(next, opts?.interactive !== false);
   }, [applyViewport, currentViewport, viewportMetrics]);
 
   const reset = React.useCallback(() => {
+    lastZoomAnchorRef.current = null;
     applyViewport({ zoom: 1, pan: { x: 0, y: 0 } }, true);
   }, [applyViewport]);
   const setViewport = React.useCallback((next: GraphViewport) => {
@@ -247,6 +256,7 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
         x: e.clientX - metrics.left,
         y: e.clientY - metrics.top,
       };
+      lastZoomAnchorRef.current = { ...pointer, ts: performance.now() };
       applyViewport(zoomGraphAtPoint(currentViewport(), currentViewport().zoom * factor, pointer), true);
       return;
     }
@@ -325,6 +335,7 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
       gestureRef.current.moved = true;
       setPanning(true);
       captureAllPointers();
+      lastZoomAnchorRef.current = { ...midpoint, ts: performance.now() };
       applyViewport(pinchGraphViewport(
         { viewport: pinch.viewport, midpoint: pinch.midpoint, distance: pinch.distance },
         { midpoint, distance },
@@ -479,6 +490,7 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
     reset,
     setViewport,
     ensureContentBoxVisible,
+    lastZoomAnchorRef,
     hasUserMoved: () => userMovedRef.current,
     resetUserMoved: () => {
       userMovedRef.current = false;

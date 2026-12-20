@@ -1,3 +1,34 @@
+## 0.5.2-beta9.515 (2026-12-20): narrow project-column details + reduced-motion cleanup
+
+- Below 250px the project column hides the count; below 320px the filter button becomes a `⋯` icon, avoiding "F…" clipping while keeping title/List-Graph/filter.
+- Dot/card motion: the dot glyph gets `.topo-node-glyph` for its own fade; `prefers-reduced-motion` disables node geometry, content and glyph transitions plus pulse.
+- Verified default 30 nodes/29 edges, Executor toggle 32/58, dot→card anchor stable within 1.1px, neutral Aggregate tree bus, single-surface composer.
+
+## 0.5.2-beta9.514 (2026-12-20): project list toolbar follows its own column width
+
+- The project-list toolbar now keys off the **project column's own width**: below 420px it uses the compact Filters menu (team/sort/archive/group/new group), so desktop two-column, 1024 tablet and narrow windows no longer push filter controls out of the column.
+- List/Graph, the Filters menu and search remain; wide columns can still expose the full toolbar.
+- Regression: build/type/i18n; no horizontal overflow at 1024/768/1440.
+
+## 0.5.2-beta9.513 (2026-12-20): Aggregate neutral tree bus + bottom inset fix
+
+- Aggregate containment tree: edges no longer rainbow/dashed by child status; one neutral "contains" structural line, with status colour only on the running flow. Siblings share one parent bus before branching (tree bus); legend now "Contains / Running flow / left bar = status".
+- Bottom inset: the 44px+safe reserve is enabled only when the main shell actually fills the viewport. Direct host embedding (main ends above the quick bar) no longer leaves a 44px blank; mobile group composer-to-nav gap drops from ~60px to ~16–20px.
+- Tests: `project-workspace-layout.test.mts` and `topology-edge-ports.test.mts`.
+
+## 0.5.2-beta9.512 (2026-12-20): dot→card geometry morph + edge de-clutter
+
+- Semantic switch: dot/card share one DOM node and transition left/top/width/height/border-radius/border/background/box-shadow over 260ms; the dot glyph fades first and card content fades in after 70ms; the whole-canvas scale(0.94) flash is gone.
+- Focus: semantic switch anchors to selected/hovered first, then the real wheel/pinch anchor from the last 900ms, then canvas centre; `useGraphViewport` records that anchor.
+- Edges: executor nodes are hidden by default (task cards keep "Executor · name") with an explicit header toggle; the legend becomes per-type visibility buttons; multi-edge nodes get separate ports and lanes go from 3 to 7. Arrow/line-style/type distinctions stay.
+- Web layout: content-driven project workspace (min 560px chat); 768–1023 single-window; 1024 keeps ≥560px chat; 1440 four-pane only when left+right+chat minima fit; bottom bar reserve uses 44px+safe-area.
+- Group composer: one rounded surface, @ becomes a toolbar button; permanent @ chips/empty action row/group context ring removed; short placeholder, icon send button.
+
+## 0.5.2-beta9.511 (2026-12-20): content-driven web layout + group composer rebuild
+
+- 560px minimum chat; left default 460 and shrinks; right rail inline only when the chat minimum fits, otherwise a drawer; below 1024 is a single-window back-stack.
+- First group-composer rebuild (permanent @ chips → button, one surface, icon send, short placeholder); i18n adds "输入消息".
+
 ## 0.5.2-beta9.510 (2026-12-20): mobile project filters + short quickbar label
 
 - Mobile project list folds team/sort/archive/group/new-group into one filter menu; first row keeps title + List/Graph + Filters, removing the horizontally clipped toolbar. Desktop controls unchanged.

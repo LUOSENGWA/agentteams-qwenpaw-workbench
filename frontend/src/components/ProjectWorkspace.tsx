@@ -14,6 +14,7 @@
 
 import type * as ReactNS from "react";
 import { useT } from "../i18n";
+import { computeProjectWorkspaceLayout } from "../lib/projectWorkspaceLayout";
 import { useThemeColors } from "../theme";
 import { PRIMARY } from "./RoomChatShared";
 import { BoxIcon, CloseIcon, HistoryIcon, TopologyIcon } from "./icons";
@@ -117,10 +118,15 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
       if (raf) cancelAnimationFrame(raf);
     };
   }, []);
-  // 窗口模型 tier（02-UI规格 §窗口模型断点）：≥1280 多栏 / 768–1279 收右栏与
-  // 次列 / <768 单窗全屏。右栏侧栏形态只给宽屏（中屏收 Drawer）。
-  const tier: "wide" | "mid" | "narrow" =
-    winW >= 1280 ? "wide" : winW >= 768 ? "mid" : "narrow";
+  // 内容驱动布局：聊天最小宽 560；项目左栏可收窄、右栏可退 Drawer。
+  // 1024 以下单窗，避免 768 平板上出现 191px 聊天列。
+  const workspaceLayout = computeProjectWorkspaceLayout({
+    winW,
+    leftWidth,
+    railWidth,
+  });
+  const tier = workspaceLayout.tier;
+  const effectiveLeftWidth = workspaceLayout.leftW;
   // 宽屏加载后拖入窄屏：Drawer 开态会残留为全宽覆盖层（Drawer portal
   // 到 body，还会盖过其它 keep-alive tab）——进入窄屏 tier 自动收起；
   // 顶部按钮仍可重新打开（beta9.17：开合入口 = 父级顶部按钮，不再有悬浮钮）。
@@ -374,7 +380,7 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
             ref={leftColRef}
             style={{
               position: "relative",
-              width: leftWidth,
+              width: effectiveLeftWidth,
               flexShrink: 0,
               minWidth: 0,
               overflowY: "auto",

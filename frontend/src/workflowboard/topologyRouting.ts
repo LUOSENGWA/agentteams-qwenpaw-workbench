@@ -97,6 +97,9 @@ export function routeTopoEdge(input: {
   layoutHeight: number;
   /** Compact dot layouts route to the visual 24px dot, not the 30px slot. */
   compact?: boolean;
+  /** Cross-axis port offset (y for horizontal-flow, x for vertical-flow). */
+  sourceOffset?: number;
+  targetOffset?: number;
 }): TopoPathPoint[] {
   const {
     source,
@@ -111,6 +114,8 @@ export function routeTopoEdge(input: {
     layoutWidth,
     layoutHeight,
     compact = false,
+    sourceOffset = 0,
+    targetOffset = 0,
   } = input;
   const sizeOf = (n: RouteNode) => ({ w: n.w ?? nodeW, h: n.h ?? nodeH });
   const sourceSize = sizeOf(source);
@@ -122,17 +127,17 @@ export function routeTopoEdge(input: {
   const compactInset = compact ? 3 : 0;
   const compactGap = compact ? 2 : 7;
   const sx = vertical
-    ? source.x + sourceSize.w / 2
+    ? source.x + sourceSize.w / 2 + sourceOffset
     : source.x + sourceSize.w - compactInset;
   const sy = vertical
     ? source.y + sourceSize.h - compactInset
-    : source.y + sourceSize.h / 2;
+    : source.y + sourceSize.h / 2 + sourceOffset;
   const tx = vertical
-    ? target.x + targetSize.w / 2
+    ? target.x + targetSize.w / 2 + targetOffset
     : target.x + compactInset - compactGap;
   const ty = vertical
     ? target.y + compactInset - compactGap
-    : target.y + targetSize.h / 2;
+    : target.y + targetSize.h / 2 + targetOffset;
   const obstacles = nodes
     .filter((n) => n.id !== source.id && n.id !== target.id)
     .map((n) => {

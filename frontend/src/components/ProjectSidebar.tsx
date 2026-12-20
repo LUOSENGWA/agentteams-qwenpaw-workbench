@@ -67,7 +67,7 @@ const ChevronDownIcon = pick("DownOutlined");
 const ChevronRightIcon = pick("RightOutlined");
 
 /** 窗口宽 < 768 = 窄屏单窗（窗口模型断点，与聊天 800 阈值不同源）。 */
-const NARROW_WIN = 768;
+const NARROW_WIN = 1024;
 
 // 自定义排序（用户教义 D-SEL-1：左栏项目列表「还有可以自定义排序」）：
 // 拖拽重排项目行，顺序持久化于 localStorage；本 key 与 Artifacts 全局列表
@@ -207,6 +207,29 @@ export function ProjectSidebar({
     };
   }, []);
   const narrow = narrowMode ?? winW < NARROW_WIN;
+  // The project column can be only ~200px even at desktop because the shell
+  // keeps project list + rooms side by side. Tie the compact toolbar to its
+  // own width, not to the window width.
+  const [col1W, setCol1W] = React.useState(0);
+  const col1Ref = React.useRef<HTMLDivElement | null>(null);
+  React.useEffect(() => {
+    const el = col1Ref.current;
+    if (!el) return;
+    const update = () => setCol1W(Math.round(el.clientWidth));
+    update();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", update);
+      return () => window.removeEventListener("resize", update);
+    }
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [narrow]);
+  const compactToolbar = narrow || (col1W > 0 && col1W < 420);
+  // Very narrow project columns can't fit count + List/Graph + a text button.
+  // Keep the primary structure (title, view switch, filter icon) visible.
+  const compactTitle = compactToolbar && col1W > 0 && col1W < 250;
+  const iconOnlyFilter = compactToolbar && col1W > 0 && col1W < 320;
 
   // beta9.43 P8：团队列表 = 项目流去重 team_id（展示原样 = 与拓扑图团队节点
   // teamLabel 同口径）。"" = 未 scope（全部团队）。
@@ -341,6 +364,7 @@ export function ProjectSidebar({
 
   const col1 = (
     <div
+      ref={col1Ref}
       style={{
         display: "flex",
         flexDirection: "column",
@@ -357,8 +381,8 @@ export function ProjectSidebar({
           display: "flex",
           alignItems: "center",
           gap: 4,
-          flexWrap: narrow ? "nowrap" : "wrap",
-          overflowX: narrow ? "auto" : "visible",
+          flexWrap: compactToolbar ? "nowrap" : "wrap",
+          overflowX: compactToolbar ? "auto" : "visible",
           scrollbarWidth: "none",
           padding: "6px 8px 2px",
           flexShrink: 0,
@@ -367,9 +391,11 @@ export function ProjectSidebar({
         <span style={{ fontWeight: 600, fontSize: 12, color: t.text }}>
           {tr("项目")}
         </span>
-        <span style={{ fontSize: 11, color: t.textSecondary }}>
-          ({visible.length})
-        </span>
+        {compactTitle ? null : (
+          <span style={{ fontSize: 11, color: t.textSecondary }}>
+            ({visible.length})
+          </span>
+        )}
         {/* beta9.43 P12：形态切换（与产物面板 树/图形 Segmented 同构）。
             「图」形态下排序无意义 = 不渲染排序段。 */}
         <antd.Segmented
@@ -383,7 +409,7 @@ export function ProjectSidebar({
           ]}
         />
         <div style={{ flex: 1 }} />
-        {!narrow && teamOptions.length > 1 ? (
+        {!compactToolbar && teamOptions.length > 1 ? (
           // beta9.43 P8：团队 scope（"" = 全部团队）——≥2 团队才渲染（单团队无选择意义）。
           <antd.Select
             size="small"
@@ -400,7 +426,7 @@ export function ProjectSidebar({
             ]}
           />
         ) : null}
-        {narrow ? (
+        {compactToolbar ? (
           <antd.Dropdown
             trigger={["click"]}
             menu={{
@@ -513,11 +539,11 @@ export function ProjectSidebar({
               aria-label={tr("筛选与排序")}
               title={tr("筛选与排序")}
             >
-              {tr("筛选")}
+              {iconOnlyFilter ? "⋯" : tr("筛选")}
             </antd.Button>
           </antd.Dropdown>
         ) : null}
-        {!narrow && viewForm === "list" ? (
+        {!compactToolbar && viewForm === "list" ? (
           <div data-testid="project-sort-control">
             <antd.Segmented
               size="small"
@@ -535,16 +561,16 @@ export function ProjectSidebar({
       </div>
       <div
         style={{
-          display: narrow && newGroupName === null ? "none" : "flex",
+          display: compactToolbar && newGroupName === null ? "none" : "flex",
           alignItems: "center",
           gap: 4,
-          flexWrap: narrow ? "nowrap" : "wrap",
-          overflowX: narrow ? "auto" : "visible",
+          flexWrap: compactToolbar ? "nowrap" : "wrap",
+          overflowX: compactToolbar ? "auto" : "visible",
           scrollbarWidth: "none",
           padding: "2px 2px 1px",
         }}
       >
-        {!narrow ? (
+        {!compactToolbar ? (
         <antd.Segmented
           size="small"
           aria-label={tr("项目归档状态")}
@@ -556,7 +582,7 @@ export function ProjectSidebar({
           ]}
         />
         ) : null}
-        {!narrow ? (
+        {!compactToolbar ? (
         <antd.Select
           size="small"
           aria-label={tr("项目分组")}
@@ -594,7 +620,7 @@ export function ProjectSidebar({
             }}
           />
         )}
-        {!narrow ? (
+        {!compactToolbar ? (
           <antd.Dropdown
             trigger={["click"]}
             menu={{
