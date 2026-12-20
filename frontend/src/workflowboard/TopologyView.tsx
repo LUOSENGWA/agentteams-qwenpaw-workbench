@@ -1,10 +1,9 @@
-// 拓扑三级视图（项目总图 / 子项目图 / 项目群）：窄屏 = 状态色点阵倒置树 +
-// 信息卡；宽屏 = 节点卡详细拓扑；数据 = 现有 API 派生（topologyModel）。
+// 拓扑三级视图（项目总图 / 子项目图 / 项目群）：方向由画布比例决定，
+// 点阵/卡片由容器尺寸 + zoom 语义决定；数据 = 现有 API 派生（topologyModel）。
 // 真实 nodes/edges 存在时由 WorkflowBoard 走 DagTopo（本组件不接管）。
 import type * as ReactNS from "react";
 import type { WorkflowEvent } from "../api/domains/workflow";
 import type { ThemeColors } from "../theme";
-import { useWbViewport } from "../WbViewportContext";
 import { shortId, statusMeta } from "./helpers";
 import type { GraphBounds, GraphFitAxis } from "./graphViewport";
 import { useGraphViewport } from "./useGraphViewport";
@@ -31,6 +30,15 @@ import {
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
+
+// Semantic zoom thresholds. Dot/card detail is independent of flow
+// orientation; the hysteresis prevents flicker when a wheel crosses a band.
+const DETAIL_ZOOM = {
+  compactToCard: 1.45,
+  cardToCompact: 1.15,
+  wideCardToDot: 0.62,
+  wideDotToCard: 0.82,
+} as const;
 
 export type TopologyViewProps = {
   events: WorkflowEvent[];
@@ -87,7 +95,6 @@ function actorDisplayName(id: string): string {
 
 export function TopologyView(props: TopologyViewProps) {
   const { events, project, scope, t, tr, initialLevel, onSelectProject, onSelectTask, onSelectRoom, levels, expandProjects, onOpenFullscreen, onClearSelection } = props;
-  const { narrow } = useWbViewport();
   // 初值取 initialLevel（useState 仅首次渲染读取）；未传 = "portfolio"，行为不变。
   const [level, setLevel] = React.useState<TopoLevel>(initialLevel ?? "portfolio");
   const {
@@ -99,6 +106,8 @@ export function TopologyView(props: TopologyViewProps) {
   // beta9.112：项目节点单击 = 展开/收起该项目拓扑；双击 = 跳转项目页。
   const [expandedProjectId, setExpandedProjectId] = React.useState<string | null>(null);
   const [hoverId, setHoverId] = React.useState<string | null>(null);
+  const [hoverEdgeId, setHoverEdgeId] = React.useState<string | null>(null);
+  const [zoomMode, setZoomMode] = React.useState<"dot" | "card" | null>(null);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const nestedRef = React.useRef<HTMLDivElement | null>(null);
   const [wheelMode, setWheelMode] = useTopoWheelMode();
@@ -134,13 +143,14 @@ export function TopologyView(props: TopologyViewProps) {
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
   }, []);
-  // P3：朝向判定 = useWbViewport().narrow（viewport <800 = 恒纵向流）+ 本容器宽
-  // <560 → 纵向流（beta9.30 560px 语义恢复）；否则 = 横向流（层自左而右流动，
-  // TOPO-Q5 用户确认）。容器宽由 ResizeObserver 实测 containerRef（初值 0 =
-  // 按纵向流处理 = 与现状零视觉跳变）。
+  // 方向由画布比例决定；点阵/卡片由尺寸 + zoom 语义决定，两者解耦。
   const [containerW, setContainerW] = React.useState(0);
-  const compact = narrow || containerW < 560;
-  const orientation: TopoOrientation = compact ? "vertical-flow" : "horizontal-flow";
+  const sizeDense = containerW === 0 || containerW < 560;
+  const compact = zoomMode ? zoomMode === "dot" : sizeDense;
+  const orientation: TopoOrientation =
+    containerW >= 560 && canvasH > 0 && containerW >= canvasH * 1.1
+      ? "horizontal-flow"
+      : "vertical-flow";
 
   // P10：levels prop 限制本上下文允许层级（按钮只渲染允许项）；缺省 = 全三级。
   const levelDefs: LevelDef[] = React.useMemo(() => {
@@ -176,9 +186,8 @@ export function TopologyView(props: TopologyViewProps) {
   const metrics = compact
     ? { nodeW: 30, nodeH: 30, gapX: 20, gapY: 52 }
     : { nodeW: 172, nodeH: 80, gapX: 26, gapY: 88 };
-  // Compact dots use a wrapped vertical DAG: fitting only width can clip the
-  // lower layers. Fit both axes so the rail shows the complete DAG; users can
-  // still zoom/pan for detail.
+  // Dots fit both axes so a dense rail shows the complete DAG. Cards fit the
+  // cross axis and let the flow axis scroll; users can still zoom/pan.
   const fitAxis: GraphFitAxis = compact
     ? "both"
     : orientation === "vertical-flow"
@@ -221,10 +230,39 @@ export function TopologyView(props: TopologyViewProps) {
     onEscape: clearSelection,
     wheelMode,
   });
-  const fitIdentity = React.useMemo(
-    () => `${effLevel}:${project?.runId ?? ""}:${graph.nodes.length}:${graph.edges.length}:${graph.nodes.map((n) => n.id).join("|")}`,
-    [effLevel, project, graph],
-  );
+  React.useEffect(() => {
+    setZoomMode(null);
+    setHoverEdgeId(null);
+  }, [effLevel, project?.runId]);
+  React.useEffect(() => {
+    if (containerW <= 0) return;
+    const z = viewport.zoom;
+    if (!Number.isFinite(z) || z <= 0) return;
+    if (compact) {
+      if (z >= (sizeDense ? DETAIL_ZOOM.compactToCard : DETAIL_ZOOM.wideDotToCard)) {
+        setZoomMode("card");
+      }
+    } else if (z <= (sizeDense ? DETAIL_ZOOM.cardToCompact : DETAIL_ZOOM.wideCardToDot)) {
+      setZoomMode("dot");
+    }
+  }, [compact, containerW, sizeDense, viewport.zoom]);
+  const fitIdentity = React.useMemo(() => {
+    if (effLevel === "project" && project) {
+      // Executor nodes/edges appear only in card detail; keep the fit identity
+      // stable across dot↔card so a zoom-triggered semantic switch does not
+      // bounce the viewport back through the auto-fit path.
+      const nodeIds = graph.nodes
+        .filter((n) => n.kind !== "executor")
+        .map((n) => n.id)
+        .join("|");
+      const edgeIds = graph.edges
+        .filter((e) => e.kind !== "executes")
+        .map((e) => e.id)
+        .join("|");
+      return `${effLevel}:${project.runId}:${nodeIds}:${edgeIds}`;
+    }
+    return `${effLevel}:${project?.runId ?? ""}:${graph.nodes.length}:${graph.edges.length}:${graph.nodes.map((n) => n.id).join("|")}`;
+  }, [effLevel, project, graph]);
   const didInitialFitRef = React.useRef(false);
   const lastOrientationRef = React.useRef<string | null>(null);
   const lastCanvasSizeRef = React.useRef<{ w: number; h: number } | null>(null);
@@ -569,6 +607,7 @@ export function TopologyView(props: TopologyViewProps) {
         gapX: metrics.gapX,
         gapY: metrics.gapY,
         orientation,
+        compact,
         laneOffset: laneBias + ((edgeIndex % 3) - 1) * 4,
         layoutWidth: layout.width,
         layoutHeight: layout.height,
@@ -587,6 +626,12 @@ export function TopologyView(props: TopologyViewProps) {
     orientation,
     posById,
   ]);
+  // A zoom-driven card↔dot switch can remove executor edges while the
+  // pointer is still over one; ignore a stale hover instead of dimming all edges.
+  const activeHoverEdgeId =
+    hoverEdgeId && routedEdges.some(({ edge }) => edge.id === hoverEdgeId)
+      ? hoverEdgeId
+      : null;
 
   // Hook-order guard: all hooks must stay above these empty-state returns.
   if (!graph.nodes.length) {
@@ -615,6 +660,12 @@ export function TopologyView(props: TopologyViewProps) {
     );
   }
 
+  const renderEdges = activeHoverEdgeId
+    ? [
+        ...routedEdges.filter(({ edge }) => edge.id !== activeHoverEdgeId),
+        ...routedEdges.filter(({ edge }) => edge.id === activeHoverEdgeId),
+      ]
+    : routedEdges;
   const onCanvasClick = (e: ReactNS.MouseEvent<HTMLDivElement>) => {
     const target = e.target as Element | null;
     if (!target || target.closest("button, .topo-controls, .topo-popover")) return;
@@ -625,10 +676,12 @@ export function TopologyView(props: TopologyViewProps) {
     <div>
       <style>{
         TOPOLOGY_FLOW_STYLE +
+        "@keyframes topo-detail-in { from { opacity: 0.15; } to { opacity: 1; } }" +
+        ".topo-detail-in { animation: topo-detail-in 180ms ease-out both; }" +
         "@keyframes topo-node-pulse { 0%, 100% { box-shadow: 0 0 0 1px rgba(255,127,22,0.35), 0 0 8px rgba(255,127,22,0.14); } 50% { box-shadow: 0 0 0 2px rgba(255,127,22,0.8), 0 0 18px rgba(255,127,22,0.35); } }" +
         ".topo-node-pulse { animation: topo-node-pulse 1.8s ease-in-out infinite; }" +
         "@media (pointer: coarse) { .topo-dot { position: absolute; } .topo-dot::after { content: ''; position: absolute; inset: -16px; border-radius: inherit; } }" +
-        "@media (prefers-reduced-motion: reduce) { .topo-node-pulse { animation: none; } }"
+        "@media (prefers-reduced-motion: reduce) { .topo-node-pulse, .topo-detail-in { animation: none; } }"
       }</style>
       {header}
       <div
@@ -636,6 +689,8 @@ export function TopologyView(props: TopologyViewProps) {
         className="topo-canvas"
         role="region"
         aria-label={tr("工作流拓扑画布")}
+        data-topo-detail={compact ? "dot" : "card"}
+        data-topo-orientation={orientation}
         tabIndex={0}
         {...viewport.bind}
         onClick={onCanvasClick}
@@ -675,6 +730,8 @@ export function TopologyView(props: TopologyViewProps) {
           <button type="button" aria-label={tr("重置")} title={tr("重置")} onClick={() => viewport.reset()} style={{ border: "none", background: "transparent", color: t.textSecondary, cursor: "pointer", fontSize: 11, lineHeight: "18px", padding: "0 4px" }}>{tr("重置")}</button>
         </div>
         <div
+          key={(compact ? "dot" : "card") + ":" + orientation}
+          className="topo-detail-in"
           style={{
             position: "relative",
             width: svgW,
@@ -695,9 +752,13 @@ export function TopologyView(props: TopologyViewProps) {
                 <path d="M 0 0 L 8 4 L 0 8 z" fill="#1677ff" />
               </marker>
             </defs>
-            {routedEdges.map(({ edge: e, d }) => {
-              const hot = activeId && (e.from === activeId || e.to === activeId);
-              const dimmed = Boolean(activeId) && !hot;
+            {renderEdges.map(({ edge: e, d }) => {
+              const edgeHovered = activeHoverEdgeId === e.id;
+              const nodeHot = Boolean(activeId) && (e.from === activeId || e.to === activeId);
+              const hot = nodeHot || edgeHovered;
+              const dimmed =
+                (Boolean(activeId) && !nodeHot) ||
+                (Boolean(activeHoverEdgeId) && !edgeHovered);
               const sourceNode = byId.get(e.from);
               const targetNode = byId.get(e.to);
               const flow =
@@ -728,13 +789,28 @@ export function TopologyView(props: TopologyViewProps) {
               return (
                 <TopologyEdgePath
                   key={e.id}
+                  edgeId={e.id}
                   d={d}
                   stroke={stroke}
-                  width={e.kind === "depends" || e.kind === "executes" ? (hot ? 1.8 : 1.4) : hot ? 1.6 : 1}
+                  width={
+                    edgeHovered
+                      ? Math.max(2.2, e.kind === "belongs" ? 1.8 : 2.2)
+                      : e.kind === "depends" || e.kind === "executes"
+                        ? hot
+                          ? 1.8
+                          : 1.4
+                        : hot
+                          ? 1.6
+                          : 1
+                  }
                   dash={e.kind === "belongs" ? "4 4" : "0"}
                   markerEnd={markerId}
-                  opacity={dimmed ? 0.18 : hot ? 1 : 0.6}
+                  opacity={edgeHovered ? 1 : dimmed ? 0.18 : hot ? 1 : 0.6}
                   haloColor={e.kind === "belongs" || dimmed ? undefined : t.cardBg}
+                  onPointerEnter={(pt) => {
+                    if (pt !== "touch") setHoverEdgeId(e.id);
+                  }}
+                  onPointerLeave={() => setHoverEdgeId((v) => (v === e.id ? null : v))}
                 >
                   {showFlow ? (
                     <TopologyFlow d={d} color={flowStroke} hot={Boolean(hot)} />

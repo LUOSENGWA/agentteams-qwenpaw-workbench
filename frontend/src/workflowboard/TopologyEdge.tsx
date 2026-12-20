@@ -15,6 +15,9 @@ export function TopologyEdgePath(props: {
   markerEnd?: string;
   haloColor?: string;
   haloOpacity?: number;
+  edgeId?: string;
+  onPointerEnter?: (pointerType: string) => void;
+  onPointerLeave?: () => void;
   children?: ReactNS.ReactNode;
 }) {
   const {
@@ -26,10 +29,17 @@ export function TopologyEdgePath(props: {
     markerEnd,
     haloColor,
     haloOpacity = Math.min(1, opacity + 0.25),
+    edgeId,
+    onPointerEnter,
+    onPointerLeave,
     children,
   } = props;
   return (
-    <g>
+    <g
+      data-edge-id={edgeId}
+      onPointerEnter={(ev) => onPointerEnter?.(ev.pointerType || "")}
+      onPointerLeave={() => onPointerLeave?.()}
+    >
       {haloColor ? (
         <path
           data-topo-edge="halo"
@@ -54,6 +64,16 @@ export function TopologyEdgePath(props: {
         opacity={opacity}
       />
       {children}
+      <path
+        data-topo-edge="hit"
+        d={d}
+        fill="none"
+        stroke="transparent"
+        strokeWidth={Math.max(14, width + 10)}
+        strokeLinecap="round"
+        pointerEvents="stroke"
+        style={{ cursor: "pointer" }}
+      />
     </g>
   );
 }

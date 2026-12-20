@@ -95,6 +95,8 @@ export function routeTopoEdge(input: {
   laneOffset: number;
   layoutWidth: number;
   layoutHeight: number;
+  /** Compact dot layouts route to the visual 24px dot, not the 30px slot. */
+  compact?: boolean;
 }): TopoPathPoint[] {
   const {
     source,
@@ -108,15 +110,29 @@ export function routeTopoEdge(input: {
     laneOffset,
     layoutWidth,
     layoutHeight,
+    compact = false,
   } = input;
   const sizeOf = (n: RouteNode) => ({ w: n.w ?? nodeW, h: n.h ?? nodeH });
   const sourceSize = sizeOf(source);
   const targetSize = sizeOf(target);
   const vertical = orientation === "vertical-flow";
-  const sx = vertical ? source.x + sourceSize.w / 2 : source.x + sourceSize.w;
-  const sy = vertical ? source.y + sourceSize.h : source.y + sourceSize.h / 2;
-  const tx = vertical ? target.x + targetSize.w / 2 : target.x - 7;
-  const ty = vertical ? target.y - 7 : target.y + targetSize.h / 2;
+  // Dots sit centered in a 30px slot with a 24px visual diameter. Older
+  // routing always stopped at the slot edge, leaving arrows visibly detached
+  // from dots; cards keep the 7px breathing room.
+  const compactInset = compact ? 3 : 0;
+  const compactGap = compact ? 2 : 7;
+  const sx = vertical
+    ? source.x + sourceSize.w / 2
+    : source.x + sourceSize.w - compactInset;
+  const sy = vertical
+    ? source.y + sourceSize.h - compactInset
+    : source.y + sourceSize.h / 2;
+  const tx = vertical
+    ? target.x + targetSize.w / 2
+    : target.x + compactInset - compactGap;
+  const ty = vertical
+    ? target.y + compactInset - compactGap
+    : target.y + targetSize.h / 2;
   const obstacles = nodes
     .filter((n) => n.id !== source.id && n.id !== target.id)
     .map((n) => {

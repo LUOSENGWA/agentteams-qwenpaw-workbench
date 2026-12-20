@@ -1,3 +1,19 @@
+## 0.5.2-beta9.501 (2026-12-20): stale edge-hover guard
+
+- A zoom-driven mode switch that removes executor edges no longer leaves a stale hover id dimming every remaining edge.
+
+## 0.5.2-beta9.500 (2026-12-20): semantic zoom follow-up
+
+- Dot/card follows container size + zoom hysteresis; orientation follows canvas aspect independently; detail/orientation changes fade 180ms.
+- Includes 9.499 edge hover, compact arrow endpoints, and stable fit identity.
+
+## 0.5.2-beta9.499 (2026-12-20): semantic zoom nodes, edge hover, compact arrow endpoints
+
+- Dot/card is decoupled from orientation: flow direction follows canvas aspect; dot/card follows container size + zoom hysteresis with 180ms fade; fit identity stays stable across detail switches.
+- Compact edges terminate at the 24px dot boundary (3px source inset, 2px target gap), fixing floating arrows; cards keep 7px.
+- Project/home edges get transparent hit paths; mouse hover thickens/highlights the edge and dims the rest; touch does not hover.
+- Shared `TopologyEdge` hit path (`data-topo-edge=hit`).
+
 ## 0.5.2-beta9.498 (2026-12-20): edge observability
 
 - TopologyEdgePath marks `data-topo-edge=line|halo` for regression sampling; no visual change.

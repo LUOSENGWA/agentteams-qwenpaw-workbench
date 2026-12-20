@@ -243,6 +243,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   const prevVisibleRef = React.useRef<Set<string> | null>(null);
   const pendingFocusRef = React.useRef<string | null>(null);
   const [hoverId, setHoverId] = React.useState<string | null>(null);
+  const [hoverEdgeId, setHoverEdgeId] = React.useState<string | null>(null);
   const [infoId, setInfoId] = React.useState<string | null>(null);
   // 详情抽屉的「事件流」：双击项目节点时拉取 controller 项目转换事件
   // （GET /api/v1/projects/{id}/events，service-first，来自 work.task_events）。
@@ -482,6 +483,11 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     });
     return out;
   }, [compactCards, layout, routeById, routeNodes, vertical]);
+  const activeHoverEdgeId =
+    hoverEdgeId &&
+    routedEdges.some(({ edge }) => edge.from + "->" + edge.to === hoverEdgeId)
+      ? hoverEdgeId
+      : null;
   const fitIdentity = React.useMemo(() => {
     const ids: string[] = [];
     nodes.forEach((n) => {
@@ -896,17 +902,35 @@ export function AggregateTopology(props: AggregateTopologyProps) {
               const stopped = child.status === "blocked" || child.status === "failed";
               const done = child.status === "done" || child.status === "completed";
               const planned = child.status === "planned" || child.status === "unknown";
+              const edgeKey = e.from + "->" + e.to;
+              const edgeHovered = activeHoverEdgeId === edgeKey;
+              const dimmed = Boolean(activeHoverEdgeId) && !edgeHovered;
               return (
                 <TopologyEdgePath
-                  key={e.from + "->" + e.to}
+                  key={edgeKey}
+                  edgeId={edgeKey}
                   d={d}
                   stroke={color}
-                  width={running ? 2.4 : stopped ? 2 : done ? 1.8 : 1.5}
+                  width={
+                    edgeHovered
+                      ? Math.max(3, running ? 3 : stopped ? 2.6 : 2.4)
+                      : running
+                        ? 2.4
+                        : stopped
+                          ? 2
+                          : done
+                            ? 1.8
+                            : 1.5
+                  }
                   dash={running ? undefined : planned ? "5 4" : stopped ? "3 3" : undefined}
-                  opacity={planned ? 0.75 : 0.95}
-                  haloColor={running || done ? t.cardBg : undefined}
+                  opacity={edgeHovered ? 1 : dimmed ? 0.18 : planned ? 0.75 : 0.95}
+                  haloColor={dimmed ? undefined : running || done ? t.cardBg : undefined}
+                  onPointerEnter={(pt) => {
+                    if (pt !== "touch") setHoverEdgeId(edgeKey);
+                  }}
+                  onPointerLeave={() => setHoverEdgeId((v) => (v === edgeKey ? null : v))}
                 >
-                  {running ? (
+                  {running && !dimmed ? (
                     <TopologyFlow d={d} color={color} reduceMotion={reduceMotion} />
                   ) : null}
                 </TopologyEdgePath>

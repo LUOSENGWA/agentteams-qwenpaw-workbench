@@ -1,3 +1,19 @@
+## 0.5.2-beta9.501（2026-12-20）：stale edge hover 守卫
+
+- zoom 切模式使 executor 边消失时，旧 hover id 不再压暗全部边。
+
+## 0.5.2-beta9.500（2026-12-20）：语义缩放收尾
+
+- 点阵/卡片按容器尺寸 + zoom 滞回；方向按画布比例独立决定；detail/orientation 变化使用 180ms 淡入。
+- 该版本包含 9.499 的边 hover、compact 箭头贴点、fit identity 稳定化。
+
+## 0.5.2-beta9.499（2026-12-20）：缩放语义节点/边 hover/compact 箭头贴点
+
+- 点阵↔卡片不再等于纵向↔横向：方向由画布比例决定；点阵/卡片由容器尺寸 + zoom 滞回阈值决定（180ms 淡入），并保持 fit 不因 detail 切换回弹。
+- compact 边端点到 24px 圆点边界（源 3px inset、目标 2px gap），修复箭头悬空；卡片保持 7px。
+- 项目/首页边加透明命中区，鼠标 hover 边时加粗/高亮并压暗其他边；触屏不触发 hover。
+- 新增共享 `TopologyEdge` 命中路径与 `data-topo-edge=hit`。
+
 ## 0.5.2-beta9.498（2026-12-20）：共享边可观测性
 
 - TopologyEdgePath 输出 `data-topo-edge=line|halo`，回归可直接选取基础边采样；视觉不变。
