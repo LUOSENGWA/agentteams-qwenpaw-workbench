@@ -63,6 +63,8 @@ export interface StickToBottom {
   scrollToBottom: () => Promise<void>;
   /** 发送等显式动作后：立即贴底（instant）+ 清零未读。 */
   pinToBottom: () => void;
+  /** 程序化跳转（搜索/引用）前调用：离开跟随态，不让自动贴底把视图拽回底部。 */
+  releaseFollowing: () => void;
 }
 
 export function useStickToBottom(opts: StickToBottomOptions): StickToBottom {
@@ -83,6 +85,39 @@ export function useStickToBottom(opts: StickToBottomOptions): StickToBottom {
     setFollowingState(v);
   }, []);
   const [unread, setUnread] = React.useState(0);
+  // Only real user scroll gestures may turn following off. Browser scroll
+  // anchoring and async child insert/remove also move scrollTop; treating those
+  // as "user scrolled up" dropped following and left newly opened/live rooms
+  // above the bottom.
+  const userIntentUntilRef = React.useRef(0);
+  React.useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const markIntent = () => {
+      userIntentUntilRef.current = performance.now() + 900;
+    };
+    const markScrollbarIntent = (ev: Event) => {
+      if (ev.target === el) markIntent();
+    };
+    const markKeyIntent = (ev: KeyboardEvent) => {
+      if (["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "].includes(ev.key)) {
+        markIntent();
+      }
+    };
+    el.addEventListener("wheel", markIntent, { passive: true });
+    el.addEventListener("touchstart", markIntent, { passive: true });
+    el.addEventListener("touchmove", markIntent, { passive: true });
+    el.addEventListener("pointerdown", markScrollbarIntent);
+    el.addEventListener("keydown", markKeyIntent);
+    return () => {
+      el.removeEventListener("wheel", markIntent);
+      el.removeEventListener("touchstart", markIntent);
+      el.removeEventListener("touchmove", markIntent);
+      el.removeEventListener("pointerdown", markScrollbarIntent);
+      el.removeEventListener("keydown", markKeyIntent);
+    };
+  }, []);
+
 
   // ⑤ 锚定元素（前插前已渲染的第一行）及其相对容器视口的偏移——经
   // scroll/提交/RO 持续刷新，无「提交间快照陈旧」窗口（旧差值补偿失效模式）。
@@ -171,7 +206,14 @@ export function useStickToBottom(opts: StickToBottomOptions): StickToBottom {
         }
         animRafRef.current = requestAnimationFrame(check);
       };
-      animTimerRef.current = window.setTimeout(stopAnim, 1600);
+      // Large histories can take longer than the smooth-scroll window. The
+      // timeout must land at the bottom instead of just abandoning the anim;
+      // otherwise the jump button stays visible after a click.
+      animTimerRef.current = window.setTimeout(() => {
+        const current = listRef.current;
+        if (current) current.scrollTop = current.scrollHeight;
+        stopAnim();
+      }, 1600);
       el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
       animRafRef.current = requestAnimationFrame(check);
     });
@@ -186,8 +228,9 @@ export function useStickToBottom(opts: StickToBottomOptions): StickToBottom {
     const at =
       el.scrollHeight - el.scrollTop - el.clientHeight <= tolRef.current;
     setIsAtBottom(at);
+    const userIntent = performance.now() <= userIntentUntilRef.current;
     if (animTokenRef.current !== 0) {
-      if (el.scrollTop < animLastTopRef.current - 4) {
+      if (el.scrollTop < animLastTopRef.current - 4 && userIntent) {
         stopAnim(); // 用户接管：取消动画，此后按纯滚动驱动
         setFollowing(at);
       } else {
@@ -195,12 +238,20 @@ export function useStickToBottom(opts: StickToBottomOptions): StickToBottom {
       }
     } else {
       animLastTopRef.current = el.scrollTop;
-      setFollowing(at);
+      if (at) {
+        setFollowing(true);
+      } else if (userIntent) {
+        setFollowing(false);
+      } else if (followingRef.current) {
+        // Layout/content change moved us off the bottom. Keep following and
+        // correct on the next frame instead of interpreting it as a scroll-up.
+        scheduleStick();
+      }
     }
     if (at) setUnread(0);
     measureAnchorOffset(); // ⑤ 用户滚动 → 锚定偏移即时刷新（防陈旧值被下次提交使用）
     optsRef.current.onScroll?.(el, at);
-  }, [setFollowing, stopAnim, measureAnchorOffset]);
+  }, [setFollowing, stopAnim, measureAnchorOffset, scheduleStick]);
 
   // 新消息追加（③）：following → rAF 批量贴底；否则非本人消息累计未读。
   const onNewMessages = React.useCallback(
@@ -221,6 +272,11 @@ export function useStickToBottom(opts: StickToBottomOptions): StickToBottom {
     setUnread(0);
     scheduleStick();
   }, [scheduleStick, setFollowing]);
+
+  const releaseFollowing = React.useCallback(() => {
+    stopAnim();
+    setFollowing(false);
+  }, [stopAnim, setFollowing]);
 
   // 换房间：重置跟随态 + 贴底（开房即在最新消息处；新消息落地后
   // onNewMessages 再补一次贴底——此时消息异步加载，此刻可能还是空列表）。
@@ -247,7 +303,38 @@ export function useStickToBottom(opts: StickToBottomOptions): StickToBottom {
     });
     ro.observe(el);
     for (const c of Array.from(el.children) as HTMLElement[]) ro.observe(c);
-    return () => ro.disconnect();
+    // contentSignal covers message turns, but the timeline also gains direct
+    // children later (task event cards, date pills, unread lines). A newly
+    // inserted child is not covered by the initial observe() set and a scroll
+    // container's own box does not resize when its content grows, so watch
+    // childList and adopt new children. Without this, a room opened while task
+    // events were still loading landed Npx above the real bottom.
+    const mo =
+      typeof MutationObserver !== "undefined"
+        ? new MutationObserver((mutations) => {
+            for (const m of mutations) {
+              for (const n of Array.from(m.addedNodes)) {
+                if (n instanceof HTMLElement) ro.observe(n);
+              }
+              for (const n of Array.from(m.removedNodes)) {
+                if (n instanceof HTMLElement) {
+                  try {
+                    ro.unobserve(n);
+                  } catch {
+                    /* already removed */
+                  }
+                }
+              }
+            }
+            if (followingRef.current) scheduleStick();
+            else measureAnchorOffset();
+          })
+        : null;
+    mo?.observe(el, { childList: true });
+    return () => {
+      mo?.disconnect();
+      ro.disconnect();
+    };
   }, [opts.contentSignal, scheduleStick, measureAnchorOffset]);
 
   // 前插视口锚定（⑤，R2 锚定元素法）——首条消息 id 变化 = 前插（加载更早
@@ -314,5 +401,6 @@ export function useStickToBottom(opts: StickToBottomOptions): StickToBottom {
     onNewMessages,
     scrollToBottom,
     pinToBottom,
+    releaseFollowing,
   };
 }

@@ -18,6 +18,7 @@ import { routeTopoEdge, type RouteNode } from "./topologyRouting";
 import { TopologyFlow, TOPOLOGY_FLOW_STYLE } from "./TopologyFlow";
 import { TopologyPopover } from "./TopologyPopover";
 import { TopologyEdgePath } from "./TopologyEdge";
+import { TopologyZoomBar } from "./TopologyZoomBar";
 import { isWideTopology } from "./topologyViewport";
 export type { AggKind, AggNode };
 export { layoutAggTree };
@@ -834,43 +835,17 @@ export function AggregateTopology(props: AggregateTopologyProps) {
         )}
         <span style={{ flex: 1 }} />
         {compactChrome ? null : legend}
-        <button type="button" aria-label={tr("缩小")} title={tr("缩小")} onClick={() => viewport.zoomBy(1 / 1.25)} style={{ border: "1px solid " + t.border, background: "transparent", borderRadius: 6, cursor: "pointer", fontSize: 12, color: t.textSecondary, padding: "0 7px", lineHeight: "20px" }}>−</button>
-        <span style={{ fontSize: 11, color: t.textSecondary, minWidth: 34, textAlign: "center" }}>{Math.round(viewport.zoom * 100)}%</span>
-        <button type="button" aria-label={tr("放大")} title={tr("放大")} onClick={() => viewport.zoomBy(1.25)} style={{ border: "1px solid " + t.border, background: "transparent", borderRadius: 6, cursor: "pointer", fontSize: 12, color: t.textSecondary, padding: "0 7px", lineHeight: "20px" }}>+</button>
-        <button
-          type="button"
-          aria-label={tr("适应画布")}
-          title={tr("适应画布")}
-          onClick={() => viewport.fitTo(visibleBounds, { axis: fitAxis })}
-          style={{
-            border: "1px solid " + t.border,
-            background: "transparent",
-            borderRadius: 6,
-            cursor: "pointer",
-            fontSize: 11,
-            color: t.textSecondary,
-            padding: "1px 6px",
-          }}
-        >
-          {tr("适应画布")}
-        </button>
-        <button
-          type="button"
-          aria-label={tr("重置视图")}
-          title={tr("重置视图")}
-          onClick={() => viewport.reset()}
-          style={{
-            border: "1px solid " + t.border,
-            background: "transparent",
-            borderRadius: 6,
-            cursor: "pointer",
-            fontSize: 11,
-            color: t.textSecondary,
-            padding: "1px 6px",
-          }}
-        >
-          {tr("重置视图")}
-        </button>
+        <TopologyZoomBar
+          t={t}
+          tr={tr}
+          zoom={viewport.zoom}
+          onZoomOut={() => viewport.zoomBy(1 / 1.25)}
+          onZoomIn={() => viewport.zoomBy(1.25)}
+          onFit={() => viewport.fitTo(visibleBounds, { axis: fitAxis })}
+          onReset={() => viewport.reset()}
+          variant="inline"
+          resetLabel={tr("重置视图")}
+        />
         {compactChrome ? wheelModeButton : null}
         {compactChrome ? (
           <antd.Popover

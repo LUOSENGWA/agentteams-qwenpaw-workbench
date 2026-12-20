@@ -115,6 +115,7 @@ export function NewTaskWizard({
   const t = useThemeColors();
   const tr = useT();
   const [step, setStep] = React.useState<WizardStep>(1);
+  const [showErrors, setShowErrors] = React.useState(false);
   const [draft, setDraft] = React.useState<WizardDraft>(initialDraft());
   const [projects, setProjects] = React.useState<WizardExistingProject[]>([]);
   const [projectsState, setProjectsState] = React.useState<"idle" | "loading" | "ok" | "error">("idle");
@@ -140,6 +141,7 @@ export function NewTaskWizard({
   React.useEffect(() => {
     if (!open) return;
     setStep(1);
+    setShowErrors(false);
     setDraft(initialDraft());
     setTargetKeys([]);
     setConfirmError(null);
@@ -202,8 +204,16 @@ export function NewTaskWizard({
 
   const patch = (p: Partial<WizardDraft>) => setDraft((d) => ({ ...d, ...p }));
 
+  React.useEffect(() => {
+    setShowErrors(false);
+  }, [step]);
+
   const next = () => {
-    if (stepErrors.length) return;
+    if (stepErrors.length) {
+      setShowErrors(true);
+      return;
+    }
+    setShowErrors(false);
     setStep((s) => (s === 1 ? 2 : 3));
   };
 
@@ -447,6 +457,8 @@ export function NewTaskWizard({
         if (!confirming) onClose();
       }}
       width={640}
+      centered
+      styles={{ body: { maxHeight: "calc(100vh - 260px)", overflowY: "auto", paddingRight: 4 } }}
       footer={
         <antd.Space>
           <antd.Button onClick={onClose} disabled={confirming}>
@@ -458,7 +470,7 @@ export function NewTaskWizard({
             </antd.Button>
           ) : null}
           {step < 3 ? (
-            <antd.Button type="primary" disabled={stepErrors.length > 0} onClick={next}>
+            <antd.Button type="primary" disabled={confirming} onClick={next}>
               {tr("下一步")}
             </antd.Button>
           ) : (
@@ -469,16 +481,36 @@ export function NewTaskWizard({
         </antd.Space>
       }
     >
-      <antd.Steps
-        size="small"
-        current={step - 1}
-        items={[
-          { title: tr("项目/房间") },
-          { title: tr("需求描述") },
-          { title: tr("确认") },
-        ]}
-        style={{ margin: "4px 0 14px" }}
-      />
+      <div style={{ margin: "2px 0 14px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <span style={{ fontSize: 13, fontWeight: 700, color: t.text }}>
+            {tr(step === 1 ? "项目/房间" : step === 2 ? "需求描述" : "确认")}
+          </span>
+          <div
+            role="progressbar"
+            aria-label={tr("新建任务步骤")}
+            aria-valuemin={1}
+            aria-valuemax={3}
+            aria-valuenow={step}
+            style={{ flex: 1, display: "flex", gap: 4 }}
+          >
+            {[1, 2, 3].map((n) => (
+              <span
+                key={n}
+                style={{
+                  flex: 1,
+                  height: 4,
+                  borderRadius: 2,
+                  background: n <= step ? PRIMARY : t.border,
+                }}
+              />
+            ))}
+          </div>
+          <span style={{ fontSize: 11, color: t.textSecondary, whiteSpace: "nowrap" }}>
+            {step} / 3
+          </span>
+        </div>
+      </div>
 
       {/* ── Step 1：项目/房间选择 ── */}
       {step === 1 ? (
@@ -490,9 +522,15 @@ export function NewTaskWizard({
               message={tr("团队 Leader 列表不可用（Controller 未接入）——以下为 Manager 入口（跨团队）")}
             />
           ) : null}
-          <div style={{ display: "grid", gap: 6 }}>
-            {modeRow("new-project", tr("新建项目"), tr("需求作为首条消息发进房间，并与新项目强关联（room_id）"))}
-            {modeRow("existing-project", tr("既有项目"), tr("向已有项目的房间发送需求消息（房间已存在）"))}
+          <div
+            style={{
+              display: "grid",
+              gap: 8,
+              gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
+            }}
+          >
+            {modeRow("new-project", tr("新建项目"), tr("创建项目与房间，并把需求作为首条消息"))}
+            {modeRow("existing-project", tr("既有项目"), tr("把需求发进已有项目的房间"))}
           </div>
 
           {draft.mode === "existing-project" ? (
@@ -542,12 +580,12 @@ export function NewTaskWizard({
                   : tr("未找到 Leader（团队结构未加载或 Controller 未接入）。请先到配置页检查 Controller 连接，再重新打开本弹窗。")}
               </div>
             ) : (
-              <div style={{ display: "grid", gap: 8, maxHeight: 220, overflowY: "auto" }}>
+              <div style={{ display: "grid", gap: 8, maxHeight: "min(220px, 32vh)", overflowY: "auto" }}>
                 {scopedTargets.map(targetRow)}
               </div>
             )}
           </div>
-          {errList(stepErrors)}
+          {errList(showErrors ? stepErrors : [])}
         </div>
       ) : null}
 
@@ -594,7 +632,7 @@ export function NewTaskWizard({
               placeholder={tr("期望时间/里程碑（自由文本）")}
             />
           </div>
-          {errList(stepErrors)}
+          {errList(showErrors ? stepErrors : [])}
         </div>
       ) : null}
 

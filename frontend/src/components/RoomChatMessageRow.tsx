@@ -156,6 +156,11 @@ function RoomChatMessageRow(props: RoomChatMessageRowProps) {
     composerRef,
     setActiveThread,
   } = props;
+  // Group rooms (multi-agent teams) keep a compact avatar on every message so
+  // identity is never lost in a fast alternating conversation. 1:1 rooms stay
+  // grouped like Element/dashboard.
+  const memberCount = Object.keys(room?.members || {}).length || room?.member_count || 0;
+  const repeatAvatar = sameSender && memberCount > 2;
   // live workflow 事件（controller 正源，按 runId 匹配）——气泡 live overlay。
   const live = msg.workflow?.runId
     ? (liveByRunId.get(msg.workflow.runId) ?? null)
@@ -222,13 +227,29 @@ function RoomChatMessageRow(props: RoomChatMessageRowProps) {
               display: "flex",
               flexDirection: "column",
               alignItems: mine ? "flex-end" : "flex-start",
-              maxWidth: "82%",
+              maxWidth: "min(82%, 760px)",
               minWidth: 0,
             }}
           >
-            {sameSender ? (
-              // 组内延续消息——28px 占位对齐头像列（gutter），hover 显时间
-              // （Element 同款 gutter time；气泡行 onMouseEnter 触发）。
+            {sameSender && repeatAvatar ? (
+              <TurnHeader
+                msg={msg}
+                room={room}
+                myUserId={myUserId}
+                t={t}
+                tr={tr}
+                showTime={showTime}
+                compact
+                workerSessionByMxid={workerSessionByMxid}
+                memberWorkerNames={memberWorkerNames}
+                workerRuntimeByMxid={workerRuntimeByMxid}
+                insertMention={insertMention}
+                openDetailMxid={openDetailMxid}
+                onDm={onDm}
+                onOpenWorkerChats={onOpenWorkerChats}
+              />
+            ) : sameSender ? (
+              // 1:1 continuation: keep the dense Element gutter time.
               <div
                 style={{
                   height: 28,

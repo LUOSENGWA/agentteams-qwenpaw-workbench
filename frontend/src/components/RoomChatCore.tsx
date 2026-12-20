@@ -43,6 +43,7 @@ import {
   InfoIcon,
 } from "./icons";
 import { useStickToBottom } from "./useStickToBottom";
+import { newMessagesAfterTail } from "../lib/chatNewMessages";
 import {
   MSG_WINDOW_LIMIT,
   CARD_RADIUS,
@@ -541,6 +542,7 @@ export function useRoomChatCore(props: RoomChatProps) {
       `[data-event-id="${eventId}"]`,
     );
     if (!el) return;
+    stick.releaseFollowing();
     el.scrollIntoView({ behavior: "smooth", block: "center" });
     el.setAttribute("data-jump-target", "1");
     el.style.transition = "background 0.4s";
@@ -574,7 +576,7 @@ export function useRoomChatCore(props: RoomChatProps) {
         antd.message.warning(tr("未找到该消息的上下文——可手动加载更早消息后重试"));
       }
     },
-    [jumpToMessage, onLoadOriginal, tr],
+    [stick, jumpToMessage, onLoadOriginal, tr],
   );
 
   // 跨房间搜索跳转：jumpToEventId 变化后轮询定位——切房时消息列表
@@ -1114,11 +1116,23 @@ export function useRoomChatCore(props: RoomChatProps) {
   const lastMsgIdRef = React.useRef("");
   React.useEffect(() => {
     const lastId = messages[messages.length - 1]?.event_id || "";
-    const grew = lastId !== "" && lastId !== lastMsgIdRef.current;
+    const prevTailId = lastMsgIdRef.current;
+    const grew = lastId !== "" && lastId !== prevTailId;
     lastMsgIdRef.current = lastId;
     if (!grew) return;
     const last = messages[messages.length - 1];
-    stick.onNewMessages(!!user_id && !!last && last.sender === user_id);
+    const appended = newMessagesAfterTail(messages, prevTailId);
+    if (appended.length > 0) {
+      // A poll/batch can append several messages. Count each non-self message
+      // (and keep following if any message, including our own, arrived).
+      for (const m of appended) {
+        stick.onNewMessages(!!user_id && m.sender === user_id);
+      }
+    } else {
+      // Old tail disappeared (server replaced the loaded window): stay
+      // conservative and process the tail once.
+      stick.onNewMessages(!!user_id && !!last && last.sender === user_id);
+    }
   }, [messages, user_id, stick.onNewMessages]);
 
   // 数据推进即解锁——messages 引用变化（前插/轮询追加）

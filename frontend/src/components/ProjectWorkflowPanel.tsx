@@ -456,6 +456,8 @@ function ProjectTopologyBody(
             project={scopedProject}
             initialLevel="project"
             levels={["project"]}
+            initialCanvasHeight={Math.max(420, Math.min(760, window.innerHeight - 160))}
+            initialDetailMode="card"
             t={t}
             tr={tr}
             onSelectProject={(runId) => {

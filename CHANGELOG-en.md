@@ -1,3 +1,13 @@
+## 0.5.2-beta9.516 (2026-12-20): group messages/bottom + edge-follow morph + topology reuse + launch wizard
+
+- Group messages: every message in a group room keeps a compact avatar (1:1 rooms keep Element-style grouping); 28px gutter so row height does not grow; stable sender colours; message width cap `min(82%,760px)` for 1920-wide chats.
+- Bottom: fixed the `vwinMetaRef` room-change check; batched appends count each non-self message; smooth "jump to latest" force-lands at 1.6s; ResizeObserver only observed existing children → MutationObserver adopts task-event/date/unread children inserted later; only real wheel/touch/scrollbar/keyboard intent cancels following, so layout anchoring and programmatic scroll no longer look like a user scroll-up; search/reply jumps call `releaseFollowing`. Added `chatNewMessages` helper + 4 tests.
+- Dot→card: while node CSS boxes transition, edges re-read real DOM boxes each frame and re-route endpoints/obstacles; arrow marker 5.5→4.5; default edge opacity tiered (depends .74 / executes .68 / belongs .42).
+- Reuse: new `TopologyZoomBar` shared by home Aggregate and project TopologyView for −/%/+/fit/reset; viewport, selection, edge drawing, flow, popover and routing primitives remain shared.
+- Launch: New Task wizard uses current-step title + a three-segment progress bar + n/3 (replacing the tall vertical Steps on mobile and avoiding truncated labels); validation appears only after Next; mode cards auto-fit at 160px with copy that drops room_id details; modal body scrolls with fixed footer; entry list `min(220px,32vh)`.
+- Fullscreen DAG: the drawer canvas starts at viewport height (`min(760, innerHeight-160)`) and starts directly in card mode so an initial width measurement does not fit the small dot layout first; the rail keeps its remembered drag height.
+- Not done: edge paths are still re-routed per frame (no path-string morph); global DAG barycenter/crossing minimization remains.
+
 ## 0.5.2-beta9.515 (2026-12-20): narrow project-column details + reduced-motion cleanup
 
 - Below 250px the project column hides the count; below 320px the filter button becomes a `⋯` icon, avoiding "F…" clipping while keeping title/List-Graph/filter.

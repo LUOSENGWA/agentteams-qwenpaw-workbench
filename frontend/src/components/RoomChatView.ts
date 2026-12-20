@@ -166,13 +166,16 @@ export function useRoomChatView(
   React.useLayoutEffect(() => {
     const keys: string[] = new Array(renderItems.length);
     for (let i = 0; i < renderItems.length; i++) keys[i] = renderItems[i].key;
+    // Capture this before overwriting vwinMetaRef: comparing after the write
+    // made the double-rAF room-open stick unreachable (always false).
+    const isRoomChange = vwinMetaRef.current.roomKey !== roomKey;
     const next = nextViewRange(
       vwin,
       vwinMetaRef.current.len,
       vwinMetaRef.current.anchorKey,
       keys,
       isAtBottomRef.current,
-      vwinMetaRef.current.roomKey !== roomKey,
+      isRoomChange,
     );
     vwinMetaRef.current = {
       len: keys.length,
@@ -183,7 +186,6 @@ export function useRoomChatView(
     // 换房间 + 在底部 → 双 rAF 贴底（第一个等 React re-render 的 DOM
     // 提交完成，第二个等 paint 后 scrollHeight 稳定 → instant 贴底）。
     // 比 RO 触发提前一帧（RO 在下帧才触发 → 用户看到 1 帧顶部）。
-    const isRoomChange = vwinMetaRef.current.roomKey !== roomKey;
     if (isRoomChange && isAtBottomRef.current) {
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {

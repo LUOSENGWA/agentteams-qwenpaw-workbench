@@ -58,6 +58,7 @@ import {
   isToolMessage,
   parseApproval,
   senderShortName,
+  senderToneColor,
   toolNameOf,
 } from "./RoomChatShared";
 import { parseAttentionMessage } from "../pending/parse";
@@ -288,6 +289,7 @@ function SenderAvatar({
   sessionState,
   onOpenChats,
   workerRuntime,
+  interactive = true,
 }: {
   mxid: string;
   room: TeamRoom | null;
@@ -306,6 +308,8 @@ function SenderAvatar({
   /** ：该 Worker 的 runtime——非 qwenpaw 时
  * 隐藏「查看会话」入口（worker chats 是 qwenpaw 独有面）。 */
   workerRuntime?: string;
+  /** Repeated group-message avatars are identity only (no popover menus). */
+  interactive?: boolean;
 }) {
   const tr = useT();
   const [popOpen, setPopOpen] = React.useState(false);
@@ -316,6 +320,24 @@ function SenderAvatar({
   // worker chats 是 QwenPaw 独有面——非
   // qwenpaw runtime 隐藏「查看会话」入口（runtime 未知=放行不误伤）。
   const chatsGated = workerName && onOpenChats && !isQwenpawOnlyDisabled(workerRuntime);
+  const visual = (
+    <span style={{ position: "relative", display: "inline-flex" }} title={interactive ? undefined : name}>
+      <MxcAvatar
+        url={member?.avatar_url}
+        size={28}
+        style={{
+          backgroundColor: isMe ? PRIMARY : senderToneColor(mxid),
+          fontSize: 13,
+          flexShrink: 0,
+          cursor: interactive ? "pointer" : "default",
+        }}
+      >
+        {name.slice(0, 1).toUpperCase()}
+      </MxcAvatar>
+      {sessionState ? <WorkerSessionDot state={sessionState} size={7} corner /> : null}
+    </span>
+  );
+  if (!interactive) return visual;
   const quick: Array<{ label: ReactNS.ReactNode; act: () => void }> = [];
   if (chatsGated) {
     quick.push({
@@ -421,27 +443,7 @@ function SenderAvatar({
         }
       >
  {/* （灯在头像角落）：relative 容器 + 角落状态灯。 */}
-        <span style={{ position: "relative", display: "inline-flex" }}>
-          <MxcAvatar
-            url={member?.avatar_url}
-            size={28}
-            style={{
-              backgroundColor: PRIMARY,
-              fontSize: 13,
-              flexShrink: 0,
-              cursor: quick.length > 0 ? "pointer" : "default",
-            }}
-          >
-            {name.slice(0, 1).toUpperCase()}
-          </MxcAvatar>
-          {sessionState ? (
-            <WorkerSessionDot
-              state={sessionState}
-              size={7}
-              corner
-            />
-          ) : null}
-        </span>
+        {visual}
       </antd.Popover>
     </antd.Dropdown>
   );

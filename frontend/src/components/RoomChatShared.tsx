@@ -19,6 +19,26 @@ export const EMPTY_REPLIES: RoomMessage[] = [];
 // ── UI 常量（与 WorkbenchPage 视觉一致）──────────────────────────────
 export const PRIMARY = "var(--app-accent, #FF7F16)"; // 品牌主色
 
+/** Stable sender tones for group rooms; same MXID always gets the same tone.
+ *  White initials on these mid-dark colors stay readable in light/dark themes. */
+const SENDER_TONES = [
+  "#1677ff",
+  "#722ed1",
+  "#13c2c2",
+  "#c41d7f",
+  "#d46b08",
+  "#2f54eb",
+  "#389e0d",
+  "#cf1322",
+];
+export function senderToneColor(mxid: string): string {
+  let hash = 0;
+  for (let i = 0; i < mxid.length; i += 1) {
+    hash = (hash * 31 + mxid.charCodeAt(i)) >>> 0;
+  }
+  return SENDER_TONES[hash % SENDER_TONES.length];
+}
+
 /** 纯触屏设备（无 hover 能力）：hover 操作条改 tap 切换。
  * 模块级一次求值——设备指针类型在会话内不变。 */
 export const TOUCH_ONLY =

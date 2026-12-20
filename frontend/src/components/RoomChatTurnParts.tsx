@@ -44,6 +44,8 @@ export interface TurnHeaderProps {
   openDetailMxid: (m: string) => void;
   onDm?: (mxid: string, roomId?: string) => void;
   onOpenWorkerChats?: (worker: string) => void;
+  /** Continuation row in a group room: repeat avatar, omit name. */
+  compact?: boolean;
 }
 
 /** 头像 + 短名 + 时间（+发送中/失败状态）。 */
@@ -61,7 +63,40 @@ export function TurnHeader({
   openDetailMxid,
   onDm,
   onOpenWorkerChats,
+  compact = false,
 }: TurnHeaderProps) {
+  if (compact) {
+    return (
+      <div
+        style={{
+          height: 28,
+          marginBottom: 2,
+          display: "flex",
+          alignItems: "center",
+          gap: 6,
+          fontSize: 12,
+          color: t.textSecondary,
+        }}
+      >
+        <SenderAvatarMemo
+          mxid={msg.sender}
+          room={room}
+          myUserId={myUserId}
+          onMention={insertMention}
+          onDm={onDm}
+          workerName={memberWorkerNames?.[msg.sender]}
+          workerRuntime={workerRuntimeByMxid?.[msg.sender]}
+          onDetail={openDetailMxid}
+          sessionState={workerSessionByMxid?.[msg.sender]}
+          onOpenChats={onOpenWorkerChats}
+          interactive={false}
+        />
+        <span style={{ opacity: showTime ? 1 : 0, transition: "opacity 0.15s" }}>
+          {formatTime(msg.origin_server_ts)}
+        </span>
+      </div>
+    );
+  }
   return (
     <div
       style={{

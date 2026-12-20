@@ -15,6 +15,7 @@ import { routeTopoEdge } from "./topologyRouting";
 import { TopologyFlow, TOPOLOGY_FLOW_STYLE } from "./TopologyFlow";
 import { TopologyPopover } from "./TopologyPopover";
 import { TopologyEdgePath } from "./TopologyEdge";
+import { TopologyZoomBar } from "./TopologyZoomBar";
 import { dotStatusGlyph } from "./topologyStatusGlyph";
 import { isWideTopology, nextTopologyDetailMode } from "./topologyViewport";
 import {
@@ -54,6 +55,10 @@ export type TopologyViewProps = {
   expandProjects?: boolean;
   /** 项目页 Task DAG 的全屏入口；缺省不渲染按钮。 */
   onOpenFullscreen?: () => void;
+  /** 全屏抽屉内用视口高度起步，避免沿用右栏保存的矮画布。 */
+  initialCanvasHeight?: number;
+  /** 全屏面直接以卡片起步，避免首量宽度后 dot→card 切换而 fit 到小图。 */
+  initialDetailMode?: "dot" | "card";
   /** 画布空白点击清除节点选中（项目页同时关闭内联详情）。 */
   onClearSelection?: () => void;
 };
@@ -88,7 +93,7 @@ function actorDisplayName(id: string): string {
 }
 
 export function TopologyView(props: TopologyViewProps) {
-  const { events, project, scope, t, tr, initialLevel, onSelectProject, onSelectTask, onSelectRoom, levels, expandProjects, onOpenFullscreen, onClearSelection } = props;
+  const { events, project, scope, t, tr, initialLevel, onSelectProject, onSelectTask, onSelectRoom, levels, expandProjects, onOpenFullscreen, onClearSelection, initialCanvasHeight, initialDetailMode } = props;
   // 初值取 initialLevel（useState 仅首次渲染读取）；未传 = "portfolio"，行为不变。
   const [level, setLevel] = React.useState<TopoLevel>(initialLevel ?? "portfolio");
   const {
@@ -101,7 +106,7 @@ export function TopologyView(props: TopologyViewProps) {
   const [expandedProjectId, setExpandedProjectId] = React.useState<string | null>(null);
   const [hoverId, setHoverId] = React.useState<string | null>(null);
   const [hoverEdgeId, setHoverEdgeId] = React.useState<string | null>(null);
-  const [zoomMode, setZoomMode] = React.useState<"dot" | "card" | null>(null);
+  const [zoomMode, setZoomMode] = React.useState<"dot" | "card" | null>(initialDetailMode ?? null);
   // Executor nodes/edges are detail, not part of the task DAG's default story.
   // Keep task cards' "执行者 · name" line as the compact representation and make
   // the full executor constellation an explicit opt-in.
@@ -111,11 +116,13 @@ export function TopologyView(props: TopologyViewProps) {
     executes: boolean;
     belongs: boolean;
   }>({ depends: false, executes: false, belongs: false });
+  const [morphEdges, setMorphEdges] = React.useState<{ edge: TopoEdge; d: string }[] | null>(null);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const nestedRef = React.useRef<HTMLDivElement | null>(null);
   const [wheelMode, setWheelMode] = useTopoWheelMode();
   // beta9.118：画布高度可调（拖底缘；localStorage 记忆）。固定高度后拖宽不再把图压扁。
   const [canvasH, setCanvasH] = React.useState<number>(() => {
+    if (initialCanvasHeight && initialCanvasHeight >= 220) return Math.round(initialCanvasHeight);
     try {
       const saved = Number(window.localStorage.getItem("wb.topoCanvasH") || "");
       if (Number.isFinite(saved) && saved >= 220) return saved;
@@ -150,6 +157,7 @@ export function TopologyView(props: TopologyViewProps) {
   const [containerW, setContainerW] = React.useState(0);
   const sizeDense = containerW === 0 || containerW < 560;
   const compact = zoomMode ? zoomMode === "dot" : sizeDense;
+  const prevCompactRef = React.useRef(compact);
   const orientation: TopoOrientation = isWideTopology(containerW, canvasH, 560)
     ? "horizontal-flow"
     : "vertical-flow";
@@ -234,6 +242,8 @@ export function TopologyView(props: TopologyViewProps) {
     onEscape: clearSelection,
     wheelMode,
   });
+  const viewportLiveRef = React.useRef(viewport);
+  viewportLiveRef.current = viewport;
   React.useEffect(() => {
     setZoomMode(null);
     setHoverEdgeId(null);
@@ -870,6 +880,97 @@ export function TopologyView(props: TopologyViewProps) {
     hoverEdgeId && routedEdges.some(({ edge }) => edge.id === hoverEdgeId)
       ? hoverEdgeId
       : null;
+  // During a semantic mode flip, node boxes are CSS-transitioning. Re-route
+  // edges each frame from the real DOM boxes so endpoints and obstacles follow
+  // the moving nodes instead of snapping to the new layout on frame one.
+  React.useEffect(() => {
+    if (prevCompactRef.current === compact) {
+      prevCompactRef.current = compact;
+      return;
+    }
+    prevCompactRef.current = compact;
+    let reduced = false;
+    try {
+      reduced = Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+    } catch {
+      reduced = false;
+    }
+    if (reduced) {
+      setMorphEdges(null);
+      return;
+    }
+    let raf = 0;
+    const started = performance.now();
+    const duration = 320;
+    const tick = () => {
+      const canvas = containerRef.current;
+      if (!canvas) {
+        setMorphEdges(null);
+        return;
+      }
+      const cr = canvas.getBoundingClientRect();
+      const live = viewportLiveRef.current;
+      const domById = new Map<string, HTMLElement>();
+      canvas.querySelectorAll<HTMLElement>("[data-node-id]").forEach((el) => {
+        const id = el.getAttribute("data-node-id");
+        if (id) domById.set(id, el);
+      });
+      const liveNodes = layout.nodes.map((n) => {
+        const el = domById.get(n.id);
+        if (!el) return { ...n, w: metrics.nodeW, h: metrics.nodeH };
+        const r = el.getBoundingClientRect();
+        const x = (r.left - (cr.left + canvas.clientLeft) - live.pan.x) / live.zoom;
+        const y = (r.top - (cr.top + canvas.clientTop) - live.pan.y) / live.zoom;
+        return {
+          ...n,
+          x,
+          y,
+          w: r.width / live.zoom,
+          h: r.height / live.zoom,
+        };
+      });
+      const byId = new Map(liveNodes.map((n) => [n.id, n]));
+      const next: { edge: TopoEdge; d: string }[] = [];
+      orderedEdges.forEach((e, edgeIndex) => {
+        const a = byId.get(e.from);
+        const b = byId.get(e.to);
+        if (!a || !b) return;
+        const laneBias = e.kind === "belongs" ? -9 : e.kind === "executes" ? 9 : 0;
+        const port = edgePorts.get(e.id);
+        const laneStep = compact ? 2 : 4;
+        const points = routeTopoEdge({
+          source: a,
+          target: b,
+          nodes: liveNodes,
+          nodeW: metrics.nodeW,
+          nodeH: metrics.nodeH,
+          gapX: metrics.gapX,
+          gapY: metrics.gapY,
+          orientation,
+          compact,
+          laneOffset: laneBias + ((edgeIndex % 7) - 3) * laneStep,
+          layoutWidth: layout.width,
+          layoutHeight: layout.height,
+          sourceOffset: port?.sourceOffset ?? 0,
+          targetOffset: port?.targetOffset ?? 0,
+        });
+        next.push({ edge: e, d: buildRoundedPath(points, compact ? 8 : 12) });
+      });
+      setMorphEdges(next);
+      if (performance.now() - started < duration) {
+        raf = requestAnimationFrame(tick);
+      } else {
+        raf = 0;
+        setMorphEdges(null);
+      }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      setMorphEdges(null);
+    };
+  }, [compact]);
+
 
   // Hook-order guard: all hooks must stay above these empty-state returns.
   if (!graph.nodes.length) {
@@ -898,12 +999,13 @@ export function TopologyView(props: TopologyViewProps) {
     );
   }
 
+  const edgeList = morphEdges ?? routedEdges;
   const renderEdges = activeHoverEdgeId
     ? [
-        ...routedEdges.filter(({ edge }) => edge.id !== activeHoverEdgeId),
-        ...routedEdges.filter(({ edge }) => edge.id === activeHoverEdgeId),
+        ...edgeList.filter(({ edge }) => edge.id !== activeHoverEdgeId),
+        ...edgeList.filter(({ edge }) => edge.id === activeHoverEdgeId),
       ]
-    : routedEdges;
+    : edgeList;
   const onCanvasClick = (e: ReactNS.MouseEvent<HTMLDivElement>) => {
     const target = e.target as Element | null;
     if (!target || target.closest("button, .topo-controls, .topo-popover")) return;
@@ -962,11 +1064,16 @@ export function TopologyView(props: TopologyViewProps) {
             padding: "2px 4px",
           }}
         >
-          <button type="button" aria-label={tr("缩小")} title={tr("缩小")} onClick={() => viewport.zoomBy(1 / 1.2)} style={{ border: "none", background: "transparent", color: t.textSecondary, cursor: "pointer", fontSize: 13, lineHeight: "18px", padding: "0 4px" }}>−</button>
-          <span style={{ fontSize: 11, color: t.textSecondary, minWidth: 36, textAlign: "center" }}>{Math.round(viewport.zoom * 100)}%</span>
-          <button type="button" aria-label={tr("放大")} title={tr("放大")} onClick={() => viewport.zoomBy(1.2)} style={{ border: "none", background: "transparent", color: t.textSecondary, cursor: "pointer", fontSize: 13, lineHeight: "18px", padding: "0 4px" }}>+</button>
-          <button type="button" aria-label={tr("适应画布")} title={tr("适应画布")} onClick={() => viewport.fitTo(bounds, { axis: fitAxis })} style={{ border: "none", background: "transparent", color: t.textSecondary, cursor: "pointer", fontSize: 11, lineHeight: "18px", padding: "0 4px" }}>{tr("适应画布")}</button>
-          <button type="button" aria-label={tr("重置")} title={tr("重置")} onClick={() => viewport.reset()} style={{ border: "none", background: "transparent", color: t.textSecondary, cursor: "pointer", fontSize: 11, lineHeight: "18px", padding: "0 4px" }}>{tr("重置")}</button>
+          <TopologyZoomBar
+            t={t}
+            tr={tr}
+            zoom={viewport.zoom}
+            onZoomOut={() => viewport.zoomBy(1 / 1.2)}
+            onZoomIn={() => viewport.zoomBy(1.2)}
+            onFit={() => viewport.fitTo(bounds, { axis: fitAxis })}
+            onReset={() => viewport.reset()}
+            variant="overlay"
+          />
         </div>
         <div style={{ position: "relative", width: "100%", height: "100%" }}>
         <div
@@ -986,7 +1093,7 @@ export function TopologyView(props: TopologyViewProps) {
           >
             {/* 小箭头只给有方向的依赖边；执行/归属靠线型区分，避免箭头噪声。 */}
             <defs>
-              <marker id="topo-arrow-depends" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="5.5" markerHeight="5.5" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+              <marker id="topo-arrow-depends" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="4.5" markerHeight="4.5" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
                 <path d="M 0 0 L 8 4 L 0 8 z" fill="#1677ff" />
               </marker>
             </defs>
@@ -1043,7 +1150,19 @@ export function TopologyView(props: TopologyViewProps) {
                   }
                   dash={e.kind === "belongs" ? "4 4" : "0"}
                   markerEnd={markerId}
-                  opacity={edgeHovered ? 1 : dimmed ? 0.18 : hot ? 1 : 0.6}
+                  opacity={
+                    edgeHovered
+                      ? 1
+                      : dimmed
+                        ? 0.18
+                        : hot
+                          ? 1
+                          : e.kind === "belongs"
+                            ? 0.42
+                            : e.kind === "executes"
+                              ? 0.68
+                              : 0.74
+                  }
                   haloColor={e.kind === "belongs" || dimmed ? undefined : t.cardBg}
                   onPointerEnter={(pt) => {
                     if (pt !== "touch") setHoverEdgeId(e.id);
@@ -1099,6 +1218,7 @@ export function TopologyView(props: TopologyViewProps) {
             return (
               <button
                 key={n.id}
+                data-node-id={n.id}
                 type="button"
                 className={
                   "topo-node" +

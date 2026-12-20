@@ -357,6 +357,9 @@ export const workflowDict: Record<string, { en: string }> = {
     en: "Mute setting failed",
   },
   "新建任务": { en: "New task" },
+  "新建任务步骤": { en: "New task steps" },
+  "创建项目与房间，并把需求作为首条消息": { en: "Create a project and room, then send the brief as the first message" },
+  "把需求发进已有项目的房间": { en: "Send the brief into an existing project room" },
   "项目/房间": { en: "Project / Room" },
   "需求描述": { en: "Requirement description" },
   "需求": { en: "Requirement" },
@@ -373,9 +376,7 @@ export const workflowDict: Record<string, { en: string }> = {
   "既有项目": { en: "Existing project" },
   // 注册 intake 通道语义（beta9.95）：L1 面优先用已注册 LeaderDMRoomID，
   // 不再恒「建专用房间」——文案只描述房间强关联 + 首条消息语义（两态均真）。
-  "需求作为首条消息发进房间，并与新项目强关联（room_id）": { en: "Sends the requirement as the first message into the room, strongly linked to the new project (room_id)" },
   "将向所选项目房间发送需求消息": { en: "Sends a requirement message into the selected project room" },
-  "向已有项目的房间发送需求消息（房间已存在）": { en: "Sends a requirement message into the existing project room (room already exists)" },
   "暂无既有项目（controller 未接入或尚无项目）": { en: "No existing projects (controller not connected, or none yet)" },
   "既有项目列表加载失败（controller 未接入或无项目）": { en: "Failed to load projects (controller not connected or none exist)" },
   "请选择团队/Leader/Manager 入口": { en: "Please select a team / Leader / Manager entry" },

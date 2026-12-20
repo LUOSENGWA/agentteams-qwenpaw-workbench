@@ -205,6 +205,7 @@ minHeight: 0 是 flex 高度链必配项（教训 #615：
       />
       <div
         ref={listRef}
+        data-wb-chat-list="1"
         onScroll={stickToBottom.handleScroll}
         style={{
           flex: 1,
@@ -457,7 +458,7 @@ minHeight: 0 是 flex 高度链必配项（教训 #615：
                 {/* turn 级 header：头像 + 名字 + 时间/状态，只出现一次。 */}
                 {hasProcess && firstTop ? (
                   <div style={turnAlign}>
-                    <div style={{ maxWidth: "82%", minWidth: 0, paddingTop: 3 }}>
+                    <div style={{ maxWidth: "min(82%, 760px)", minWidth: 0, paddingTop: 3 }}>
                       <TurnHeader
                         msg={firstTop}
                         room={room}
@@ -482,7 +483,7 @@ minHeight: 0 是 flex 高度链必配项（教训 #615：
                     key={`${turn.id}-process`}
                     style={{ ...turnAlign, padding: "0 6px 3px" }}
                   >
-                    <div style={{ maxWidth: "82%", minWidth: 0 }}>
+                    <div style={{ maxWidth: "min(82%, 760px)", minWidth: 0 }}>
                       <ProcessCollapseBar
                         calls={calls}
                         thoughts={thoughts}
@@ -498,7 +499,7 @@ minHeight: 0 是 flex 高度链必配项（教训 #615：
                     key={`${turn.id}-confirmations`}
                     style={{ ...turnAlign, padding: "0 6px 3px" }}
                   >
-                    <div style={{ maxWidth: "82%", minWidth: 0 }}>
+                    <div style={{ maxWidth: "min(82%, 760px)", minWidth: 0 }}>
                       {confirmations.map((block, i) => (
                         <RunConfirmationCard
                           key={`${block.confirmation_id}-${i}`}
@@ -616,7 +617,7 @@ minHeight: 0 是 flex 高度链必配项（教训 #615：
                 {/* error 块：run 结束哨兵（一行状态条，排在回答行之后）。 */}
                 {errors.length > 0 ? (
                   <div style={{ ...turnAlign, padding: "0 6px" }}>
-                    <div style={{ maxWidth: "82%", minWidth: 0 }}>
+                    <div style={{ maxWidth: "min(82%, 760px)", minWidth: 0 }}>
                       {errors.map((block, i) => (
                         <RunErrorBar
                           key={`${turn.id}-error-${i}`}
