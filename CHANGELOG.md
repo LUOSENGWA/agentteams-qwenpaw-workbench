@@ -1,3 +1,7 @@
+## 0.5.2-beta9.445（2026-12-20）：删除外部 Agent 同步清理本地名册
+
+- 删除成功后从本地名册 fallback 移除该 ID，避免旧 Controller 回退时把已删除 Agent 重新显示。
+
 ## 0.5.2-beta9.444（2026-12-20）：外部 Agent 删除
 
 - 选中外部 Agent 后可确认删除；调用 Controller DELETE（撤销 Matrix 身份/flag 任务后删 CR）。

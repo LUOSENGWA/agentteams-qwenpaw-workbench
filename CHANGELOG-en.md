@@ -1,3 +1,7 @@
+## 0.5.2-beta9.445 (2026-12-20): clean the local roster after deleting an external Agent
+
+- After a successful delete, remove the id from the local roster fallback so an old-controller fallback cannot resurrect a deleted Agent.
+
 ## 0.5.2-beta9.444 (2026-12-20): delete external Agent
 
 - A selected external Agent can now be confirmed and deleted via the Controller DELETE endpoint (Matrix identity revoked and tasks flagged before the CR is removed).

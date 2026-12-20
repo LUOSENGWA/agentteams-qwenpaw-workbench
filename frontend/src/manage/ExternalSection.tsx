@@ -383,6 +383,9 @@ export default function ExternalSection({
     setBusy(true);
     try {
       await deleteExternalAgent(id);
+      saveExternalAgentRoster(
+        loadExternalAgentRoster().filter((x) => x !== id),
+      );
       setRows((prev) => prev.filter((r) => r.id !== id));
       setSelectedId(null);
       setIssuedCode(null);
