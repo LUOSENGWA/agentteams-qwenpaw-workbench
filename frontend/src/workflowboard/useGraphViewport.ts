@@ -6,6 +6,7 @@ import {
   panGraphBy,
   pinchGraphViewport,
   wheelZoomFactor,
+  wheelAction,
   zoomGraphAtPoint,
   type GraphBounds,
   type GraphFitAxis,
@@ -47,6 +48,8 @@ export interface UseGraphViewportOptions {
   onEscape?: () => void;
   minZoom?: number;
   maxZoom?: number;
+  /** `zoom` = mouse mode (wheel zooms); `pan` = trackpad mode (wheel pans). */
+  wheelMode?: "zoom" | "pan";
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -68,6 +71,7 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
   const fitPadding = options.fitPadding ?? 24;
   const minZoom = options.minZoom ?? 0.25;
   const maxZoom = options.maxZoom ?? 2.5;
+  const wheelMode = options.wheelMode ?? "zoom";
   const [zoom, setZoom] = React.useState(1);
   const [pan, setPan] = React.useState<GraphPoint>({ x: 0, y: 0 });
   const [panning, setPanning] = React.useState(false);
@@ -233,7 +237,7 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
     const metrics = viewportMetrics();
     if (!metrics) return;
     e.preventDefault();
-    if (e.ctrlKey || e.metaKey) {
+    if (wheelAction(e, wheelMode) === "zoom") {
       const factor = wheelZoomFactor(e.deltaY, e.deltaMode, metrics.height);
       if (Math.abs(factor - 1) < 1e-6) return;
       const pointer = {
@@ -250,7 +254,7 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
       dy = 0;
     }
     if (dx || dy) applyViewport(panGraphBy(currentViewport(), -dx, -dy), true);
-  }, [applyViewport, currentViewport, viewportMetrics]);
+  }, [applyViewport, currentViewport, viewportMetrics, wheelMode]);
 
   React.useEffect(() => {
     const el = viewportRef.current;

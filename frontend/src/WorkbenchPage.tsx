@@ -877,6 +877,28 @@ export default function WorkbenchPage() {
     };
   }, [expandedProjects, workflowEvents, roomsByProject, selectedProjectId]);
 
+  // Refresh the authoritative rooms projection whenever the selected project
+  // changes. The old effect only filled absent ids, so rooms created after a
+  // bind/new-task flow stayed stale until a full reload.
+  React.useEffect(() => {
+    if (!selectedProjectId) return;
+    const ev = workflowEvents.find((e) => e.runId === selectedProjectId);
+    if (!ev) return;
+    let cancelled = false;
+    fetchProjectRooms(ev.runId, ev.team_id)
+      .then((data) => {
+        if (!cancelled) {
+          setRoomsByProject((prev) => ({ ...prev, [ev.runId]: data }));
+        }
+      })
+      .catch(() => {
+        // Keep the previous successful value; retry on the next refresh.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedProjectId, workflowEvents]);
+
   // 换身份（账号切换/登录/导入配置）时清理所有“旧账号视角”的本地视图状态，
   // 再把数据面重置/重取交给数据 hook。只清 rooms/workflow 会残留旧房间、
   // 旧消息、旧项目选择和看板开合态。

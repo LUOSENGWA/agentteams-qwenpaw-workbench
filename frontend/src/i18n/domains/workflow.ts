@@ -687,8 +687,8 @@ export const workflowDict: Record<string, { en: string }> = {
   "项目主房": { en: "Project main room" },
   "未分配任务组": { en: "Unassigned tasks" },
   "未归属主任务": { en: "Orphan tasks" },
-  "项目 → 任务组 → 群 → 工作流；单击选中看信息，双击打开详情；▸ 展开子拓扑": {
-    en: "Project → Task group → Room → Workflow; click to select and expand, double-click for details",
+  "项目 → 任务组 → 群 → 工作流；单击选中看信息，双击项目进项目页、其他节点看详情；▸ 展开子拓扑": {
+    en: "Project → Task group → Room → Workflow; click to select and inspect, double-click a project for its page (other nodes open details); ▸ expands a subgraph",
   },
   "图例": { en: "Legend" },
   "执行中（流光）": { en: "Running (flow)" },
@@ -698,11 +698,25 @@ export const workflowDict: Record<string, { en: string }> = {
   "重置视图": { en: "Reset view" },
   "适应画布": { en: "Fit view" },
   "工作流拓扑画布": { en: "Workflow topology canvas" },
-  "滚轮/触控板双指滑动平移；Shift+滚轮横向平移；Ctrl/⌘ + 滚轮或捏合缩放（光标锚定）；拖动空白处平移；触屏单指平移、双指捏合；键盘 +/-、方向键、F 适应、0 100%": {
-    en: "Wheel or two-finger trackpad scroll pans; Shift+wheel pans horizontally; Ctrl/⌘ + wheel or pinch zooms around the pointer; drag blank space to pan; touch: one finger pans, two fingers pinch; keyboard: +/-/arrows, F fit, 0 100%",
+  "滚轮缩放（光标锚定）；Shift+滚轮或横向触控板平移；Ctrl/⌘ + 滚轮与捏合缩放；拖动空白处平移；触屏单指平移、双指捏合；键盘 +/-、方向键、F 适应、0 100%": {
+    en: "Wheel zooms around the pointer; Shift+wheel or horizontal trackpad gestures pan; Ctrl/⌘ + wheel or pinch zooms; drag blank space to pan; touch: one finger pans, two fingers pinch; keyboard: +/-/arrows, F fit, 0 100%",
   },
+  "触控板模式：双指滑动平移；Ctrl/⌘ + 滚轮与捏合缩放；Shift+滚轮或横向触控板平移；拖动空白处平移；触屏单指平移、双指捏合；键盘 +/-、方向键、F 适应、0 100%": {
+    en: "Trackpad mode: two-finger scroll pans; Ctrl/⌘ + wheel or pinch zooms; Shift+wheel or horizontal trackpad gestures pan; drag blank space to pan; touch: one finger pans, two fingers pinch; keyboard: +/-/arrows, F fit, 0 100%",
+  },
+  "滚轮缩放": { en: "Wheel zoom" },
+  "触控板平移": { en: "Trackpad pan" },
+  "切换为触控板模式（双指平移）": { en: "Switch to trackpad mode (two-finger pan)" },
+  "切换为鼠标模式（滚轮缩放）": { en: "Switch to mouse mode (wheel zoom)" },
+  "当前滚轮缩放，切换为触控板模式": { en: "Wheel zoom is active; switch to trackpad mode" },
+  "当前触控板平移，切换为鼠标模式": { en: "Trackpad pan is active; switch to mouse mode" },
   "拖动调整高度": { en: "Drag to resize height" },
   "双击查看详情": { en: "Double-click for details" },
+  "双击打开项目页": { en: "Double-click to open project" },
+  "任务数": { en: "Task count" },
+  "项目关系图": { en: "Project map" },
+  "全屏": { en: "Full screen" },
+  "全屏项目关系图": { en: "Full-screen project map" },
   "展开子拓扑": { en: "Expand subgraph" },
   "收起子拓扑": { en: "Collapse subgraph" },
   "打开群": { en: "Open room group" },

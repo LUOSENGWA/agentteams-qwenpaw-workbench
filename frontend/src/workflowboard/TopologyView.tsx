@@ -8,6 +8,7 @@ import { useWbViewport } from "../WbViewportContext";
 import { statusMeta } from "./helpers";
 import type { GraphBounds, GraphFitAxis } from "./graphViewport";
 import { useGraphViewport } from "./useGraphViewport";
+import { useTopoWheelMode } from "./useTopoWheelMode";
 import {
   buildGroupGraph,
   buildPortfolioGraph,
@@ -72,6 +73,8 @@ export function TopologyView(props: TopologyViewProps) {
   const [expandedProjectId, setExpandedProjectId] = React.useState<string | null>(null);
   const [hoverId, setHoverId] = React.useState<string | null>(null);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
+  const nestedRef = React.useRef<HTMLDivElement | null>(null);
+  const [wheelMode, setWheelMode] = useTopoWheelMode();
   // beta9.118：画布高度可调（拖底缘；localStorage 记忆）。固定高度后拖宽不再把图压扁。
   const [canvasH, setCanvasH] = React.useState<number>(() => {
     try {
@@ -179,6 +182,7 @@ export function TopologyView(props: TopologyViewProps) {
     attachKey: `${layout.width}:${layout.height}:${graph.nodes.length}:${graph.edges.length}`,
     getFitBounds: () => bounds,
     onEscape: () => setSelectedId(null),
+    wheelMode,
   });
   const fitIdentity = React.useMemo(
     () => `${effLevel}:${project?.runId ?? ""}:${graph.nodes.length}:${graph.edges.length}:${graph.nodes.map((n) => n.id).join("|")}`,
@@ -275,6 +279,18 @@ export function TopologyView(props: TopologyViewProps) {
       onSelectRoom?.(n.roomId);
     }
   };
+
+  React.useEffect(() => {
+    if (!expandProjects || !expandedProjectId) return;
+    const root = nestedRef.current;
+    if (!root) return;
+    const raf = requestAnimationFrame(() => {
+      root.scrollIntoView({ block: "nearest" });
+      const first = root.querySelector<HTMLButtonElement>(".topo-node");
+      (first || root).focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [expandProjects, expandedProjectId]);
 
   const chip = (label: string, value: number, color: string) => (
     <span
@@ -699,6 +715,9 @@ export function TopologyView(props: TopologyViewProps) {
             if (!ev) return null;
             return (
               <div
+                ref={nestedRef}
+                tabIndex={-1}
+                className="wb-topo-expand"
                 style={{
                   marginTop: 10,
                   border: "1px solid " + t.border,
@@ -724,8 +743,35 @@ export function TopologyView(props: TopologyViewProps) {
           })()
         : null}
       {infoCard}
-      <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 6 }}>
-        {compact ? tr("点击圆点查看该点：状态 / 计数 / 关系") : tr("点击节点卡片查看状态 / 计数 / 关系")}
+      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+        <span style={{ fontSize: 11, color: t.textSecondary }}>
+          {compact ? tr("点击圆点查看该点：状态 / 计数 / 关系") : tr("点击节点卡片查看状态 / 计数 / 关系")}
+        </span>
+        <button
+          type="button"
+          onClick={() => setWheelMode(wheelMode === "zoom" ? "pan" : "zoom")}
+          title={tr(
+            wheelMode === "zoom"
+              ? "切换为触控板模式（双指平移）"
+              : "切换为鼠标模式（滚轮缩放）",
+          )}
+          aria-label={tr(
+            wheelMode === "zoom"
+              ? "当前滚轮缩放，切换为触控板模式"
+              : "当前触控板平移，切换为鼠标模式",
+          )}
+          style={{
+            border: "1px solid " + t.border,
+            background: "transparent",
+            borderRadius: 6,
+            cursor: "pointer",
+            fontSize: 10,
+            color: t.textSecondary,
+            padding: "1px 5px",
+          }}
+        >
+          {tr(wheelMode === "zoom" ? "滚轮缩放" : "触控板平移")}
+        </button>
       </div>
     </div>
   );

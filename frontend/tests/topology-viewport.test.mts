@@ -10,6 +10,7 @@ import {
   panGraphBy,
   pinchGraphViewport,
   wheelZoomFactor,
+  wheelAction,
   zoomGraphAtPoint,
   type GraphViewport,
 } from "../src/workflowboard/graphViewport.ts";
@@ -106,4 +107,15 @@ test("height-fit keeps the cross axis readable and leaves wide content scrollabl
   assert.equal(v.zoom, 1);
   assert.equal(v.pan.x, 24);
   assert.equal(v.pan.y, 50);
+});
+
+test("wheel intent: wheel zooms, Shift/horizontal trackpad pans, pinch zooms", () => {
+  const e = { ctrlKey: false, metaKey: false, shiftKey: false, deltaX: 0, deltaY: 100 };
+  assert.equal(wheelAction(e), "zoom");
+  assert.equal(wheelAction({ ...e, shiftKey: true }), "pan");
+  assert.equal(wheelAction({ ...e, deltaX: 80, deltaY: 20 }), "pan");
+  assert.equal(wheelAction({ ...e, ctrlKey: true, deltaX: 80 }), "zoom");
+  assert.equal(wheelAction({ ...e, metaKey: true, shiftKey: true }), "zoom");
+  assert.equal(wheelAction(e, "pan"), "pan");
+  assert.equal(wheelAction({ ...e, ctrlKey: true }, "pan"), "zoom");
 });

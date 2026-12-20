@@ -10,6 +10,7 @@ import { tasksForEvent } from "../lib/workflowTasks.ts";
 import type { GraphBounds, GraphFitAxis } from "./graphViewport";
 import { CARD_H, CARD_W, PAD, layoutAggGroupLabels, layoutAggTree, type AggKind, type AggNode } from "./aggregateLayout";
 import { useGraphViewport } from "./useGraphViewport";
+import { useTopoWheelMode } from "./useTopoWheelMode";
 export type { AggKind, AggNode };
 export { layoutAggTree };
 
@@ -252,6 +253,10 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   );
   const [expanded, setExpanded] = React.useState<Set<string>>(() => new Set());
   const [selected, setSelected] = React.useState<string | null>(null);
+  const [entering, setEntering] = React.useState<Set<string>>(new Set());
+  const [wheelMode, setWheelMode] = useTopoWheelMode();
+  const prevVisibleRef = React.useRef<Set<string> | null>(null);
+  const pendingFocusRef = React.useRef<string | null>(null);
   const [hoverId, setHoverId] = React.useState<string | null>(null);
   const [infoId, setInfoId] = React.useState<string | null>(null);
   // 详情抽屉的「事件流」：双击项目节点时拉取 controller 项目转换事件
@@ -457,6 +462,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     attachKey: `${layout.width}:${layout.height}:${visible.size}`,
     getFitBounds: () => visibleBounds,
     onEscape: () => setSelected(null),
+    wheelMode,
   });
   const didInitialFitRef = React.useRef(false);
   const lastVerticalRef = React.useRef<boolean | null>(null);
@@ -508,6 +514,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     }
     setSelected(n.id);
     if (n.children.length > 0) {
+      pendingFocusRef.current = n.children[0];
       setExpanded((prev) => {
         const next = new Set(prev);
         next.add(n.id);
@@ -516,6 +523,10 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     }
   };
   const dblNode = (n: AggNode) => {
+    if (n.kind === "project" && onOpenProject) {
+      onOpenProject(n.projectId);
+      return;
+    }
     setInfoId(n.id);
   };
   const toggleExpand = (id: string) => {
@@ -526,6 +537,33 @@ export function AggregateTopology(props: AggregateTopologyProps) {
       return next;
     });
   };
+
+  React.useEffect(() => {
+    const prev = prevVisibleRef.current;
+    prevVisibleRef.current = new Set(visible);
+    if (!prev) {
+      setEntering(new Set());
+      return;
+    }
+    const added = new Set<string>();
+    visible.forEach((id) => {
+      if (!prev.has(id)) added.add(id);
+    });
+    setEntering(added);
+  }, [visible]);
+
+  React.useEffect(() => {
+    const id = pendingFocusRef.current;
+    if (!id || !visible.has(id)) return;
+    pendingFocusRef.current = null;
+    const raf = requestAnimationFrame(() => {
+      const target = Array.from(
+        contentRef.current?.querySelectorAll<HTMLButtonElement>(".agg-node") || [],
+      ).find((el) => el.getAttribute("data-node-id") === id);
+      target?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [visible]);
 
   const startHResize = React.useCallback((ev: ReactNS.MouseEvent) => {
     ev.preventDefault();
@@ -573,7 +611,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
       <style>{"@keyframes agg-breath { 0%,100% { opacity: 0.35 } 50% { opacity: 1 } } .agg-breath { animation: agg-breath 1.3s ease-in-out infinite } @media (prefers-reduced-motion: reduce) { .agg-breath { animation: none; opacity: 0.9 } } .agg-canvas:focus-visible { outline: 2px solid var(--app-accent, #FF7F16); outline-offset: 2px; } .agg-node:focus-visible { outline: 2px solid var(--app-accent, #FF7F16); outline-offset: 2px; }"}</style>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
         <span style={{ fontSize: 11.5, color: t.textSecondary }}>
-          {tr("项目 → 任务组 → 群 → 工作流；单击选中看信息，双击打开详情；▸ 展开子拓扑")}
+          {tr("项目 → 任务组 → 群 → 工作流；单击选中看信息，双击项目进项目页、其他节点看详情；▸ 展开子拓扑")}
         </span>
         <span style={{ flex: 1 }} />
         <span style={{ display: "inline-flex", alignItems: "center", gap: 10, fontSize: 10.5, color: t.textSecondary, flexWrap: "wrap" }}>
@@ -622,8 +660,39 @@ export function AggregateTopology(props: AggregateTopologyProps) {
           {tr("重置视图")}
         </button>
       </div>
-      <div style={{ fontSize: 10.5, color: t.textSecondary, marginBottom: 6 }}>
-        {tr("滚轮/触控板双指滑动平移；Shift+滚轮横向平移；Ctrl/⌘ + 滚轮或捏合缩放（光标锚定）；拖动空白处平移；触屏单指平移、双指捏合；键盘 +/-、方向键、F 适应、0 100%")}
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
+        <span style={{ fontSize: 10.5, color: t.textSecondary }}>
+          {tr(
+            wheelMode === "zoom"
+              ? "滚轮缩放（光标锚定）；Shift+滚轮或横向触控板平移；Ctrl/⌘ + 滚轮与捏合缩放；拖动空白处平移；触屏单指平移、双指捏合；键盘 +/-、方向键、F 适应、0 100%"
+              : "触控板模式：双指滑动平移；Ctrl/⌘ + 滚轮与捏合缩放；Shift+滚轮或横向触控板平移；拖动空白处平移；触屏单指平移、双指捏合；键盘 +/-、方向键、F 适应、0 100%",
+          )}
+        </span>
+        <button
+          type="button"
+          onClick={() => setWheelMode(wheelMode === "zoom" ? "pan" : "zoom")}
+          title={tr(
+            wheelMode === "zoom"
+              ? "切换为触控板模式（双指平移）"
+              : "切换为鼠标模式（滚轮缩放）",
+          )}
+          aria-label={tr(
+            wheelMode === "zoom"
+              ? "当前滚轮缩放，切换为触控板模式"
+              : "当前触控板平移，切换为鼠标模式",
+          )}
+          style={{
+            border: "1px solid " + t.border,
+            background: "transparent",
+            borderRadius: 6,
+            cursor: "pointer",
+            fontSize: 10.5,
+            color: t.textSecondary,
+            padding: "1px 6px",
+          }}
+        >
+          {tr(wheelMode === "zoom" ? "滚轮缩放" : "触控板平移")}
+        </button>
       </div>
       <div
         ref={contentRef}
@@ -764,7 +833,10 @@ export function AggregateTopology(props: AggregateTopologyProps) {
               <button
                 key={n.id}
                 type="button"
-                className="agg-node"
+                className={
+                  "agg-node" +
+                  (entering.has(n.id) && !reduceMotion ? " wb-topo-in" : "")
+                }
                 data-node-id={n.id}
                 data-node-kind={n.kind}
                 aria-label={`${tr(n.label)} · ${kindLabel(n.kind, tr)} · ${sm.label}`}
@@ -806,6 +878,9 @@ export function AggregateTopology(props: AggregateTopologyProps) {
                   padding: "4px 8px 4px 12px",
                   fontSize: 12,
                   overflow: "hidden",
+                  transition: reduceMotion
+                    ? undefined
+                    : "left 180ms ease, top 180ms ease, opacity 180ms ease",
                   boxShadow: isSel ? "0 0 0 2px rgba(255,127,22,0.25)" : isHover ? "0 2px 8px rgba(0,0,0,0.16)" : "none",
                   userSelect: "none",
                 }}
@@ -875,7 +950,11 @@ export function AggregateTopology(props: AggregateTopologyProps) {
               </div>
               <div style={{ color: t.textSecondary, marginTop: 2 }}>{kindLabel(hn.kind, tr)} · {hm.label}</div>
               {hn.sub ? <div style={{ color: t.textSecondary, fontFamily: "monospace", fontSize: 10.5, marginTop: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{hn.sub}</div> : null}
-              <div style={{ color: t.textSecondary, marginTop: 2 }}>{tr("双击查看详情")}</div>
+              <div style={{ color: t.textSecondary, marginTop: 2 }}>
+                {hn.kind === "project" && onOpenProject
+                  ? tr("双击打开项目页")
+                  : tr("双击查看详情")}
+              </div>
             </div>
           );
         })() : null}

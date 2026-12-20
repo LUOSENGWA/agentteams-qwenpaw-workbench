@@ -1,3 +1,14 @@
+## 0.5.2-beta9.463 (2026-12-20): full-screen entry for the Graph thumbnail
+
+- The project page sidebar Graph view now has a Full screen button opening a 92vw Drawer with the full TopologyView; selecting a project closes the drawer; the 240px thumbnail remains but is no longer the only view.
+
+## 0.5.2-beta9.462 (2026-12-20): topology interaction and project chain
+
+- Mouse wheel now zooms (pointer-anchored); Shift+wheel/horizontal trackpad pans; drag and touch one-finger pan/two-finger pinch remain; new persisted Wheel zoom / Trackpad pan switch (Miro-style mouse/trackpad mode); Ctrl/Cmd+wheel and pinch always zoom.
+- AggregateTopology expansion now fades in new nodes and transitions positions, then moves focus to the first new child; TopologyView nested project topology fades in and focuses its first node; both honor prefers-reduced-motion.
+- Aggregate double-click on a project opens its page (other nodes open details); corrected copy; project rows show task counts; selecting a project refreshes the /rooms cache instead of leaving it write-once.
+- Service task rows expose origin_room_id; frontend merge uses it when no authoritative /rooms binding exists, while /rooms still wins.
+
 ## 0.5.2-beta9.461 (2026-12-20): topology layout optimization (layer wrapping + axis fit)
 
 - TopologyView adds container-level compact mode (dot matrix in narrow containers) and per-layer wrapping: vertical flow constrains width, horizontal flow constrains height; vertical fits width and horizontal fits height, avoiding the 8686px-wide / 25%-zoom Graph view.

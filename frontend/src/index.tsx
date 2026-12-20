@@ -367,6 +367,21 @@ html[data-wb-fx="light"] [class*="ambientLight"] {
   min-width: 0;
   overflow-x: hidden;
 }
+/* User-triggered topology expansion: a short, quiet reveal plus node
+   position transitions; reduced-motion users get the final state only. */
+@keyframes wb-topo-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.wb-topo-in { animation: wb-topo-in 180ms ease-out both; }
+@keyframes wb-topo-expand {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+.wb-topo-expand { animation: wb-topo-expand 200ms ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .wb-topo-in, .wb-topo-expand { animation: none; }
+}
 .wb-main .ant-tabs-nav-wrap::-webkit-scrollbar,
 .wb-main .qwenpaw-tabs-nav-wrap::-webkit-scrollbar {
   display: none;

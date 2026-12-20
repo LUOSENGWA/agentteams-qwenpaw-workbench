@@ -149,6 +149,7 @@ export function ProjectSidebar({
   // 会话级 UI 偏好（不持久化；排序/搜索/自定义顺序状态与本开关同在组件级，
   // 切形态不丢状态）。
   const [viewForm, setViewForm] = React.useState<"list" | "graph">("list");
+  const [graphOpen, setGraphOpen] = React.useState(false);
   const t = useThemeColors();
   const tr = useT();
   // The registry is authoritative for "which projects exist"; the workflow
@@ -484,6 +485,26 @@ export function ProjectSidebar({
         // （点节点 = 同一 selectedProjectId 选择器）；团队 scope = 该团队子图
         // （group 级，levels=["group"]），无 scope = portfolio 级全量。
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "2px 6px 8px" }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              padding: "2px 2px 4px",
+            }}
+          >
+            <span style={{ fontSize: 11, color: t.textSecondary }}>
+              {tr("项目关系图")}
+            </span>
+            <span style={{ flex: 1 }} />
+            <antd.Button
+              size="small"
+              onClick={() => setGraphOpen(true)}
+              title={tr("全屏项目关系图")}
+            >
+              {tr("全屏")}
+            </antd.Button>
+          </div>
           <TopologyView
             events={scopedProjects}
             initialLevel={effTeamId ? "group" : "portfolio"}
@@ -493,6 +514,28 @@ export function ProjectSidebar({
             tr={tr}
             onSelectProject={(rid) => onSelectProject(rid)}
           />
+          {graphOpen ? (
+            <antd.Drawer
+              open
+              onClose={() => setGraphOpen(false)}
+              placement="right"
+              width="92vw"
+              title={tr("项目关系图")}
+            >
+              <TopologyView
+                events={scopedProjects}
+                initialLevel={effTeamId ? "group" : "portfolio"}
+                levels={effTeamId ? ["group"] : ["portfolio", "group"]}
+                scope={effTeamId ? "team" : "all"}
+                t={t}
+                tr={tr}
+                onSelectProject={(rid) => {
+                  onSelectProject(rid);
+                  setGraphOpen(false);
+                }}
+              />
+            </antd.Drawer>
+          ) : null}
         </div>
       ) : (
         <>
@@ -789,6 +832,18 @@ export function ProjectSidebar({
                           </span>
                         ) : null;
                       })()}
+                      {tasks.length > 0 ? (
+                        <span
+                          title={tr("任务数")}
+                          style={{
+                            fontSize: 10.5,
+                            color: t.textSecondary,
+                            flexShrink: 0,
+                          }}
+                        >
+                          {tasks.length} {tr("任务")}
+                        </span>
+                      ) : null}
                       <span
                         style={{
                           fontSize: 11,

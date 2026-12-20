@@ -18,6 +18,26 @@ export interface GraphBounds {
  * main (scrollable) axis overflow. */
 export type GraphFitAxis = "both" | "width" | "height";
 
+/** Wheel intent follows the React Flow / Miro mouse default: plain wheel
+ * zooms, Shift+wheel pans, horizontal trackpad gestures pan, and pinch
+ * (Ctrl/Cmd+wheel) always zooms. */
+export function wheelAction(
+  e: {
+    ctrlKey: boolean;
+    metaKey: boolean;
+    shiftKey: boolean;
+    deltaX: number;
+    deltaY: number;
+  },
+  mode: "zoom" | "pan" = "zoom",
+): "zoom" | "pan" {
+  if (e.ctrlKey || e.metaKey) return "zoom";
+  if (mode === "pan") return "pan";
+  if (e.shiftKey) return "pan";
+  if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return "pan";
+  return "zoom";
+}
+
 export const MIN_GRAPH_ZOOM = 0.25;
 export const MAX_GRAPH_ZOOM = 2.5;
 /** Ctrl/Cmd-wheel and trackpad pinch both arrive as ctrl/meta wheel events. */

@@ -60,6 +60,31 @@ describe("mergeServiceTaskRows taskRooms（beta9.49）", () => {
     expect(out[0].room_title).toBeUndefined();
   });
 
+  it("任务行 origin_room_id 直接字段可用，且权威绑定仍优先", () => {
+    const rows: ServiceTaskRow[] = [
+      { id: "01MSVCROW0000000000000000101", origin_room_id: "!row-origin:d41.example" },
+    ];
+    const direct = mergeServiceTaskRows(undefined, rows);
+    expect(direct[0].room_id).toBe("!row-origin:d41.example");
+    const rooms = new Map<string, TaskRoomBinding>([
+      ["01MSVCROW0000000000000000101", { room_id: "!bound:d41.example" }],
+    ]);
+    const bound = mergeServiceTaskRows(undefined, rows, rooms);
+    expect(bound[0].room_id).toBe("!bound:d41.example");
+  });
+
+  it("origin_room_id 优先于 metadata_json fallback", () => {
+    const rows: ServiceTaskRow[] = [
+      {
+        id: "01MSVCROW0000000000000000102",
+        origin_room_id: "!origin-wins:d41.example",
+        metadata_json: { source_room_id: "!meta-loses:d41.example" },
+      },
+    ];
+    const out = mergeServiceTaskRows(undefined, rows);
+    expect(out[0].room_id).toBe("!origin-wins:d41.example");
+  });
+
   it("无权威绑定 = metadata_json 直接键 room_id（legacy task meta §1.3 形态）", () => {
     const rows: ServiceTaskRow[] = [
       {

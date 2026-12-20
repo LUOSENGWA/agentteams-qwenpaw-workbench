@@ -632,6 +632,8 @@ export interface ServiceTaskRow {
   cancel_reason?: string;
   /** execution→main 任务指向（任务→任务依赖边正源）。 */
   main_task_id?: string;
+  /** 服务域 tasks.origin_room_id（创建路径写入；任务→房间归属直接字段）。 */
+  origin_room_id?: string;
   lease_until?: string;
   version?: number;
   created_at?: string;
@@ -676,6 +678,9 @@ export async function fetchProjectServiceTasks(
       ...(typeof o.main_task_id === "string" && o.main_task_id
         ? { main_task_id: o.main_task_id }
         : {}),
+      ...(typeof o.origin_room_id === "string" && o.origin_room_id
+        ? { origin_room_id: o.origin_room_id }
+        : {}),
       ...(typeof o.lease_until === "string" && o.lease_until
         ? { lease_until: o.lease_until }
         : {}),
@@ -690,8 +695,8 @@ export async function fetchProjectServiceTasks(
 /** beta9.49：权威任务房绑定（/api/v1/projects/{id}/rooms 响应 kind="task"
  * 条目；task_id = 服务域任务行 id = 服务行 id 同空间，LIVE 交叉验证通过）。
  * room_id = 服务域 tasks.origin_room_id 列（创建路径一次性写入，origin-family
- * 不可变）——唯一透出该列的读路径就是本端点（公开任务行序列化器不含该字段，
- * 见 ROOM-ROOT-CAUSE-20261127.md §1.3）。 */
+ * 不可变）；任务行也直接携带 origin_room_id（r185 taskView），本端点仍作为
+ * 权威绑定覆盖任务行自带值。 */
 export interface TaskRoomBinding {
   room_id: string;
   title?: string;
@@ -749,10 +754,11 @@ function parseTaskMetadata(meta: unknown): Record<string, unknown> {
  *   legacy 独有字段（result_status/deliverables/spec_path 等）保留；
  * - 服务行未命中 → 新增条目（d41 旧代际场景 = 全部新增）。
  * 无服务行（空/未取）= 原样返回 legacy（零行为变化）。
- * beta9.49：第三参 taskRooms = 权威任务房绑定（/rooms 端点 kind="task" 条目，
- * 服务域 tasks.origin_room_id 列的唯一透出读路径）。room_id 优先级 =
- * 权威端点绑定 > metadata_json 三源 fallback（extractTaskRoomFromMeta）；
- * 两者皆缺 = 不注入（诚实无标注）。room_title 仅权威绑定携带（端点 title）。 */
+ * beta9.49：第三参 taskRooms = 权威任务房绑定（/rooms 端点 kind="task" 条目）。
+ * r185 起服务任务行直接携带 origin_room_id。room_id 优先级 =
+ * 权威端点绑定 > 任务行 origin_room_id > metadata_json 三源 fallback
+ * （extractTaskRoomFromMeta）；皆缺 = 不注入（诚实无标注）。room_title 仅权威
+ * 绑定携带（端点 title）。 */
 export function mergeServiceTaskRows(
   legacy: TaskDetail[] | undefined,
   rows: ServiceTaskRow[] | undefined,
@@ -773,9 +779,13 @@ export function mergeServiceTaskRows(
       : undefined;
     // beta9.49：权威绑定优先；缺权威时退回 metadata_json 三源 fallback。
     const authRoom = taskRooms ? taskRooms.get(row.id) : undefined;
+    const originRoom =
+      typeof row.origin_room_id === "string" && row.origin_room_id.trim()
+        ? row.origin_room_id.trim()
+        : undefined;
     const roomId = authRoom
       ? authRoom.room_id
-      : extractTaskRoomFromMeta(meta);
+      : originRoom || extractTaskRoomFromMeta(meta);
     const roomTitle =
       authRoom && typeof authRoom.title === "string" && authRoom.title.trim()
         ? authRoom.title.trim()
@@ -1692,4 +1702,3 @@ export async function submitTaskReview(
   );
   invalidateTags(["workflow", "projects"]);
 }
-
