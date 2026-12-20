@@ -201,6 +201,8 @@ export const kbDict: Record<string, { en: string }> = {
   "权限级别": { en: "Permission level" },
   "可新建团队上限（0=不限）": { en: "Team creation limit (0 = unlimited)" },
   "可新建 Worker 上限（0=不限）": { en: "Worker creation limit (0 = unlimited)" },
+  "日志组件": { en: "Log component" },
+  "日志级别": { en: "Log level" },
   "设置失败": { en: "Failed to set" },
   "应用": { en: "Apply" },
   "该 Worker 未读到 approval_level（容器布局差异）": { en: "Could not read approval_level for this worker (container layout difference)" },

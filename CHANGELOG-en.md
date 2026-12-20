@@ -1,3 +1,8 @@
+## 0.5.2-beta9.457 (2026-12-20): OpsPanel a11y
+
+- Cluster/SGLang/log refresh icon buttons get aria-labels; log component select, level segmented control, auto-scroll switch get labels.
+- OpsPanel joins the a11y gate; no business logic changes.
+
 ## 0.5.2-beta9.456 (2026-12-20): knowledge base a11y
 
 - Search input and data-plane/kind/scope selects get labels; search results and knowledge tree nodes expose button semantics and Enter/Space.

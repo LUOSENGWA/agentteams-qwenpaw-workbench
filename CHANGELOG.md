@@ -1,3 +1,8 @@
+## 0.5.2-beta9.457（2026-12-20）：OpsPanel a11y
+
+- 集群/SGLang/日志刷新图标按钮补 aria-label；日志组件 Select、级别 Segmented、自动滚动 Switch 补 label。
+- OpsPanel 纳入 a11y 门禁；不改业务逻辑。
+
 ## 0.5.2-beta9.456（2026-12-20）：知识库页 a11y
 
 - 搜索框、数据面/归属类型/Scope 选择补 label；搜索结果与知识树节点补 button 语义与 Enter/Space。

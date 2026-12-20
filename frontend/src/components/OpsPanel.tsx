@@ -366,6 +366,7 @@ export function OpsOverview({
             <antd.Button
               type="text"
               size="small"
+              aria-label={tr("刷新")}
               icon={<ReloadIcon />}
               loading={statusLoading}
               onClick={() => {
@@ -503,6 +504,7 @@ export function OpsOverview({
               <antd.Button
                 type="text"
                 size="small"
+                aria-label={tr("刷新")}
                 icon={<ReloadIcon />}
                 loading={sglangLoading}
                 onClick={() => void refreshSglang()}
@@ -825,6 +827,7 @@ export function OpsLogPane({
           <div style={{ flex: 1 }} />
           <antd.Select
             size="small"
+            aria-label={tr("日志组件")}
             style={{ width: 200 }}
             value={component}
             onChange={(v: string) => {
@@ -835,6 +838,7 @@ export function OpsLogPane({
           />
           <antd.Segmented
             size="small"
+            aria-label={tr("日志级别")}
             value={levelFilter}
             onChange={(v: ReactNS.Key | number) =>
               setLevelFilter(v as "all" | "error")
@@ -846,6 +850,7 @@ export function OpsLogPane({
           />
           <antd.Switch
             size="small"
+            aria-label={tr("自动滚动")}
             checked={autoScroll}
             onChange={setAutoScroll}
             checkedChildren={tr("自动滚动")}
@@ -855,6 +860,7 @@ export function OpsLogPane({
             <antd.Button
               type="text"
               size="small"
+              aria-label={tr("刷新日志")}
               icon={<ReloadIcon />}
               loading={logsLoading}
               onClick={() => void refreshLogs(component)}
@@ -918,4 +924,3 @@ export function OpsLogPane({
     </div>
   );
 }
-
