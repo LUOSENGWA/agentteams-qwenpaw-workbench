@@ -1,3 +1,8 @@
+## 0.5.2-beta9.438（2026-12-20）：审批控件 a11y
+
+- 四档审批卡片补 `role=button` / 可聚焦 / Enter/Space；刷新图标按钮补 aria-label。
+- ApprovalControl 纳入 a11y 静态门禁；不改业务逻辑。
+
 ## 0.5.2-beta9.437（2026-12-20）：审批 OFF/AUTO 写入 Worker CR 持久化
 
 - 审批控件设置 OFF/AUTO 成功后同步 Worker CR `approvalMode`（OFF=allow、AUTO=ask），重启后按 CR 恢复。

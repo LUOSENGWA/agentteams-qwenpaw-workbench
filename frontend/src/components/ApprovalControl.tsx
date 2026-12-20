@@ -22,6 +22,14 @@ const pick = (name: string): ReactNS.FC<Record<string, unknown>> =>
   (icons[name] as ReactNS.FC<Record<string, unknown>>) || EmptyIcon;
 const ReloadIcon = pick("ReloadOutlined");
 
+const activateOnKey = (e: ReactNS.KeyboardEvent<HTMLElement>) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.click();
+  }
+};
+
 // #1216 审批端点「不可用」判定——
 // 404 = 旧 Controller（无该端点）；
 // 502 "worker returned an unparsable running config" = 上游路径缺陷
@@ -166,7 +174,10 @@ function LevelCardGrid({
         return (
           <div
             key={lv}
+            role="button"
+            tabIndex={0}
             onClick={() => onPick(lv)}
+            onKeyDown={activateOnKey}
             style={{
               display: "flex",
               gap: 8,
@@ -497,6 +508,7 @@ function ApprovalControl({
           <antd.Button
             size="small"
             type="text"
+            aria-label={tr("刷新")}
             icon={<ReloadIcon />}
             onClick={() => void load()}
           />

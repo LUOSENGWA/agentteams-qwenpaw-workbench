@@ -1,3 +1,8 @@
+## 0.5.2-beta9.438 (2026-12-20): Approval control a11y
+
+- The four approval mode cards now expose button semantics, focusability, and Enter/Space; the refresh icon button gets an aria-label.
+- ApprovalControl joins the static a11y gate; no business logic changes.
+
 ## 0.5.2-beta9.437 (2026-12-20): persist APPROVAL OFF/AUTO in the Worker CR
 
 - After setting OFF/AUTO, the approval control now syncs Worker CR `approvalMode` (OFF=allow, AUTO=ask), so the level survives restarts.
