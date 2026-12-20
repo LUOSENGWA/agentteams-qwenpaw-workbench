@@ -42,7 +42,15 @@ export function QuickBtn({
   return (
     <div
       data-testid={testId}
+      role="button"
+      tabIndex={0}
       onClick={onClick}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onClick();
+        }
+      }}
       style={{
         flex: 1,
         // border-box：content-box 时 min-width 140 + padding 28 + border 2

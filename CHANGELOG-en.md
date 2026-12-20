@@ -1,3 +1,9 @@
+## 0.5.2-beta9.435 (2026-12-20): Home quick-card accessibility
+
+- Home quick cards now use button semantics: `role=button`, keyboard focus, and Enter/Space activation; mouse behavior unchanged.
+- Added the home quick cards to the static a11y gate to prevent regressions.
+- No business logic or backend changes.
+
 ## 0.5.2-beta9.434 (2026-12-20): TaskForge approval entry
 
 - Home now includes a Task Approvals card backed by `GET /api/v1/approvals?status=pending`, with detail and approve/reject (`POST /api/v1/approvals/{id}`, If-Match version).

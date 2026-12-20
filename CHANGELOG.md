@@ -1,3 +1,9 @@
+## 0.5.2-beta9.435（2026-12-20）：首页快捷卡可访问性
+
+- 首页快捷卡从仅 `div onClick` 改为 button 语义：`role=button`、可聚焦、Enter/Space 触发；鼠标行为不变。
+- 把首页快捷卡纳入 a11y 静态门禁，防止后续回归。
+- 不改业务逻辑/后端。
+
 ## 0.5.2-beta9.434（2026-12-20）：TaskForge 通用审批入口
 
 - 首页新增任务审批卡：读取 Controller `GET /api/v1/approvals?status=pending`，支持查看详情、批准/拒绝（`POST /api/v1/approvals/{id}`，If-Match version）。
