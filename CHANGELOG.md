@@ -1,3 +1,9 @@
+## 0.5.2-beta9.439（2026-12-20）：通知/审批/运行配置 a11y
+
+- NotificationCenter 3 个可点卡片补 button 语义/键盘；通知筛选、团队视角、待处理 Segmented/Select 补 label。
+- ApprovalCard 拒绝原因输入补 aria-label；WorkerRuntimeConfigView 运行配置 header 可键盘展开。
+- 三文件纳入 a11y 静态门禁；不改业务逻辑。
+
 ## 0.5.2-beta9.438（2026-12-20）：审批控件 a11y
 
 - 四档审批卡片补 `role=button` / 可聚焦 / Enter/Space；刷新图标按钮补 aria-label。

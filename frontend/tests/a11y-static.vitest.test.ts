@@ -41,6 +41,8 @@ const PAGES = {
   "首页卡片": ["src/components/HomePage.tsx", "src/components/TeamOverviewCards.tsx"],
   "技能中心": ["src/components/SkillCenter.tsx"],
   "审批控制": ["src/components/ApprovalControl.tsx"],
+  "通知中心": ["src/components/NotificationCenter.tsx", "src/components/ApprovalCard.tsx"],
+  "运行配置": ["src/components/WorkerRuntimeConfigView.tsx"],
 } as const;
 
 describe("a11y 静态扫描器（纯函数）", () => {

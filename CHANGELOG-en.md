@@ -1,3 +1,9 @@
+## 0.5.2-beta9.439 (2026-12-20): notifications, approval, runtime-config a11y
+
+- NotificationCenter clickable cards get button semantics/keyboard activation; notification filter, team scope, and pending status controls get labels.
+- ApprovalCard deny-reason input gets an aria-label; the runtime-config header can be opened by keyboard.
+- Three files join the static a11y gate; no business logic changes.
+
 ## 0.5.2-beta9.438 (2026-12-20): Approval control a11y
 
 - The four approval mode cards now expose button semantics, focusability, and Enter/Space; the refresh icon button gets an aria-label.

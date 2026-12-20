@@ -182,6 +182,7 @@ export default function ApprovalCard({
         </antd.Button>
         <antd.Input
           size="small"
+          aria-label={tr("拒绝原因（可选）")}
           value={note}
           onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) => setNote(e.target.value)}
           placeholder={tr("拒绝原因（可选）")}

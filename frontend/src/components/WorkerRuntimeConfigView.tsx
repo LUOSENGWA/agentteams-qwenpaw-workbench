@@ -21,6 +21,14 @@ const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
 const antd = host.antd;
 
+const activateOnKey = (e: ReactNS.KeyboardEvent<HTMLElement>) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.click();
+  }
+};
+
 export function WorkerRuntimeConfigView(props: {
   p: Parameters<typeof useWorkerRuntimeConfigCore>[0];
   c: ReturnType<typeof useWorkerRuntimeConfigCore>;
@@ -148,6 +156,8 @@ export function WorkerRuntimeConfigView(props: {
         }}
       >
         <div
+          role="button"
+          tabIndex={0}
           style={{
             display: "flex",
             alignItems: "center",
@@ -156,6 +166,7 @@ export function WorkerRuntimeConfigView(props: {
             cursor: "pointer",
           }}
           onClick={() => setOpen(true)}
+          onKeyDown={activateOnKey}
         >
           <span style={{ width: 12, fontSize: 10, color: "#888" }}>▸</span>
           <SettingsIcon size={13} />

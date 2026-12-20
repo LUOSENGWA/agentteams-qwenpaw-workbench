@@ -42,6 +42,14 @@ const antd = host.antd;
 
 const PRIMARY = "var(--app-accent, #FF7F16)";
 
+const activateOnKey = (e: ReactNS.KeyboardEvent<HTMLElement>) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.click();
+  }
+};
+
 /** 通知中心：宿主 /console/inbox 事件流聚合。
  * 与 OS 通知/MenuBar 铃铛同一事件源（useOsNotifyPoller 同款端点）。
  * 30s 轮询 + 未读/全部筛选 + 全部已读 + 单条删除 + 待审批入口。
@@ -487,6 +495,7 @@ function NotificationCenter(props: {
         <div style={{ flex: 1 }} />
         <antd.Segmented
           size="small"
+          aria-label={tr("通知筛选")}
           value={unreadOnly ? "unread" : "all"}
           onChange={(v: string | number) => setUnreadOnly(v === "unread")}
           options={[
@@ -510,7 +519,10 @@ function NotificationCenter(props: {
       {/* 待审批入口（跳首页审批卡；房间审批源=Worker Tool Guard 真实队列） */}
       {approvals.length > 0 && onGotoApprovals ? (
         <div
+          role="button"
+          tabIndex={0}
           onClick={onGotoApprovals}
+          onKeyDown={activateOnKey}
           style={{
  border: "1px solid color-mix(in srgb, var(--app-accent, #FF7F16) 40%, transparent)",
  background: "color-mix(in srgb, var(--app-accent, #FF7F16) 8%, transparent)",
@@ -695,7 +707,10 @@ function NotificationCenter(props: {
             {mentions.map((m, idx) => (
               <div
                 key={m.event_id || `${m.room_id}-${idx}`}
+                role="button"
+                tabIndex={0}
                 onClick={() => onGotoRoom?.(m.room_id, m.event_id)}
+                onKeyDown={activateOnKey}
                 title={tr("点击跳转对应消息")}
                 style={{
                   border: `1px solid ${t.border}`,
@@ -831,6 +846,9 @@ function NotificationCenter(props: {
                   }
                   setExpandedId(isExpanded ? null : ev.id);
                 }}
+                role="button"
+                tabIndex={0}
+                onKeyDown={activateOnKey}
               >
                 <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
                   <span
@@ -1123,6 +1141,7 @@ function PendingPanel({
         <span style={{ fontSize: 12, color: t.textSecondary }}>{tr("团队视角")}</span>
         <antd.Select
           size="small"
+          aria-label={tr("团队视角")}
           style={{ minWidth: 140 }}
           value={scopeTeam}
           onChange={(v: string) => setScopeTeam(v)}
@@ -1135,6 +1154,7 @@ function PendingPanel({
         {scopeTeam ? (
           <antd.Segmented
             size="small"
+            aria-label={tr("待处理状态")}
             value={teamStatus}
             onChange={(v: string | number) => setTeamStatus(v as TeamStatus)}
             options={[
