@@ -1,3 +1,8 @@
+## 0.5.2-beta9.477（2026-12-20）：compact Task DAG 完整 fit
+
+- compact dots（304/525px）Task DAG 改用 both-axis fit，避免只按宽度 fit 时下半层被裁掉；全屏/宽栏卡片仍按原高度 fit。
+- 实测 304/525 初始 fit 后可见全部 32 节点/58 边，仍可点击/缩放/平移。
+
 ## 0.5.2-beta9.476（2026-12-20）：Task DAG 全屏视图
 
 - 项目页 Task DAG 增加“全屏”入口，打开 92vw Drawer，内部仍使用 project 级 DAG（宽屏节点卡）；点击任务关闭 Drawer 并回到面板内 NodeDetailPanel。

@@ -1,3 +1,8 @@
+## 0.5.2-beta9.477 (2026-12-20): complete compact Task DAG fit
+
+- Compact dots (304/525px) now fit both axes, so the lower layers are not clipped by the height limit; full-screen/wide cards keep their height-axis fit.
+- Verified all 32 nodes/58 edges are visible after initial fit, while click/zoom/pan remain available.
+
 ## 0.5.2-beta9.476 (2026-12-20): Task DAG full-screen view
 
 - Project Task DAG adds a Full screen entry opening a 92vw Drawer with the project-level DAG (wide card mode); selecting a task closes the Drawer and returns to the panel's NodeDetailPanel.

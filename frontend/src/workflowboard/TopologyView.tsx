@@ -151,7 +151,14 @@ export function TopologyView(props: TopologyViewProps) {
   const metrics = compact
     ? { nodeW: 30, nodeH: 30, gapX: 20, gapY: 52 }
     : { nodeW: 172, nodeH: 80, gapX: 26, gapY: 88 };
-  const fitAxis: GraphFitAxis = orientation === "vertical-flow" ? "width" : "height";
+  // Compact dots use a wrapped vertical DAG: fitting only width can clip the
+  // lower layers. Fit both axes so the rail shows the complete DAG; users can
+  // still zoom/pan for detail.
+  const fitAxis: GraphFitAxis = compact
+    ? "both"
+    : orientation === "vertical-flow"
+      ? "width"
+      : "height";
   const maxCross =
     orientation === "vertical-flow"
       ? containerW > 0
