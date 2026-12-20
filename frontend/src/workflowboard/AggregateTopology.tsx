@@ -10,7 +10,11 @@ import { tasksForEvent } from "../lib/workflowTasks.ts";
 import type { GraphBounds, GraphFitAxis } from "./graphViewport";
 import { CARD_H, CARD_W, CARD_W_COMPACT, PAD, layoutAggGroupLabels, layoutAggTree, type AggKind, type AggNode } from "./aggregateLayout";
 import { useGraphViewport } from "./useGraphViewport";
+import { useTopologySelection } from "./useTopologySelection";
 import { useTopoWheelMode } from "./useTopoWheelMode";
+import { placeTopologyPopover } from "./topologyPopover";
+import { TopologyFlow, TOPOLOGY_FLOW_STYLE } from "./TopologyFlow";
+import { TopologyPopover } from "./TopologyPopover";
 export type { AggKind, AggNode };
 export { layoutAggTree };
 
@@ -252,7 +256,12 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     [events, orgGroups, projectGroupOf, hideRooms, projectOrder],
   );
   const [expanded, setExpanded] = React.useState<Set<string>>(() => new Set());
-  const [selected, setSelected] = React.useState<string | null>(null);
+  const {
+    selectedId: selected,
+    closingId,
+    select: selectNode,
+    clear: clearSelection,
+  } = useTopologySelection();
   const [entering, setEntering] = React.useState<Set<string>>(new Set());
   const [wheelMode, setWheelMode] = useTopoWheelMode();
   const prevVisibleRef = React.useRef<Set<string> | null>(null);
@@ -466,7 +475,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     viewportRef: contentRef,
     attachKey: `${layout.width}:${layout.height}:${visible.size}`,
     getFitBounds: () => visibleBounds,
-    onEscape: () => setSelected(null),
+    onEscape: clearSelection,
     wheelMode,
   });
   const didInitialFitRef = React.useRef(false);
@@ -515,7 +524,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   // 单击 = 选中 + 展开子拓扑；再点同一节点 = 取消选中并收起。
   const clickNode = (n: AggNode) => {
     if (selected === n.id) {
-      setSelected(null);
+      clearSelection();
       setExpanded((prev) => {
         const next = new Set(prev);
         next.delete(n.id);
@@ -523,7 +532,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
       });
       return;
     }
-    setSelected(n.id);
+    selectNode(n.id);
     if (n.children.length > 0) {
       pendingFocusRef.current = n.children[0];
       setExpanded((prev) => {
@@ -539,6 +548,11 @@ export function AggregateTopology(props: AggregateTopologyProps) {
       return;
     }
     setInfoId(n.id);
+  };
+  const onCanvasClick = (e: ReactNS.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as Element | null;
+    if (!target || target.closest("button, .agg-node, .topo-popover, .topo-controls")) return;
+    clearSelection();
   };
   const toggleExpand = (id: string) => {
     setExpanded((prev) => {
@@ -613,6 +627,20 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   }
 
   const selectedNode = selected ? nodes.get(selected) : undefined;
+  const selectedPos = selectedNode ? layout.pos.get(selectedNode.id) : undefined;
+  const selectedPlacement =
+    selectedNode && selectedPos
+      ? placeTopologyPopover({
+          nodeScreenX:
+            viewport.pan.x +
+            (selectedPos.x + cardWidths[selectedNode.kind] / 2) * viewport.zoom,
+          nodeScreenY:
+            viewport.pan.y + (selectedPos.y + CARD_H / 2) * viewport.zoom,
+          nodeScreenHeight: CARD_H * viewport.zoom,
+          canvasW: canvasBox?.w ?? 304,
+          canvasH: canvasBox?.h ?? canvasH,
+        })
+      : null;
   const infoNode = infoId ? nodes.get(infoId) : undefined;
   // 组标签只在调用方提供分组投影时出现（首页总图/项目页团队范围图）；
   // 未分组/单项目等无投影场景不再画一个误导性的「未分组」标签。
@@ -670,10 +698,65 @@ export function AggregateTopology(props: AggregateTopologyProps) {
       <div style={{ marginTop: 6, color: t.textSecondary }}>{wheelHelp}</div>
     </div>
   );
+  const selectedPopoverContent = selectedNode ? (
+    <div
+      style={{
+        border: "1px solid " + t.border,
+        borderRadius: 10,
+        background: t.cardBg,
+        padding: "8px 10px",
+        fontSize: 12,
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <span style={{ width: 9, height: 9, borderRadius: 5, background: statusOf(selectedNode).color }} />
+        <span style={{ fontWeight: 700 }}>{selectedNode.label}</span>
+        <span style={{ fontSize: 11, color: t.textSecondary }}>
+          {kindLabel(selectedNode.kind, tr) + " · " + statusOf(selectedNode).label}
+        </span>
+        {selectedNode.sub ? (
+          <span style={{ fontSize: 10.5, color: t.textSecondary, fontFamily: "monospace" }}>{selectedNode.sub}</span>
+        ) : null}
+        <span style={{ flex: 1 }} />
+        <button
+          type="button"
+          onClick={() => clearSelection()}
+          aria-label={tr("关闭")}
+          title={tr("关闭")}
+          style={{ border: "none", background: "transparent", color: t.textSecondary, cursor: "pointer", fontSize: 15, lineHeight: "18px", padding: "0 2px" }}
+        >
+          ×
+        </button>
+        <button type="button" onClick={() => setInfoId(selectedNode.id)} style={{ border: "1px solid " + t.border, background: "transparent", borderRadius: 6, cursor: "pointer", fontSize: 11, color: t.text, padding: "2px 8px" }}>
+          {tr("详情")}
+        </button>
+        {selectedNode.kind === "project" ? (
+          <button type="button" onClick={() => onOpenProject?.(selectedNode.projectId)} style={{ border: "1px solid " + t.border, background: "transparent", borderRadius: 6, cursor: "pointer", fontSize: 11, color: t.text, padding: "2px 8px" }}>
+            {tr("打开项目")}
+          </button>
+        ) : null}
+        {selectedNode.kind === "room" && selectedNode.roomId ? (
+          <button type="button" onClick={() => onOpenRoom?.(selectedNode.roomId!)} style={{ border: "1px solid " + t.border, background: "transparent", borderRadius: 6, cursor: "pointer", fontSize: 11, color: t.text, padding: "2px 8px" }}>
+            {tr("打开房间")}
+          </button>
+        ) : null}
+        {selectedNode.kind === "workflow" && selectedNode.taskId ? (
+          <button type="button" onClick={() => onSelectTask?.(selectedNode.taskId!)} style={{ border: "1px solid " + t.border, background: "transparent", borderRadius: 6, cursor: "pointer", fontSize: 11, color: t.text, padding: "2px 8px" }}>
+            {tr("任务巡检")}
+          </button>
+        ) : null}
+      </div>
+      <div style={{ marginTop: 4, fontSize: 11, color: t.textSecondary }}>
+        {tr("所属项目") + ": " + selectedNode.projectId}
+        {selectedNode.roomId ? " · " + tr("房间") + ": " + selectedNode.roomId : ""}
+        {selectedNode.children.length > 0 ? " · " + tr("下级") + ": " + selectedNode.children.length : ""}
+      </div>
+    </div>
+  ) : null;
 
   return (
     <div>
-      <style>{"@keyframes agg-breath { 0%,100% { opacity: 0.35 } 50% { opacity: 1 } } .agg-breath { animation: agg-breath 1.3s ease-in-out infinite } @media (prefers-reduced-motion: reduce) { .agg-breath { animation: none; opacity: 0.9 } } .agg-canvas:focus-visible { outline: 2px solid var(--app-accent, #FF7F16); outline-offset: 2px; } .agg-node:focus-visible { outline: 2px solid var(--app-accent, #FF7F16); outline-offset: 2px; }"}</style>
+      <style>{TOPOLOGY_FLOW_STYLE + "@keyframes agg-breath { 0%,100% { opacity: 0.35 } 50% { opacity: 1 } } .agg-breath { animation: agg-breath 1.3s ease-in-out infinite } @media (prefers-reduced-motion: reduce) { .agg-breath { animation: none; opacity: 0.9 } } .agg-canvas:focus-visible { outline: 2px solid var(--app-accent, #FF7F16); outline-offset: 2px; } .agg-node:focus-visible { outline: 2px solid var(--app-accent, #FF7F16); outline-offset: 2px; }"}</style>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
         {compactChrome ? null : (
           <span style={{ fontSize: 11.5, color: t.textSecondary }}>
@@ -762,6 +845,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
         aria-label={tr("工作流拓扑画布")}
         tabIndex={0}
         {...viewport.bind}
+        onClick={onCanvasClick}
         style={{
           position: "relative",
           height: canvasH,
@@ -825,32 +909,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
                     opacity={planned ? 0.75 : 0.95}
                   />
                   {running ? (
-                    /* Single normalized comet: pathLength=100 plus one 8-unit
-                     * dash (rest gap) keeps exactly one continuous light on
-                     * the whole orthogonal edge instead of repeating small
-                     * dashes that read as disjoint animated segments. */
-                    <path
-                      d={d}
-                      fill="none"
-                      stroke={color}
-                      strokeWidth={2.8}
-                      strokeLinecap="round"
-                      pathLength={100}
-                      strokeDasharray="8 92"
-                      opacity={1}
-                      filter="url(#agg-glow)"
-                    >
-                      {!reduceMotion ? (
-                        <animate
-                          attributeName="stroke-dashoffset"
-                          from="0"
-                          to="-100"
-                          dur="1.8s"
-                          repeatCount="indefinite"
-                          calcMode="linear"
-                        />
-                      ) : null}
-                    </path>
+                    <TopologyFlow d={d} color={color} reduceMotion={reduceMotion} />
                   ) : null}
                 </g>
               );
@@ -1027,45 +1086,17 @@ export function AggregateTopology(props: AggregateTopologyProps) {
             </div>
           );
         })() : null}
+        {selectedNode && selectedPlacement && selectedPopoverContent ? (
+          <TopologyPopover
+            key={selectedNode.id}
+            placement={selectedPlacement}
+            closing={closingId === selectedNode.id}
+            label={selectedNode.label}
+          >
+            {selectedPopoverContent}
+          </TopologyPopover>
+        ) : null}
       </div>
-      {selectedNode ? (
-        <div style={{ marginTop: 8, border: "1px solid " + t.border, borderRadius: 10, background: t.cardBg, padding: "8px 10px", fontSize: 12 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <span style={{ width: 9, height: 9, borderRadius: 5, background: statusOf(selectedNode).color }} />
-            <span style={{ fontWeight: 700 }}>{selectedNode.label}</span>
-            <span style={{ fontSize: 11, color: t.textSecondary }}>
-              {kindLabel(selectedNode.kind, tr) + " · " + statusOf(selectedNode).label}
-            </span>
-            {selectedNode.sub ? (
-              <span style={{ fontSize: 10.5, color: t.textSecondary, fontFamily: "monospace" }}>{selectedNode.sub}</span>
-            ) : null}
-            <span style={{ flex: 1 }} />
-            <button type="button" onClick={() => setInfoId(selectedNode.id)} style={{ border: "1px solid " + t.border, background: "transparent", borderRadius: 6, cursor: "pointer", fontSize: 11, color: t.text, padding: "2px 8px" }}>
-              {tr("详情")}
-            </button>
-            {selectedNode.kind === "project" ? (
-              <button type="button" onClick={() => onOpenProject?.(selectedNode.projectId)} style={{ border: "1px solid " + t.border, background: "transparent", borderRadius: 6, cursor: "pointer", fontSize: 11, color: t.text, padding: "2px 8px" }}>
-                {tr("打开项目")}
-              </button>
-            ) : null}
-            {selectedNode.kind === "room" && selectedNode.roomId ? (
-              <button type="button" onClick={() => onOpenRoom?.(selectedNode.roomId!)} style={{ border: "1px solid " + t.border, background: "transparent", borderRadius: 6, cursor: "pointer", fontSize: 11, color: t.text, padding: "2px 8px" }}>
-                {tr("打开房间")}
-              </button>
-            ) : null}
-            {selectedNode.kind === "workflow" && selectedNode.taskId ? (
-              <button type="button" onClick={() => onSelectTask?.(selectedNode.taskId!)} style={{ border: "1px solid " + t.border, background: "transparent", borderRadius: 6, cursor: "pointer", fontSize: 11, color: t.text, padding: "2px 8px" }}>
-                {tr("任务巡检")}
-              </button>
-            ) : null}
-          </div>
-          <div style={{ marginTop: 4, fontSize: 11, color: t.textSecondary }}>
-            {tr("所属项目") + ": " + selectedNode.projectId}
-            {selectedNode.roomId ? " · " + tr("房间") + ": " + selectedNode.roomId : ""}
-            {selectedNode.children.length > 0 ? " · " + tr("下级") + ": " + selectedNode.children.length : ""}
-          </div>
-        </div>
-      ) : null}
       {infoNode ? (
         <antd.Drawer
           open

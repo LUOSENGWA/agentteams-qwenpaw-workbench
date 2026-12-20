@@ -1,3 +1,26 @@
+## 0.5.2-beta9.488（2026-12-20）：compact 点触屏命中区
+
+- compact 圆点增加 `topo-dot`；`pointer: coarse` 下用伪元素把 24px 视觉点扩成 touch hit area（约 56px 世界坐标），不改变鼠标/触摸板视觉与布局。
+- 手机/平板上的节点选择、弹窗、背景取消复用同一 selection/popover 逻辑。
+
+## 0.5.2-beta9.487（2026-12-20）：横向卡片外侧 gutter 避障
+
+- 横向卡片 DAG 的内部通道可能被多列节点占满；避障 router 增加布局外侧 gutter，并同步扩大 fit bounds，保证绕行边不被裁切。
+- 项目 DAG 在 304/640 均优先走节点间空隙；无空隙才绕外侧。
+
+## 0.5.2-beta9.486（2026-12-20）：DAG 交错列 gutter 避障修正
+
+- 修复 layout 行块中心对齐造成的交错列：避障候选 gutter 改为按当前边的 y/x 范围筛节点，不再要求全局列对齐；live 边从 4 点直连变为 6 点绕行。
+- 保留共享 `TopologyFlow`/`TopologyPopover`/selection hook；Aggregate 首页复用同一交互与多粒子流光。
+
+## 0.5.2-beta9.485（2026-12-20）：拓扑交互原语模块化 + 避障路由 + 弹窗动画 + 多粒子流光
+
+- 新增共享原语：`useTopologySelection`（选择/反向关闭动画）、`TopologyPopover`（锚定浮层 + scale 进出场）、`topologyPopover`（统一定位）、`TopologyFlow`（多粒子流光 + halo）；`TopologyView` 与首页 `AggregateTopology` 接入，不合并两者不同语义模型。
+- 项目 DAG 连线增加节点避障路由（`topologyRouting`）：直连穿过节点时走列/行 gutter；圆角折线、车道偏移、箭头保留。
+- 流光改为 2/8 dash、pathLength=100（10 个连续粒子）；不再单粒追光。
+- 节点点击弹出锚定画布内的详细信息浮层，缩放从节点位置进出；空白、Esc、关闭按钮、再次点击均触发反向动画；拖拽不误清选择。首页 Aggregate 同步改为画布浮层，移除底部选中条。
+- 共享 `TopologyFlow` 替换 Aggregate 原单 comet 流光。
+
 ## 0.5.2-beta9.484（2026-12-20）：节点卡低价值信息下移
 
 - 节点卡只显示有标题的房间；完整 room ID / task ID / 完整 MXID 放详情和 tooltip。无执行者的 task 卡片 meta 显示短 ID（10 字符），有执行者时显示短执行者名。

@@ -8,8 +8,13 @@ import { useWbViewport } from "../WbViewportContext";
 import { shortId, statusMeta } from "./helpers";
 import type { GraphBounds, GraphFitAxis } from "./graphViewport";
 import { useGraphViewport } from "./useGraphViewport";
+import { useTopologySelection } from "./useTopologySelection";
 import { useTopoWheelMode } from "./useTopoWheelMode";
 import { buildRoundedPath } from "./topologyPath";
+import { placeTopologyPopover } from "./topologyPopover";
+import { routeTopoEdge } from "./topologyRouting";
+import { TopologyFlow, TOPOLOGY_FLOW_STYLE } from "./TopologyFlow";
+import { TopologyPopover } from "./TopologyPopover";
 import {
   buildGroupGraph,
   buildPortfolioGraph,
@@ -83,14 +88,15 @@ export function TopologyView(props: TopologyViewProps) {
   const { narrow } = useWbViewport();
   // 初值取 initialLevel（useState 仅首次渲染读取）；未传 = "portfolio"，行为不变。
   const [level, setLevel] = React.useState<TopoLevel>(initialLevel ?? "portfolio");
-  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const {
+    selectedId,
+    closingId,
+    select: selectNode,
+    clear: clearSelection,
+  } = useTopologySelection(onClearSelection);
   // beta9.112：项目节点单击 = 展开/收起该项目拓扑；双击 = 跳转项目页。
   const [expandedProjectId, setExpandedProjectId] = React.useState<string | null>(null);
   const [hoverId, setHoverId] = React.useState<string | null>(null);
-  const clearSelection = React.useCallback(() => {
-    setSelectedId(null);
-    onClearSelection?.();
-  }, [onClearSelection]);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const nestedRef = React.useRef<HTMLDivElement | null>(null);
   const [wheelMode, setWheelMode] = useTopoWheelMode();
@@ -196,11 +202,14 @@ export function TopologyView(props: TopologyViewProps) {
       maxX = Math.max(maxX, n.x + metrics.nodeW);
       maxY = Math.max(maxY, n.y + metrics.nodeH);
     });
+    // Outer gutters are part of the routed DAG (see topologyRouting.ts), so
+    // fit bounds must include them instead of clipping those detours.
+    const edgePad = Math.max(metrics.gapX, metrics.gapY) / 2 + 8;
     return {
-      minX: 0,
-      minY: 0,
-      maxX: Math.max(maxX, layout.width),
-      maxY: Math.max(maxY, layout.height),
+      minX: -edgePad,
+      minY: -edgePad,
+      maxX: Math.max(maxX, layout.width) + edgePad,
+      maxY: Math.max(maxY, layout.height) + edgePad,
     };
   }, [layout, metrics.nodeH, metrics.nodeW]);
   const viewport = useGraphViewport({
@@ -296,7 +305,7 @@ export function TopologyView(props: TopologyViewProps) {
       if (n.kind === "project" && expandedProjectId === n.projectId) setExpandedProjectId(null);
       return;
     }
-    setSelectedId(n.id);
+    selectNode(n.id);
     if (n.kind === "project" && n.projectId) {
       const projectId = n.projectId;
       if (expandProjects) {
@@ -356,7 +365,7 @@ export function TopologyView(props: TopologyViewProps) {
         borderRadius: 10,
         background: t.popoverBg,
         padding: "10px 12px",
-        marginTop: 10,
+        marginTop: 0,
         fontSize: 12,
         color: t.text,
       }}
@@ -377,6 +386,24 @@ export function TopologyView(props: TopologyViewProps) {
         >
           {statusMeta(selected.status).label}
         </span>
+        <button
+          type="button"
+          onClick={() => clearSelection()}
+          aria-label={tr("关闭")}
+          title={tr("关闭")}
+          style={{
+            marginLeft: "auto",
+            border: "none",
+            background: "transparent",
+            color: t.textSecondary,
+            cursor: "pointer",
+            fontSize: 16,
+            lineHeight: "18px",
+            padding: "0 2px",
+          }}
+        >
+          ×
+        </button>
       </div>
       {selected.sub ? (
         <div style={{ color: t.textSecondary, marginTop: 2 }}>
@@ -530,24 +557,35 @@ export function TopologyView(props: TopologyViewProps) {
   const nodeW = metrics.nodeW;
   const nodeH = metrics.nodeH;
   const posById = new Map(layout.nodes.map((n) => [n.id, n]));
+  const selectedPos = selected ? posById.get(selected.id) : null;
+  const popoverPlacement =
+    selected && selectedPos
+      ? placeTopologyPopover({
+          nodeScreenX: viewport.pan.x + (selectedPos.x + nodeW / 2) * viewport.zoom,
+          nodeScreenY: viewport.pan.y + (selectedPos.y + nodeH / 2) * viewport.zoom,
+          nodeScreenHeight: nodeH * viewport.zoom,
+          canvasW: containerW || 304,
+          canvasH,
+        })
+      : null;
   const edgeRank = { belongs: 0, executes: 1, depends: 2 } as const;
   const orderedEdges = [...layout.edges].sort(
     (a, b) => edgeRank[a.kind] - edgeRank[b.kind],
   );
   const onCanvasClick = (e: ReactNS.MouseEvent<HTMLDivElement>) => {
     const target = e.target as Element | null;
-    if (!target || target.closest("button, .topo-controls")) return;
+    if (!target || target.closest("button, .topo-controls, .topo-popover")) return;
     clearSelection();
   };
 
   return (
     <div>
       <style>{
-        "@keyframes topo-edge-flow { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -100; } }" +
+        TOPOLOGY_FLOW_STYLE +
         "@keyframes topo-node-pulse { 0%, 100% { box-shadow: 0 0 0 1px rgba(255,127,22,0.35), 0 0 8px rgba(255,127,22,0.14); } 50% { box-shadow: 0 0 0 2px rgba(255,127,22,0.8), 0 0 18px rgba(255,127,22,0.35); } }" +
-        ".topo-edge-flow { animation: topo-edge-flow 1.6s linear infinite; }" +
         ".topo-node-pulse { animation: topo-node-pulse 1.8s ease-in-out infinite; }" +
-        "@media (prefers-reduced-motion: reduce) { .topo-edge-flow, .topo-node-pulse { animation: none; } .topo-edge-flow { stroke-dasharray: none; } }"
+        "@media (pointer: coarse) { .topo-dot { position: absolute; } .topo-dot::after { content: ''; position: absolute; inset: -16px; border-radius: inherit; } }" +
+        "@media (prefers-reduced-motion: reduce) { .topo-node-pulse { animation: none; } }"
       }</style>
       {header}
       <div
@@ -621,13 +659,6 @@ export function TopologyView(props: TopologyViewProps) {
               const a = posById.get(e.from);
               const b = posById.get(e.to);
               if (!a || !b) return null;
-              // P3：边锚点随流向——纵向流 = from 底边中点 → to 顶边中点（现状）；
-              // 横向流 = from 右边中点 → to 左边中点。
-              const horizontalFlow = orientation === "horizontal-flow";
-              const x1 = horizontalFlow ? a.x + nodeW : a.x + nodeW / 2;
-              const y1 = horizontalFlow ? a.y + nodeH / 2 : a.y + nodeH;
-              const x2 = horizontalFlow ? b.x : b.x + nodeW / 2;
-              const y2 = horizontalFlow ? b.y + nodeH / 2 : b.y;
               const hot = activeId && (e.from === activeId || e.to === activeId);
               const dimmed = Boolean(activeId) && !hot;
               const sourceNode = byId.get(e.from);
@@ -656,22 +687,20 @@ export function TopologyView(props: TopologyViewProps) {
                       : t.border;
               // Rounded orthogonal routing (circuit-board style). Small,
               // type-biased lane offsets keep parallel edges distinguishable.
-              const mid = horizontalFlow ? (x1 + x2) / 2 : (y1 + y2) / 2;
               const laneBias = e.kind === "belongs" ? -6 : e.kind === "executes" ? 6 : 0;
-              const lane = mid + laneBias + ((edgeIndex % 5) - 2) * 3;
-              const points = horizontalFlow
-                ? [
-                    { x: x1, y: y1 },
-                    { x: lane, y: y1 },
-                    { x: lane, y: y2 },
-                    { x: x2 - 7, y: y2 },
-                  ]
-                : [
-                    { x: x1, y: y1 },
-                    { x: x1, y: lane },
-                    { x: x2, y: lane },
-                    { x: x2, y: y2 - 7 },
-                  ];
+              const points = routeTopoEdge({
+                source: a,
+                target: b,
+                nodes: layout.nodes,
+                nodeW,
+                nodeH,
+                gapX: metrics.gapX,
+                gapY: metrics.gapY,
+                orientation,
+                laneOffset: laneBias + ((edgeIndex % 5) - 2) * 3,
+                layoutWidth: layout.width,
+                layoutHeight: layout.height,
+              });
               const d = buildRoundedPath(points, compact ? 8 : 12);
               const markerId =
                 e.kind === "depends"
@@ -693,27 +722,7 @@ export function TopologyView(props: TopologyViewProps) {
                     opacity={dimmed ? 0.18 : hot ? 1 : 0.6}
                   />
                   {showFlow ? (
-                    <path
-                      d={d}
-                      fill="none"
-                      stroke={flowStroke}
-                      strokeWidth={hot ? 9 : 8}
-                      strokeLinecap="round"
-                      opacity={0.12}
-                    />
-                  ) : null}
-                  {showFlow ? (
-                    <path
-                      d={d}
-                      fill="none"
-                      stroke={flowStroke}
-                      strokeWidth={hot ? 2.8 : 2.4}
-                      strokeLinecap="round"
-                      strokeDasharray="7 93"
-                      pathLength={100}
-                      className="topo-edge-flow"
-                      opacity={0.95}
-                    />
+                    <TopologyFlow d={d} color={flowStroke} hot={Boolean(hot)} />
                   ) : null}
                 </g>
               );
@@ -763,7 +772,7 @@ export function TopologyView(props: TopologyViewProps) {
                 <button
                   key={n.id}
                   type="button"
-                  className={"topo-node" + (pulse ? " topo-node-pulse" : "")}
+                  className={"topo-node topo-dot" + (pulse ? " topo-node-pulse" : "")}
                   aria-label={`${n.label} · ${kindLabel(n.kind, tr)} · ${sm.label}`}
                   onClick={() => onNodeClick(n)}
                   onDoubleClick={() => {
@@ -867,6 +876,16 @@ export function TopologyView(props: TopologyViewProps) {
             );
           })}
         </div>
+        {selected && popoverPlacement ? (
+          <TopologyPopover
+            key={selected.id}
+            placement={popoverPlacement}
+            closing={closingId === selected.id}
+            label={selected.label}
+          >
+            {infoCard}
+          </TopologyPopover>
+        ) : null}
       </div>
       <div
         onMouseDown={startHResize}
@@ -913,7 +932,6 @@ export function TopologyView(props: TopologyViewProps) {
             );
           })()
         : null}
-      {infoCard}
       <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
         <span style={{ fontSize: 11, color: t.textSecondary }}>
           {compact ? tr("点击圆点查看该点：状态 / 计数 / 关系") : tr("点击节点卡片查看状态 / 计数 / 关系")}

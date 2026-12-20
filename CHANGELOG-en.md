@@ -1,3 +1,26 @@
+## 0.5.2-beta9.488 (2026-12-20): compact touch targets
+
+- Compact dots get `topo-dot`; under `pointer: coarse`, a pseudo-element expands the 24px visual dot to a touch hit area (~56 world-px) without changing mouse/trackpad visuals or layout.
+- Phone/tablet selection, popup and blank-clear reuse the same selection/popover logic.
+
+## 0.5.2-beta9.487 (2026-12-20): horizontal card outer gutters
+
+- Horizontal card DAG internal channels can be fully occupied by staggered columns; router adds outer-layout gutters and fit bounds include them so detours remain visible.
+- Project DAG prefers node gaps at 304/640 and falls back to outer gutters only when no internal channel exists.
+
+## 0.5.2-beta9.486 (2026-12-20): staggered-column gutter routing fix
+
+- Fixes block-centered rows producing staggered columns: gutter candidates are now filtered by each edge's y/x range instead of requiring global column alignment; live edges go from a 4-point direct path to a 6-point detour.
+- Retains shared `TopologyFlow`/`TopologyPopover`/selection hook; home Aggregate reuses the same interactions and multi-particle flow.
+
+## 0.5.2-beta9.485 (2026-12-20): shared topology interaction primitives + obstacle routing + animated popover + multi-particle flow
+
+- Shared primitives: `useTopologySelection`, `TopologyPopover`, shared placement, `TopologyFlow`; adopted by project `TopologyView` and home `AggregateTopology` while keeping their different semantic models.
+- Project DAG edges add obstacle avoidance via column/row gutters when the direct path crosses a node; rounded routing/arrows/lanes retained.
+- Flow is 2/8 dash at pathLength=100 (10 continuous particles), replacing the single comet.
+- Node click opens an anchored popover with scale in/out; blank/Esc/close/second click reverse-animates; drag does not clear. Home aggregate summary bar replaced by the same canvas popover.
+- Aggregate single-comet flow replaced by shared `TopologyFlow`.
+
 ## 0.5.2-beta9.484 (2026-12-20): move low-value IDs out of cards
 
 - Cards show rooms only when a room title exists; full room ID / task ID / MXID live in details and tooltips. Task cards without an executor show a 10-char short ID; with one they show the short executor name.
