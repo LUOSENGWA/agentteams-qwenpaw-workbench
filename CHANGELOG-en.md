@@ -1,3 +1,22 @@
+## 0.5.2-beta9.498 (2026-12-20): edge observability
+
+- TopologyEdgePath marks `data-topo-edge=line|halo` for regression sampling; no visual change.
+
+## 0.5.2-beta9.497 (2026-12-20): affiliation edge contrast
+
+- Affiliation dashed edges move from border to textSecondary (legend synced) for readability in compact views.
+
+## 0.5.2-beta9.496 (2026-12-20): shared edge painter + crossing halo
+
+- Adds workflowboard/TopologyEdgePath shared by project/home edges; a canvas-colored underlay creates small crossing gaps for solid lines.
+- Edge semantics/colors/weights/dashes and routing unchanged.
+
+## 0.5.2-beta9.495 (2026-12-20): quieter topology edges + glass node popover
+
+- Fixes SVG marker default markerUnits=strokeWidth inflation: dependency arrows are userSpaceOnUse 5.5px, refX=8 at the endpoint.
+- Execution and aggregate containment edges drop arrowheads; color/weight/dash/type lanes distinguish edges. Hosted popover uses shared translucent surface + backdrop blur; content transparent.
+- No data/routing/selection semantics changed.
+
 ## 0.5.2-beta9.494 (2026-12-20): real task dependency read path (depends_on)
 
 - Service `/internal/v1/tasks?include_depends=1` batches `task_dependencies` and adds `depends_on` to taskView; requests without the flag add zero queries and keep existing behavior.

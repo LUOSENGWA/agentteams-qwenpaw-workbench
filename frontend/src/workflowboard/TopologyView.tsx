@@ -15,6 +15,7 @@ import { placeTopologyPopover } from "./topologyPopover";
 import { routeTopoEdge } from "./topologyRouting";
 import { TopologyFlow, TOPOLOGY_FLOW_STYLE } from "./TopologyFlow";
 import { TopologyPopover } from "./TopologyPopover";
+import { TopologyEdgePath } from "./TopologyEdge";
 import {
   buildGroupGraph,
   buildPortfolioGraph,
@@ -362,9 +363,9 @@ export function TopologyView(props: TopologyViewProps) {
   const infoCard = selected ? (
     <div
       style={{
-        border: "1px solid " + t.border,
+        border: "none",
         borderRadius: 10,
-        background: t.popoverBg,
+        background: "transparent",
         padding: "10px 12px",
         marginTop: 0,
         fontSize: 12,
@@ -498,7 +499,7 @@ export function TopologyView(props: TopologyViewProps) {
           ) : null}
           {hasBelongs ? (
             <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-              <span style={{ width: 14, borderTop: "2px dashed " + t.border, display: "inline-block" }} />{tr("归属")}
+              <span style={{ width: 14, borderTop: "2px dashed " + t.textSecondary, display: "inline-block" }} />{tr("归属")}
             </span>
           ) : null}
           <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
@@ -558,7 +559,7 @@ export function TopologyView(props: TopologyViewProps) {
       const a = posById.get(e.from);
       const b = posById.get(e.to);
       if (!a || !b) return;
-      const laneBias = e.kind === "belongs" ? -6 : e.kind === "executes" ? 6 : 0;
+      const laneBias = e.kind === "belongs" ? -9 : e.kind === "executes" ? 9 : 0;
       const points = routeTopoEdge({
         source: a,
         target: b,
@@ -568,7 +569,7 @@ export function TopologyView(props: TopologyViewProps) {
         gapX: metrics.gapX,
         gapY: metrics.gapY,
         orientation,
-        laneOffset: laneBias + ((edgeIndex % 5) - 2) * 3,
+        laneOffset: laneBias + ((edgeIndex % 3) - 1) * 4,
         layoutWidth: layout.width,
         layoutHeight: layout.height,
       });
@@ -688,13 +689,10 @@ export function TopologyView(props: TopologyViewProps) {
             height={svgH}
             style={{ position: "absolute", left: 0, top: 0, overflow: "visible", pointerEvents: "none" }}
           >
-            {/* beta9.112：连线箭头（依赖/执行实线带箭头；归属虚线无箭头）。 */}
+            {/* 小箭头只给有方向的依赖边；执行/归属靠线型区分，避免箭头噪声。 */}
             <defs>
-              <marker id="topo-arrow-depends" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <marker id="topo-arrow-depends" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="5.5" markerHeight="5.5" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
                 <path d="M 0 0 L 8 4 L 0 8 z" fill="#1677ff" />
-              </marker>
-              <marker id="topo-arrow-executes" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                <path d="M 0 0 L 8 4 L 0 8 z" fill="var(--app-accent, #FF7F16)" />
               </marker>
             </defs>
             {routedEdges.map(({ edge: e, d }) => {
@@ -723,30 +721,25 @@ export function TopologyView(props: TopologyViewProps) {
                       : "var(--app-accent, #FF7F16)"
                     : hot
                       ? t.text
-                      : t.border;
+                      : t.textSecondary;
               const markerId =
-                e.kind === "depends"
-                  ? "url(#topo-arrow-depends)"
-                  : e.kind === "executes"
-                    ? "url(#topo-arrow-executes)"
-                    : undefined;
+                e.kind === "depends" ? "url(#topo-arrow-depends)" : undefined;
               const flowStroke = e.kind === "belongs" ? "#1677ff" : stroke;
               return (
-                <g key={e.id}>
-                  <path
-                    d={d}
-                    fill="none"
-                    stroke={stroke}
-                    strokeWidth={e.kind === "depends" || e.kind === "executes" ? (hot ? 1.8 : 1.4) : hot ? 1.6 : 1}
-                    strokeLinecap="round"
-                    strokeDasharray={e.kind === "belongs" ? "4 4" : "0"}
-                    markerEnd={markerId}
-                    opacity={dimmed ? 0.18 : hot ? 1 : 0.6}
-                  />
+                <TopologyEdgePath
+                  key={e.id}
+                  d={d}
+                  stroke={stroke}
+                  width={e.kind === "depends" || e.kind === "executes" ? (hot ? 1.8 : 1.4) : hot ? 1.6 : 1}
+                  dash={e.kind === "belongs" ? "4 4" : "0"}
+                  markerEnd={markerId}
+                  opacity={dimmed ? 0.18 : hot ? 1 : 0.6}
+                  haloColor={e.kind === "belongs" || dimmed ? undefined : t.cardBg}
+                >
                   {showFlow ? (
                     <TopologyFlow d={d} color={flowStroke} hot={Boolean(hot)} />
                   ) : null}
-                </g>
+                </TopologyEdgePath>
               );
             })}
           </svg>
@@ -904,6 +897,8 @@ export function TopologyView(props: TopologyViewProps) {
             placement={popoverPlacement}
             closing={closingId === selected.id}
             label={selected.label}
+            surface={t.popoverBg}
+            borderColor={t.border}
           >
             {infoCard}
           </TopologyPopover>

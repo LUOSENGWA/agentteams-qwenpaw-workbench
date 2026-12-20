@@ -1,3 +1,23 @@
+## 0.5.2-beta9.498（2026-12-20）：共享边可观测性
+
+- TopologyEdgePath 输出 `data-topo-edge=line|halo`，回归可直接选取基础边采样；视觉不变。
+
+## 0.5.2-beta9.497（2026-12-20）：归属边可读性
+
+- belongs 归属虚线由 border 提升为 textSecondary（图例同步），在 304/390 紧凑视图下仍可辨，不抢依赖/执行边。
+
+## 0.5.2-beta9.496（2026-12-20）：共享边绘制组件 + 交叉断桥底衬
+
+- 新增 workflowboard/TopologyEdgePath：项目/首页统一边路径绘制；画布底色细底衬为实线交叉提供断桥间隙，提升可读性。
+- 依赖/执行/归属三型仍由颜色、线宽、虚线区分；不改路由/选择语义。
+
+## 0.5.2-beta9.495（2026-12-20）：拓扑连线/箭头收敛 + 毛玻璃节点弹窗
+
+- 修复 SVG marker 默认 markerUnits=strokeWidth 导致箭头被线宽放大：依赖箭头改为 userSpaceOnUse 5.5px 小箭头、refX=8 贴合端点。
+- 执行边与首页包含边不再挂箭头，靠色/线宽/虚线/车道区分；项目边按 belongs/executes/depends 分车道，减少打架。
+- 节点弹窗改为毛玻璃：共享 TopologyPopover 使用半透明 surface + backdrop-filter blur，内容容器透明；项目/首页共用。
+- 不改数据/路由/选择语义。
+
 ## 0.5.2-beta9.494（2026-12-20）：真实任务依赖读路径（depends_on）
 
 - service `/internal/v1/tasks?include_depends=1` 批量读 `task_dependencies`，taskView 增加 `depends_on`；不传参数时零额外查询、既有调用不变。

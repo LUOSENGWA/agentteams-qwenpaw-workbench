@@ -16,9 +16,11 @@ export function TopologyPopover(props: {
   placement: TopologyPopoverPlacement;
   closing?: boolean;
   label: string;
+  surface: string;
+  borderColor: string;
   children: ReactNS.ReactNode;
 }) {
-  const { placement, closing = false, label, children } = props;
+  const { placement, closing = false, label, surface, borderColor, children } = props;
   return (
     <>
       <style>{STYLE}</style>
@@ -36,7 +38,11 @@ export function TopologyPopover(props: {
           zIndex: 40,
           transformOrigin: placement.transformOrigin,
           borderRadius: 10,
-          boxShadow: "0 10px 28px rgba(0,0,0,0.20)",
+          border: "1px solid " + borderColor,
+          background: "color-mix(in srgb, " + surface + " 82%, transparent)",
+          backdropFilter: "blur(18px) saturate(1.3)",
+          WebkitBackdropFilter: "blur(18px) saturate(1.3)",
+          boxShadow: "0 16px 40px rgba(0,0,0,0.24)",
         }}
       >
         {children}

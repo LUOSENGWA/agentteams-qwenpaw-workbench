@@ -17,6 +17,7 @@ import { placeTopologyPopover } from "./topologyPopover";
 import { routeTopoEdge, type RouteNode } from "./topologyRouting";
 import { TopologyFlow, TOPOLOGY_FLOW_STYLE } from "./TopologyFlow";
 import { TopologyPopover } from "./TopologyPopover";
+import { TopologyEdgePath } from "./TopologyEdge";
 export type { AggKind, AggNode };
 export { layoutAggTree };
 
@@ -719,9 +720,9 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   const selectedPopoverContent = selectedNode ? (
     <div
       style={{
-        border: "1px solid " + t.border,
+        border: "none",
         borderRadius: 10,
-        background: t.cardBg,
+        background: "transparent",
         padding: "8px 10px",
         fontSize: 12,
       }}
@@ -886,11 +887,6 @@ export function AggregateTopology(props: AggregateTopologyProps) {
           }}
         >
           <svg width={layout.width} height={layout.height} style={{ position: "absolute", left: 0, top: 0, pointerEvents: "none" }}>
-            <defs>
-              <marker id="agg-arrow" viewBox="0 0 8 8" refX="7.2" refY="4" markerWidth="5" markerHeight="5" orient="auto">
-                <path d="M 0.6 1 L 7.4 4 L 0.6 7 z" fill="context-stroke" />
-              </marker>
-            </defs>
             {routedEdges.map(({ edge: e, d }) => {
               const parent = nodes.get(e.from);
               const child = nodes.get(e.to);
@@ -901,21 +897,19 @@ export function AggregateTopology(props: AggregateTopologyProps) {
               const done = child.status === "done" || child.status === "completed";
               const planned = child.status === "planned" || child.status === "unknown";
               return (
-                <g key={e.from + "->" + e.to}>
-                  <path
-                    d={d}
-                    fill="none"
-                    stroke={color}
-                    strokeWidth={running ? 2.4 : stopped ? 2 : done ? 1.8 : 1.5}
-                    strokeDasharray={running ? undefined : planned ? "5 4" : stopped ? "3 3" : undefined}
-                    strokeLinecap="round"
-                    markerEnd="url(#agg-arrow)"
-                    opacity={planned ? 0.75 : 0.95}
-                  />
+                <TopologyEdgePath
+                  key={e.from + "->" + e.to}
+                  d={d}
+                  stroke={color}
+                  width={running ? 2.4 : stopped ? 2 : done ? 1.8 : 1.5}
+                  dash={running ? undefined : planned ? "5 4" : stopped ? "3 3" : undefined}
+                  opacity={planned ? 0.75 : 0.95}
+                  haloColor={running || done ? t.cardBg : undefined}
+                >
                   {running ? (
                     <TopologyFlow d={d} color={color} reduceMotion={reduceMotion} />
                   ) : null}
-                </g>
+                </TopologyEdgePath>
               );
             })}
           </svg>
@@ -1096,6 +1090,8 @@ export function AggregateTopology(props: AggregateTopologyProps) {
             placement={selectedPlacement}
             closing={closingId === selectedNode.id}
             label={selectedNode.label}
+            surface={t.popoverBg}
+            borderColor={t.border}
           >
             {selectedPopoverContent}
           </TopologyPopover>
