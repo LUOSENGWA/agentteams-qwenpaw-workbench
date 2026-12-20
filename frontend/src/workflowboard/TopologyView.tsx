@@ -600,14 +600,13 @@ export function TopologyView(props: TopologyViewProps) {
                     : hot
                       ? t.text
                       : t.border;
-              // Orthogonal routing keeps the final segment collinear with the
-              // arrow marker, so project/task topology edges do not look crooked.
-              // The final segment retreats 7px so the marker does not slip under
-              // the target node card.
+              // Smooth cubic routing follows the reference DAG canvases
+              // (dsh-workflow-canvas / Dify) while the final 7px retreat keeps
+              // the arrow marker clear of the target card.
               const mid = horizontalFlow ? (x1 + x2) / 2 : (y1 + y2) / 2;
               const d = horizontalFlow
-                ? "M " + x1 + " " + y1 + " L " + mid + " " + y1 + " L " + mid + " " + y2 + " L " + (x2 - 7) + " " + y2
-                : "M " + x1 + " " + y1 + " L " + x1 + " " + mid + " L " + x2 + " " + mid + " L " + x2 + " " + (y2 - 7);
+                ? "M " + x1 + " " + y1 + " C " + mid + " " + y1 + ", " + mid + " " + y2 + ", " + (x2 - 7) + " " + y2
+                : "M " + x1 + " " + y1 + " C " + x1 + " " + mid + ", " + x2 + " " + mid + ", " + x2 + " " + (y2 - 7);
               const markerId =
                 e.kind === "depends"
                   ? "url(#topo-arrow-depends)"

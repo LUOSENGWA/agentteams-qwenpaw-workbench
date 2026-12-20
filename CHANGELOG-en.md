@@ -1,3 +1,7 @@
+## 0.5.2-beta9.479 (2026-12-20): smooth Task DAG edges
+
+- Project DAG depends/executes/belongs edges now use cubic Bezier curves (dsh-workflow-canvas/Dify style); arrows, dashed affiliation and active flow overlays are preserved.
+
 ## 0.5.2-beta9.478 (2026-12-20): Task DAG node/edge/flow polish
 
 - Active path flow only on depends (target running + source done) and executes (source running), not on all 58 edges.

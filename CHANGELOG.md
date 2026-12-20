@@ -1,3 +1,7 @@
+## 0.5.2-beta9.479（2026-12-20）：Task DAG 平滑连线
+
+- 项目 DAG 的 depends/executes/belongs 边改为 cubic Bezier 平滑曲线，参考 dsh-workflow-canvas/Dify；箭头、归属虚线、活跃流光 overlay 保留。
+
 ## 0.5.2-beta9.478（2026-12-20）：Task DAG 节点/连线/流光优化
 
 - 活跃链路流光只挂在 depends（target running + source done）与 executes（source running），不在 58 条边上全动。
