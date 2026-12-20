@@ -1,3 +1,8 @@
+## 0.5.2-beta9.454 (2026-12-20): Team CRD form a11y
+
+- Team creation fields, worker row mode/name/runtime/role/remove, SOUL, heartbeat input/switch get labels.
+- CrdTeamForm joins the a11y gate; no business logic changes.
+
 ## 0.5.2-beta9.453 (2026-12-20): SchemaField a11y
 
 - Array/record/object editors and string/enum/bool/secret controls use the field label or an explicit name; Select/Switch/Password/TextArea labels added.

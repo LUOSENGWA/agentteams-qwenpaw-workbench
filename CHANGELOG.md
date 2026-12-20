@@ -1,3 +1,8 @@
+## 0.5.2-beta9.454（2026-12-20）：Team CRD 表单 a11y
+
+- 创建团队字段、Worker 行 mode/name/runtime/role/删除、SOUL、心跳输入/开关补 label。
+- CrdTeamForm 纳入 a11y 门禁；不改业务逻辑。
+
 ## 0.5.2-beta9.453（2026-12-20）：Schema 字段渲染器 a11y
 
 - 数组/record/object 及 string/enum/bool/secret 控件使用字段 label 或明确名称；补 Select/Switch/Password/TextArea 的 label。

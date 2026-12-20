@@ -151,6 +151,7 @@ export default function CrdTeamForm({
           <FieldLabel>{tr("团队 ID（唯一，小写字母/数字/-）")}</FieldLabel>
           <antd.Input
             size="small"
+            aria-label={tr("团队 ID（唯一，小写字母/数字/-）")}
             placeholder={tr("团队 ID（唯一，小写字母/数字/-）")}
             value={tForm.name}
             onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
@@ -160,6 +161,7 @@ export default function CrdTeamForm({
           <FieldLabel>{tr("团队显示名（可选）")}</FieldLabel>
           <antd.Input
             size="small"
+            aria-label={tr("团队显示名（可选）")}
             placeholder={tr("团队显示名（可选）")}
             value={tForm.teamName}
             onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
@@ -169,6 +171,7 @@ export default function CrdTeamForm({
           <FieldLabel>{tr("描述（可选）")}</FieldLabel>
           <antd.Input
             size="small"
+            aria-label={tr("描述（可选）")}
             placeholder={tr("描述（可选）")}
             value={tForm.description}
             onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
@@ -178,6 +181,7 @@ export default function CrdTeamForm({
           <FieldLabel>{tr("人类成员（可选，仅创建时可设）")}</FieldLabel>
           <antd.Select
             size="small"
+            aria-label={tr("人类成员（可选，仅创建时可设）")}
             mode="multiple"
             allowClear
             style={{ width: "100%" }}
@@ -232,6 +236,7 @@ export default function CrdTeamForm({
 切换模式清空行内容，避免两模式间残留半值。 */}
                   <antd.Select
                     size="small"
+                    aria-label={tr("Worker 行模式")}
                     style={{ width: 118 }}
                     value={row.mode ?? "existing"}
                     onChange={(v: "existing" | "new") =>
@@ -255,6 +260,7 @@ export default function CrdTeamForm({
                     <>
                       <antd.Input
                         size="small"
+                        aria-label={tr("Worker 名（新建，唯一）")}
                         style={{ flex: "1 1 40%", minWidth: 120 }}
                         placeholder={tr("Worker 名（新建，唯一）")}
                         value={row.name}
@@ -265,6 +271,7 @@ export default function CrdTeamForm({
                       />
                       <antd.Select
                         size="small"
+                        aria-label={tr("Worker 运行时")}
                         style={{ width: 132 }}
                         value={row.runtime || "qwenpaw"}
                         onChange={(v: string) => updateRow(i, { runtime: v })}
@@ -273,6 +280,7 @@ export default function CrdTeamForm({
                       />
                       <antd.Select
                         size="small"
+                        aria-label={tr("Worker 角色")}
                         style={{ width: 132 }}
                         value={row.role}
                         onChange={(v: string) => updateRow(i, { role: v })}
@@ -283,6 +291,7 @@ export default function CrdTeamForm({
                           size="small"
                           type="text"
                           danger
+                          aria-label={tr("删除 Worker")}
                           onClick={() => removeRow(i)}
                           icon={<CloseIcon size={11} />}
                         />
@@ -399,6 +408,7 @@ export default function CrdTeamForm({
                     <div style={{ display: "grid", gap: 4, marginTop: 4 }}>
                       <antd.Input.TextArea
                         size="small"
+                        aria-label={tr("SOUL 全文（写入 spec.soul；预算 team_leader≤250 / worker≤150 行）")}
                         autoSize={{ minRows: 3, maxRows: 10 }}
                         placeholder={tr("SOUL 全文（写入 spec.soul；预算 team_leader≤250 / worker≤150 行）")}
                         value={row.soul || ""}
@@ -447,6 +457,7 @@ export default function CrdTeamForm({
           <FieldLabel>{tr("心跳间隔（可选，如 10m）")}</FieldLabel>
           <antd.Input
             size="small"
+            aria-label={tr("心跳间隔（可选，如 10m）")}
             placeholder={tr("心跳间隔（可选，如 10m）")}
             value={tForm.heartbeatEvery}
             onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
@@ -456,6 +467,7 @@ export default function CrdTeamForm({
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <antd.Switch
               size="small"
+              aria-label={tr("peerMentions（团队成员可互 @）")}
               checked={tForm.peerMentions}
               onChange={(v: boolean) =>
                 setTForm({ ...tForm, peerMentions: v })

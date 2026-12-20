@@ -196,6 +196,8 @@ export const kbDict: Record<string, { en: string }> = {
   "环境变量键": { en: "Environment variable key" },
   "环境变量值": { en: "Environment variable value" },
   "频道启用": { en: "Channel enabled" },
+  "Worker 行模式": { en: "Worker row mode" },
+  "Worker 角色": { en: "Worker role" },
   "设置失败": { en: "Failed to set" },
   "应用": { en: "Apply" },
   "该 Worker 未读到 approval_level（容器布局差异）": { en: "Could not read approval_level for this worker (container layout difference)" },
