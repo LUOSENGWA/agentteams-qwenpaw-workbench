@@ -58,6 +58,7 @@ const PAGES = {
   "知识库": ["src/components/KnowledgeBase.tsx"],
   "Ops 面板": ["src/components/OpsPanel.tsx"],
   "Coding CLI 配置": ["src/components/WorkerCodingCliPanelEditor.tsx"],
+  "千锻自定义": ["src/millforge/MillforgeCustomTab.tsx"],
 } as const;
 
 describe("a11y 静态扫描器（纯函数）", () => {

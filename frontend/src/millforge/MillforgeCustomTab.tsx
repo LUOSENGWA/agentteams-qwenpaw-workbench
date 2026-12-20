@@ -53,6 +53,7 @@ export default function MillforgeCustomTab({ core, fallbackTeamName, tr, t }: Pr
             <span style={{ fontSize: 11, color: t.textSecondary, fontWeight: 600 }}>{tr("成员（成员/任务类型/运行时 之一）")}</span>
             <antd.Input.TextArea
               size="small"
+              aria-label={tr("成员（成员/任务类型/运行时 之一）")}
               rows={2}
               placeholder={tr("例：3 个前端工程师 + 1 个测试 + 1 个架构评审")}
               value={custom.members}
@@ -63,6 +64,7 @@ export default function MillforgeCustomTab({ core, fallbackTeamName, tr, t }: Pr
             <span style={{ fontSize: 11, color: t.textSecondary, fontWeight: 600 }}>{tr("任务类型（members 缺省时必填）")}</span>
             <antd.Input.TextArea
               size="small"
+              aria-label={tr("任务类型（members 缺省时必填）")}
               rows={2}
               placeholder={tr("例：React 组件开发、接口联调、回归测试")}
               value={custom.task_types}
@@ -73,6 +75,7 @@ export default function MillforgeCustomTab({ core, fallbackTeamName, tr, t }: Pr
             <span style={{ fontSize: 11, color: t.textSecondary, fontWeight: 600 }}>{tr("运行时（选填）")}</span>
             <antd.Input
               size="small"
+              aria-label={tr("运行时（选填）")}
               placeholder="qwenpaw"
               value={custom.runtime}
               onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) => set({ runtime: e.target.value })}
@@ -82,6 +85,7 @@ export default function MillforgeCustomTab({ core, fallbackTeamName, tr, t }: Pr
             <span style={{ fontSize: 11, color: t.textSecondary, fontWeight: 600 }}>{tr("团队名（选填）")}</span>
             <antd.Input
               size="small"
+              aria-label={tr("团队名（选填）")}
               placeholder={tr("留空用现有团队名")}
               value={custom.team_name}
               onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) => set({ team_name: e.target.value })}
@@ -92,6 +96,7 @@ export default function MillforgeCustomTab({ core, fallbackTeamName, tr, t }: Pr
           <span style={{ fontSize: 11, color: t.textSecondary, fontWeight: 600 }}>{tr("最痛的 3 个问题（必填）")}</span>
           <antd.Input.TextArea
             size="small"
+            aria-label={tr("最痛的 3 个问题（必填）")}
             rows={3}
             placeholder={tr("例：1) 联调环境不稳 2) 回归全靠人 3) 架构决策没记录")}
             value={custom.pains}
@@ -176,6 +181,7 @@ export default function MillforgeCustomTab({ core, fallbackTeamName, tr, t }: Pr
         </div>
         <antd.Input.TextArea
           size="small"
+          aria-label={tr("粘贴 LLM 返回的 JSON 全文")}
           rows={5}
           placeholder={tr("粘贴 LLM 返回的 JSON 全文")}
           value={custom.jsonText}

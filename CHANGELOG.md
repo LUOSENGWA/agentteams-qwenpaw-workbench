@@ -1,3 +1,8 @@
+## 0.5.2-beta9.459（2026-12-20）：千锻自定义需求页 a11y
+
+- 成员/任务类型/运行时/团队名/痛点/LLM JSON 输入补 label。
+- MillforgeCustomTab 纳入 a11y 门禁；不改业务逻辑。
+
 ## 0.5.2-beta9.458（2026-12-20）：Coding CLI 配置面板 a11y
 
 - secret、数组 JSON、bool/string 控件使用字段 path 作为 label；JSON 补丁文本域补 label。
