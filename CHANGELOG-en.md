@@ -1,3 +1,7 @@
+## 0.5.2-beta9.475 (2026-12-20): label the project DAG explicitly
+
+- The TopologyView project-level label changed from "子项目图/Project graph" to "任务 DAG/Task DAG"; dependency/executes/belongs legends unchanged.
+
 ## 0.5.2-beta9.474 (2026-12-20): restore the project dependency DAG
 
 - Direction correction: remove the 9.472/9.473 narrow indented list; the project rail is back on TopologyView project-level DAG (project entry → tasks → executors, `main_task_id`/`depends_on` edges).

@@ -1,3 +1,7 @@
+## 0.5.2-beta9.475（2026-12-20）：项目 DAG 标签明确化
+
+- TopologyView project 级层级按钮从“子项目图/Project graph”改为“任务 DAG/Task DAG”，与已恢复的任务依赖 DAG 语义一致；依赖/执行/归属边图例保持不变。
+
 ## 0.5.2-beta9.474（2026-12-20）：恢复项目依赖 DAG
 
 - 按用户方向纠正：移除 9.472/9.473 的窄栏缩进列表，项目页右栏恢复 `TopologyView` project 级 DAG（项目入口→任务→执行者，`main_task_id`/`depends_on` 依赖边）。

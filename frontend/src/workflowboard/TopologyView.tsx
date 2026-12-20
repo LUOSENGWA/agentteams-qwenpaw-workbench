@@ -119,7 +119,7 @@ export function TopologyView(props: TopologyViewProps) {
   const levelDefs: LevelDef[] = React.useMemo(() => {
     const all: LevelDef[] = [
       { id: "portfolio", label: tr("项目总图") },
-      { id: "project", label: tr("子项目图") },
+      { id: "project", label: tr("任务 DAG") },
       { id: "group", label: tr("项目群") },
     ];
     return levels ? all.filter((x) => levels.includes(x.id)) : all;

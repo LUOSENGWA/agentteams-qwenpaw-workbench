@@ -552,6 +552,7 @@ export const workflowDict: Record<string, { en: string }> = {
   "执行者": { en: "Executor" },
   "项目总图": { en: "Portfolio" },
   "子项目图": { en: "Project graph" },
+  "任务 DAG": { en: "Task DAG" },
   // "项目群" 通用键在 kanban 域已有定义（跨域唯一）。
   "团队范围（ACL）": { en: "Team scope (ACL)" },
   "全部可见（ACL）": { en: "All visible (ACL)" },

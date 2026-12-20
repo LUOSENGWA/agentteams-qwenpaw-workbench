@@ -265,6 +265,25 @@ describe("P3 layoutGraph 朝向（D+ 派生面）", () => {
     expect(l1.nodes).toEqual([]);
     expect(l2.nodes).toEqual([]);
   });
+
+  it("longest-path 分层：直接边不会掩盖更深的依赖路径", () => {
+    const graph: TopoGraph = {
+      level: "project",
+      nodes: [
+        { id: "a", kind: "project", label: "A", status: "running" },
+        { id: "b", kind: "task", label: "B", status: "running" },
+        { id: "c", kind: "task", label: "C", status: "planned" },
+      ],
+      edges: [
+        { id: "ab", from: "a", to: "b", kind: "depends" },
+        { id: "bc", from: "b", to: "c", kind: "depends" },
+        { id: "ac", from: "a", to: "c", kind: "depends" },
+      ],
+    };
+    const l = layoutGraph(graph, TM);
+    expect(l.nodes.find((n) => n.id === "b")!.layer).toBe(1);
+    expect(l.nodes.find((n) => n.id === "c")!.layer).toBe(2);
+  });
 });
 
 describe("layoutGraph 层内换行（窄容器纵向/横向）", () => {
