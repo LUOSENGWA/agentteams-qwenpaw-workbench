@@ -1,3 +1,7 @@
+## 0.5.2-beta9.467 (2026-12-20): trim the right-rail scope row
+
+- The project-page rail now shows the active room name only in task-room scope; full-project scope no longer repeats the long project-room label (`Full project PROJECT: ...` in the screenshot).
+
 ## 0.5.2-beta9.466 (2026-12-20): wrapped vertical topology and compact chrome
 
 - AggregateTopology vertical layout now uses recursive blocks: sibling subtrees wrap into rows inside wrapWidth, with the parent centered above its child rows; a project tree in a narrow right rail no longer becomes one endless wide row.

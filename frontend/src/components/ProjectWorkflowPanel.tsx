@@ -317,7 +317,7 @@ function ProjectTopologyBody(
       >
         {isTaskRoomScope ? tr("房间作用域") : tr("全项目")}
       </antd.Tag>
-      {scopeRoomName && scoped.scopeRoomN ? (
+      {scopeRoomName && scoped.scopeRoomN && isTaskRoomScope ? (
         <span
           style={{
             fontSize: 11,
