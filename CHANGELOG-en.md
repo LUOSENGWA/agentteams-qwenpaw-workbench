@@ -1,3 +1,8 @@
+## 0.5.2-beta9.444 (2026-12-20): delete external Agent
+
+- A selected external Agent can now be confirmed and deleted via the Controller DELETE endpoint (Matrix identity revoked and tasks flagged before the CR is removed).
+- The authoritative list refreshes after deletion; the finalizer remains a follow-up Controller task.
+
 ## 0.5.2-beta9.443 (2026-12-20): refresh the authoritative ExternalAgent list
 
 - The External Agent roster now has a refresh button backed by the Controller `GET /api/v1/agents` list; older controllers (404/405) still fall back to the local roster.

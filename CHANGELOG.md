@@ -1,3 +1,8 @@
+## 0.5.2-beta9.444（2026-12-20）：外部 Agent 删除
+
+- 选中外部 Agent 后可确认删除；调用 Controller DELETE（撤销 Matrix 身份/flag 任务后删 CR）。
+- 删除后刷新权威列表；finalizer 仍由后续 Controller 工作补。
+
 ## 0.5.2-beta9.443（2026-12-20）：ExternalAgent 权威列表刷新
 
 - External Agent 名册增加刷新按钮，调用 Controller `GET /api/v1/agents` 权威列表；旧 Controller 404/405 继续回退本地名册。

@@ -185,6 +185,17 @@ export async function unbindExternalAgent(
   return (out || {}) as Record<string, unknown>;
 }
 
+/** 删除外部 Agent（Controller 先撤销 Matrix 身份/flag 任务，再删 CR）。 */
+export async function deleteExternalAgent(
+  agentId: string,
+): Promise<Record<string, unknown>> {
+  const out = await controllerRequest(
+    "DELETE",
+    "agents/" + encodeURIComponent(agentId),
+  );
+  return (out || {}) as Record<string, unknown>;
+}
+
 /** 接入码撤销（#1811 新端点，仅 ISSUED 状态有效；重复撤销为 no-op）。 */
 export async function revokeJoinCode(
   agentId: string,

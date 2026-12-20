@@ -24,6 +24,7 @@ import {
   listExternalAgents,
   listJoinCodes,
   loadExternalAgentRoster,
+  deleteExternalAgent,
   revokeJoinCode,
   saveExternalAgentRoster,
   unbindExternalAgent,
@@ -366,6 +367,34 @@ export default function ExternalSection({
       setBusy(false);
     }
   }, [selectedId, refreshAgent, setNotify]);
+
+  const onDelete = React.useCallback(async () => {
+    if (!selectedId) return;
+    if (
+      !window.confirm(
+        tr(
+          "确认删除该外部 Agent？将永久删除 CR 并撤销其 Matrix 身份（不可恢复）。",
+        ),
+      )
+    ) {
+      return;
+    }
+    const id = selectedId;
+    setBusy(true);
+    try {
+      await deleteExternalAgent(id);
+      setRows((prev) => prev.filter((r) => r.id !== id));
+      setSelectedId(null);
+      setIssuedCode(null);
+      setCodes([]);
+      setNotify("ok", tr("已删除：") + id);
+      void refreshRoster();
+    } catch (err) {
+      setNotify("err", externalAgentErrorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }, [selectedId, refreshRoster, setNotify, tr]);
 
   /** 刷新当前选中 Agent 的码列表。 */
   const onRefreshCodes = React.useCallback(async () => {
@@ -927,6 +956,18 @@ export default function ExternalSection({
                   >
                     <TrashIcon size={13} style={{ display: "inline", verticalAlign: "-2px", marginRight: 4 }} />
                     {tr("解绑（C-7）")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void onDelete()}
+                    style={{
+                      ...btnBase,
+                      opacity: busy ? 0.6 : 1,
+                      color: "#c92a2a",
+                    }}
+                  >
+                    {tr("删除")}
                   </button>
                 </div>
               </div>
