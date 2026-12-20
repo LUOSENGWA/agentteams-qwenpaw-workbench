@@ -1,6 +1,8 @@
 // 项目分组 / 归档（本地组织面，参照 QwenPaw 会话的 groups + archived_at 语义：
 // 分组 = 用户自定义分组（非团队），归档 = 从活跃列表隐藏、可切回）。
 // 存储：localStorage（wb.projectOrg.v1），跨页面共享 + 订阅刷新。
+// **未做/待办**：AgentTeams DB 当前没有用户项目分组表/API；这是本地临时态，
+// 不能跨设备同步，不能当 DB 级分组（见 2026-12-20 缺口文档与 TODO）。
 //
 // QwenPaw 式分组剩余两面：
 // ① 固定来源分组（QwenPaw 会话的 cron/subagents 分组等价物）：用项目流快照

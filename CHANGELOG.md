@@ -1,3 +1,10 @@
+## 0.5.2-beta9.524（2026-12-20）：左栏展开 DB 子项目/任务名 + 任务房去 TASK 前缀/自动换行
+
+- 左栏项目箭头：现在展开 `work.project_nodes`（**DB 子项目**，`GET /projects/{id}/nodes`）+ 任务；任务按 `main_task_id` 分组缩进，主/子任务都显示人类标题。不再显示 `task-xxx` / 长 ULID；无标题回退“未命名任务”。箭头对所有项目可见；DB 子项目空时仍显示任务/空态。子项目节点行只显示名称（tooltip 也用名称）。
+- 第二栏任务群 / 项目概览房间区：任务房优先显示任务标题，去掉 `TASK:`/`任务：`、`PROJECT:`/`项目：` 和尾部短任务 id；任务名**自动换行**（不再单行省略）。归属行只显示项目标题，不再显示 team ULID；任务巡检 Drawer 的 Room 名同口径清理。`ProjectRoomsColumn`、`ProjectOverview`、`TaskInspectionDrawer` 共用 `lib/projectRooms.ts` 的 `roomDisplayName`。
+- 显式记录（未实现）：**项目分组/归档/置顶/组内顺序仍是 localStorage**，AgentTeams DB 没有 project_groups 表/API。已写入 `TODO.md` 与 `方案与设计/AgentTeams/1.2.6-1.2.9+/17-产品线/工作台-项目分组DB化缺口-20261220.md`；本轮不改 service/controller。左侧自定义分组 UI 暂保留，但不能声称 DB 级/跨设备。
+- 测试：新增 `roomDisplayName`（task 标题优先、TASK/全角前缀、短 id 清理、PROJECT 前缀）与 `taskDisplayTitle`（标题=ID 不显示）单测；node 370。QP002 live：可创建临时 DB 子项目→左栏展开显示名称→删除后恢复 nodes=[]；项目页无可见 `TASK:` 前缀；任务名在 160px/422px 宽度下分别换行（54px/36px 高）；无 pageerror。QP003 smoke 9.524。
+
 ## 0.5.2-beta9.523（2026-12-20）：共享卡片/共享详情重构 + 多尺寸/触屏密度 + 任务阅读层
 
 - 拓扑架构：抽出纯数据模型 `aggregateModel.ts`（`buildAggTree`，房间名由调用方传入，可纯测试）和共享 `AggregateNodeCard`；Home/团队/项目页只保留 **一套 Aggregate 拓扑、一套卡片、一套详情**。删除已无消费者的 `topologyModel.ts`/`DagTopo.tsx`、内联 `NodeDetailPanel` 及对应死测试；`nodeWorkflowDetail` 收敛为任务产物投影。

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { taskDisplayTitle } from "../src/lib/workflowTasks.ts";
+
 import {
   canonicalTaskStatus,
   shortActor,
@@ -34,4 +36,11 @@ test("actors and action labels are humanized", () => {
   assert.ok(taskKindLabel("execution").length > 0);
   assert.equal(taskActionLabel("custom_server_action"), "Custom server action");
   assert.ok(taskActionLabel("assign_task").length > 0);
+});
+
+
+test("left expansion labels use task titles, never raw task ids", () => {
+  assert.equal(taskDisplayTitle({ task_id: "task-92300", title: "登录页接统一入口" }), "登录页接统一入口");
+  assert.equal(taskDisplayTitle({ task_id: "task-92300", title: "task-92300" }), "");
+  assert.equal(taskDisplayTitle({ task_id: "task-92300" }), "");
 });

@@ -1,5 +1,7 @@
 // Project ordering shared by the project list, the home workflow overview and
 // the project page topology. One persisted setting = one visible order.
+// **Pending**: these ordering keys (including group order) are localStorage only;
+// AgentTeams DB has no project-group/user-org table yet (2026-12-20 gap).
 //
 // 组内拖拽排序：
 // - 全局 customOrder（CUSTOM_ORDER_KEY）语义不变：与产物面板共用 = 同一份用户

@@ -69,6 +69,13 @@ function mergeDetailWithNode(detail: TaskDetail, node: WorkflowNode): TaskDetail
   return out;
 }
 
+/** Human task title for lists/expansion; never returns the raw task id. */
+export function taskDisplayTitle(task: { title?: string; task_id?: string }): string {
+  const title = String(task?.title ?? "").trim();
+  const id = String(task?.task_id ?? "").trim();
+  return title && title !== id ? title : "";
+}
+
 /** 把一条 WorkflowEvent 的 nodes/taskDetails 规范成不重复的任务条目。 */
 export function workflowTaskEntries(ev: WorkflowEvent): WorkflowTaskEntry[] {
   const nodes = Array.isArray(ev.nodes) ? ev.nodes : [];

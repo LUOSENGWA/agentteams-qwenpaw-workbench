@@ -7,11 +7,12 @@
 // 纯渲染组件：交互全走 props（onBack/onOpenRoom）。未加入房间显示诚实提示
 // 不可点（openRoom 在缓存找不到该房间——点开了才是谎报）。
 import type * as ReactNS from "react";
-import { type ProjectRoomsResponse, type TeamRoom, type WorkflowEvent } from "../api";
+import { type ProjectRoomsResponse, type TaskDetail, type TeamRoom, type WorkflowEvent } from "../api";
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
 import { useWbViewport } from "../WbViewportContext";
-import { deriveProjectRooms, sameRoomId } from "../lib/projectRooms";
+import { deriveProjectRooms, normalizeRoomId, roomDisplayName, sameRoomId } from "../lib/projectRooms";
+import { taskDisplayTitle } from "../lib/workflowTasks.ts";
 import { fmtTime } from "../workflowboard/helpers";
 import { MessageIcon } from "./icons";
 import { useRoomJoin } from "./useRoomJoin";
@@ -84,8 +85,30 @@ export function ProjectOverview({
       ...(r.title ? { title: r.title } : {}),
     }));
 
-  const nameOf = (roomId: string): string =>
-    rooms.find((r) => sameRoomId(r.room_id, roomId))?.name || roomId;
+  const taskByKey = React.useMemo(() => {
+    const m = new Map<string, TaskDetail>();
+    for (const td of project.taskDetails ?? []) {
+      for (const raw of [td.room_id, td.task_id]) {
+        const key = normalizeRoomId(raw || "");
+        if (key && !m.has(key)) m.set(key, td);
+      }
+    }
+    return m;
+  }, [project]);
+
+  const nameOf = (room: RoomRowData): string => {
+    const cached = rooms.find((r) => sameRoomId(r.room_id, room.room_id));
+    const task =
+      room.kind === "task"
+        ? taskByKey.get(normalizeRoomId(room.task_id || "")) ||
+          taskByKey.get(normalizeRoomId(room.room_id))
+        : undefined;
+    return roomDisplayName(
+      room.kind,
+      cached?.name || room.title || "",
+      task ? taskDisplayTitle(task) : "",
+    );
+  };
   const isJoined = (roomId: string): boolean =>
     rooms.some((r) => sameRoomId(r.room_id, roomId));
   /** 成员数（未加入房间 = 0/未知 → 不误判 DM）。 */
@@ -146,9 +169,9 @@ export function ProjectOverview({
         <antd.Typography.Title
           level={narrow ? 5 : 4}
           style={{ margin: 0, flex: 1, minWidth: 0, fontSize: narrow ? 15 : undefined }}
-          ellipsis={{ tooltip: project.title || project.runId }}
+          ellipsis={{ tooltip: project.title && project.title !== project.runId ? project.title : tr("未命名项目") }}
         >
-          {project.title || project.runId}
+          {project.title && project.title !== project.runId ? project.title : tr("未命名项目")}
         </antd.Typography.Title>
         {narrow ? (
           <antd.Dropdown
@@ -322,13 +345,20 @@ export function ProjectOverview({
                   {kindLabel(room.kind)}
                 </antd.Tag>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 5, minWidth: 0 }}>
-                    <antd.Typography.Text
-                      style={{ fontSize: narrow ? 12.5 : 13, color: t.text, minWidth: 0 }}
-                      ellipsis={{ tooltip: nameOf(room.room_id) }}
+                  <div style={{ display: "flex", alignItems: "flex-start", gap: 5, minWidth: 0 }}>
+                    <div
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        fontSize: narrow ? 12.5 : 13,
+                        lineHeight: "18px",
+                        color: t.text,
+                        overflowWrap: "anywhere",
+                        wordBreak: "break-word",
+                      }}
                     >
-                      {nameOf(room.room_id)}
-                    </antd.Typography.Text>
+                      {nameOf(room) || (room.kind === "task" ? tr("未命名任务") : tr("未命名群"))}
+                    </div>
                     {directDm ? (
                       <antd.Tag
                         color="magenta"
@@ -337,30 +367,22 @@ export function ProjectOverview({
                         {tr("DM")}
                       </antd.Tag>
                     ) : null}
-                    {!narrow && room.kind === "task" && room.title ? (
-                      <antd.Typography.Text
-                        type="secondary"
-                        style={{ fontSize: 10.5, maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flexShrink: 0 }}
-                        ellipsis
-                      >
-                        {room.title}
-                      </antd.Typography.Text>
-                    ) : null}
                   </div>
-                  {/* 归属：桌面行上可见；手机项目 meta 已有团队，房间行只保留标题。 */}
+                  {/* 归属：只显示可读项目标题；团队 ULID 不进用户可见文案。 */}
                   {!narrow ? (
                     <div
                       style={{
                         fontSize: 10.5,
+                        lineHeight: "14px",
                         color: t.textSecondary,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
+                        overflowWrap: "anywhere",
                       }}
                     >
-                      {tr("归属：{project} · {team}", {
-                        project: project.title || project.runId,
-                        team: project.team_id || "—",
+                      {tr("归属：{project}", {
+                        project:
+                          project.title && project.title !== project.runId
+                            ? project.title
+                            : tr("未命名项目"),
                       })}
                     </div>
                   ) : null}

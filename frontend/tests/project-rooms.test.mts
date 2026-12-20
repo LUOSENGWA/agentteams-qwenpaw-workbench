@@ -9,6 +9,8 @@ import {
   authoritativeRoomIds,
   roomMatchesProject,
   partitionProjectRoomsByKind,
+  roomDisplayName,
+  stripRoomKindPrefix,
   PROJECT_ROOM_KIND_ORDER,
 } from "../src/lib/projectRooms.ts";
 
@@ -161,4 +163,29 @@ test("partitionProjectRoomsByKind: 泛型透传——RoomRow 形状字段不丢�
   assert.equal((parts[0].rooms[0] as { name: string; unread: number }).name, "项目群");
   assert.equal((parts[0].rooms[0] as { memberCount: number }).memberCount, 2);
   assert.equal((parts[1].rooms[0] as { unread: number }).unread, 3);
+});
+
+
+test("roomDisplayName: task rooms prefer the human task title and never show TASK prefix or short id", () => {
+  assert.equal(
+    roomDisplayName("task", "TASK: 包名迁移到 io.agentscope · a1b2c3", "包名迁移到 io.agentscope"),
+    "包名迁移到 io.agentscope",
+  );
+  assert.equal(
+    roomDisplayName("task", "TASK：登录页接统一入口 · 5f8968"),
+    "登录页接统一入口",
+  );
+  assert.equal(
+    roomDisplayName("task", "任务：鸿蒙连接模型移植 · abc123"),
+    "鸿蒙连接模型移植",
+  );
+  assert.equal(roomDisplayName("task", "TASK:   · 5f8968"), "");
+  assert.equal(roomDisplayName("task", "TASK: 任务房 · 5f8968"), "任务房");
+});
+
+test("stripRoomKindPrefix: project/kind prefixes are display-only and leave ordinary names untouched", () => {
+  assert.equal(stripRoomKindPrefix("PROJECT: mobileDev · Android"), "mobileDev · Android");
+  assert.equal(stripRoomKindPrefix("项目：移动端"), "移动端");
+  assert.equal(stripRoomKindPrefix("普通群名"), "普通群名");
+  assert.equal(roomDisplayName("project", "PROJECT: mobileDev · Android"), "mobileDev · Android");
 });

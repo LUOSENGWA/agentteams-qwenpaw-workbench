@@ -82,6 +82,30 @@ export function deriveProjectRooms(src: ProjectRoomSource): ProjectRoomRef[] {
   return out;
 }
 
+/** 房间名是导航标签：去掉 TASK: / 任务： 与 PROJECT: / 项目： 这类 kind 前缀。
+ * 只用于展示，不回写房间名，也不影响 Matrix 寻址。 */
+const ROOM_KIND_PREFIX = /^\s*(TASK|任务|PROJECT|项目)\s*[:：]\s*/i;
+/** 后端 task room 展示名尾部带短任务 id（`· 5f8968`）；任务标题不可得时也去掉。 */
+const TASK_SHORT_SUFFIX = /\s*[·•]\s*[A-Za-z0-9_-]{3,8}\s*$/u;
+
+export function stripRoomKindPrefix(name: string | undefined): string {
+  return String(name ?? "").trim().replace(ROOM_KIND_PREFIX, "").trim();
+}
+
+/** 房间行的展示名：任务房优先用任务标题；无标题时去前缀/短 id；其他房间去前缀。 */
+export function roomDisplayName(
+  kind: string | undefined,
+  rawName: string | undefined,
+  taskTitle?: string,
+): string {
+  const isTask = kind === "task" || kind === "task_origin" || (kind === undefined && !!taskTitle);
+  const title = String(taskTitle ?? "").trim();
+  if (isTask && title) return title;
+  let s = stripRoomKindPrefix(rawName);
+  if (isTask) s = s.replace(TASK_SHORT_SUFFIX, "").trim();
+  return s;
+}
+
 /** 项目房间 kind 展示分级（归类分级）：项目主群 → 任务房 → 来源房。
  *  project = 项目主群（project_room_id，项目治理房，每项目至多 1 个）；
  *  task = 任务执行房（tasks_detail[].room_id，每任务一房）；

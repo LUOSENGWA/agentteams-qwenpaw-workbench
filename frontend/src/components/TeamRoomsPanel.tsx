@@ -30,6 +30,7 @@ import {
   splitInvites,
   type AttributedRoom,
 } from "../lib/roomAttribution";
+import { roomDisplayName } from "../lib/projectRooms";
 import { useRoomJoin } from "./useRoomJoin";
 
 const host = window.QwenPaw.host;
@@ -227,11 +228,12 @@ export function TeamRoomsPanel(props: TeamRoomsPanelProps) {
             </div>
             {g.rooms.map((row) => {
               const joinErr = join.errors[row.room.room_id];
+              const displayName = roomDisplayName(row.className, row.room.name) || row.room.name;
               return (
                 <div
                   key={row.room.room_id}
                   onClick={() => onOpenRoom(row.room.room_id)}
-                  title={row.room.name}
+                  title={displayName}
                   style={{
                     display: "flex",
                     alignItems: "center",
@@ -248,19 +250,23 @@ export function TeamRoomsPanel(props: TeamRoomsPanelProps) {
                     {classLabel(row)}
                   </antd.Tag>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <antd.Typography.Text
-                      style={{ display: "block", fontSize: 12.5, color: t.text }}
-                      ellipsis={{ tooltip: row.room.name }}
+                    <div
+                      style={{
+                        display: "block",
+                        fontSize: 12.5,
+                        lineHeight: "17px",
+                        color: t.text,
+                        overflowWrap: "anywhere",
+                        wordBreak: "break-word",
+                      }}
                     >
-                      {row.room.name}
-                    </antd.Typography.Text>
+                      {displayName}
+                    </div>
                     <div
                       style={{
                         fontSize: 10,
                         color: t.textSecondary,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
+                        overflowWrap: "anywhere",
                       }}
                     >
                       {tr("归属：{team}", { team: row.teamName || "" })}

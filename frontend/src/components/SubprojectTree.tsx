@@ -164,7 +164,7 @@ export default function SubprojectTree({ projectId }: { projectId: string }) {
                   minWidth: 0,
                   fontSize: 11.5,
                 }}
-                title={n.node_id}
+                title={n.name}
               >
                 <span
                   style={{

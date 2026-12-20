@@ -1,5 +1,5 @@
 // 项目页左栏（0.5.1-beta1.5「项目→群」两级结构，布局权威 = 20261117 草图）：
-// col1 = 项目列表（搜索 + 时间|名称|自定义排序 + 项目行 + 子任务展开）；
+// col1 = 项目列表（搜索 + 时间|名称|自定义排序 + 项目行 + DB 子项目/任务展开）；
 //   beta9.43 P8 = 团队 scope Select（「群」级作用域，"" = 全部团队）——选中时
 //   col1 过滤到该团队项目（WorkbenchPage B 面未选项目态渲染该团队「项目群」图）；
 //   左栏只承担项目列表（搜索/排序/分组/拖拽）；拓扑 DAG 留在右栏与 Expand，
@@ -12,8 +12,11 @@
 // 点项目行 = 选中（col2 过滤到该项目房间）；再点 = 取消选中（返回全量）。
 import type * as ReactNS from "react";
 import {
+  fetchProjectNodes,
   fetchProjectSummaries,
+  type ProjectNodeInfo,
   type ProjectRoomsResponse,
+  type TaskDetail,
   type TeamRoom,
   type WorkflowEvent,
 } from "../api";
@@ -28,7 +31,11 @@ import {
   type ProjectSort,
 } from "../lib/projectSort";
 import { orderProjectDisplay } from "../lib/projectViewOrder";
-import { tasksForEvent } from "../lib/workflowTasks.ts";
+import {
+  taskDisplayTitle,
+  tasksForEvent,
+  workflowTaskKey,
+} from "../lib/workflowTasks.ts";
 import { mergeRegistryProjects } from "../lib/projectRegistry.ts";
 import { TASK_STATUS_LABEL } from "../kanban/types";
 import { useThemeColors } from "../theme";
@@ -77,6 +84,227 @@ function fmtTime(ts?: number): string {
   const d = new Date(ts);
   return (
     String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0")
+  );
+}
+
+/**
+ * Expanded project row (left sidebar): DB subprojects (`work.project_nodes`) and
+ * the task hierarchy. Display labels only — no task/node/room IDs ever render.
+ */
+function ExpandedProjectChildren({
+  projectId,
+  tasks,
+  onOpenRoom,
+}: {
+  projectId: string;
+  tasks: TaskDetail[];
+  onOpenRoom: (roomId: string) => void;
+}) {
+  const tr = useT();
+  const t = useThemeColors();
+  const [nodes, setNodes] = React.useState<ProjectNodeInfo[] | null>(null);
+  const [nodesLoaded, setNodesLoaded] = React.useState(false);
+
+  React.useEffect(() => {
+    let dead = false;
+    setNodesLoaded(false);
+    setNodes(null);
+    void fetchProjectNodes(projectId)
+      .then((list) => {
+        if (dead) return;
+        setNodes(list ?? []);
+        setNodesLoaded(true);
+      })
+      .catch(() => {
+        if (dead) return;
+        setNodes([]);
+        setNodesLoaded(true);
+      });
+    return () => {
+      dead = true;
+    };
+  }, [projectId]);
+
+  const nodeById = React.useMemo(() => {
+    const m = new Map<string, ProjectNodeInfo>();
+    for (const n of nodes ?? []) m.set(n.node_id, n);
+    return m;
+  }, [nodes]);
+
+  const nodeDepth = (n: ProjectNodeInfo): number => {
+    let depth = 0;
+    let parent = n.parent_node_id || "";
+    const seen = new Set<string>();
+    while (parent && !seen.has(parent)) {
+      seen.add(parent);
+      const p = nodeById.get(parent);
+      if (!p) break;
+      depth += 1;
+      parent = p.parent_node_id || "";
+    }
+    return depth;
+  };
+
+  const taskChildren = React.useMemo(() => {
+    const ids = new Set(tasks.map((td) => workflowTaskKey(td.task_id)));
+    const map = new Map<string, TaskDetail[]>();
+    for (const td of tasks) {
+      const parent = workflowTaskKey(td.main_task_id);
+      if (!parent || parent === workflowTaskKey(td.task_id) || !ids.has(parent)) continue;
+      const arr = map.get(parent) ?? [];
+      arr.push(td);
+      map.set(parent, arr);
+    }
+    return map;
+  }, [tasks]);
+
+  const rendered = new Set<string>();
+  const taskRow = (td: TaskDetail, depth: number) => {
+    const key = workflowTaskKey(td.task_id);
+    if (rendered.has(key)) return null;
+    rendered.add(key);
+    const label = taskDisplayTitle(td) || tr("未命名任务");
+    const rid = td.room_id;
+    const row = (
+      <div
+        key={"task:" + td.task_id}
+        role="button"
+        tabIndex={rid ? 0 : -1}
+        onClick={rid ? () => onOpenRoom(rid) : undefined}
+        onKeyDown={rid ? activateOnKey : undefined}
+        title={label}
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 5,
+          padding: `3px 6px 3px ${6 + depth * 10}px`,
+          borderRadius: 6,
+          cursor: rid ? "pointer" : "default",
+          fontSize: 12,
+        }}
+      >
+        <span
+          style={{
+            color: t.textSecondary,
+            flexShrink: 0,
+            fontSize: 10,
+          }}
+        >
+          {depth > 0 ? "↳" : "▸"}
+        </span>
+        <span
+          style={{
+            flex: 1,
+            minWidth: 0,
+            fontSize: 12,
+            color: t.text,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {label}
+        </span>
+        <antd.Tag
+          style={{
+            fontSize: 10,
+            lineHeight: "15px",
+            marginRight: 0,
+            flexShrink: 0,
+          }}
+        >
+          {td.status ? translate(TASK_STATUS_LABEL[td.status] || td.status) : "—"}
+        </antd.Tag>
+        {rid ? (
+          <MessageIcon
+            size={11}
+            style={{ color: t.textSecondary, flexShrink: 0 }}
+          />
+        ) : null}
+      </div>
+    );
+    const kids = (taskChildren.get(key) ?? []).map((child) => taskRow(child, depth + 1));
+    return (
+      <React.Fragment key={"tgroup:" + td.task_id}>
+        {row}
+        {kids}
+      </React.Fragment>
+    );
+  };
+
+  const rootTasks = tasks.filter((td) => {
+    const parent = workflowTaskKey(td.main_task_id);
+    return !parent || parent === workflowTaskKey(td.task_id) || !taskChildren.has(parent);
+  });
+  const subprojects = nodesLoaded ? nodes ?? [] : [];
+  const taskRows = rootTasks.map((td) => taskRow(td, 0));
+  // Defensive: cyclic/incomplete parent chains still render every task.
+  const remainingTasks = tasks.map((td) => taskRow(td, 0));
+
+  return (
+    <div style={{ paddingLeft: 14 }}>
+      {subprojects.length > 0 ? (
+        <div style={{ padding: "2px 6px 2px" }}>
+          <div style={{ fontSize: 10.5, color: t.textSecondary, marginBottom: 2 }}>
+            {tr("子项目")} ({subprojects.length})
+          </div>
+          {subprojects.map((n) => {
+            const label = (n.name || "").trim() || tr("未命名子项目");
+            const depth = nodeDepth(n);
+            return (
+              <div
+                key={"node:" + n.node_id}
+                title={label}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 5,
+                  padding: `2px 6px 2px ${6 + depth * 10}px`,
+                  fontSize: 12,
+                }}
+              >
+                <span style={{ color: t.textSecondary, fontSize: 10, flexShrink: 0 }}>
+                  {depth > 0 ? "↳" : "▸"}
+                </span>
+                <span
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                    color: t.text,
+                  }}
+                >
+                  {label}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+      {tasks.length > 0 ? (
+        <div style={{ padding: "2px 6px 2px" }}>
+          {subprojects.length > 0 ? (
+            <div style={{ fontSize: 10.5, color: t.textSecondary, marginBottom: 2 }}>
+              {tr("任务")} ({tasks.length})
+            </div>
+          ) : null}
+          {taskRows}
+          {remainingTasks}
+        </div>
+      ) : null}
+      {!nodesLoaded && tasks.length === 0 ? (
+        <div style={{ fontSize: 11, color: t.textSecondary, padding: "3px 6px" }}>
+          {tr("加载中…")}
+        </div>
+      ) : null}
+      {nodesLoaded && subprojects.length === 0 && tasks.length === 0 ? (
+        <div style={{ fontSize: 11, color: t.textSecondary, padding: "3px 6px" }}>
+          {tr("暂无子项目或任务")}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -878,34 +1106,31 @@ export function ProjectSidebar({
                     opacity: dragId === ev.runId ? 0.5 : 1,
                   }}
                 >
-                  {tasks.length > 0 ? (
-                    <button
-                      type="button"
-                      title={isOpen ? tr("收起子任务") : tr("展开子任务")}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onToggleExpand(ev.runId);
-                      }}
-                      style={{
-                        border: "none",
-                        background: "transparent",
-                        cursor: "pointer",
-                        padding: 0,
-                        color: t.textSecondary,
-                        display: "inline-flex",
-                        flexShrink: 0,
-                        marginTop: 3,
-                      }}
-                    >
-                      {isOpen ? (
-                        <ChevronDownIcon size={11} />
-                      ) : (
-                        <ChevronRightIcon size={11} />
-                      )}
-                    </button>
-                  ) : (
-                    <span style={{ width: 11, flexShrink: 0 }} />
-                  )}
+                  <button
+                    type="button"
+                    title={isOpen ? tr("收起子项目和任务") : tr("展开子项目和任务")}
+                    aria-label={isOpen ? tr("收起子项目和任务") : tr("展开子项目和任务")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleExpand(ev.runId);
+                    }}
+                    style={{
+                      border: "none",
+                      background: "transparent",
+                      cursor: "pointer",
+                      padding: 0,
+                      color: t.textSecondary,
+                      display: "inline-flex",
+                      flexShrink: 0,
+                      marginTop: 3,
+                    }}
+                  >
+                    {isOpen ? (
+                      <ChevronDownIcon size={11} />
+                    ) : (
+                      <ChevronRightIcon size={11} />
+                    )}
+                  </button>
                   {/* 标题独占上行：元信息（群数/时间/状态）下移到第二行，
                       避免长项目名与四个 flexShrink:0 的元信息争宽，被压成
                       逐字换行。长名继续自动换行，无空格 token 由
@@ -927,9 +1152,9 @@ export function ProjectSidebar({
                         fontWeight: selected ? 600 : 400,
                         overflowWrap: "anywhere",
                       }}
-                      title={ev.title || ev.runId}
+                      title={ev.title && ev.title !== ev.runId ? ev.title : tr("未命名项目")}
                     >
-                      {ev.title || ev.runId}
+                      {ev.title && ev.title !== ev.runId ? ev.title : tr("未命名项目")}
                     </span>
                     <div
                       style={{
@@ -1063,67 +1288,11 @@ export function ProjectSidebar({
                   </antd.Dropdown>
                 </div>
                 {isOpen ? (
-                  <div style={{ paddingLeft: 14 }}>
-                    {tasks.map((td) => {
-                      const rid = td.room_id;
-                      return (
-                      <div
-                        key={td.task_id}
-                        role="button"
-                        tabIndex={rid ? 0 : -1}
-                        onClick={rid ? () => onOpenRoom(rid) : undefined}
-                        onKeyDown={rid ? activateOnKey : undefined}
-                        title={td.room_id ? tr("打开任务房") : tr("子任务")}
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 5,
-                          padding: "3px 6px",
-                          borderRadius: 6,
-                          cursor: td.room_id ? "pointer" : "default",
-                          fontSize: 12,
-                        }}
-                      >
-                        <span
-                          style={{
-                            color: t.textSecondary,
-                            flexShrink: 0,
-                            fontSize: 10,
-                          }}
-                        >
-                          ▸
-                        </span>
-                        <antd.Typography.Text
-                          style={{
-                            flex: 1,
-                            minWidth: 0,
-                            fontSize: 12,
-                            color: t.text,
-                          }}
-                          ellipsis={{ tooltip: td.task_id }}
-                        >
-                          {td.task_id}
-                        </antd.Typography.Text>
-                        <antd.Tag
-                          style={{
-                            fontSize: 10,
-                            lineHeight: "15px",
-                            marginRight: 0,
-                            flexShrink: 0,
-                          }}
-                        >
-                          {td.status ? translate(TASK_STATUS_LABEL[td.status] || td.status) : "—"}
-                        </antd.Tag>
-                        {td.room_id ? (
-                          <MessageIcon
-                            size={11}
-                            style={{ color: t.textSecondary, flexShrink: 0 }}
-                          />
-                        ) : null}
-                      </div>
-                      );
-                    })}
-                  </div>
+                  <ExpandedProjectChildren
+                    projectId={ev.runId}
+                    tasks={tasks}
+                    onOpenRoom={onOpenRoom}
+                  />
                 ) : null}
               </div>
             );

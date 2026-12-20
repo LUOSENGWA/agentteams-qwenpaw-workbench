@@ -3,14 +3,21 @@
 // （ProjectRoomsResponse：kind=project/source/task）> 端点未部署时快照派生
 // （deriveProjectRooms，来源仍是写入端字段，非名称推断）。
 // 显示 = 归类分级段（项目主群/任务房/来源房，段头带数量——分级序与展示
-// 语义见 lib/projectRooms 的 PROJECT_ROOM_KIND_ORDER）+ 房间名 + 最后消息
+// 语义见 lib/projectRooms 的 PROJECT_ROOM_KIND_ORDER）+ 人类房间名 + 最后消息
 // 时间 + 未读徽标（kind 由行内标签升级为段分区，行内不再重复标注）；
+// 任务房显示任务标题（无 TASK：前缀/短 id），名称自动换行，归属行不显示 team ULID。
 // 全/群/私过滤与排序同 TeamOverview 判据（群 = member_count>2）；
 // 项目无房间 → 空态（不回退旧全量会话列表——beta1.4 单栏结构的回归面）。
-import { type ProjectRoomsResponse, type TeamRoom, type WorkflowEvent } from "../api";
+import { type ProjectRoomsResponse, type TaskDetail, type TeamRoom, type WorkflowEvent } from "../api";
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
-import { deriveProjectRooms, normalizeRoomId, partitionProjectRoomsByKind } from "../lib/projectRooms";
+import {
+  deriveProjectRooms,
+  normalizeRoomId,
+  partitionProjectRoomsByKind,
+  roomDisplayName,
+} from "../lib/projectRooms";
+import { taskDisplayTitle } from "../lib/workflowTasks.ts";
 import { MessageIcon } from "./icons";
 import { PRIMARY } from "./RoomChatShared";
 import { useRoomJoin } from "./useRoomJoin";
@@ -88,6 +95,17 @@ export function ProjectRoomsColumn({
     return m;
   }, [rooms]);
 
+  const taskByKey = React.useMemo(() => {
+    const m = new Map<string, TaskDetail>();
+    for (const td of project.taskDetails ?? []) {
+      for (const raw of [td.room_id, td.task_id]) {
+        const key = normalizeRoomId(raw || "");
+        if (key && !m.has(key)) m.set(key, td);
+      }
+    }
+    return m;
+  }, [project]);
+
   const allRows = React.useMemo<RoomRow[]>(() => {
     const refs: RoomRef[] = data
       ? data.rooms.map((r) => ({
@@ -107,18 +125,29 @@ export function ProjectRoomsColumn({
         });
     return refs.map((room) => {
       const cached = roomByNorm.get(normalizeRoomId(room.roomId));
+      const task =
+        room.kind === "task"
+          ? taskByKey.get(normalizeRoomId(room.taskId || "")) ||
+            taskByKey.get(normalizeRoomId(room.roomId))
+          : undefined;
+      const rawName = cached?.name || room.title || "";
+      const name = roomDisplayName(
+        room.kind,
+        rawName,
+        task ? taskDisplayTitle(task) : "",
+      );
       return {
         roomId: room.roomId,
         kind: room.kind,
         ...(room.taskId ? { taskId: room.taskId } : {}),
-        name: cached?.name || room.title || room.roomId.split(":")[0],
+        name,
         lastTs: cached?.last_ts ?? 0,
         unread: cached?.unread ?? 0,
         memberCount: cached?.member_count ?? 0,
         joined: !!cached,
       };
     });
-  }, [data, roomByNorm, project]);
+  }, [data, roomByNorm, taskByKey, project]);
 
   // beta9.28 分类修正：成员数未知（未加入房间 member_count=0）不按私聊算
   //——此前 <=2 的判定把未加入的项目群/任务房全归进「私聊」（DM（3）误导），
@@ -179,7 +208,7 @@ export function ProjectRoomsColumn({
       </button>
       <antd.Typography.Text
         style={{ flex: 1, minWidth: 0, fontSize: 12, color: t.textSecondary }}
-        ellipsis={{ tooltip: project.title || project.runId }}
+        ellipsis={{ tooltip: project.title && project.title !== project.runId ? project.title : tr("未命名项目") }}
       >
         {tr("项目房间（{n}）", { n: allRows.length })}
       </antd.Typography.Text>
@@ -277,6 +306,11 @@ export function ProjectRoomsColumn({
               const directDm = r.memberCount > 0 && r.memberCount <= 2;
               const joinErr = joinState.errors[r.roomId];
               const joining = joinState.joiningId === r.roomId;
+              const rowName = r.name || (r.kind === "task" ? tr("未命名任务") : tr("未命名群"));
+              const projectName =
+                project.title && project.title !== project.runId
+                  ? project.title
+                  : tr("未命名项目");
               return (
                 <div
                   key={r.roomId}
@@ -288,12 +322,12 @@ export function ProjectRoomsColumn({
                   }}
                   title={
                     r.joined
-                      ? r.name
+                      ? rowName
                       : tr("未加入——点击加入后打开聊天")
                   }
                   style={{
                     display: "flex",
-                    alignItems: "center",
+                    alignItems: "flex-start",
                     gap: 6,
                     padding: "5px 6px",
                     borderRadius: 6,
@@ -302,13 +336,20 @@ export function ProjectRoomsColumn({
                   }}
                 >
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}>
-                      <antd.Typography.Text
-                        style={{ fontSize: 13, color: t.text, minWidth: 0 }}
-                        ellipsis={{ tooltip: r.name }}
+                    <div style={{ display: "flex", alignItems: "flex-start", gap: 4, minWidth: 0 }}>
+                      <div
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          fontSize: 13,
+                          color: t.text,
+                          lineHeight: "18px",
+                          overflowWrap: "anywhere",
+                          wordBreak: "break-word",
+                        }}
                       >
-                        {r.name}
-                      </antd.Typography.Text>
+                        {rowName}
+                      </div>
                       {directDm ? (
                         <antd.Tag
                           color="magenta"
@@ -318,20 +359,16 @@ export function ProjectRoomsColumn({
                         </antd.Tag>
                       ) : null}
                     </div>
-                    {/* 归属：项目标题 + 团队 id（用户要求行上可见归属） */}
+                    {/* 归属：只显示可读项目标题；团队 ULID 不进用户可见文案。 */}
                     <div
                       style={{
                         fontSize: 10,
+                        lineHeight: "14px",
                         color: t.textSecondary,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
+                        overflowWrap: "anywhere",
                       }}
                     >
-                      {tr("归属：{project} · {team}", {
-                        project: project.title || project.runId,
-                        team: project.team_id || "—",
-                      })}
+                      {tr("归属：{project}", { project: projectName })}
                     </div>
                     {joinErr ? (
                       <div style={{ fontSize: 10, color: "#f5222d", lineHeight: 1.4 }}>

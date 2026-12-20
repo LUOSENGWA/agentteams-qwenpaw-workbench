@@ -953,4 +953,11 @@ export const workflowDict: Record<string, { en: string }> = {
   "任务 ID": { en: "Task ID" },
   "1 个任务组": { en: "1 task group" },
   "1 个任务": { en: "1 task" },
+  "未命名项目": { en: "Unnamed project" },
+  "未命名子项目": { en: "Unnamed subproject" },
+  "未命名群": { en: "Unnamed room" },
+  "暂无子项目或任务": { en: "No subprojects or tasks yet" },
+  "展开子项目和任务": { en: "Expand subprojects and tasks" },
+  "收起子项目和任务": { en: "Collapse subprojects and tasks" },
+  "归属：{project}": { en: "Belongs to: {project}" },
 };

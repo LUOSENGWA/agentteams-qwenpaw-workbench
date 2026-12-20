@@ -40,6 +40,7 @@ import {
 import { tasksForEvent } from "../lib/workflowTasks.ts";
 import { OUTCOME_LABEL } from "../kanban/types";
 import { nodeArtifactEntries, type MfgraphLocator } from "../lib/nodeWorkflowDetail";
+import { roomDisplayName } from "../lib/projectRooms";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -330,11 +331,12 @@ export function TaskInspectionDrawer(props: {
   const showSummary =
     Boolean(summaryText) &&
     (!specText || (!specText.includes(summaryText) && !summaryText.includes(specText)));
-  const roomName =
+  const rawRoomName =
     detail?.room_title ||
     (detail?.room_id
       ? getCachedRooms()?.rooms?.find((r) => r.room_id === detail.room_id)?.name || ""
       : "");
+  const roomName = roomDisplayName("task", rawRoomName, detail?.title || "");
   const artifactEntries = nodeArtifactEntries(detail);
   const canCancel =
     !!taskId && status !== "" && !TERMINAL_NODE_STATUSES.includes(status);
