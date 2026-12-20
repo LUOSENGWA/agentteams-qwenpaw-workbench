@@ -55,6 +55,7 @@ const PAGES = {
   "Schema 字段": ["src/components/schema/SchemaField.tsx"],
   "Team CRD 表单": ["src/crdmanage/CrdTeamForm.tsx"],
   "Human CRD 表单": ["src/crdmanage/CrdHumanForm.tsx"],
+  "知识库": ["src/components/KnowledgeBase.tsx"],
 } as const;
 
 describe("a11y 静态扫描器（纯函数）", () => {

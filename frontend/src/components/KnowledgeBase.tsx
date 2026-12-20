@@ -87,6 +87,14 @@ const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
 const antd = host.antd;
 
+const activateOnKey = (e: ReactNS.KeyboardEvent<HTMLElement>) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.click();
+  }
+};
+
 const SCOPE_STORAGE_KEY = "kb-scope-v1";
 
 interface FailureState {
@@ -1028,6 +1036,7 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
       <div style={{ flex: 1 }} />
       <antd.Input
         size="small"
+        aria-label={tr("在当前 scope 内搜索知识…")}
         allowClear
         style={{ width: 280 }}
         disabled={!scope || aggregate}
@@ -1158,6 +1167,7 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
                   {tr("数据面")}
                 </antd.Typography.Text>
                 <antd.Select
+                  aria-label={tr("数据面")}
                   style={{ width: 130 }}
                   value={planeFilter}
                   onChange={(value: KnowledgePlaneFilter) =>
@@ -1172,6 +1182,7 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
                   {tr("归属类型")}
                 </antd.Typography.Text>
                 <antd.Select
+                  aria-label={tr("归属类型")}
                   style={{ width: 140 }}
                   value={kindFilter}
                   onChange={(value: KnowledgeKindFilter) =>
@@ -1180,6 +1191,7 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
                   options={kindOptions}
                 />
                 <antd.Select
+                  aria-label={tr("选择 scope")}
                   style={{ minWidth: 320 }}
                   showSearch
                   disabled={aggregate}
@@ -1419,6 +1431,9 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
               {searchResult.hits.map((hit, index) => (
                 <div
                   key={`${hit.node.id}-${index}`}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={activateOnKey}
                   onClick={() => openContent(hit.node.path, hit.node.scope)}
                   style={{
                     display: "flex",
@@ -1525,6 +1540,9 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
                                 return (
                                   <div
                                     key={node.id}
+                                    role="button"
+                                    tabIndex={0}
+                                    onKeyDown={activateOnKey}
                                     onClick={() => {
                                       if (selectedNode(node)) {
                                         openContent(node.path, node.scope);

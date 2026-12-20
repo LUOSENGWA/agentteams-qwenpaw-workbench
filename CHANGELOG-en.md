@@ -1,3 +1,8 @@
+## 0.5.2-beta9.456 (2026-12-20): knowledge base a11y
+
+- Search input and data-plane/kind/scope selects get labels; search results and knowledge tree nodes expose button semantics and Enter/Space.
+- KnowledgeBase joins the a11y gate; no business logic changes.
+
 ## 0.5.2-beta9.455 (2026-12-20): Human CRD form a11y
 
 - Account/display/email/note and permission/team/worker selects get labels; L2 team/worker limit InputNumbers get explicit labels.
