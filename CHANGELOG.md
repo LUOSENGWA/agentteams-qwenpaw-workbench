@@ -1,3 +1,8 @@
+## 0.5.2-beta9.443（2026-12-20）：ExternalAgent 权威列表刷新
+
+- External Agent 名册增加刷新按钮，调用 Controller `GET /api/v1/agents` 权威列表；旧 Controller 404/405 继续回退本地名册。
+- 更新 externalAgent API 注释，移除“Controller 无列表端点”的过期说明；不改 Controller 协议。
+
 ## 0.5.2-beta9.442（2026-12-20）：外部智能体管理 a11y
 
 - ExternalSection 的刷新绑定态/刷新接入码图标按钮补 aria-label；Agent 名、Owner、团队、角色、显示名输入控件补 label。

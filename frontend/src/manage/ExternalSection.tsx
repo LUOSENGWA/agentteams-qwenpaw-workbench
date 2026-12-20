@@ -209,6 +209,32 @@ export default function ExternalSection({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const refreshRoster = React.useCallback(async () => {
+    try {
+      const listed = await listExternalAgents();
+      if (!listed.unavailable) {
+        setRosterSource("controller");
+        setRosterChecked(true);
+        setRows(
+          listed.items.map((info) => ({
+            id: info.id || info.name,
+            info,
+            loading: false,
+          })),
+        );
+        return;
+      }
+    } catch (err) {
+      setNotify(
+        "info",
+        tr("读取 Controller Agent 列表失败，使用本地名册：") +
+          externalAgentErrorText(err),
+      );
+    }
+    setRosterSource("local");
+    setRosterChecked(true);
+  }, [setNotify, tr]);
+
   /** 本机绑定态（join 域端点）。 */
   const refreshJoinStatus = React.useCallback(async () => {
     try {
@@ -510,6 +536,15 @@ export default function ExternalSection({
                   ? tr("Controller Agent 列表（GET /api/v1/agents，权威）")
                   : tr("Controller 无 Agent 列表端点（GET /api/v1/agents → 404/405）= 本地名册（逐 Agent 权威读）")}
               </span>
+              <button
+                type="button"
+                aria-label={tr("刷新外部 Agent 列表")}
+                title={tr("刷新外部 Agent 列表")}
+                onClick={() => void refreshRoster()}
+                style={{ ...btnBase, padding: "4px 8px", marginLeft: 8 }}
+              >
+                <RefreshIcon size={13} />
+              </button>
             </div>
             {rosterChecked && rosterSource === "local" ? (
               <div

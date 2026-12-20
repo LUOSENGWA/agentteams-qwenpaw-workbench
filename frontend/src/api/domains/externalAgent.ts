@@ -6,11 +6,12 @@
  * 后端路由）；本机绑定态走本插件 join 域端点（GET /agentteams-proxy/
  * join/status，无鉴权——读本地绑定凭证，Controller 侧带 Bearer bt-…）。
  *
- * Agent 列表口径：Controller 无 GET /agents 列表端点（405，2026-12-01
- * LIVE 实测）→ 前端维护本地名册（localStorage wb.externalAgents.v1 =
- * 已创建 Agent id 列表），C-1 创建后入册，行数据逐 Agent
- * GET /agents/{id} 拉（含 status/matrixUserId）。本地名册是便利层，
- * 不是权威数据——Controller 侧 Agent 永远以 GET /agents/{id} 为准。
+ * Agent 列表口径：Controller 1.2.9+ 提供 GET /api/v1/agents 权威列表；
+ * 旧 Controller（404/405）仍回退本地名册（localStorage
+ * wb.externalAgents.v1 = 已创建 Agent id 列表），C-1 创建后入册，行数据
+ * 逐 Agent GET /agents/{id} 拉（含 status/matrixUserId）。本地名册只是旧
+ * Controller 的便利层，不是权威数据——Controller 侧 Agent 以列表或
+ * GET /agents/{id} 为准。
  */
 import {
   controllerRequest,
@@ -204,9 +205,8 @@ export async function revokeJoinCode(
 /**
  * 尝试读取 Controller Agent 列表（GET /api/v1/agents）。
  *
- * #1811 当前没有列表端点（路由仅注册了 POST /agents 与 GET /agents/{id}）——
- * 404/405 时返回 `{ items: [], unavailable: true }`，调用方回退本地名册诚实
- * 展示；Controller 将来补上列表端点后无需改前端即可切换到权威列表。
+ * Controller 1.2.9+ 已有列表端点；旧 Controller 404/405 时返回
+ * `{ items: [], unavailable: true }`，调用方回退本地名册诚实展示。
  */
 export async function listExternalAgents(): Promise<{
   items: ExternalAgentInfo[];

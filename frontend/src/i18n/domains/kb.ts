@@ -185,6 +185,8 @@ export const kbDict: Record<string, { en: string }> = {
   "搜索项目": { en: "Search projects" },
   "刷新绑定态": { en: "Refresh binding status" },
   "刷新接入码": { en: "Refresh join codes" },
+  "刷新外部 Agent 列表": { en: "Refresh external Agent list" },
+  "读取 Controller Agent 列表失败，使用本地名册：": { en: "Failed to read the Controller Agent list; using the local roster: " },
   "设置失败": { en: "Failed to set" },
   "应用": { en: "Apply" },
   "该 Worker 未读到 approval_level（容器布局差异）": { en: "Could not read approval_level for this worker (container layout difference)" },

@@ -1,3 +1,8 @@
+## 0.5.2-beta9.443 (2026-12-20): refresh the authoritative ExternalAgent list
+
+- The External Agent roster now has a refresh button backed by the Controller `GET /api/v1/agents` list; older controllers (404/405) still fall back to the local roster.
+- Updated the externalAgent API comments to remove the stale "no list endpoint" note; no Controller protocol change.
+
 ## 0.5.2-beta9.442 (2026-12-20): External agent management a11y
 
 - ExternalSection refresh-binding and refresh-join-code icon buttons get aria-labels; Agent name, owner, team, role, and display-name inputs get labels.
