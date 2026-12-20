@@ -1,3 +1,13 @@
+## 0.5.2-beta9.491（2026-12-20）：TopologyFlow 记忆化
+
+- `TopologyFlow` 改为 `React.memo`：未变化的活跃边不再随无关 hover/selection 重渲染；与 9.490 的 layout 级路由缓存配套。
+
+## 0.5.2-beta9.490（2026-12-20）：拓扑热路径缓存 + 屎山清理
+
+- 性能：TopologyView 的 posById/orderedEdges/routedEdges 按 layout memo；Aggregate 的 routedEdges 按 layout memo。hover/选中/弹窗动画不再重算全部避障路由和路径字符串。
+- 清理：移除无用 `agg-glow` SVG filter；修正 WorkbenchPage 的 AggregateTreeList 漂移注释；修正 Aggregate“画布下方详情”旧注释。
+- 布局/避障/圆角/多粒子/弹窗语义不变。
+
 ## 0.5.2-beta9.489（2026-12-20）：Aggregate 接入共享避障路由
 
 - `topologyRouting` 支持每节点可变宽高；`AggregateTopology` 包含树边改用同一套圆角/避障/外侧 gutter 路由，fit bounds 加 pad；Aggregate 不再使用独立的 verticalPath/orthPath。

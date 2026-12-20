@@ -1279,7 +1279,7 @@ export default function WorkbenchPage() {
   // 与工作流彻底分离（用户指令 2026-11-24：「看板的单独一个，和工作流不是一回事，
   // 不该放一起」）——右栏不再提供任何看板入口（beta9.20 残留的「打开全局看板」
   // 按钮移除）；任务看板唯一入口 = 首页快捷操作行「任务看板」按钮（独立页）。
-  // 右栏「工作流」：选中项目走 AggregateTopology/AggregateTreeList 当前项目树；
+  // 右栏「工作流」：选中项目走 TopologyView project DAG，团队 scope 走 AggregateTopology；
   // 点项目/群走打开回调；任务看板入口仍只在首页快捷操作行。
   const workflowRailEl = (
     <ProjectWorkflowPanel

@@ -1,7 +1,7 @@
 // 聚合拓扑（beta9.128：首页工作流页与项目页工作流共用同一实现，替换
 // HomeTopology + TopologyView 两套独立代码）：单一层级 = 项目 → 子项目/任务组
 // → 群（房间）→ 工作流（任务）。默认展示 3 层；单击节点=选中+展开后续拓扑+
-// 下方详情，再点取消；项目按 projectOrg 分组同步；连线=正交圆角+状态色+流光。
+// 画布内浮层详情，再点取消；项目按 projectOrg 分组同步；连线=避障圆角+状态色+流光。
 import type * as ReactNS from "react";
 import { fetchProjectSignalEvents, fetchProjectTransitionEvents, fetchTaskTimeline, getCachedRooms, type ProjectSignalEvent, type ProjectTransitionEvent, type TaskTimelineEvent, type WorkflowEvent } from "../api";
 import type { ThemeColors } from "../theme";
@@ -458,6 +458,29 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     () => new Map(routeNodes.map((n) => [n.id, n])),
     [routeNodes],
   );
+  const routedEdges = React.useMemo(() => {
+    const out: { edge: { from: string; to: string }; d: string }[] = [];
+    layout.edges.forEach((edge, i) => {
+      const ra = routeById.get(edge.from);
+      const rb = routeById.get(edge.to);
+      if (!ra || !rb) return;
+      const points = routeTopoEdge({
+        source: ra,
+        target: rb,
+        nodes: routeNodes,
+        nodeW: CARD_W.workflow,
+        nodeH: CARD_H,
+        gapX: compactCards ? 12 : 24,
+        gapY: 36,
+        orientation: vertical ? "vertical-flow" : "horizontal-flow",
+        laneOffset: ((i % 5) - 2) * 3,
+        layoutWidth: layout.width,
+        layoutHeight: layout.height,
+      });
+      out.push({ edge, d: buildRoundedPath(points, 12) });
+    });
+    return out;
+  }, [compactCards, layout, routeById, routeNodes, vertical]);
   const fitIdentity = React.useMemo(() => {
     const ids: string[] = [];
     nodes.forEach((n) => {
@@ -514,7 +537,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     lastVisibleSizeRef.current = visibleSize;
   }, [visibleBounds, vertical, fitAxis, canvasBox, canvasBox?.w, canvasBox?.h, viewport, fitIdentity, visible.size]);
 
-  // 单击 = 选择（信息显示在画布下方），再点取消；双击 = 打开信息抽屉。
+  // 单击 = 选择（画布内浮层）/展开，再点取消；双击 = 打开信息抽屉。
   // 单击 = 选中 + 展开子拓扑；再点同一节点 = 取消选中并收起。
   const clickNode = (n: AggNode) => {
     if (selected === n.id) {
@@ -866,41 +889,18 @@ export function AggregateTopology(props: AggregateTopologyProps) {
               <marker id="agg-arrow" viewBox="0 0 8 8" refX="7.2" refY="4" markerWidth="5" markerHeight="5" orient="auto">
                 <path d="M 0.6 1 L 7.4 4 L 0.6 7 z" fill="context-stroke" />
               </marker>
-              <filter id="agg-glow" x="-60%" y="-60%" width="220%" height="220%">
-                <feGaussianBlur stdDeviation="1.8" result="blur" />
-                <feMerge>
-                  <feMergeNode in="blur" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
-              </filter>
             </defs>
-            {layout.edges.map((e, i) => {
+            {routedEdges.map(({ edge: e, d }) => {
               const parent = nodes.get(e.from);
               const child = nodes.get(e.to);
-              const ra = routeById.get(e.from);
-              const rb = routeById.get(e.to);
-              if (!ra || !rb || !parent || !child) return null;
+              if (!parent || !child) return null;
               const color = edgeColor(child.status);
               const running = isRunning(child.status);
               const stopped = child.status === "blocked" || child.status === "failed";
               const done = child.status === "done" || child.status === "completed";
               const planned = child.status === "planned" || child.status === "unknown";
-              const points = routeTopoEdge({
-                source: ra,
-                target: rb,
-                nodes: routeNodes,
-                nodeW: CARD_W.workflow,
-                nodeH: CARD_H,
-                gapX: compactCards ? 12 : 24,
-                gapY: 36,
-                orientation: vertical ? "vertical-flow" : "horizontal-flow",
-                laneOffset: ((i % 5) - 2) * 3,
-                layoutWidth: layout.width,
-                layoutHeight: layout.height,
-              });
-              const d = buildRoundedPath(points, 12);
               return (
-                <g key={"e" + i}>
+                <g key={e.from + "->" + e.to}>
                   <path
                     d={d}
                     fill="none"

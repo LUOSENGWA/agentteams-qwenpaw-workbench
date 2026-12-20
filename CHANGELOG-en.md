@@ -1,3 +1,13 @@
+## 0.5.2-beta9.491 (2026-12-20): memoize TopologyFlow
+
+- `TopologyFlow` is wrapped in `React.memo`; unchanged active edges no longer re-render for unrelated hover/selection updates, complementing the 9.490 layout-scoped route cache.
+
+## 0.5.2-beta9.490 (2026-12-20): cache topology hot paths; clean debris
+
+- Performance: TopologyView memoizes posById/orderedEdges/routedEdges by layout; Aggregate memoizes routedEdges by layout. Hover/selection/popover animation no longer recomputes every obstacle route/path string.
+- Cleanup: remove unused `agg-glow` SVG filter; fix stale AggregateTreeList comment in WorkbenchPage; fix stale Aggregate "details below canvas" comment.
+- Visual/routing/popover semantics unchanged.
+
 ## 0.5.2-beta9.489 (2026-12-20): Aggregate uses shared obstacle routing
 
 - `topologyRouting` supports per-node widths/heights; Aggregate containment-tree edges use the same rounded/obstacle/outer-gutter routing with padded fit bounds; Aggregate drops its own verticalPath/orthPath.

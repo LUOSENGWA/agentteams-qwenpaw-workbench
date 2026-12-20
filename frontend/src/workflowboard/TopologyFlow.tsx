@@ -8,7 +8,7 @@ export const TOPOLOGY_FLOW_STYLE =
   ".topo-edge-flow { animation: topo-edge-flow 1.6s linear infinite; }" +
   "@media (prefers-reduced-motion: reduce) { .topo-edge-flow { animation: none; stroke-dasharray: none; } }";
 
-export function TopologyFlow(props: {
+function TopologyFlowImpl(props: {
   d: string;
   color: string;
   hot?: boolean;
@@ -39,3 +39,7 @@ export function TopologyFlow(props: {
     </g>
   );
 }
+
+// Flow paths only depend on path/color/hot; memo prevents unchanged active
+// edges from re-rendering on unrelated hover/selection updates.
+export const TopologyFlow = React.memo(TopologyFlowImpl);

@@ -22,6 +22,7 @@ import {
   classifyStatus,
   layoutGraph,
   type TopoGraph,
+  type TopoEdge,
   type TopoLevel,
   type TopoNode,
   type TopoOrientation,
@@ -556,7 +557,10 @@ export function TopologyView(props: TopologyViewProps) {
   const svgH = Math.max(layout.height, 40);
   const nodeW = metrics.nodeW;
   const nodeH = metrics.nodeH;
-  const posById = new Map(layout.nodes.map((n) => [n.id, n]));
+  const posById = React.useMemo(
+    () => new Map(layout.nodes.map((n) => [n.id, n])),
+    [layout],
+  );
   const selectedPos = selected ? posById.get(selected.id) : null;
   const popoverPlacement =
     selected && selectedPos
@@ -568,10 +572,46 @@ export function TopologyView(props: TopologyViewProps) {
           canvasH,
         })
       : null;
-  const edgeRank = { belongs: 0, executes: 1, depends: 2 } as const;
-  const orderedEdges = [...layout.edges].sort(
-    (a, b) => edgeRank[a.kind] - edgeRank[b.kind],
-  );
+  const orderedEdges = React.useMemo(() => {
+    const edgeRank = { belongs: 0, executes: 1, depends: 2 } as const;
+    return [...layout.edges].sort(
+      (a, b) => edgeRank[a.kind] - edgeRank[b.kind],
+    );
+  }, [layout]);
+  const routedEdges = React.useMemo(() => {
+    const out: { edge: TopoEdge; d: string }[] = [];
+    orderedEdges.forEach((e, edgeIndex) => {
+      const a = posById.get(e.from);
+      const b = posById.get(e.to);
+      if (!a || !b) return;
+      const laneBias = e.kind === "belongs" ? -6 : e.kind === "executes" ? 6 : 0;
+      const points = routeTopoEdge({
+        source: a,
+        target: b,
+        nodes: layout.nodes,
+        nodeW,
+        nodeH,
+        gapX: metrics.gapX,
+        gapY: metrics.gapY,
+        orientation,
+        laneOffset: laneBias + ((edgeIndex % 5) - 2) * 3,
+        layoutWidth: layout.width,
+        layoutHeight: layout.height,
+      });
+      out.push({ edge: e, d: buildRoundedPath(points, compact ? 8 : 12) });
+    });
+    return out;
+  }, [
+    compact,
+    layout,
+    metrics.gapX,
+    metrics.gapY,
+    nodeH,
+    nodeW,
+    orderedEdges,
+    orientation,
+    posById,
+  ]);
   const onCanvasClick = (e: ReactNS.MouseEvent<HTMLDivElement>) => {
     const target = e.target as Element | null;
     if (!target || target.closest("button, .topo-controls, .topo-popover")) return;
@@ -655,10 +695,7 @@ export function TopologyView(props: TopologyViewProps) {
                 <path d="M 0 0 L 8 4 L 0 8 z" fill="var(--app-accent, #FF7F16)" />
               </marker>
             </defs>
-            {orderedEdges.map((e, edgeIndex) => {
-              const a = posById.get(e.from);
-              const b = posById.get(e.to);
-              if (!a || !b) return null;
+            {routedEdges.map(({ edge: e, d }) => {
               const hot = activeId && (e.from === activeId || e.to === activeId);
               const dimmed = Boolean(activeId) && !hot;
               const sourceNode = byId.get(e.from);
@@ -685,23 +722,6 @@ export function TopologyView(props: TopologyViewProps) {
                     : hot
                       ? t.text
                       : t.border;
-              // Rounded orthogonal routing (circuit-board style). Small,
-              // type-biased lane offsets keep parallel edges distinguishable.
-              const laneBias = e.kind === "belongs" ? -6 : e.kind === "executes" ? 6 : 0;
-              const points = routeTopoEdge({
-                source: a,
-                target: b,
-                nodes: layout.nodes,
-                nodeW,
-                nodeH,
-                gapX: metrics.gapX,
-                gapY: metrics.gapY,
-                orientation,
-                laneOffset: laneBias + ((edgeIndex % 5) - 2) * 3,
-                layoutWidth: layout.width,
-                layoutHeight: layout.height,
-              });
-              const d = buildRoundedPath(points, compact ? 8 : 12);
               const markerId =
                 e.kind === "depends"
                   ? "url(#topo-arrow-depends)"
