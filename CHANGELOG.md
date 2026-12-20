@@ -1,3 +1,8 @@
+## 0.5.2-beta9.468（2026-12-20）：项目列表房间/任务摘要 + 向导去 N+1
+
+- service `/projects` 列表新增 `room_id`（primary res.project_rooms 批量）、`source_room_id`（origin 列）与 `task_count`（批量聚合）；live 44 项目中 room 37、source 11、count 26。
+- 新任务向导：已有 `room_id` 的项目不再逐项目请求 `/rooms`；仅缺失/旧 controller 行回退，保留旧两代兼容。
+
 ## 0.5.2-beta9.467（2026-12-20）：右栏 scope 行减负
 
 - 项目页右栏只在任务房作用域显示当前房间名；“全项目”作用域不再重复显示项目房长名（截图中的 `Full project PROJECT: ...` 行）。

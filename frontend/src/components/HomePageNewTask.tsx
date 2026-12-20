@@ -161,13 +161,13 @@ export function NewTaskWizard({
             status: typeof r.status === "string" ? r.status : undefined,
           });
         }
-        // service 代列表行（projectView）不带房间字段——房间数据在专用
-        // rooms 端点（fetchProjectRooms：15s 缓存，与项目页同源同键；
-        // 404 = 旧 controller 未部署该端点 → null）。并行解析写回行字段，
-        // validateStep/projectRoomFor 数据源不变；单行失败 = 该行无房间
-        // 数据 → 诚实「无关联房间」态，不影响列表其余行。
+        // r185 projectView now carries the primary project room. Legacy
+        // controller rows (or projects without a primary binding) still fall
+        // back to the dedicated rooms endpoint; a row with room_id skips that
+        // per-project request, removing the wizard N+1.
         const resolved = await Promise.all(
           out.map(async (p) => {
+            if (p.roomId) return p;
             try {
               const resp = await fetchProjectRooms(p.key, p.teamId);
               return mergeProjectRooms(p, resp ? resp.rooms : undefined);

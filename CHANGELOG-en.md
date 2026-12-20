@@ -1,3 +1,8 @@
+## 0.5.2-beta9.468 (2026-12-20): project list room/task summary and wizard N+1 removal
+
+- Service `/projects` list now includes `room_id` (batched primary res.project_rooms), `source_room_id` (origin column), and `task_count` (batched aggregation); live: 37/44 rooms, 11/44 sources, 26/44 counts.
+- New-task wizard skips per-project `/rooms` when a row already has `room_id`; legacy/missing rows keep the fallback.
+
 ## 0.5.2-beta9.467 (2026-12-20): trim the right-rail scope row
 
 - The project-page rail now shows the active room name only in task-room scope; full-project scope no longer repeats the long project-room label (`Full project PROJECT: ...` in the screenshot).
