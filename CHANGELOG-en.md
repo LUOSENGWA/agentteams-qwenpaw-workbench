@@ -1,3 +1,8 @@
+## 0.5.2-beta9.446 (2026-12-20): New Task wizard a11y
+
+- Entry/mode selection cards expose button semantics and Enter/Space; project select and title/description/expected inputs get labels.
+- HomePageNewTask joins the a11y gate; no business logic changes.
+
 ## 0.5.2-beta9.445 (2026-12-20): clean the local roster after deleting an external Agent
 
 - After a successful delete, remove the id from the local roster fallback so an old-controller fallback cannot resurrect a deleted Agent.

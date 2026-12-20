@@ -1,3 +1,8 @@
+## 0.5.2-beta9.446（2026-12-20）：新建任务向导 a11y
+
+- 入口/模式选择卡补 button 语义与 Enter/Space；项目 Select、标题/描述/期望输入补 label。
+- HomePageNewTask 纳入 a11y 门禁；不改业务逻辑。
+
 ## 0.5.2-beta9.445（2026-12-20）：删除外部 Agent 同步清理本地名册
 
 - 删除成功后从本地名册 fallback 移除该 ID，避免旧 Controller 回退时把已删除 Agent 重新显示。

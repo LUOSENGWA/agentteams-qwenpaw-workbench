@@ -49,6 +49,14 @@ const host = window.QwenPaw.host;
 const React = host.React;
 const antd = host.antd;
 
+const activateOnKey = (e: ReactNS.KeyboardEvent<HTMLElement>) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.click();
+  }
+};
+
 // Entry line locale-aware: EN = "label (team)" / zh = "label（team）".
 const fmtEntry = (label: string, team?: string): string =>
   team
@@ -354,7 +362,7 @@ export function NewTaskWizard({
   const targetRow = (tgt: WizardTarget) => {
     const isSel = targetKeys.indexOf(tgt.key) >= 0;
     return (
-      <div key={tgt.key} onClick={() => {
+      <div key={tgt.key} role="button" tabIndex={0} onKeyDown={activateOnKey} onClick={() => {
         const next = isSel ? targetKeys.filter((k) => k !== tgt.key) : targetKeys.concat([tgt.key]);
         setTargetKeys(next);
         setDraft((d) => ({ ...d, targetKey: next[0] || "" }));
@@ -398,7 +406,7 @@ export function NewTaskWizard({
   const modeRow = (mode: WizardDraft["mode"], title: string, desc: string) => {
     const isSel = draft.mode === mode;
     return (
-      <div key={mode} onClick={() => patch({ mode })} style={rowSelected(isSel, t.border)}>
+      <div key={mode} role="button" tabIndex={0} onKeyDown={activateOnKey} onClick={() => patch({ mode })} style={rowSelected(isSel, t.border)}>
         <span
           style={{
             width: 14,
@@ -505,6 +513,7 @@ export function NewTaskWizard({
               ) : (
                 <antd.Select
                   style={{ width: "100%" }}
+                  aria-label={tr("请选择一个既有项目")}
                   value={draft.existingKey || undefined}
                   onChange={(v: string) => patch({ existingKey: v })}
                   placeholder={tr("请选择一个既有项目")}
@@ -557,6 +566,7 @@ export function NewTaskWizard({
             <antd.Input
               maxLength={WIZARD_TITLE_MAX}
               showCount
+              aria-label={tr("任务标题")}
               value={draft.title}
               onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) => patch({ title: e.target.value })}
               placeholder={tr("一句话说明要做什么")}
@@ -568,6 +578,7 @@ export function NewTaskWizard({
               rows={6}
               maxLength={WIZARD_DESC_MAX}
               showCount
+              aria-label={tr("需求描述")}
               value={draft.description}
               onChange={(e: ReactNS.ChangeEvent<HTMLTextAreaElement>) => patch({ description: e.target.value })}
               placeholder={tr("做什么 / 为什么 / 完成标准（1-2000 字）")}
@@ -577,6 +588,7 @@ export function NewTaskWizard({
             <div style={{ fontSize: 12, fontWeight: 600, color: t.textSecondary }}>{tr("期望完成（可选）")}</div>
             <antd.Input
               maxLength={200}
+              aria-label={tr("期望完成（可选）")}
               value={draft.expected || ""}
               onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) => patch({ expected: e.target.value })}
               placeholder={tr("期望时间/里程碑（自由文本）")}
