@@ -1,3 +1,12 @@
+## 0.5.2-beta9.519 (2026-12-20): node-focused zoom + focus-first reflow wave
+
+- Zoom gestures now use object focus: when the wheel/pinch midpoint is over a node, the camera zooms about **that node centre**; the focus node is locked for the gesture (so a shrinking dot cannot hand focus to a neighbour); empty-space zoom keeps the raw pointer/midpoint. Zooming at a node edge no longer moves the node centre first and only stops at the tier switch.
+- Continuous zoom measurement (1440×900 fullscreen, pointer off-centre at 0.25/0.75): z .482→.6028→.7535→.9419 including the semantic switch, node-centre drift **<0.01px** (measured 0.0074px); reverse z .64→.8→.64→.512 drift **<0.01px** (measured 0.004px); pointer screen position fixed.
+- At the semantic switch the camera pan stays unchanged and the focused node centre expands in place. Other nodes start by graph distance: focus 0ms, neighbour 144ms, outer rings 168/192/216ms; card content adds 240ms. All visible nodes reflow (30 default; 32 with Executors); off-viewport nodes animate too but are not visible.
+- Stable header, visible-box routing, screen-constant 3.6px dependency arrows, 0 edge-node hits, shared canvas shell and focus geometry remain from 9.518.
+- Gates: node 370/370, topology 21/21, default 8/8, service-merge 22/22, project-merge 2/2, a11y 35/35, i18n 4528/3659 missing 0 duplicate 0, tsc/build; 1440 rail/fullscreen 0 pageerror.
+- Not done: edge transition still re-routes from DOM per frame; no viewport node culling; `workflow_edges=0` and task↔subproject link remain data-line gaps.
+
 ## 0.5.2-beta9.518 (2026-12-20): object-centered focus, stable header, visible-box routing, shared canvas shell
 
 - Semantic zoom now keeps the focused **node center** in place: continuous wheel/pinch keeps the pointer's world point (measured <0.001px), the semantic switch never moves the camera, and real pointer/pinch focus wins over a far-away selection. The pointer-local-fraction variant was rejected: on a 172px card it can push the card centre sideways by ~40px (f≈0.3), which reads as the focused node jumping.

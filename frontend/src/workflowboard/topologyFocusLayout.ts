@@ -120,3 +120,32 @@ export function topologyFocusCenterShift(
 ): TopologyShift {
   return { x: oldCenter.x - targetCenter.x, y: oldCenter.y - targetCenter.y };
 }
+
+/** Undirected graph distance from the focus node, for focus-first reflow. */
+export function topologyFocusDistances(
+  nodes: ReadonlyArray<{ id: string }>,
+  edges: ReadonlyArray<{ from: string; to: string }>,
+  startId: string | null,
+): Map<string, number> {
+  const distances = new Map<string, number>();
+  if (!startId || !nodes.some((n) => n.id === startId)) return distances;
+  const adjacency = new Map<string, string[]>();
+  for (const n of nodes) adjacency.set(n.id, []);
+  for (const e of edges) {
+    if (!adjacency.has(e.from) || !adjacency.has(e.to)) continue;
+    adjacency.get(e.from)!.push(e.to);
+    adjacency.get(e.to)!.push(e.from);
+  }
+  distances.set(startId, 0);
+  const queue = [startId];
+  for (let i = 0; i < queue.length; i += 1) {
+    const id = queue[i];
+    const d = distances.get(id) ?? 0;
+    for (const next of adjacency.get(id) ?? []) {
+      if (distances.has(next)) continue;
+      distances.set(next, d + 1);
+      queue.push(next);
+    }
+  }
+  return distances;
+}

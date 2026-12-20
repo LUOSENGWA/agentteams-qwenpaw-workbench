@@ -21,6 +21,7 @@ import {
   TOPOLOGY_DOT_VISUAL_SIZE,
   shiftTopologyLayout,
   topologyFocusCenterShift,
+  topologyFocusDistances,
   topologyLayoutBounds,
   topologyMaxCross,
   topologyMetrics,
@@ -101,6 +102,11 @@ function actorDisplayName(id: string): string {
   if (colon > 0) s = s.slice(0, colon);
   return s || id;
 }
+
+const MORPH_BASE_DELAY_MS = 120;
+const MORPH_WAVE_STEP_MS = 24;
+const MORPH_WAVE_MAX_HOPS = 4;
+const MORPH_DETAIL_EXTRA_MS = 240;
 
 export function TopologyView(props: TopologyViewProps) {
   const { events, project, scope, t, tr, initialLevel, onSelectProject, onSelectTask, onSelectRoom, levels, expandProjects, onOpenFullscreen, onClearSelection, initialCanvasHeight, initialDetailMode } = props;
@@ -197,6 +203,10 @@ export function TopologyView(props: TopologyViewProps) {
     if (effLevel === "group") return buildGroupGraph(events);
     return buildPortfolioGraph(events);
   }, [effLevel, project, events, compact, showExecutors]);
+  const focusDistances = React.useMemo(
+    () => topologyFocusDistances(graph.nodes, graph.edges, focusNodeId),
+    [graph.nodes, graph.edges, focusNodeId],
+  );
   React.useEffect(() => {
     const el = containerRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -221,8 +231,9 @@ export function TopologyView(props: TopologyViewProps) {
     () => layoutGraph(graph, metrics, orientation, maxCross),
     [graph, compact, orientation, maxCross],
   );
-  // The semantic tier switch translates the new layout around the zoom focus
-  // so the camera pan never jumps. Node centers stay fixed in screen space.
+  // The semantic tier switch translates the new layout around the same focus
+  // object the zoom gesture used (node centre when over a node, otherwise the
+  // pointer point). The camera pan does not change at the switch.
   const layout = React.useMemo(
     () => shiftTopologyLayout(rawLayout, layoutShift, metrics),
     [rawLayout, layoutShift, metrics],
@@ -233,12 +244,86 @@ export function TopologyView(props: TopologyViewProps) {
     // fit bounds must include them instead of clipping those detours.
     return topologyLayoutBounds(layout, metrics);
   }, [layout, metrics]);
+  // Object focus for zoom gestures: a pointer/pinch midpoint over a node
+  // pivots at that node's centre, so the node the user is looking at cannot
+  // slide while the wheel/pinch changes scale. Empty-space zooms keep the raw
+  // pointer/midpoint pivot. Locks the node for the gesture so a shrinking dot
+  // does not hand focus to a neighbour between wheel events.
+  const zoomLayoutRef = React.useRef(layout);
+  zoomLayoutRef.current = layout;
+  const zoomCompactRef = React.useRef(compact);
+  zoomCompactRef.current = compact;
+  const zoomFocusLockRef = React.useRef<{
+    nodeId: string;
+    pointer: { x: number; y: number };
+    ts: number;
+  } | null>(null);
+  const resolveZoomAnchor = React.useCallback(
+    (
+      pointer: { x: number; y: number },
+      _gesture: "wheel" | "pinch",
+      viewportNow: { zoom: number; pan: { x: number; y: number } },
+    ) => {
+      const now = performance.now();
+      const currentCompact = zoomCompactRef.current;
+      const currentMetrics = topologyMetrics(currentCompact);
+      const nodes = zoomLayoutRef.current.nodes;
+      const locked = zoomFocusLockRef.current;
+      if (
+        locked &&
+        now - locked.ts < 1200 &&
+        Math.hypot(pointer.x - locked.pointer.x, pointer.y - locked.pointer.y) < 10
+      ) {
+        const node = nodes.find((n) => n.id === locked.nodeId);
+        if (node) {
+          locked.ts = now;
+          return {
+            x: viewportNow.pan.x + (node.x + currentMetrics.nodeW / 2) * viewportNow.zoom,
+            y: viewportNow.pan.y + (node.y + currentMetrics.nodeH / 2) * viewportNow.zoom,
+          };
+        }
+        zoomFocusLockRef.current = null;
+      }
+      const world = {
+        x: (pointer.x - viewportNow.pan.x) / viewportNow.zoom,
+        y: (pointer.y - viewportNow.pan.y) / viewportNow.zoom,
+      };
+      const margin = 6 / Math.max(viewportNow.zoom, 0.01);
+      let best: { id: string; distance: number } | null = null;
+      for (const node of nodes) {
+        const box = topologyNodeVisualBox(node, currentCompact, currentMetrics);
+        const cx = box.x + box.w / 2;
+        const cy = box.y + box.h / 2;
+        if (
+          world.x >= box.x - margin &&
+          world.x <= box.x + box.w + margin &&
+          world.y >= box.y - margin &&
+          world.y <= box.y + box.h + margin
+        ) {
+          const distance = Math.hypot(world.x - cx, world.y - cy);
+          if (!best || distance < best.distance) best = { id: node.id, distance };
+        }
+      }
+      if (!best) {
+        zoomFocusLockRef.current = null;
+        return null;
+      }
+      zoomFocusLockRef.current = { nodeId: best.id, pointer: { ...pointer }, ts: now };
+      const node = nodes.find((n) => n.id === best!.id)!;
+      return {
+        x: viewportNow.pan.x + (node.x + currentMetrics.nodeW / 2) * viewportNow.zoom,
+        y: viewportNow.pan.y + (node.y + currentMetrics.nodeH / 2) * viewportNow.zoom,
+      };
+    },
+    [],
+  );
   const viewport = useGraphViewport({
     viewportRef: containerRef,
     attachKey: `${layout.width}:${layout.height}:${graph.nodes.length}:${graph.edges.length}`,
     getFitBounds: () => bounds,
     onEscape: clearSelection,
     wheelMode,
+    resolveZoomAnchor,
   });
   const viewportLiveRef = React.useRef(viewport);
   viewportLiveRef.current = viewport;
@@ -250,17 +335,18 @@ export function TopologyView(props: TopologyViewProps) {
   }, [effLevel, project?.runId]);
   React.useEffect(() => {
     if (!morphing) return;
-    const id = window.setTimeout(() => setMorphing(false), 620);
+    const id = window.setTimeout(() => setMorphing(false), 760);
     return () => window.clearTimeout(id);
   }, [morphing]);
 
   // Semantic tier switch is object-centric, not content-centric:
-  // the camera never moves; the *node* nearest the zoom focus keeps its center
-  // and expands in place. Preserving the pointer's local fraction would move
-  // the card centre by up to half a card width (measured ~40px on a 172px
-  // card) when the cursor is off-centre, which is seen as the focused node
-  // jumping sideways. The pointer itself stays fixed because the camera pan is
-  // untouched; for an empty focus the nearest node centre is the anchor.
+  // wheel/pinch may pivot at a focused node centre (resolveZoomAnchor); the
+  // semantic switch keeps that same node centre and expands the card in place.
+  // Preserving the pointer's local fraction would move the card centre by up
+  // to half a card width (measured ~40px on a 172px card) when the cursor is
+  // off-centre, which is seen as the focused node jumping sideways. Empty-space
+  // focus stays pointer-anchored until the switch, then uses the nearest node
+  // centre as the reflow origin.
   React.useEffect(() => {
     if (containerW <= 0) return;
     const next = nextTopologyDetailMode(
@@ -291,7 +377,9 @@ export function TopologyView(props: TopologyViewProps) {
     const recentPointerFocus = Boolean(
       zoomAnchor &&
         now - zoomAnchor.ts < 900 &&
-        (zoomAnchor.source === "pointer" || zoomAnchor.source === "pinch"),
+        (zoomAnchor.source === "pointer" ||
+          zoomAnchor.source === "pinch" ||
+          zoomAnchor.source === "node"),
     );
     let focusWorld: { x: number; y: number } | null = null;
     let preferredNodeId: string | null = null;
@@ -915,7 +1003,7 @@ export function TopologyView(props: TopologyViewProps) {
     }
     let raf = 0;
     const started = performance.now();
-    const duration = 460;
+    const duration = 560;
     // Node elements are stable across the compact/card switch (keyed React
     // children), so collect them once instead of querying the canvas every
     // frame. Only geometry is re-read while CSS animates.
@@ -1217,6 +1305,12 @@ export function TopologyView(props: TopologyViewProps) {
             const isHot = activeId === n.id;
             const dimmed = Boolean(activeId) && !linkedIds?.has(n.id);
             const pulse = Boolean(n.active && !isSel);
+            const focusDistance = focusDistances.get(n.id) ?? 0;
+            const nodeDelay =
+              !focusNodeId || n.id === focusNodeId
+                ? 0
+                : MORPH_BASE_DELAY_MS +
+                  Math.min(focusDistance, MORPH_WAVE_MAX_HOPS) * MORPH_WAVE_STEP_MS;
             const cardSub =
               n.kind === "task" && n.assignedTo
                 ? tr("执行者") + " · " + actorDisplayName(n.assignedTo)
@@ -1309,11 +1403,7 @@ export function TopologyView(props: TopologyViewProps) {
                   opacity: dimmed ? 0.35 : 1,
                   // Focus node expands immediately; context nodes reflow after
                   // a short beat so the user's eye is not dragged everywhere.
-                  transitionDelay: morphing
-                    ? n.id === focusNodeId
-                      ? "0ms"
-                      : "140ms"
-                    : undefined,
+                  transitionDelay: morphing ? `${nodeDelay}ms` : undefined,
                   cursor: "pointer",
                   zIndex: isSel || isHot ? 2 : 1,
                 }}
@@ -1335,9 +1425,11 @@ export function TopologyView(props: TopologyViewProps) {
                     opacity: compact ? 0.95 : 0,
                     transitionDelay: morphing
                       ? compact
-                        ? n.id === focusNodeId
-                          ? "70ms"
-                          : "380ms"
+                        ? `${
+                            n.id === focusNodeId
+                              ? 70
+                              : nodeDelay + MORPH_DETAIL_EXTRA_MS
+                          }ms`
                         : "0ms"
                       : undefined,
                     pointerEvents: "none",
@@ -1360,9 +1452,11 @@ export function TopologyView(props: TopologyViewProps) {
                     transitionDelay: morphing
                       ? compact
                         ? "0ms"
-                        : n.id === focusNodeId
-                          ? "70ms"
-                          : "380ms"
+                        : `${
+                            n.id === focusNodeId
+                              ? 70
+                              : nodeDelay + MORPH_DETAIL_EXTRA_MS
+                          }ms`
                       : undefined,
                     overflow: "hidden",
                   }}

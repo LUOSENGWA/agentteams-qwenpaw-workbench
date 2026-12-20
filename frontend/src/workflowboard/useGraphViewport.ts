@@ -4,7 +4,6 @@ import {
   fitGraphView,
   normalizeWheelDelta,
   panGraphBy,
-  pinchGraphViewport,
   wheelZoomFactor,
   wheelAction,
   zoomGraphAtPoint,
@@ -37,6 +36,9 @@ type Pinch = {
   viewport: GraphViewport;
   midpoint: GraphPoint;
   distance: number;
+  /** Semantic zoom pivot; a focused node center or the raw midpoint. */
+  focusPoint: GraphPoint;
+  focusSource: "pointer" | "node";
 };
 
 export interface UseGraphViewportOptions {
@@ -50,6 +52,13 @@ export interface UseGraphViewportOptions {
   maxZoom?: number;
   /** `zoom` = mouse mode (wheel zooms); `pan` = trackpad mode (wheel pans). */
   wheelMode?: "zoom" | "pan";
+  /** Optional object focus for zoom gestures. Return a screen-space pivot (for
+   * example a node center) to zoom about instead of the raw pointer/midpoint. */
+  resolveZoomAnchor?: (
+    pointer: GraphPoint,
+    gesture: "wheel" | "pinch",
+    viewport: GraphViewport,
+  ) => GraphPoint | null;
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -72,6 +81,8 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
   const minZoom = options.minZoom ?? 0.25;
   const maxZoom = options.maxZoom ?? 2.5;
   const wheelMode = options.wheelMode ?? "zoom";
+  const resolveZoomAnchorRef = React.useRef(options.resolveZoomAnchor);
+  resolveZoomAnchorRef.current = options.resolveZoomAnchor;
   const [zoom, setZoom] = React.useState(1);
   const [pan, setPan] = React.useState<GraphPoint>({ x: 0, y: 0 });
   const [panning, setPanning] = React.useState(false);
@@ -82,16 +93,18 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
   const pointersRef = React.useRef<Map<number, PointerEntry>>(new Map());
   const gestureRef = React.useRef<Gesture>({ mode: "idle", panPointerId: -1, moved: false });
   const pinchRef = React.useRef<Pinch | null>(null);
-  // Last real zoom gesture anchor (canvas-local CSS px). Semantic detail switches
-  // use this to keep the point under the cursor/pinch stable; without it, a
-  // wheel zoom at a node could re-anchor to "nearest to canvas centre".
+  // Last zoom gesture focus (canvas-local CSS px). A wheel/pinch may resolve
+  // to a node centre (resolveZoomAnchor); otherwise it is the raw pointer or
+  // pinch midpoint. Semantic detail switches use the same focus object, so the
+  // camera zoom and the tier re-layout cannot disagree about what is anchored.
   const lastZoomAnchorRef = React.useRef<{
     x: number;
     y: number;
     ts: number;
-    /** Pointer/pinch anchors are the user's literal zoom focus; center anchors
-     * come from buttons/keyboard and may defer to an explicit selection. */
-    source: "pointer" | "pinch" | "center";
+    /** Pointer/pinch anchors are the user's literal zoom focus; node anchors
+     * come from the object-focus resolver; center anchors come from buttons or
+     * keyboard and may defer to an explicit selection. */
+    source: "pointer" | "pinch" | "node" | "center";
   } | null>(null);
   const userMovedRef = React.useRef(false);
   const suppressClickRef = React.useRef(false);
@@ -182,13 +195,19 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
     const midB = toLocalPoint(b.x, b.y);
     const distance = Math.hypot(midA.x - midB.x, midA.y - midB.y);
     const midpoint = { x: (midA.x + midB.x) / 2, y: (midA.y + midB.y) / 2 };
+    const viewport = currentViewport();
+    const resolved = resolveZoomAnchorRef.current?.(midpoint, "pinch", viewport) ?? null;
+    const focusPoint = resolved ?? midpoint;
+    const focusSource = resolved ? "node" : "pointer";
     pinchRef.current = {
       pointerIds: [idA, idB],
-      viewport: currentViewport(),
+      viewport,
       midpoint,
       distance,
+      focusPoint,
+      focusSource,
     };
-    lastZoomAnchorRef.current = { ...midpoint, ts: performance.now(), source: "pinch" };
+    lastZoomAnchorRef.current = { ...focusPoint, ts: performance.now(), source: focusSource };
     gestureRef.current = { mode: "pinch", panPointerId: -1, moved: false };
   }, [currentViewport, toLocalPoint]);
 
@@ -263,8 +282,15 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
         x: e.clientX - metrics.left,
         y: e.clientY - metrics.top,
       };
-      lastZoomAnchorRef.current = { ...pointer, ts: performance.now(), source: "pointer" };
-      applyViewport(zoomGraphAtPoint(currentViewport(), currentViewport().zoom * factor, pointer), true);
+      const viewport = currentViewport();
+      const resolved = resolveZoomAnchorRef.current?.(pointer, "wheel", viewport) ?? null;
+      const anchor = resolved ?? pointer;
+      lastZoomAnchorRef.current = {
+        ...anchor,
+        ts: performance.now(),
+        source: resolved ? "node" : "pointer",
+      };
+      applyViewport(zoomGraphAtPoint(viewport, viewport.zoom * factor, anchor), true);
       return;
     }
     let dx = normalizeWheelDelta(e.deltaX, e.deltaMode, metrics.height);
@@ -342,11 +368,29 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
       gestureRef.current.moved = true;
       setPanning(true);
       captureAllPointers();
-      lastZoomAnchorRef.current = { ...midpoint, ts: performance.now(), source: "pinch" };
-      applyViewport(pinchGraphViewport(
-        { viewport: pinch.viewport, midpoint: pinch.midpoint, distance: pinch.distance },
-        { midpoint, distance },
-      ), true);
+      const zoom = clampGraphZoom(pinch.viewport.zoom * (distance / pinch.distance));
+      const contentPoint = {
+        x: (pinch.focusPoint.x - pinch.viewport.pan.x) / pinch.viewport.zoom,
+        y: (pinch.focusPoint.y - pinch.viewport.pan.y) / pinch.viewport.zoom,
+      };
+      // Keep the focused node centre anchored while allowing the two-finger
+      // midpoint to translate the canvas (so pinch-pan still works).
+      const currentFocus = {
+        x: pinch.focusPoint.x + (midpoint.x - pinch.midpoint.x),
+        y: pinch.focusPoint.y + (midpoint.y - pinch.midpoint.y),
+      };
+      lastZoomAnchorRef.current = {
+        ...currentFocus,
+        ts: performance.now(),
+        source: pinch.focusSource,
+      };
+      applyViewport({
+        zoom,
+        pan: {
+          x: currentFocus.x - contentPoint.x * zoom,
+          y: currentFocus.y - contentPoint.y * zoom,
+        },
+      }, true);
       return;
     }
 

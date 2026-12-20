@@ -6,6 +6,7 @@ import {
   TOPOLOGY_DOT_VISUAL_SIZE,
   shiftTopologyLayout,
   topologyFocusCenterShift,
+  topologyFocusDistances,
   topologyLayoutBounds,
   topologyNodeVisualBox,
 } from "../src/workflowboard/topologyFocusLayout.ts";
@@ -47,4 +48,17 @@ test("fit bounds include shifted nodes and outer gutters", () => {
   assert.ok(b.minX < 10);
   assert.ok(b.minY < 20);
   assert.ok(b.maxX >= 80 + 172);
+});
+
+test("focus-first reflow order follows undirected graph distance", () => {
+  const d = topologyFocusDistances(
+    [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }],
+    [{ from: "a", to: "b" }, { from: "b", to: "c" }, { from: "d", to: "b" }],
+    "a",
+  );
+  assert.equal(d.get("a"), 0);
+  assert.equal(d.get("b"), 1);
+  assert.equal(d.get("c"), 2);
+  assert.equal(d.get("d"), 2);
+  assert.equal(topologyFocusDistances([], [], null).size, 0);
 });
