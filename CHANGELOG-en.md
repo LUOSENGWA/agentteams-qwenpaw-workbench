@@ -1,3 +1,11 @@
+## 0.5.2-beta9.520 (2026-12-20): no card reflow in the narrow rail + card layout anti-degeneration
+
+- Reproduction: in the 304px rail at 187% all 29 nodes had `x=1083` with `y` running to 1263 — an obvious single column. `layoutGraph` computed card wrapping from container width; 304px fits only one 172px card, so every layer collapsed to one node per row.
+- Fix: canvases narrower than 560px no longer enter the card tier; they keep the dense dot map and card details use fullscreen or the node popover. Wide/fullscreen card layouts now force at least two cross-axis slots (two columns/rows for 172×80 cards), so short/tall canvases cannot degrade to a line.
+- Performance: the 304px rail no longer runs the 30-node card reflow or edge morph; fullscreen still uses focus BFS reflow. Node-centred zoom, same focus for target layout, stable header, visible-box routing and 3.6px screen-constant arrows remain.
+- Gates: node 371/371, topology 21/21, default 8/8, service-merge 22/22, project-merge 2/2, a11y 35/35, i18n 4528/3659 missing 0 duplicate 0, tsc/build; 1440 rail at 187% stays `dot`, uniqueX 9/uniqueY 7 (not a line); fullscreen 1277×740 card uniqueX 9/uniqueY 7; 0 pageerror.
+- Not done: an in-rail focus card (currently fullscreen/popover); edges still re-route from DOM per frame; no `workflow_edges`/subproject foreign key.
+
 ## 0.5.2-beta9.519 (2026-12-20): node-focused zoom + focus-first reflow wave
 
 - Zoom gestures now use object focus: when the wheel/pinch midpoint is over a node, the camera zooms about **that node centre**; the focus node is locked for the gesture (so a shrinking dot cannot hand focus to a neighbour); empty-space zoom keeps the raw pointer/midpoint. Zooming at a node edge no longer moves the node centre first and only stops at the tier switch.

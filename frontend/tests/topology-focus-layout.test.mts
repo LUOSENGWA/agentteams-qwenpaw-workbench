@@ -7,6 +7,7 @@ import {
   shiftTopologyLayout,
   topologyFocusCenterShift,
   topologyFocusDistances,
+  topologyMaxCrossForDetail,
   topologyLayoutBounds,
   topologyNodeVisualBox,
 } from "../src/workflowboard/topologyFocusLayout.ts";
@@ -61,4 +62,13 @@ test("focus-first reflow order follows undirected graph distance", () => {
   assert.equal(d.get("c"), 2);
   assert.equal(d.get("d"), 2);
   assert.equal(topologyFocusDistances([], [], null).size, 0);
+});
+
+test("card layout forces at least two cross-axis slots while dots keep container wrap", () => {
+  const vertical = topologyMaxCrossForDetail({ nodeW: 172, nodeH: 80, gapX: 26, gapY: 88 }, "vertical-flow", 304, 420, false);
+  assert.equal(vertical, 370);
+  const horizontal = topologyMaxCrossForDetail({ nodeW: 172, nodeH: 80, gapX: 26, gapY: 88 }, "horizontal-flow", 1277, 220, false);
+  assert.equal(horizontal, 248);
+  const dots = topologyMaxCrossForDetail({ nodeW: 30, nodeH: 30, gapX: 20, gapY: 52 }, "vertical-flow", 304, 420, true);
+  assert.equal(dots, 272);
 });

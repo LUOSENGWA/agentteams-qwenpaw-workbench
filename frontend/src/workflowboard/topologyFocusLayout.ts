@@ -42,6 +42,22 @@ export function topologyMaxCross(
       : undefined;
 }
 
+/** Wrap capacity for a detail tier. Cards must never collapse to a single
+ * line when a container dimension is narrower/shorter than two card slots. */
+export function topologyMaxCrossForDetail(
+  metrics: LayoutMetrics,
+  orientation: TopoOrientation,
+  containerW: number,
+  canvasH: number,
+  compact: boolean,
+): number | undefined {
+  const base = topologyMaxCross(metrics, orientation, containerW, canvasH);
+  if (compact || base === undefined) return base;
+  const crossNode = orientation === "horizontal-flow" ? metrics.nodeH : metrics.nodeW;
+  const crossGap = orientation === "horizontal-flow" ? metrics.gapY : metrics.gapX;
+  return Math.max(base, 2 * crossNode + crossGap);
+}
+
 export interface TopologyShift {
   x: number;
   y: number;

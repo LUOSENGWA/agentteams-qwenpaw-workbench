@@ -23,7 +23,7 @@ import {
   topologyFocusCenterShift,
   topologyFocusDistances,
   topologyLayoutBounds,
-  topologyMaxCross,
+  topologyMaxCrossForDetail,
   topologyMetrics,
   topologyNodeVisualBox,
 } from "./topologyFocusLayout";
@@ -175,7 +175,11 @@ export function TopologyView(props: TopologyViewProps) {
   // 方向由画布比例决定；点阵/卡片由尺寸 + zoom 语义决定，两者解耦。
   const [containerW, setContainerW] = React.useState(0);
   const sizeDense = containerW === 0 || containerW < 560;
-  const compact = zoomMode ? zoomMode === "dot" : sizeDense;
+  // The 304px rail cannot host a 2D card graph: cards are 172px before zoom,
+  // so even two columns overflow. Keep the dense dot map there and reserve the
+  // card tier for wide canvases/fullscreen. This also prevents the vertical
+  // "one card per row" collapse.
+  const compact = sizeDense ? true : zoomMode ? zoomMode === "dot" : false;
   const prevCompactRef = React.useRef(compact);
   const orientation: TopoOrientation = isWideTopology(containerW, canvasH, 560)
     ? "horizontal-flow"
@@ -226,7 +230,13 @@ export function TopologyView(props: TopologyViewProps) {
     : orientation === "vertical-flow"
       ? "width"
       : "height";
-  const maxCross = topologyMaxCross(metrics, orientation, containerW, canvasH);
+  const maxCross = topologyMaxCrossForDetail(
+    metrics,
+    orientation,
+    containerW,
+    canvasH,
+    compact,
+  );
   const rawLayout = React.useMemo(
     () => layoutGraph(graph, metrics, orientation, maxCross),
     [graph, compact, orientation, maxCross],
@@ -334,6 +344,14 @@ export function TopologyView(props: TopologyViewProps) {
     setFocusNodeId(null);
   }, [effLevel, project?.runId]);
   React.useEffect(() => {
+    if (!sizeDense) return;
+    // Entering the narrow rail must not retain a prior wide-card translation
+    // or focus wave.
+    setLayoutShift({ x: 0, y: 0 });
+    setFocusNodeId(null);
+    setMorphing(false);
+  }, [sizeDense]);
+  React.useEffect(() => {
     if (!morphing) return;
     const id = window.setTimeout(() => setMorphing(false), 760);
     return () => window.clearTimeout(id);
@@ -348,7 +366,9 @@ export function TopologyView(props: TopologyViewProps) {
   // focus stays pointer-anchored until the switch, then uses the nearest node
   // centre as the reflow origin.
   React.useEffect(() => {
-    if (containerW <= 0) return;
+    // Narrow canvases intentionally stop at the dot map; card details live in
+    // the full-screen view or the node popover.
+    if (containerW <= 0 || sizeDense) return;
     const next = nextTopologyDetailMode(
       compact ? "dot" : "card",
       viewport.zoom,
@@ -365,7 +385,13 @@ export function TopologyView(props: TopologyViewProps) {
       targetGraph,
       targetMetrics,
       orientation,
-      topologyMaxCross(targetMetrics, orientation, containerW, canvasH),
+      topologyMaxCrossForDetail(
+        targetMetrics,
+        orientation,
+        containerW,
+        canvasH,
+        targetCompact,
+      ),
     );
     if (!targetLayout.nodes.length) return;
 
