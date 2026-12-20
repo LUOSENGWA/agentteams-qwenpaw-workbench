@@ -16,6 +16,7 @@ import {
   shouldContinueGroup,
   messageFamily,
   splitTurn,
+  isThinkingNotice,
   TURN_MAX_GAP_MS,
   CONTINUATION_MAX_INTERVAL_MS,
   type ChatMessage,
@@ -205,6 +206,57 @@ describe("splitTurn 三段拆分", () => {
     const split = splitTurn(t);
     expect(split.thoughts.map((m) => m.id)).toEqual(["h0"]);
     expect(split.answers.map((m) => m.id)).toEqual(["h1"]);
+  });
+});
+
+// ── ③b progress-only 状态帧与短 reasoning notice ─────────────────
+describe("progress-only 状态帧 / 短 worker notice", () => {
+  it("execution progress-only 帧不进入 answers，最终失败说明仍在", () => {
+    const frames: ChatMessage[] = [
+      { ...cm("p1", WORKER, T0, "running", "m.notice"), progressOnly: true },
+      { ...cm("p2", WORKER, T0 + 1000, "failed", "m.notice"), progressOnly: true },
+      cm("p3", WORKER, T0 + 2000, "处理失败：这条消息多次尝试后仍未完成。"),
+    ];
+    const split = splitTurn(turnOf(frames), { workerMxids: WORKERS });
+    expect(split.answers.map((m) => m.id)).toEqual(["p3"]);
+    expect(split.thoughts).toEqual([]);
+  });
+
+  it("无工具的短 worker notice 仍是普通消息", () => {
+    const messages = [
+      cm("s1", WORKER, T0, "Let's try running the probe.", "m.notice"),
+      cm("s2", WORKER, T0 + 1000, "Done."),
+    ];
+    const split = splitTurn(turnOf(messages), { workerMxids: WORKERS });
+    expect(split.thoughts).toEqual([]);
+    expect(split.answers.map((m) => m.id)).toEqual(["s1", "s2"]);
+    expect(isThinkingNotice(messages[0], false, WORKERS, true)).toBe(true);
+  });
+
+  it("turn 已有工具时短 worker notice 折入过程条", () => {
+    const turn = turnOf([
+      cm("t1", WORKER, T0, "Let's try running the probe.", "m.notice"),
+      toolFrame("t2", T0 + 1000),
+      cm("t3", WORKER, T0 + 2000, "Final."),
+    ]);
+    const split = splitTurn(turn, { workerMxids: WORKERS });
+    expect(split.thoughts.map((m) => m.id)).toEqual(["t1"]);
+    expect(split.answers.map((m) => m.id)).toEqual(["t3"]);
+  });
+
+  it("worker placeholder 不被短 notice 规则误判为思考", () => {
+    const t = turnOf([
+      cm("v1", WORKER, T0, "处理中...", "m.notice"),
+      cm("v2", WORKER, T0 + 1000, "Thinking:\n\n看看", "m.notice"),
+    ]);
+    const split = splitTurn(t, { workerMxids: WORKERS });
+    expect(split.thoughts.map((m) => m.id)).toEqual(["v2"]);
+    expect(split.answers.map((m) => m.id)).toEqual(["v1"]);
+  });
+
+  it("progress-only 帧不会被误判为思考", () => {
+    const m = { ...cm("u1", WORKER, T0, "running", "m.notice"), progressOnly: true };
+    expect(isThinkingNotice(m, false, WORKERS, true)).toBe(false);
   });
 });
 

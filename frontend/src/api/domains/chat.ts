@@ -99,6 +99,9 @@ export interface RoomMessage {
   /** AgentTeams 执行控制信号（content['com.agentteams.execution']，
  * AT 1.3.0 / Dashboard #286 #326）：聊天页据此显示停止/steer 控制。 */
   execution?: AgentExecutionSignal;
+  /** content['org.agentteams.progress_only'] 或有 execution 的纯状态帧：
+ * 供控制/状态消费，不进入聊天正文。 */
+  progressOnly?: boolean;
   /** Matrix 工具审批请求/终态回执（content['org.agentteams.approval']）。 */
   runtimeApproval?: RuntimeApproval;
   /** 助理提醒（content['org.agentteams.assistant_reminder']）：正文选项作为回复。 */
@@ -962,6 +965,15 @@ export async function fetchRoomMessages(
       // 结构化运行时块（org.agentteams.run）——无块/畸形 → undefined（回退 body）。
       const runBlocks = redacted ? undefined : parseRunBlocks(content);
       const execution = redacted ? undefined : parseAgentExecution(content);
+      const rawBody = String(content.body || "");
+      const rawMsgtype = String(content.msgtype || "m.text");
+      const isExecutionStatusFrame =
+        !!execution &&
+        rawMsgtype === "m.notice" &&
+        /^(running|failed|completed|stopped|stopping|unavailable)$/i.test(rawBody.trim());
+      const progressOnly = !redacted && (
+        content["org.agentteams.progress_only"] === true || isExecutionStatusFrame
+      );
       const runtimeApproval = redacted
         ? undefined
         : parseRuntimeApproval(content[RUNTIME_APPROVAL_KEY]);
@@ -1013,6 +1025,7 @@ export async function fetchRoomMessages(
           : {}),
         ...(runBlocks ? { runBlocks } : {}),
         ...(execution ? { execution } : {}),
+        ...(progressOnly ? { progressOnly: true } : {}),
         ...(runtimeApproval ? { runtimeApproval } : {}),
         ...(assistantReminder ? { assistantReminder } : {}),
         ...(answerContent ? { answerContent } : {}),

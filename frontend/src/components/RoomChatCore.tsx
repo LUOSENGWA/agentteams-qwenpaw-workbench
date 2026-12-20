@@ -1123,12 +1123,14 @@ export function useRoomChatCore(props: RoomChatProps) {
     const last = messages[messages.length - 1];
     const appended = newMessagesAfterTail(messages, prevTailId);
     if (appended.length > 0) {
-      // A poll/batch can append several messages. Count each non-self message
-      // (and keep following if any message, including our own, arrived).
+      // A poll/batch can append several messages. Count each visible non-self
+      // message; execution progress-only frames are data plane (controls), not
+      // chat content, so they must not inflate the unread badge.
       for (const m of appended) {
+        if (m.progressOnly) continue;
         stick.onNewMessages(!!user_id && m.sender === user_id);
       }
-    } else {
+    } else if (!last?.progressOnly) {
       // Old tail disappeared (server replaced the loaded window): stay
       // conservative and process the tail once.
       stick.onNewMessages(!!user_id && !!last && last.sender === user_id);

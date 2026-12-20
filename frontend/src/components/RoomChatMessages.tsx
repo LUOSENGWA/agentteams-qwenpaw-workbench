@@ -412,11 +412,14 @@ minHeight: 0 是 flex 高度链必配项（教训 #615：
                   replies.length === 0;
                 // 思考 notice：同上不独立成行；有回复的 notice 保留行——
                 // 回复入口不能随正文一起消失。
+                const absorbedProgress =
+                  msg.progressOnly === true && replies.length === 0;
                 const absorbedThinking =
                   !hasRunBlocks &&
                   !absorbedTool &&
+                  !absorbedProgress &&
                   replies.length === 0 &&
-                  isThinkingNotice(msg, mine, workerMxids);
+                  isThinkingNotice(msg, mine, workerMxids, hasProcess);
                 // worker「处理中...」根占位（§4.3）：内联回复即本次运行
                 // 正文，占位根只留 DOM 锚点、不单独渲染（本行的「N 条
                 // 回复 + ThreadIcon」摘要是行内独立块，不受吸收影响）。
@@ -425,6 +428,7 @@ minHeight: 0 是 flex 高度链必配项（教训 #615：
                 const absorbed =
                   absorbedTool ||
                   absorbedThinking ||
+                  absorbedProgress ||
                   absorbedBlocks ||
                   absorbedPlaceholder;
                 return {
@@ -436,6 +440,7 @@ minHeight: 0 是 flex 高度链必配项（教训 #615：
                   absorbedBlocks,
                   absorbedTool,
                   absorbedThinking,
+                  absorbedProgress,
                   absorbedPlaceholder,
                   absorbed,
                 };
@@ -526,6 +531,7 @@ minHeight: 0 是 flex 高度链必配项（教训 #615：
                     absorbedBlocks,
                     absorbedTool,
                     absorbedThinking,
+                    absorbedProgress,
                     absorbedPlaceholder,
                   } = row;
                   const prev = idx > 0 ? v.tops[idx - 1] : null;
@@ -569,6 +575,7 @@ minHeight: 0 是 flex 高度链必配项（教训 #615：
                       unreadLine={unreadLine}
                       absorbedTool={absorbedTool}
                       absorbedThinking={absorbedThinking}
+                      absorbedProgress={absorbedProgress}
                       absorbedBlocks={absorbedBlocks}
                       absorbedPlaceholder={absorbedPlaceholder}
                       mine={mine}

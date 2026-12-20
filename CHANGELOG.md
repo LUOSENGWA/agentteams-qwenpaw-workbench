@@ -1,3 +1,11 @@
+## 0.5.2-beta9.517（2026-12-20）：消息渲染去噪声（progress-only / 短 reasoning）+ 打开置底验收
+
+- Matrix 执行状态帧不再渲染成消息：识别 `org.agentteams.progress_only=true`（以及带 `com.agentteams.execution` 的 running/failed/completed/stopped… `m.notice` 帧），在正文渲染与未读计数中吸收；任务房的 8 条裸 `running`/`failed` 行消失，只保留有语义的失败说明/最终消息。
+- worker 短 `m.notice` 推理帧（<200 字符）：当同 turn 已有工具调用/长思考时并入过程条，不再以 italic 独立行刷屏；纯文本 turn 的短 notice 仍保留。
+- 新增 `ChatMessage.progressOnly` 归一化字段与 `splitTurn` 过滤；新增 chat-render2 vitest 4 条（progress-only 不入 answers、短 notice 在有/无工具 turn 的差异、progress-only 不误判思考），chat-render2 28/28、node 365/365。
+- 打开自动置底多入口验收：项目群、任务房（切房）、Inbox、刷新恢复持久化房间均 gap=0；真实 wheel 上翻后仍可停止跟随并回到最新。
+- 未做：纯 `m.text` 中间叙述仍按真实消息显示（未伪装成 thinking）；执行状态未额外做成 turn 状态标签。
+
 ## 0.5.2-beta9.516（2026-12-20）：群聊消息/置底 + 点→卡边跟随 + 拓扑复用 + 启动向导
 
 - 群聊消息：群房间每条消息显示紧凑头像（1:1 保持 Element 式合并）；头像复用 28px gutter，不增加行高；sender 稳定配色；消息/卡片最大宽 `min(82%,760px)` 防 1920 过长行。

@@ -50,6 +50,8 @@ export interface RoomChatMessageRowProps {
   absorbedTool: boolean;
   /** 思考过程 notice（isThinkingNotice）：正文已并入过程折叠条，行只留锚点。 */
   absorbedThinking?: boolean;
+  /** execution progress-only 状态帧：数据面保留，聊天正文不渲染。 */
+  absorbedProgress?: boolean;
   /** 结构化运行时块（无 text 块）：内容已由过程条/卡片承载，行只留锚点。 */
   absorbedBlocks?: boolean;
   /** worker「处理中...」根占位（§4.3）：正文已由内联回复承载，行只留锚点。 */
@@ -113,6 +115,7 @@ function RoomChatMessageRow(props: RoomChatMessageRowProps) {
     unreadLine,
     absorbedTool,
     absorbedThinking,
+    absorbedProgress,
     absorbedBlocks,
     absorbedPlaceholder,
     mine,
@@ -189,7 +192,7 @@ function RoomChatMessageRow(props: RoomChatMessageRowProps) {
       {/* 日期分隔 Element 同款居中胶囊
 （旧 antd.Divider 通栏线太散，与扁平消息行不搭）。 */}
       {sep ? <ChatDatePill ts={msg.origin_server_ts} t={t} tr={tr} /> : null}
-      {absorbedTool || absorbedThinking || absorbedBlocks || absorbedPlaceholder ? (
+      {absorbedTool || absorbedThinking || absorbedProgress || absorbedBlocks || absorbedPlaceholder ? (
         // 吸收行：DOM 锚点（搜索/深跳定位目标）保留，正文不渲染。
         // 占位根（absorbedPlaceholder）的线程摘要「N 条回复 + ThreadIcon」
         // 在下方独立块，不受吸收影响（§4.2 线程面板入口保留）。

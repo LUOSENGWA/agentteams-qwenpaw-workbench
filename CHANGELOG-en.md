@@ -1,3 +1,11 @@
+## 0.5.2-beta9.517 (2026-12-20): message-render noise cleanup (progress-only / short reasoning) + open-at-bottom verification
+
+- Matrix execution status frames are no longer rendered as messages: `org.agentteams.progress_only=true` and running/failed/completed/stopped `m.notice` frames carrying `com.agentteams.execution` are absorbed from the body render and unread count; the task room's 8 bare running/failed rows disappear, leaving the meaningful failure/final text.
+- Short worker `m.notice` reasoning frames (<200 chars) fold into the process turn once that turn already has tools/long thinking; text-only turns keep short notices visible.
+- Added `ChatMessage.progressOnly` normalization and `splitTurn` filtering; added 4 chat-render2 vitest cases (progress-only never answers; short notice with/without tools; progress-only not thinking). chat-render2 28/28, node 365/365.
+- Open-at-bottom verification across project group, task room (switch), Inbox, and persisted-room reload: gap=0 for all; real wheel-up still stops following and can return to latest.
+- Not done: plain `m.text` interim narration still renders as actual messages; execution status is not additionally shown as a turn status chip.
+
 ## 0.5.2-beta9.516 (2026-12-20): group messages/bottom + edge-follow morph + topology reuse + launch wizard
 
 - Group messages: every message in a group room keeps a compact avatar (1:1 rooms keep Element-style grouping); 28px gutter so row height does not grow; stable sender colours; message width cap `min(82%,760px)` for 1920-wide chats.
