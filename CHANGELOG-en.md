@@ -1,3 +1,9 @@
+## 0.5.2-beta9.436 (2026-12-20): Home and Skill Center a11y
+
+- Home team/task/worker/artifact cards and room rows now expose button semantics, focusability, and Enter/Space activation; TeamOverviewCards room cards match.
+- Added a readable label to the Skill Center team selector; HomePage, TeamOverviewCards, and SkillCenter are now covered by the static a11y gate.
+- No business logic or backend changes.
+
 ## 0.5.2-beta9.435 (2026-12-20): Home quick-card accessibility
 
 - Home quick cards now use button semantics: `role=button`, keyboard focus, and Enter/Space activation; mouse behavior unchanged.

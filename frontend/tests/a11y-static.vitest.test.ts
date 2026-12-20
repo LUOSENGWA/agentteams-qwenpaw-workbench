@@ -38,6 +38,8 @@ const PAGES = {
   "Worker 详情": ["src/manage/WorkerDetailPane.tsx"],
   "设置页": ["src/components/SettingsTabView.tsx", "src/components/SettingsTabShared.tsx"],
   "首页快捷卡": ["src/components/HomePageQuick.tsx"],
+  "首页卡片": ["src/components/HomePage.tsx", "src/components/TeamOverviewCards.tsx"],
+  "技能中心": ["src/components/SkillCenter.tsx"],
 } as const;
 
 describe("a11y 静态扫描器（纯函数）", () => {

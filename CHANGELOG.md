@@ -1,3 +1,9 @@
+## 0.5.2-beta9.436（2026-12-20）：首页/技能中心 a11y 补齐
+
+- 首页团队/任务进展/Worker/产物卡片与房间行补 `role=button`、可聚焦、Enter/Space；TeamOverviewCards 房间卡同样处理。
+- SkillCenter 团队选择器补可读 label；HomePage/TeamOverviewCards/SkillCenter 加入 a11y 静态门禁。
+- 不改业务逻辑/后端。
+
 ## 0.5.2-beta9.435（2026-12-20）：首页快捷卡可访问性
 
 - 首页快捷卡从仅 `div onClick` 改为 button 语义：`role=button`、可聚焦、Enter/Space 触发；鼠标行为不变。

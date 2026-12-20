@@ -713,6 +713,7 @@ export default function SkillCenter({
           <span style={{ fontSize: 12, color: t.textSecondary }}>{tr("团队")}</span>
           <antd.Select
             size="small"
+            aria-label={tr("选择团队")}
             style={{ minWidth: 200 }}
             value={l2Team || undefined}
             placeholder={tr("选择团队")}
@@ -837,4 +838,3 @@ export default function SkillCenter({
     </div>
   );
 }
-

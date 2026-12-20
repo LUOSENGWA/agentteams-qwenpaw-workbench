@@ -60,6 +60,14 @@ const host = window.QwenPaw.host;
 const React = host.React;
 const antd = host.antd;
 
+const activateOnKey = (e: ReactNS.KeyboardEvent<HTMLElement>) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.click();
+  }
+};
+
 interface HomePageProps {
   rooms: TeamRoom[];
   config: WorkbenchConfig | null;
@@ -615,8 +623,11 @@ function HomePage(props: HomePageProps) {
         <antd.Col xs={24} sm={8}>
           <antd.Card style={cardStyle} styles={{ body: cardBody }}>
             <div
+              role="button"
+              tabIndex={0}
               style={{ cursor: "pointer" }}
               onClick={() => onGotoTab("chat")}
+              onKeyDown={activateOnKey}
             >
               <div style={{ fontSize: 13, fontWeight: 700, color: t.text }}>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><UsersIcon size={14} /> {tr("团队")}</span>
@@ -642,6 +653,8 @@ function HomePage(props: HomePageProps) {
               {roomsByUnread.slice(0, 2).map((r) => (
                 <div
                   key={r.room_id}
+                  role="button"
+                  tabIndex={0}
                   style={{
                     fontSize: 11,
                     color: t.text,
@@ -658,6 +671,7 @@ function HomePage(props: HomePageProps) {
                     e.stopPropagation();
                     onOpenRoom(r.room_id);
                   }}
+                  onKeyDown={activateOnKey}
                 >
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>
                     {r.name}
@@ -679,6 +693,8 @@ function HomePage(props: HomePageProps) {
         <antd.Col xs={24} sm={8}>
           <antd.Card style={cardStyle} styles={{ body: cardBody }}>
             <div
+              role="button"
+              tabIndex={0}
               style={{ cursor: "pointer" }}
               onClick={() => {
                 // P11：首页「任务进展」卡 = 工作流总图入口（与快捷操作同一
@@ -687,6 +703,7 @@ function HomePage(props: HomePageProps) {
                 if (onWorkflowOverview) onWorkflowOverview();
                 else onGotoTab("workflow");
               }}
+              onKeyDown={activateOnKey}
             >
               <div style={{ fontSize: 13, fontWeight: 700, color: t.text }}>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><TodoIcon size={14} /> {tr("任务进展")}</span>
@@ -727,8 +744,11 @@ function HomePage(props: HomePageProps) {
         <antd.Col xs={24} sm={8}>
           <antd.Card style={cardStyle} styles={{ body: cardBody }}>
             <div
+              role="button"
+              tabIndex={0}
               style={{ cursor: "pointer" }}
               onClick={() => onGotoTab("team")}
+              onKeyDown={activateOnKey}
             >
               <div style={{ fontSize: 13, fontWeight: 700, color: t.text }}>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BotIcon size={14} /> {tr("Worker")}</span>
@@ -788,6 +808,8 @@ function HomePage(props: HomePageProps) {
                 return (
                   <div
                     key={r.room_id}
+                    role="button"
+                    tabIndex={0}
                     style={{
                       display: "flex",
                       alignItems: "center",
@@ -799,6 +821,7 @@ function HomePage(props: HomePageProps) {
                       cursor: "pointer",
                     }}
                     onClick={() => onOpenRoom(r.room_id)}
+                    onKeyDown={activateOnKey}
                   >
                     <span
                       style={{
@@ -864,8 +887,11 @@ function HomePage(props: HomePageProps) {
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
   <antd.Card style={cardStyle} styles={{ body: cardBody }}>
               <div
+                role="button"
+                tabIndex={0}
                 style={{ cursor: "pointer" }}
                 onClick={() => onGotoTab("artifacts")}
+                onKeyDown={activateOnKey}
               >
                 <div style={{ fontSize: 13, fontWeight: 700, color: t.text }}>
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BoxIcon size={14} /> {tr("产物")}</span>

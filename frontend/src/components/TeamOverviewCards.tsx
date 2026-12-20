@@ -29,6 +29,14 @@ const host = window.QwenPaw.host;
 const React = host.React;
 const antd = host.antd;
 
+const activateOnKey = (e: ReactNS.KeyboardEvent<HTMLElement>) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.click();
+  }
+};
+
 /** 团队群卡片（beta9.7 精简·去头像）：标题行（房间名独立顶行、全宽自动换行、
  * 2 行 clamp + hover 显全名）+ meta 行（时间/收藏/未读徽章，名称正下方小字行）
  * +项目名+N 人 tag+最后消息预览+成员 chips（点成员发 DM）。
@@ -315,7 +323,10 @@ export function DmCard({
     .toUpperCase();
   return (
     <div
+      role="button"
+      tabIndex={0}
       onClick={() => onOpenRoom?.(room.room_id)}
+      onKeyDown={activateOnKey}
       title={room.room_id}
       style={{
         display: "flex",
