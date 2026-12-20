@@ -17,6 +17,7 @@
  */
 import { PulseIcon } from "./icons";
 import type * as ReactNS from "react";
+import { useWbViewport } from "../WbViewportContext";
 
 import { type WorkflowEvent } from "../api";
 import { useThemeColors } from "../theme";
@@ -85,6 +86,7 @@ export default function AgentActivityTrack({
 }) {
   const t = useThemeColors();
   const tr = useT();
+  const { narrow } = useWbViewport();
   const [hitlOpen, setHitlOpen] = React.useState(false);
   if (!project) return null;
   const status = project.status || "";
@@ -113,8 +115,8 @@ export default function AgentActivityTrack({
       }}
       style={{
         display: "grid",
-        gap: 4,
-        padding: "6px 10px",
+        gap: narrow ? 2 : 4,
+        padding: narrow ? "4px 8px" : "6px 10px",
         border: `1px solid ${t.border}`,
         borderRadius: 8,
         background: t.popoverBg,
@@ -125,7 +127,7 @@ export default function AgentActivityTrack({
       {/* 头行：项目名 + 状态 + 任务进度 + 迭代 + HITL */}
       <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
         <PulseIcon size={13} style={{ color: RUN_COLOR[status] || "#999", flexShrink: 0 }} />
-        <span style={{ fontWeight: 600, fontSize: 12, maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <span style={{ fontWeight: 600, fontSize: narrow ? 11.5 : 12, maxWidth: narrow ? 170 : 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {project.title || project.runId}
         </span>
         <antd.Tag color={RUN_COLOR[status] || "default"} style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: "18px" }}>
@@ -166,8 +168,8 @@ export default function AgentActivityTrack({
           </antd.Tag>
         ) : null}
       </div>
-      {/* 任务行：在办 chip（≤5）+ 溢出计数 / 全完成提示 */}
-      {shown.length > 0 ? (
+      {/* 任务行：桌面铺 chip；手机只留头行的 done/total，避免活动轨吃掉输入区。 */}
+      {!narrow && shown.length > 0 ? (
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {shown.map((x) => (
             <span
@@ -208,7 +210,7 @@ export default function AgentActivityTrack({
             </span>
           ) : null}
         </div>
-      ) : tasks.length > 0 ? (
+      ) : !narrow && tasks.length > 0 ? (
         <div style={{ fontSize: 11, color: t.textSecondary }}>
           {tr("全部任务已完成（{n}）", { n: tasks.length })}
         </div>

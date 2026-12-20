@@ -1095,6 +1095,7 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   // ── #1681 / 0.5.2-beta9.290: user-facing Join/Onboarding entry + admin
   //    external-agent section (controller list attempt / join-code revoke) ──
   "接入/纳管": { en: "Join / Onboarding" },
+  "接入": { en: "Join" },
   "此入口绑定的是本机 QwenPaw 助手的 AgentTeams 身份（外部纳管 Agent），不是人类管理员/用户登录；人类 L1/L2 登录在「配置」页单独管理，两套凭证互不混用。": {
     en: "This entry binds the local QwenPaw assistant's AgentTeams identity (an external managed Agent), not the human admin/user login. Human L1/L2 login is managed separately on the Configuration page; the two credential sets never mix.",
   },

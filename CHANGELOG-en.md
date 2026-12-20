@@ -1,3 +1,28 @@
+## 0.5.2-beta9.510 (2026-12-20): mobile project filters + short quickbar label
+
+- Mobile project list folds team/sort/archive/group/new-group into one filter menu; first row keeps title + List/Graph + Filters, removing the horizontally clipped toolbar. Desktop controls unchanged.
+- Quick bar uses the short label "Join" for 接入/纳管 on phones, preventing the two-line English label.
+
+## 0.5.2-beta9.509 (2026-12-20): tighter mobile composer
+
+- Hides the always-on @member chip row on phones (typing @ still opens candidates; sidebar members remain tappable); speech/reference buttons move inline with the input row, removing the empty action row; context ring hidden on mobile.
+- Phone defaults to hiding tool calls (⋯ menu restores); compact header is icon-back + two-line title; activity track keeps only project/status/task counts.
+
+## 0.5.2-beta9.508 (2026-12-20): mobile room header/activity/default-hidden tools
+
+- Mobile compact header: icon-only back + max-two-line room name; activity track keeps only project/status/task counts and hides task chips; tools are hidden by default on phones (⋯ menu restores).
+- Project room rows become single-line on mobile (redundant team subtitle hidden, smaller tag); composer uses the short placeholder.
+- Complements 9.507 mobile project overview/navigation compaction.
+
+## 0.5.2-beta9.507 (2026-12-20): mobile UI space/hierarchy pass
+
+- ≤600 hides the duplicate top five tabs (bottom quick bar is the only primary nav); project rail toggle moves into the Workbench header.
+- Account name hidden on quickbar; attention banner collapses to a single line.
+- Project overview: text buttons become a ⋯ menu; five meta cards become a compact two-column key/value grid; room rows are denser, drop redundant project title and show only team.
+- Room header: icon-only back/project-files/search/new-task; hides tools switch, member strip and runtime tag on mobile; member count remains tappable.
+- Task event cards: remove `0s`; prefer task title over raw summary/taskId; denser padding/font on mobile.
+- Short composer placeholder on mobile; project list filter rows become single horizontally scrollable rows.
+
 ## 0.5.2-beta9.506 (2026-12-20): pure glyph module
 
 - Moves `dotStatusGlyph` from topologyModel to `topologyStatusGlyph.ts` so node tests avoid the i18n import graph; no behavior change.

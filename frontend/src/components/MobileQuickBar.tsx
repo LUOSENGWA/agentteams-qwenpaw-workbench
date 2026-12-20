@@ -92,7 +92,9 @@ export function MobileQuickBar(props: {
             }}
           >
             {Icon ? <Icon size={17} /> : null}
-            <span>{tr(item.label)}</span>
+            <span style={{ whiteSpace: "nowrap" }}>
+              {tr(item.shortLabel || item.label)}
+            </span>
           </button>
         );
       })}

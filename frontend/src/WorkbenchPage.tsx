@@ -1666,6 +1666,40 @@ export default function WorkbenchPage() {
         <div style={{ flex: 1 }} />
         {/* 全局命令面板入口（反向对齐 dashboard R1：顶栏搜索框 + ⌘K）。
     CommandPalette 挂在页面尾部（顶层一次），此处只做打开触发器。 */}
+        {quickBarVisible && tab === "projects" ? (
+          <WbTooltip
+            title={
+              railOpen
+                ? tr("隐藏项目右栏（工作流/产物/历史）")
+                : tr("显示项目右栏（工作流/产物/历史）")
+            }
+          >
+            <button
+              type="button"
+              aria-label={
+                railOpen
+                  ? tr("隐藏项目右栏（工作流/产物/历史）")
+                  : tr("显示项目右栏（工作流/产物/历史）")
+              }
+              onClick={() => setRailOpen(!railOpen)}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: 30,
+                height: 30,
+                border: `1px solid ${railOpen ? PRIMARY : t.border}`,
+                color: railOpen ? PRIMARY : t.textSecondary,
+                background: t.bg,
+                borderRadius: 15,
+                cursor: "pointer",
+                flexShrink: 0,
+              }}
+            >
+              <TopologyIcon size={14} />
+            </button>
+          </WbTooltip>
+        ) : null}
         <WbTooltip title={tr("全局搜索")}>
           <button
             type="button"
@@ -1767,11 +1801,13 @@ export default function WorkbenchPage() {
               >
                 {(matrixProfile.profile?.display_name || selfDisplayName || config.matrix.user_id.split(":")[0].replace(/^@/, "")).slice(0, 1).toUpperCase()}
               </MxcAvatar>
-              <span style={{ fontSize: 12, color: t.textSecondary }}>
-                {matrixProfile.profile?.display_name ||
-                  selfDisplayName ||
-                  config.matrix.user_id.split(":")[0].replace(/^@/, "")}
-              </span>
+              {!quickBarVisible ? (
+                <span style={{ fontSize: 12, color: t.textSecondary }}>
+                  {matrixProfile.profile?.display_name ||
+                    selfDisplayName ||
+                    config.matrix.user_id.split(":")[0].replace(/^@/, "")}
+                </span>
+              ) : null}
             </div>
           </WbTooltip>
         ) : (
@@ -1788,25 +1824,27 @@ export default function WorkbenchPage() {
             alignItems: "center",
             gap: 10,
             flex: "0 0 auto",
-            margin: "10px 14px 0",
-            padding: "8px 14px",
+            margin: quickBarVisible ? "6px 10px 0" : "10px 14px 0",
+            padding: quickBarVisible ? "5px 10px" : "8px 14px",
             borderRadius: 10,
             background:
               "color-mix(in srgb, var(--app-accent, #FF7F16) 10%, transparent)",
             border: "1px solid color-mix(in srgb, var(--app-accent, #FF7F16) 35%, transparent)",
           }}
         >
-          <TargetIcon size={18} />
-          <span style={{ fontSize: 13, color: t.text, fontWeight: 600 }}>
+          <TargetIcon size={quickBarVisible ? 15 : 18} />
+          <span style={{ fontSize: quickBarVisible ? 12.5 : 13, color: t.text, fontWeight: 600 }}>
             {pendingTally.total} {tr("条待你处理")}
-            <span style={{ color: t.textSecondary, fontWeight: 400 }}>
-              {tr("（{i} 待干预 · {a} 待审批 · {c} 待介入 · {r} 个房间 @你）", {
-                i: pendingTally.interventions,
-                a: pendingTally.approvals,
-                c: pendingTally.interrupts,
-                r: pendingTally.mentionRooms,
-              })}
-            </span>
+            {!quickBarVisible ? (
+              <span style={{ color: t.textSecondary, fontWeight: 400 }}>
+                {tr("（{i} 待干预 · {a} 待审批 · {c} 待介入 · {r} 个房间 @你）", {
+                  i: pendingTally.interventions,
+                  a: pendingTally.approvals,
+                  c: pendingTally.interrupts,
+                  r: pendingTally.mentionRooms,
+                })}
+              </span>
+            ) : null}
           </span>
           <div style={{ flex: 1 }} />
           <antd.Button
@@ -1897,7 +1935,7 @@ export default function WorkbenchPage() {
         ref={tabBarRef}
         data-wheel-x="1"
         onScroll={updateTabFade}
-        className={`wb-tabs-fade-${tabFade}`}
+        className={`wb-top-tabs wb-tabs-fade-${tabFade}`}
         style={{
           flex: "0 0 auto",
           display: "flex",

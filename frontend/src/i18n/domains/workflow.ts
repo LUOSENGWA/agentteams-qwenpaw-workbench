@@ -747,6 +747,8 @@ export const workflowDict: Record<string, { en: string }> = {
   "新建分组": { en: "New group" },
   "分组操作": { en: "Group actions" },
   "项目操作": { en: "Project actions" },
+  "筛选": { en: "Filters" },
+  "筛选与排序": { en: "Filter & sort" },
   "拖到这里移出分组": { en: "Drop here to remove from group" },
   "分组": { en: "Group" },
   "分组名称": { en: "Group name" },

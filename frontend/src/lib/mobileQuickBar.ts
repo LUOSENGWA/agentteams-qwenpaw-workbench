@@ -11,15 +11,16 @@ export const QUICK_BAR_MAX_WIDTH = 600;
 export interface QuickBarItem {
   /** WorkbenchPage tab key（导航唯一契约）。 */
   key: string;
-  /** 中文标签（渲染侧 tr()）。 */
+  /** 中文标签（渲染侧 tr()）；短标签用于窄底栏，避免英文两行。 */
   label: string;
+  shortLabel?: string;
 }
 
 export const QUICK_BAR_ITEMS: QuickBarItem[] = [
   { key: "home", label: "首页" },
   { key: "projects", label: "项目" },
   { key: "team", label: "管理" },
-  { key: "join", label: "接入/纳管" },
+  { key: "join", label: "接入/纳管", shortLabel: "接入" },
   { key: "inbox", label: "通知" },
 ];
 

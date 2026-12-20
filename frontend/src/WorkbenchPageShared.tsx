@@ -406,6 +406,9 @@ export const WB_MAIN_CSS = `
  166>136 溢出）→ 允许收缩换行。 */
         .wb-main .ant-card-head-title,
         .wb-main .qwenpaw-card-head-title { min-width: 0; }
+        @media (max-width: 600px) {
+          .wb-main .wb-top-tabs { display: none !important; }
+        }
         @media (max-width: 700px) {
           .wb-main { padding: 8px 10px 12px !important; gap: 8px !important; }
           .wb-main .ant-card-body, .wb-main .qwenpaw-card-body { padding: 10px !important; }

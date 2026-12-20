@@ -9,6 +9,7 @@ import WorkerSessionDot from "./WorkerSessionDot";
 import MemberStrip from "./MemberStrip";
 import { type WorkerSessionState } from "../workerSessionState";
 import {PRIMARY } from "./RoomChatShared";
+import { useWbViewport } from "../WbViewportContext";
 import { resolveAttentionRoom } from "../api";
 import type {RoomChatProps } from "./RoomChat";
 import type {RoomChatCoreState } from "./RoomChatCore";
@@ -18,6 +19,7 @@ const React = host.React;
 const antd = host.antd;
 export function RoomChatHeader(props: { p: RoomChatProps; c: RoomChatCoreState }) {
   const { p, c } = props;
+  const { narrow } = useWbViewport();
   const {
     room,
     onBack,
@@ -48,8 +50,9 @@ export function RoomChatHeader(props: { p: RoomChatProps; c: RoomChatCoreState }
         style={{
           display: "flex",
           alignItems: "center",
-          gap: 8,
-          paddingBottom: 12,
+          columnGap: narrow ? 6 : 8,
+          rowGap: 4,
+          paddingBottom: narrow ? 8 : 12,
           borderBottom: `1px solid ${t.border}`,
           flexWrap: "wrap",
         }}
@@ -62,7 +65,7 @@ export function RoomChatHeader(props: { p: RoomChatProps; c: RoomChatCoreState }
             aria-label={tr("返回")}
             title={tr("返回")}
           >
-            <span aria-hidden>←</span> {tr("返回")}
+            <span aria-hidden>←</span> {!narrow ? tr("返回") : null}
           </antd.Button>
         ) : null}
         {/* 房间名窄宽省略（flex 行内 min-width:0 才允许收缩，
@@ -113,7 +116,7 @@ export function RoomChatHeader(props: { p: RoomChatProps; c: RoomChatCoreState }
             {workerBadge.phase}
           </antd.Tag>
         ) : null}
-        {workerBadge?.runtime ? (
+        {!narrow && workerBadge?.runtime ? (
           <antd.Tag
             style={{ margin: 0 }}
             title={tr("Worker 运行时（Controller CR runtime）")}
@@ -153,7 +156,7 @@ export function RoomChatHeader(props: { p: RoomChatProps; c: RoomChatCoreState }
             onClick={() => onOpenProjectFiles(room)}
             title={tr("项目文件（任务结果/任务书/交付物，产物端点）")}
           >
-            <FolderIcon size={13} style={{ verticalAlign: "-2px" }} /> {tr("项目文件")}
+            <FolderIcon size={13} style={{ verticalAlign: "-2px" }} /> {!narrow ? tr("项目文件") : null}
           </antd.Button>
         ) : null}
         {/* 按钮对齐 QwenPaw 风格——antd Button 继承主题
@@ -164,7 +167,7 @@ export function RoomChatHeader(props: { p: RoomChatProps; c: RoomChatCoreState }
           onClick={() => setSearchOpen(true)}
           title={tr("搜索当前房间历史消息")}
         >
-          {tr("搜索")}
+          {!narrow ? tr("搜索") : null}
         </antd.Button>
         {/* 房间详情入口（Element 同款 (i) 钮）→ 右侧 Drawer（房间 ID/主题/成员角色/设置）。 */}
         <antd.Button
@@ -177,22 +180,26 @@ export function RoomChatHeader(props: { p: RoomChatProps; c: RoomChatCoreState }
         />
         {/* 房间操作（重命名/静音/退出/退出并删除）已收口到
  「房间详情」Drawer 的「房间操作」区块——标题栏不再设 ⋯ 菜单。 */}
-        <antd.Switch
-          size="small"
-          checked={hideTools}
-          onChange={setHideTools}
-          checkedChildren={<span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}><WrenchIcon size={11} /> {tr("隐藏工具")}</span>}
-          unCheckedChildren={<span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}><WrenchIcon size={11} /> {tr("显示工具")}</span>}
-          title={tr("隐藏/显示 Agent 工具调用消息（read_file 等）")}
-        />
+        {!narrow ? (
+          <antd.Switch
+            size="small"
+            checked={hideTools}
+            onChange={setHideTools}
+            checkedChildren={<span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}><WrenchIcon size={11} /> {tr("隐藏工具")}</span>}
+            unCheckedChildren={<span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}><WrenchIcon size={11} /> {tr("显示工具")}</span>}
+            title={tr("隐藏/显示 Agent 工具调用消息（read_file 等）")}
+          />
+        ) : null}
         <div style={{ flex: 1 }} />
  {/* （模仿 dashboard 成员列表）：标题栏右侧成员头像条——
  Worker 角落状态灯 + 多出来 +N 点击展开；窄屏换行到标题栏下面。 */}
-        <MemberStrip
-          room={room}
-          workerSessionByMxid={workerSessionByMxid}
-          onOpenPanel={() => setMemberPanelOpen(true)}
-        />
+        {!narrow ? (
+          <MemberStrip
+            room={room}
+            workerSessionByMxid={workerSessionByMxid}
+            onOpenPanel={() => setMemberPanelOpen(true)}
+          />
+        ) : null}
         {onNewTask && room.member_count <= 2 ? (
           <antd.Button
             size="small"
@@ -211,7 +218,7 @@ export function RoomChatHeader(props: { p: RoomChatProps; c: RoomChatCoreState }
               onNewTask();
             }}
           >
-            <TodoIcon size={13} style={{ verticalAlign: "-2px" }} /> {tr("发起任务")}
+            <TodoIcon size={13} style={{ verticalAlign: "-2px" }} /> {!narrow ? tr("发起任务") : null}
           </antd.Button>
         ) : null}
       </div>

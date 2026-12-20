@@ -233,7 +233,14 @@ export function useRoomChatCore(props: RoomChatProps) {
   // 成员详情卡：选中成员的 MXID，null=关闭。
   const [detailMxid, setDetailMxid] = React.useState<string | null>(null);
   // 工具消息过滤开关（🔧 read_file 之类；默认折叠显示一行，可完全隐藏）。
-  const [hideTools, setHideTools] = React.useState(false);
+  // 手机默认隐藏工具调用，避免 20+ 思考/工具行吞掉消息区；⋯ 菜单可恢复。
+  const [hideTools, setHideTools] = React.useState(() => {
+    try {
+      return window.innerWidth <= 600;
+    } catch {
+      return false;
+    }
+  });
   // 打开的线程：activeThread = 线程面板/抽屉中展示的 root event_id
   // （Element ThreadView 同款：宽屏右侧固定面板，窄屏 antd.Drawer 弹出）。
   // 状态记忆：thread + 面板宽度持久化，重开插件恢复上次展开的话题。
@@ -1567,7 +1574,7 @@ export function useRoomChatCore(props: RoomChatProps) {
           title={tr("返回")}
           style={{ flexShrink: 0 }}
         >
-          <span aria-hidden>←</span> {tr("返回")}
+          <span aria-hidden>←</span>
         </antd.Button>
       ) : null}
       <div style={{ flex: 1, minWidth: 0, overflow: "hidden", display: "flex", alignItems: "center" }}>
@@ -1577,9 +1584,13 @@ export function useRoomChatCore(props: RoomChatProps) {
             margin: 0,
             fontSize: 14,
             lineHeight: 1.2,
-            // 群名自动换行（竖屏不截断——长群名完整显示多行，短群名单行）。
+            // 长房间名最多两行；再多会挤压消息/输入区。
             whiteSpace: "normal",
             wordBreak: "break-word",
+            display: "-webkit-box",
+            WebkitBoxOrient: "vertical",
+            WebkitLineClamp: 2,
+            overflow: "hidden",
           }}
         >
           {room.name}

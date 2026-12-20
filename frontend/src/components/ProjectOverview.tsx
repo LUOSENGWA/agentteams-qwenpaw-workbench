@@ -10,6 +10,7 @@ import type * as ReactNS from "react";
 import { type ProjectRoomsResponse, type TeamRoom, type WorkflowEvent } from "../api";
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
+import { useWbViewport } from "../WbViewportContext";
 import { deriveProjectRooms, sameRoomId } from "../lib/projectRooms";
 import { fmtTime } from "../workflowboard/helpers";
 import { MessageIcon } from "./icons";
@@ -55,6 +56,7 @@ export function ProjectOverview({
 }: ProjectOverviewProps) {
   const t = useThemeColors();
   const tr = useT();
+  const { narrow } = useWbViewport();
   const joinState = useRoomJoin(onJoinRoom);
 
   // 权威房间列表：端点数据 > 快照派生（端点未部署 404 → null → 派生 + 标注）。
@@ -106,6 +108,9 @@ export function ProjectOverview({
     [tr("更新时间"), fmtTime(project.ts) || "—"],
     [tr("协调者"), project.coordinator || "—"],
   ];
+  // Mobile keeps only real values: the five desktop cards become a compact
+  // inline grid, so empty placeholders do not buy an extra row.
+  const metaRows = narrow ? meta.filter(([, value]) => value && value !== "—") : meta;
 
   return (
     <div
@@ -122,8 +127,8 @@ export function ProjectOverview({
         style={{
           display: "flex",
           alignItems: "center",
-          gap: 8,
-          padding: "10px 14px",
+          gap: narrow ? 6 : 8,
+          padding: narrow ? "8px 10px" : "10px 14px",
           borderBottom: `1px solid ${t.border}`,
           flexShrink: 0,
         }}
@@ -132,71 +137,123 @@ export function ProjectOverview({
           type="text"
           size="small"
           icon={<BackIcon />}
+          aria-label={tr("取消选中项目")}
+          title={tr("取消选中项目")}
           onClick={onBack}
         >
-          {tr("取消选中项目")}
+          {!narrow ? tr("取消选中项目") : null}
         </antd.Button>
         <antd.Typography.Title
-          level={4}
-          style={{ margin: 0, flex: 1, minWidth: 0 }}
+          level={narrow ? 5 : 4}
+          style={{ margin: 0, flex: 1, minWidth: 0, fontSize: narrow ? 15 : undefined }}
           ellipsis={{ tooltip: project.title || project.runId }}
         >
           {project.title || project.runId}
         </antd.Typography.Title>
-        <antd.Button type="text" size="small" onClick={onOpenMembers}>
-          {tr("项目成员")}
-        </antd.Button>
-        <antd.Button type="text" size="small" onClick={onOpenHistory}>
-          {tr("项目历史")}
-        </antd.Button>
+        {narrow ? (
+          <antd.Dropdown
+            trigger={["click"]}
+            menu={{
+              items: [
+                {
+                  key: "members",
+                  label: tr("项目成员"),
+                  onClick: onOpenMembers,
+                },
+                {
+                  key: "history",
+                  label: tr("项目历史"),
+                  onClick: onOpenHistory,
+                },
+              ],
+            }}
+          >
+            <antd.Button
+              type="text"
+              size="small"
+              aria-label={tr("项目操作")}
+              title={tr("项目操作")}
+              style={{ padding: "0 6px", fontSize: 18 }}
+            >
+              ⋯
+            </antd.Button>
+          </antd.Dropdown>
+        ) : (
+          <>
+            <antd.Button type="text" size="small" onClick={onOpenMembers}>
+              {tr("项目成员")}
+            </antd.Button>
+            <antd.Button type="text" size="small" onClick={onOpenHistory}>
+              {tr("项目历史")}
+            </antd.Button>
+          </>
+        )}
         <antd.Tag style={{ marginRight: 0 }}>{project.status || "—"}</antd.Tag>
       </div>
 
-      <div style={{ flex: 1, overflowY: "auto", padding: 14 }}>
-        {/* 元信息卡 */}
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))",
-            gap: 10,
-            marginBottom: 14,
-          }}
-        >
-          {meta.map(([k, v]) => (
-            <div
-              key={k}
-              style={{
-                background: t.cardBg,
-                border: `1px solid ${t.border}`,
-                borderRadius: 8,
-                padding: "8px 10px",
-                minWidth: 0,
-              }}
-            >
+      <div style={{ flex: 1, overflowY: "auto", padding: narrow ? 10 : 14 }}>
+        {/* 元信息：桌面卡；手机压缩成两列紧凑键值，不占整屏高。 */}
+        {narrow ? (
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+              columnGap: 10,
+              rowGap: 3,
+              marginBottom: 10,
+              fontSize: 11,
+              lineHeight: "18px",
+            }}
+          >
+            {metaRows.map(([k, v]) => (
+              <div key={k} style={{ display: "flex", gap: 4, minWidth: 0 }}>
+                <span style={{ color: t.textSecondary, flexShrink: 0 }}>{k}</span>
+                <span
+                  title={v}
+                  style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                >
+                  {v}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))",
+              gap: 10,
+              marginBottom: 14,
+            }}
+          >
+            {meta.map(([k, v]) => (
               <div
+                key={k}
                 style={{
-                  fontSize: 11,
-                  color: t.textSecondary,
-                  marginBottom: 2,
+                  background: t.cardBg,
+                  border: `1px solid ${t.border}`,
+                  borderRadius: 8,
+                  padding: "8px 10px",
+                  minWidth: 0,
                 }}
               >
-                {k}
+                <div style={{ fontSize: 11, color: t.textSecondary, marginBottom: 2 }}>{k}</div>
+                <div
+                  style={{
+                    fontSize: 13,
+                    color: t.text,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                  title={v}
+                >
+                  {v}
+                </div>
               </div>
-              <div
-                style={{
-                  fontSize: 13,
-                  color: t.text,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-                title={v}
-              >
-                {v}
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
 
         {/* 房间区（权威数据：端点 > 快照派生） */}
         <div
@@ -207,7 +264,7 @@ export function ProjectOverview({
             marginBottom: 8,
           }}
         >
-          <span style={{ fontWeight: 600, fontSize: 13, color: t.text }}>
+          <span style={{ fontWeight: 600, fontSize: narrow ? 13 : 13, color: t.text }}>
             {tr("项目房间（{n}）").replace("{n}", String(roomList.length))}
           </span>
           {roomsData === null && roomList.length > 0 ? (
@@ -248,12 +305,12 @@ export function ProjectOverview({
                 style={{
                   display: "flex",
                   alignItems: "center",
-                  gap: 8,
-                  padding: "8px 10px",
+                  gap: narrow ? 6 : 8,
+                  padding: narrow ? "6px 8px" : "8px 10px",
                   borderRadius: 8,
                   border: `1px solid ${t.border}`,
                   background: t.cardBg,
-                  marginBottom: 6,
+                  marginBottom: narrow ? 4 : 6,
                   cursor: "pointer",
                   opacity: joined ? 1 : 0.85,
                 }}
@@ -267,7 +324,7 @@ export function ProjectOverview({
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 5, minWidth: 0 }}>
                     <antd.Typography.Text
-                      style={{ fontSize: 13, color: t.text, minWidth: 0 }}
+                      style={{ fontSize: narrow ? 12.5 : 13, color: t.text, minWidth: 0 }}
                       ellipsis={{ tooltip: nameOf(room.room_id) }}
                     >
                       {nameOf(room.room_id)}
@@ -280,7 +337,7 @@ export function ProjectOverview({
                         {tr("DM")}
                       </antd.Tag>
                     ) : null}
-                    {room.kind === "task" && room.title ? (
+                    {!narrow && room.kind === "task" && room.title ? (
                       <antd.Typography.Text
                         type="secondary"
                         style={{ fontSize: 10.5, maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flexShrink: 0 }}
@@ -290,21 +347,23 @@ export function ProjectOverview({
                       </antd.Typography.Text>
                     ) : null}
                   </div>
-                  {/* 归属：项目标题 + 团队 id（用户要求行上可见归属） */}
-                  <div
-                    style={{
-                      fontSize: 10.5,
-                      color: t.textSecondary,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {tr("归属：{project} · {team}", {
-                      project: project.title || project.runId,
-                      team: project.team_id || "—",
-                    })}
-                  </div>
+                  {/* 归属：桌面行上可见；手机项目 meta 已有团队，房间行只保留标题。 */}
+                  {!narrow ? (
+                    <div
+                      style={{
+                        fontSize: 10.5,
+                        color: t.textSecondary,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {tr("归属：{project} · {team}", {
+                        project: project.title || project.runId,
+                        team: project.team_id || "—",
+                      })}
+                    </div>
+                  ) : null}
                   {joinErr ? (
                     <div style={{ fontSize: 10.5, color: "#f5222d", lineHeight: 1.4 }}>
                       {tr("加入失败：{e}", { e: joinErr })}

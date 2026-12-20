@@ -16,6 +16,7 @@
 import type { ProjectTransitionEvent, TaskDetail } from "../api";
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
+import { useWbViewport } from "../WbViewportContext";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -29,6 +30,7 @@ export interface TaskEvent {
   kind: TaskEventKind;
   worker: string;
   taskId: string;
+  title?: string;
   summary?: string;
   durationSec?: number;
   error?: string;
@@ -54,6 +56,7 @@ export function transitionToTaskEvent(
     ts: Number.isNaN(ts) ? 0 : ts,
     worker,
     taskId: ev.task_id,
+    title: detail?.title,
     summary: detail?.summary,
     error: ev.note,
     from: ev.from,
@@ -101,34 +104,46 @@ const KIND_ICON: Record<TaskEventKind, string> = {
 export function TaskEventCard({ ev }: { ev: TaskEvent }) {
   const t = useThemeColors();
   const tr = useT();
+  const { narrow } = useWbViewport();
   const [open, setOpen] = React.useState(false);
+  const title = (ev.title || "").trim().slice(0, narrow ? 34 : 60);
+  const summary = (ev.summary || "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line && !/^#*\s*Original request\b/i.test(line))
+    ?.replace(/^#+\s*/, "")
+    .slice(0, narrow ? 34 : 60);
+  const detailTitle = title || summary || (ev.taskId ? ev.taskId.slice(0, 10) : "");
 
   let label: string;
   if (ev.kind === "spawn") {
-    label = tr("{w} 已派遣", { w: ev.worker }) +
-      (ev.summary ? ` · ${ev.summary.slice(0, 60)}` : ev.taskId ? ` · ${ev.taskId}` : "");
+    label = tr("{w} 已派遣", { w: ev.worker }) + (detailTitle ? ` · ${detailTitle}` : "");
   } else if (ev.kind === "complete") {
     label = tr("{w} 完成", { w: ev.worker }) +
-      (ev.durationSec != null ? ` · ${tr("{x}s", { x: ev.durationSec.toFixed(0) })}` : "");
+      (detailTitle ? ` · ${detailTitle}` : "") +
+      (ev.durationSec != null && ev.durationSec >= 1
+        ? ` · ${tr("{x}s", { x: ev.durationSec.toFixed(0) })}`
+        : "");
   } else if (ev.kind === "fail") {
     label = tr("{w} 失败", { w: ev.worker }) +
-      (ev.error ? ` · ${ev.error.slice(0, 60)}` : "");
+      (ev.error ? ` · ${ev.error.slice(0, narrow ? 34 : 60)}` : "");
   } else {
     label = tr("{w} 超时", { w: ev.worker });
   }
 
   return (
-    <div style={{ display: "flex", justifyContent: "flex-start", padding: "2px 6px" }}>
+    <div style={{ display: "flex", justifyContent: "flex-start", padding: narrow ? "1px 2px" : "2px 6px" }}>
       <div
         onClick={() => setOpen((v) => !v)}
         style={{
           cursor: "pointer",
-          padding: "5px 10px",
+          padding: narrow ? "3px 8px" : "5px 10px",
           borderRadius: 8,
           background: t.cardBg,
           border: `1px solid ${t.border}`,
-          fontSize: 12.5,
-          maxWidth: 560,
+          fontSize: narrow ? 11.5 : 12.5,
+          maxWidth: narrow ? "100%" : 560,
+          boxSizing: "border-box",
           color: t.text,
           userSelect: "none",
         }}

@@ -409,6 +409,7 @@ export const workerDict: Record<string, { en: string }> = {
   "输入消息，@名字 可以点名成员（Enter 发送，Shift+Enter 换行）": {
     en: "Type a message. @name mentions a member (Enter to send, Shift+Enter for newline)",
   },
+  "输入消息，@名字 可提及成员": { en: "Message… @ to mention" },
   "发送回复…（Enter 发送，Shift+Enter 换行，Esc 取消回复）": {
     en: "Send a reply… (Enter to send, Shift+Enter for newline, Esc to cancel)",
   },

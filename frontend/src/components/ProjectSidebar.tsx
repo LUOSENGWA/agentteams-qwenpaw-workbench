@@ -357,7 +357,9 @@ export function ProjectSidebar({
           display: "flex",
           alignItems: "center",
           gap: 4,
-          flexWrap: "wrap",
+          flexWrap: narrow ? "nowrap" : "wrap",
+          overflowX: narrow ? "auto" : "visible",
+          scrollbarWidth: "none",
           padding: "6px 8px 2px",
           flexShrink: 0,
         }}
@@ -381,7 +383,7 @@ export function ProjectSidebar({
           ]}
         />
         <div style={{ flex: 1 }} />
-        {teamOptions.length > 1 ? (
+        {!narrow && teamOptions.length > 1 ? (
           // beta9.43 P8：团队 scope（"" = 全部团队）——≥2 团队才渲染（单团队无选择意义）。
           <antd.Select
             size="small"
@@ -398,7 +400,124 @@ export function ProjectSidebar({
             ]}
           />
         ) : null}
-        {viewForm === "list" ? (
+        {narrow ? (
+          <antd.Dropdown
+            trigger={["click"]}
+            menu={{
+              items: [
+                ...(teamOptions.length > 1
+                  ? [
+                      {
+                        key: "team",
+                        label: tr("团队范围"),
+                        children: [
+                          {
+                            key: "team:",
+                            label: (effTeamId === "" ? "✓ " : "") + tr("全部团队"),
+                            onClick: () => onSelectTeam?.(""),
+                          },
+                          ...teamOptions.map((tid) => ({
+                            key: "team:" + tid,
+                            label: (effTeamId === tid ? "✓ " : "") + tid.slice(0, 20),
+                            onClick: () => onSelectTeam?.(tid),
+                          })),
+                        ],
+                      },
+                    ]
+                  : []),
+                ...(viewForm === "list"
+                  ? [
+                      {
+                        key: "sort",
+                        label: tr("项目排序"),
+                        children: [
+                          {
+                            key: "sort:recent",
+                            label: (sort === "recent" ? "✓ " : "") + tr("时间 ↓"),
+                            onClick: () => writeProjectSort("recent"),
+                          },
+                          {
+                            key: "sort:name",
+                            label: (sort === "name" ? "✓ " : "") + tr("名称 A-Z"),
+                            onClick: () => writeProjectSort("name"),
+                          },
+                          {
+                            key: "sort:custom",
+                            label: (sort === "custom" ? "✓ " : "") + tr("自定义"),
+                            onClick: () => writeProjectSort("custom"),
+                          },
+                        ],
+                      },
+                    ]
+                  : []),
+                {
+                  key: "archive",
+                  label: tr("项目归档状态"),
+                  children: [
+                    {
+                      key: "archive:active",
+                      label: (orgTab === "active" ? "✓ " : "") + tr("活跃"),
+                      onClick: () => setOrgTab("active"),
+                    },
+                    {
+                      key: "archive:archived",
+                      label: (orgTab === "archived" ? "✓ " : "") + tr("已归档"),
+                      onClick: () => setOrgTab("archived"),
+                    },
+                  ],
+                },
+                {
+                  key: "group",
+                  label: tr("项目分组"),
+                  children: [
+                    {
+                      key: "group:all",
+                      label: (orgFilter === "all" ? "✓ " : "") + tr("全部分组"),
+                      onClick: () => setOrgFilter("all"),
+                    },
+                    {
+                      key: "group:" + UNGROUPED_GROUP_ID,
+                      label:
+                        (orgFilter === UNGROUPED_GROUP_ID ? "✓ " : "") +
+                        tr("未分组"),
+                      onClick: () => setOrgFilter(UNGROUPED_GROUP_ID),
+                    },
+                    ...scopeBuckets
+                      .filter((b) => !b.fixed && b.id !== UNGROUPED_GROUP_ID)
+                      .map((b) => ({
+                        key: "group:" + b.id,
+                        label: (orgFilter === b.id ? "✓ " : "") + b.name,
+                        onClick: () => setOrgFilter(b.id),
+                      })),
+                    ...scopeBuckets
+                      .filter((b) => b.fixed)
+                      .map((b) => ({
+                        key: "group:" + b.id,
+                        label:
+                          (orgFilter === b.id ? "✓ " : "") + tr(b.name),
+                        onClick: () => setOrgFilter(b.id),
+                      })),
+                  ],
+                },
+                { type: "divider" },
+                {
+                  key: "new",
+                  label: tr("新建分组"),
+                  onClick: () => setNewGroupName(""),
+                },
+              ],
+            }}
+          >
+            <antd.Button
+              size="small"
+              aria-label={tr("筛选与排序")}
+              title={tr("筛选与排序")}
+            >
+              {tr("筛选")}
+            </antd.Button>
+          </antd.Dropdown>
+        ) : null}
+        {!narrow && viewForm === "list" ? (
           <div data-testid="project-sort-control">
             <antd.Segmented
               size="small"
@@ -416,13 +535,16 @@ export function ProjectSidebar({
       </div>
       <div
         style={{
-          display: "flex",
+          display: narrow && newGroupName === null ? "none" : "flex",
           alignItems: "center",
           gap: 4,
-          flexWrap: "wrap",
+          flexWrap: narrow ? "nowrap" : "wrap",
+          overflowX: narrow ? "auto" : "visible",
+          scrollbarWidth: "none",
           padding: "2px 2px 1px",
         }}
       >
+        {!narrow ? (
         <antd.Segmented
           size="small"
           aria-label={tr("项目归档状态")}
@@ -433,6 +555,8 @@ export function ProjectSidebar({
             { label: tr("已归档"), value: "archived" },
           ]}
         />
+        ) : null}
+        {!narrow ? (
         <antd.Select
           size="small"
           aria-label={tr("项目分组")}
@@ -450,6 +574,7 @@ export function ProjectSidebar({
               .map((b) => ({ value: b.id, label: tr(b.name) })),
           ]}
         />
+        ) : null}
         {newGroupName === null ? null : (
           <antd.Input
             size="small"
@@ -469,16 +594,18 @@ export function ProjectSidebar({
             }}
           />
         )}
-        <antd.Dropdown
-          trigger={["click"]}
-          menu={{
-            items: [
-              { key: "new", label: tr("新建分组"), onClick: () => setNewGroupName("") },
-            ],
-          }}
-        >
-          <antd.Button size="small" title={tr("分组操作")}>⋯</antd.Button>
-        </antd.Dropdown>
+        {!narrow ? (
+          <antd.Dropdown
+            trigger={["click"]}
+            menu={{
+              items: [
+                { key: "new", label: tr("新建分组"), onClick: () => setNewGroupName("") },
+              ],
+            }}
+          >
+            <antd.Button size="small" title={tr("分组操作")}>⋯</antd.Button>
+          </antd.Dropdown>
+        ) : null}
       </div>
       {viewForm === "graph" ? (
         // beta9.43 P12：图形态 = 左栏内 portfolio/group 级缩略 TopologyView
