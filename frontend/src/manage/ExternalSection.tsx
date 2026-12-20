@@ -445,6 +445,7 @@ export default function ExternalSection({
           </span>
           <button
             type="button"
+            aria-label={tr("刷新绑定态")}
             onClick={() => void refreshJoinStatus()}
             style={{ ...btnBase, padding: "4px 8px", marginLeft: "auto" }}
           >
@@ -590,6 +591,7 @@ export default function ExternalSection({
               <div>
                 <div style={labelStyle}>{tr("Agent 名（id，小写字母/数字/-）")}</div>
                 <input
+                  aria-label={tr("Agent 名（id，小写字母/数字/-）")}
                   value={fName}
                   onChange={(e) => setFName(e.target.value)}
                   placeholder="e2e-ui-join"
@@ -601,6 +603,7 @@ export default function ExternalSection({
                 {ownerOptions.length > 0 ? (
                   <select
                     data-external-owner-select="1"
+                    aria-label={tr("归属人（Owner Human）")}
                     value={fOwner}
                     onChange={(e) => setFOwner(e.target.value)}
                     style={inputStyle}
@@ -615,6 +618,7 @@ export default function ExternalSection({
                 ) : (
                   <input
                     data-external-owner-input="1"
+                    aria-label={tr("归属人（Owner Human）")}
                     value={fOwner}
                     onChange={(e) => setFOwner(e.target.value)}
                     placeholder={currentHuman || "admin"}
@@ -628,6 +632,7 @@ export default function ExternalSection({
                   {teamOptions.length > 0 ? (
                     <select
                       data-external-team-select="1"
+                      aria-label={tr("团队")}
                       value={fTeam}
                       onChange={(e) => setFTeam(e.target.value)}
                       style={inputStyle}
@@ -642,6 +647,7 @@ export default function ExternalSection({
                   ) : (
                     <input
                       data-external-team-input="1"
+                      aria-label={tr("团队")}
                       value={fTeam}
                       onChange={(e) => setFTeam(e.target.value)}
                       placeholder={
@@ -657,6 +663,7 @@ export default function ExternalSection({
                   <div style={labelStyle}>{tr("角色")}</div>
                   <select
                     data-external-role-select="1"
+                    aria-label={tr("角色")}
                     value={fRole}
                     onChange={(e) =>
                       setFRole(e.target.value as "" | "worker" | "assistant")
@@ -685,6 +692,7 @@ export default function ExternalSection({
                       <label key={team} style={{ display: "inline-flex", gap: 4 }}>
                         <input
                           type="checkbox"
+                          aria-label={`${tr("委托团队（可选）")}: ${team}`}
                           checked={fDelegatedTeams.includes(team)}
                           onChange={(e) =>
                             setFDelegatedTeams((prev) =>
@@ -703,6 +711,7 @@ export default function ExternalSection({
               <div>
                 <div style={labelStyle}>{tr("显示名（可选）")}</div>
                 <input
+                  aria-label={tr("显示名（可选）")}
                   value={fDisplay}
                   onChange={(e) => setFDisplay(e.target.value)}
                   style={inputStyle}
@@ -767,6 +776,7 @@ export default function ExternalSection({
                   </span>
                   <button
                     type="button"
+                    aria-label={tr("刷新接入码")}
                     onClick={() => void onRefreshCodes()}
                     style={{
                       ...btnBase,

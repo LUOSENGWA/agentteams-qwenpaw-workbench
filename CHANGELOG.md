@@ -1,3 +1,8 @@
+## 0.5.2-beta9.442（2026-12-20）：外部智能体管理 a11y
+
+- ExternalSection 的刷新绑定态/刷新接入码图标按钮补 aria-label；Agent 名、Owner、团队、角色、显示名输入控件补 label。
+- ExternalSection 纳入 a11y 门禁；不改业务逻辑。
+
 ## 0.5.2-beta9.441（2026-12-20）：项目侧栏 a11y
 
 - ProjectSidebar 的视图/团队/排序/归档/分组/搜索控件补 label；助手/分组/项目/子任务行补 button 语义与键盘激活。

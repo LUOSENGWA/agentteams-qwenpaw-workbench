@@ -183,6 +183,8 @@ export const kbDict: Record<string, { en: string }> = {
   "项目分组": { en: "Project group" },
   "分组名称": { en: "Group name" },
   "搜索项目": { en: "Search projects" },
+  "刷新绑定态": { en: "Refresh binding status" },
+  "刷新接入码": { en: "Refresh join codes" },
   "设置失败": { en: "Failed to set" },
   "应用": { en: "Apply" },
   "该 Worker 未读到 approval_level（容器布局差异）": { en: "Could not read approval_level for this worker (container layout difference)" },
