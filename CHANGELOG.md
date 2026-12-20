@@ -1,3 +1,8 @@
+## 0.5.2-beta9.449（2026-12-20）：Worker 频道面板 a11y
+
+- Worker 选择、频道启用、bot_prefix、字段 Switch/Password/Input、新字段名/值补 label。
+- WorkerChannels 纳入 a11y 门禁；不改业务逻辑。
+
 ## 0.5.2-beta9.448（2026-12-20）：Manager 详情面板 a11y
 
 - 配置摘要卡补 button/键盘；CfgField、文档编辑、Skills、MCP/env 行输入补 label。

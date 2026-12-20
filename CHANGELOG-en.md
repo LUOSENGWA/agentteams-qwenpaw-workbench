@@ -1,3 +1,8 @@
+## 0.5.2-beta9.449 (2026-12-20): Worker channels a11y
+
+- Worker selector, channel enable, bot_prefix, field Switch/Password/Input, and new field name/value get labels.
+- WorkerChannels joins the a11y gate; no business logic changes.
+
 ## 0.5.2-beta9.448 (2026-12-20): Manager detail pane a11y
 
 - Config summary cards get button semantics and keyboard activation; CfgField, document editor, Skills, MCP/env row inputs get labels.

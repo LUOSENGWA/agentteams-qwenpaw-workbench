@@ -48,6 +48,7 @@ const PAGES = {
   "新建任务向导": ["src/components/HomePageNewTask.tsx"],
   "环境变量": ["src/components/WorkerEnvPanel.tsx"],
   "Manager 详情": ["src/manage/ManagerDetailPane.tsx"],
+  "Worker 频道": ["src/components/WorkerChannels.tsx"],
 } as const;
 
 describe("a11y 静态扫描器（纯函数）", () => {

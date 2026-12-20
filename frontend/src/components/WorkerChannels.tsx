@@ -584,6 +584,7 @@ export default function WorkerChannels(props: {
         ) : (
           <antd.Select
             size="small"
+            aria-label={tr("选择 Worker")}
             style={{ width: 220 }}
             value={sel || undefined}
             onChange={(v: string) => {
@@ -667,6 +668,7 @@ export default function WorkerChannels(props: {
           <div style={{ display: "grid", gap: 14 }}>
             <antd.Space>
               <antd.Switch
+                aria-label={tr("频道启用")}
                 checked={enabled}
                 onChange={setEnabled}
                 checkedChildren={tr("启用")}
@@ -684,6 +686,7 @@ export default function WorkerChannels(props: {
             </antd.Space>
 
             <antd.Input
+              aria-label={tr("消息前缀 bot_prefix")}
               addonBefore={tr("消息前缀 bot_prefix")}
               value={botPrefix}
               onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) => setBotPrefix(e.target.value)}
@@ -742,6 +745,7 @@ export default function WorkerChannels(props: {
                         {type === "bool" ? (
                           <antd.Switch
                             size="small"
+                            aria-label={String(r.key)}
                             checked={Boolean(r.value)}
                             onChange={(v: boolean) =>
                               setRows((prev) => prev.map((p, i) => (i === idx ? { ...p, value: v } : p)))
@@ -759,6 +763,7 @@ export default function WorkerChannels(props: {
                         ) : secret ? (
                           <antd.Input.Password
                             size="small"
+                            aria-label={String(r.key)}
                             value={r.value == null ? "" : String(r.value)}
                             onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
                               setRows((prev) => prev.map((p, i) => (i === idx ? { ...p, value: e.target.value } : p)))
@@ -767,6 +772,7 @@ export default function WorkerChannels(props: {
                         ) : (
                           <antd.Input
                             size="small"
+                            aria-label={String(r.key)}
                             value={r.value == null ? "" : String(r.value)}
                             placeholder={f?.placeholder}
                             onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) =>
@@ -799,6 +805,7 @@ export default function WorkerChannels(props: {
             <div style={{ display: "flex", gap: 6 }}>
               <antd.Input
                 size="small"
+                aria-label={tr("字段名")}
                 style={{ width: 150 }}
                 value={newKey}
                 onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) => setNewKey(e.target.value)}
@@ -806,6 +813,7 @@ export default function WorkerChannels(props: {
               />
               <antd.Input
                 size="small"
+                aria-label={tr("字段值")}
                 style={{ flex: 1 }}
                 value={newValue}
                 onChange={(e: ReactNS.ChangeEvent<HTMLInputElement>) => setNewValue(e.target.value)}
