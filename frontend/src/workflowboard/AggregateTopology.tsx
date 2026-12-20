@@ -549,7 +549,10 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     visible.forEach((id) => {
       if (!prev.has(id)) added.add(id);
     });
-    setEntering(added);
+    setEntering((current) => {
+      if (added.size === 0 && current.size === 0) return current;
+      return added;
+    });
   }, [visible]);
 
   React.useEffect(() => {

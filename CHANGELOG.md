@@ -1,3 +1,10 @@
+## 0.5.2-beta9.464（2026-12-20）：rooms 取数收敛与拓扑资源优化
+
+- 合并项目页 rooms 取数 effect：只在展开/切换选中项目时取数，不再随 workflow 数组每次刷新重复发请求或替换 rooms 对象。
+- Graph 全屏 Drawer 打开时隐藏内联缩略 TopologyView，避免两份图同时运行布局/ResizeObserver/指针监听；关闭后恢复。
+- AggregateTopology 进入集合仅在新增节点时更新，空增量为 no-op，减少展开时的无谓渲染。
+- service 任务读模型 origin_room_id 增加 Store.Get 54 列真实读路径回归测试；更新过期的 room 归属注释。
+
 ## 0.5.2-beta9.463（2026-12-20）：Graph 缩略图全屏入口
 
 - 项目页左栏 Graph 视图加“全屏”按钮，打开 92vw Drawer 渲染完整 TopologyView；点击项目选择后关闭；240px 缩略图保留，但不再只能看 56 点缩略。

@@ -505,15 +505,17 @@ export function ProjectSidebar({
               {tr("全屏")}
             </antd.Button>
           </div>
-          <TopologyView
-            events={scopedProjects}
-            initialLevel={effTeamId ? "group" : "portfolio"}
-            levels={effTeamId ? ["group"] : ["portfolio", "group"]}
-            scope={effTeamId ? "team" : "all"}
-            t={t}
-            tr={tr}
-            onSelectProject={(rid) => onSelectProject(rid)}
-          />
+          {graphOpen ? null : (
+            <TopologyView
+              events={scopedProjects}
+              initialLevel={effTeamId ? "group" : "portfolio"}
+              levels={effTeamId ? ["group"] : ["portfolio", "group"]}
+              scope={effTeamId ? "team" : "all"}
+              t={t}
+              tr={tr}
+              onSelectProject={(rid) => onSelectProject(rid)}
+            />
+          )}
           {graphOpen ? (
             <antd.Drawer
               open

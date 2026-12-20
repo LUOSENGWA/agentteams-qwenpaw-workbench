@@ -1,9 +1,8 @@
 // beta9.49 任务房归属纯函数单测（用户指令②「房间问题仍未解」Layer A =
 // 房间归属上图面 + F4 数据面复活；根因定案 = ROOM-ROOT-CAUSE-20261127.md）。
 // 运行：cd frontend && node scripts/vitest-gate.mjs tests/beta9.49-room-attribution.vitest.test.ts
-// 覆盖：mergeServiceTaskRows 第三参 taskRooms（权威 /rooms 端点绑定 =
-// 服务域 tasks.origin_room_id 列的唯一透出读路径）：权威优先 / metadata_json
-// 三源 fallback（镜像服务域 resolveTaskOriginRoom 优先级）/ 两者皆缺 =
+// 覆盖：mergeServiceTaskRows 的 room 归属优先级（权威 /rooms 绑定 >
+// 任务行 origin_room_id > metadata_json 三源 fallback）/ 两者皆缺 =
 // 诚实无标注 / room_title 仅权威携带；buildProjectGraph 任务节点
 // roomId/roomTitle 透传；F4 hasRoomAttribution 复活链（room_id 进
 // tasks_detail → scopeProjectWorkflow 任务房作用域触发 = 零改动机制原样复活）。

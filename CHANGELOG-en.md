@@ -1,3 +1,10 @@
+## 0.5.2-beta9.464 (2026-12-20): rooms fetch consolidation and topology resource fixes
+
+- Consolidated the project page rooms effect: fetch only for expanded/selected projects and refresh the selected project once per selection, instead of refetching/replacing rooms objects on every workflow array refresh.
+- Hide the inline TopologyView thumbnail while the Graph full-screen Drawer is open, avoiding duplicate layout/ResizeObserver/pointer listeners; it restores on close.
+- AggregateTopology entering set now updates only when nodes are added; empty deltas are a no-op, reducing renders during expansion.
+- Added a real Store.Get 54-column read-path test for the service task origin_room_id field; updated stale room-attribution comments.
+
 ## 0.5.2-beta9.463 (2026-12-20): full-screen entry for the Graph thumbnail
 
 - The project page sidebar Graph view now has a Full screen button opening a 92vw Drawer with the full TopologyView; selecting a project closes the drawer; the 240px thumbnail remains but is no longer the only view.

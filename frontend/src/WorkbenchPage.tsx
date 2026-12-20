@@ -847,23 +847,29 @@ export default function WorkbenchPage() {
   const [roomsByProject, setRoomsByProject] = React.useState<
     Record<string, ProjectRoomsResponse | null | undefined>
   >({});
+  const prevSelectedProjectRef = React.useRef<string>("");
   React.useEffect(() => {
-    // beta1.5：选中项目（col2 过滤）也触发取数——不再只依赖展开态。
-    const missing = workflowEvents.filter(
-      (ev) =>
-        (expandedProjects[ev.runId] || ev.runId === selectedProjectId) &&
-        !(ev.runId in roomsByProject),
-    );
-    if (missing.length === 0) return;
+    // Fetch authoritative rooms for expanded projects, and refresh the
+    // selected project once when selection changes. The 15s cache/in-flight
+    // dedup lives in fetchProjectRooms; this effect only decides when a
+    // projection is needed, so it must not refetch on every workflow array
+    // identity change.
+    const selectedChanged = prevSelectedProjectRef.current !== selectedProjectId;
+    prevSelectedProjectRef.current = selectedProjectId;
+    const targets = workflowEvents.filter((ev) => {
+      const active = expandedProjects[ev.runId] || ev.runId === selectedProjectId;
+      if (!active) return false;
+      if (!(ev.runId in roomsByProject)) return true;
+      return selectedChanged && ev.runId === selectedProjectId;
+    });
+    if (targets.length === 0) return;
     let cancelled = false;
-    for (const ev of missing) {
+    for (const ev of targets) {
       void (async () => {
         try {
           const data = await fetchProjectRooms(ev.runId, ev.team_id);
           if (!cancelled)
-            setRoomsByProject((prev) =>
-              ev.runId in prev ? prev : { ...prev, [ev.runId]: data },
-            );
+            setRoomsByProject((prev) => ({ ...prev, [ev.runId]: data }));
         } catch {
           if (!cancelled)
             setRoomsByProject((prev) =>
@@ -876,28 +882,6 @@ export default function WorkbenchPage() {
       cancelled = true;
     };
   }, [expandedProjects, workflowEvents, roomsByProject, selectedProjectId]);
-
-  // Refresh the authoritative rooms projection whenever the selected project
-  // changes. The old effect only filled absent ids, so rooms created after a
-  // bind/new-task flow stayed stale until a full reload.
-  React.useEffect(() => {
-    if (!selectedProjectId) return;
-    const ev = workflowEvents.find((e) => e.runId === selectedProjectId);
-    if (!ev) return;
-    let cancelled = false;
-    fetchProjectRooms(ev.runId, ev.team_id)
-      .then((data) => {
-        if (!cancelled) {
-          setRoomsByProject((prev) => ({ ...prev, [ev.runId]: data }));
-        }
-      })
-      .catch(() => {
-        // Keep the previous successful value; retry on the next refresh.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedProjectId, workflowEvents]);
 
   // 换身份（账号切换/登录/导入配置）时清理所有“旧账号视角”的本地视图状态，
   // 再把数据面重置/重取交给数据 hook。只清 rooms/workflow 会残留旧房间、

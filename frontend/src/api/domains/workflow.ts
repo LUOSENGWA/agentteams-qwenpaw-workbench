@@ -707,7 +707,8 @@ export interface TaskRoomBinding {
  * ① meta.room_id（legacy task meta 直接键，16-数据模型 §1.3 形态）
  * ② meta.source_room_id（controller handoff meta document）
  * ③ meta.task_origin.room_id（同文档嵌套形态）。
- * 均缺 = undefined（诚实无标注；权威 origin_room_id 列走 TaskRoomBinding 通道）。 */
+ * 均缺 = undefined（诚实无标注；任务行的 origin_room_id 和权威 TaskRoomBinding
+ * 是优先于本 fallback 的两条读路径）。 */
 function extractTaskRoomFromMeta(meta: Record<string, unknown>): string | undefined {
   const direct = meta.room_id;
   if (typeof direct === "string" && direct.trim()) return direct.trim();
