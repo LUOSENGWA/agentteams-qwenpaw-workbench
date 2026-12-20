@@ -4,12 +4,11 @@
 // - 未选项目 + 团队 scope：团队项目群 AggregateTopology；无 scope 走空态。
 // - 数据用 workflowEvents[runId] 快照 + 权威 /rooms 绑定 + service task 行；
 //   房间作用域先经 scopeProjectWorkflow 裁剪。
-// - 任务组卡展开任务；任务的「任务巡检」→ NodeDetailPanel；双击节点的详情抽屉
-//   由 AggregateTopology 自己管理；其他详情/巡检/元数据动作由本面板持有。
+// - 任务组卡展开任务；任务的「任务巡检」→ 全站共用 TaskInspectionDrawer；
+//   双击节点的轻量概览由 AggregateTopology 自己管理；本面板持有其他动作。
 
 import {
   type WorkflowEvent,
-  type WorkflowNode,
   type ProjectTransitionEvent,
   type ServiceTaskRow,
   type ProjectRoomsResponse,
@@ -20,9 +19,8 @@ import {
 } from "../api";
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
-import { statusMeta, fmtTime } from "../workflowboard/helpers";
+import { shortActor, statusMeta, taskActionLabel, fmtTime } from "../workflowboard/helpers";
 import { AggregateTopology } from "../workflowboard/AggregateTopology";
-import { NodeDetailPanel } from "../workflowboard/NodeDetailPanel";
 import { tasksForEvent } from "../lib/workflowTasks.ts";
 import { TaskInspectionDrawer } from "../workflowboard/panels";
 import MetaEditorModal from "./MetaEditorModal";
@@ -156,7 +154,7 @@ function ProjectTopologyBody(
   // 携带 status/room_id/history/spec/main_task_id）。面板级取数 = 仅选中项目
   // 一次往返；未选项目零额外请求；失败/空 = 静默回退 legacy 投影（诚实，
   // 不造数据）。baseProject = 下游全部消费方（F4 作用域 / 拓扑 /
-  // NodeDetailPanel / TaskInspectionDrawer）的单一数据源。
+  // TaskInspectionDrawer）的单一数据源。
   const [serviceRows, setServiceRows] = React.useState<ServiceTaskRow[] | null>(null);
   const [serviceNonce, setServiceNonce] = React.useState(0);
   const servicePidRef = React.useRef("");
@@ -220,37 +218,10 @@ function ProjectTopologyBody(
   const projectEvents = React.useMemo(() => [scopedProject], [scopedProject]);
   const meta = statusMeta(project.status || "unknown");
 
-  // 点任务节点 = NodeDetailPanel 内联详情（巡检 Drawer 仍由面板按钮触发）。
-  // 节点输入优先取 nodes 快照；没有时按 task_id 合成最小节点。
-  const [detailTaskId, setDetailTaskId] = React.useState<string | null>(null);
-  const detailRef = React.useRef<HTMLDivElement | null>(null);
-  const detailNode = React.useMemo<WorkflowNode | null>(() => {
-    if (!detailTaskId) return null;
-    const real = (scopedProject.nodes || []).find(
-      (n) =>
-        (typeof n.task === "string" && n.task === detailTaskId) ||
-        (typeof n.id === "string" && n.id === detailTaskId),
-    );
-    if (real) return real;
-    return { id: detailTaskId, task: detailTaskId };
-  }, [detailTaskId, scopedProject]);
-
-  React.useEffect(() => {
-    if (!detailTaskId) return;
-    const el = detailRef.current;
-    if (!el || typeof el.scrollIntoView !== "function") return;
-    let reduced = false;
-    try {
-      reduced = Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
-    } catch {
-      reduced = false;
-    }
-    el.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
-  }, [detailTaskId]);
 
   // beta9.40 B-4：项目转换事件流 = 服务侧 F1 `GET /projects/{uid}/events`
   // （B25/B26 双面暴露；controller 面 = /api/v1/projects/{id}/events，上游 #1233）。
-  // NodeDetailPanel 的任务级事件流 = TaskDetail.history（快照字段，task/v1 代际
+  // 任务级历史在 TaskInspectionDrawer 中展示（TaskDetail.history）；
   // 缺省）；本节 = 当前栈转换引擎实际写入的项目级事件流（任务状态变化 = 一条）。
   // 404 = 端点未部署 = 诚实占位；空数组 = 无事件（诚实空态，非错误）。
   const [transState, setTransState] = React.useState<
@@ -281,10 +252,8 @@ function ProjectTopologyBody(
   } | null>(null);
   const [metaSupported, setMetaSupported] = React.useState(true);
 
-  // 切项目 / 切作用域房间 = 节点级选中态全部失效（防跨项目残留：旧 beta9.41
-  // 遗留 = detailTaskId 不随项目切换重置，B 项目面会合成渲染 A 项目的任务面板）。
+  // 切项目 / 切作用域房间 = 任务巡检与 meta 目标全部失效，避免跨项目残留。
   React.useEffect(() => {
-    setDetailTaskId(null);
     setInspectTaskId(null);
     setMetaTarget(null);
   }, [project.runId, scopeRoomId]);
@@ -383,69 +352,61 @@ function ProjectTopologyBody(
           t={t}
           tr={tr}
           onSelectTask={(taskId: string) =>
-            setDetailTaskId((cur) => (cur === taskId ? null : taskId))
+            setInspectTaskId((cur) => (cur === taskId ? null : taskId))
           }
           onOpenRoom={onGotoRoom}
         />
         {/* P4：选中任务节点的内联详情（元信息 + 事件流 + 产物→MFGraph + 动作）。 */}
-        {detailNode ? (
-          <div ref={detailRef}>
-            <NodeDetailPanel
-              node={detailNode}
-              project={scopedProject}
-              onClose={() => setDetailTaskId(null)}
-              onGotoRoom={onGotoRoom}
-              onInspect={(taskId) => setInspectTaskId(taskId)}
-              onOpenMeta={(taskId, title) => setMetaTarget({ id: taskId, title })}
-              onOpenArtifacts={onOpenArtifacts}
-            />
-          </div>
-        ) : null}
+
 
         {/* beta9.40 B-4：项目转换事件流（服务侧 F1 API；当前栈唯一有真实数据的
             事件面——任务状态变化 = 转换引擎写入一条；倒序 = 最新在前）。 */}
         {transState.status !== "pending" && (
-          <div
+          <details
             style={{
               marginTop: 10,
               borderTop: `1px solid ${t.border}`,
               paddingTop: 8,
             }}
           >
-            <div style={{ fontSize: 11, color: t.textSecondary, marginBottom: 6 }}>
+            <summary style={{ fontSize: 11, color: t.textSecondary, cursor: "pointer" }}>
               {transState.status === "ok"
                 ? tr("转换事件（{n}）", { n: transState.events.length })
                 : tr("转换事件读取端点未部署")}
-            </div>
+            </summary>
             {transState.status === "ok" && transState.events.length === 0 && (
-              <div style={{ fontSize: 11, color: t.textSecondary }}>
+              <div style={{ fontSize: 11, color: t.textSecondary, marginTop: 6 }}>
                 {tr("暂无转换事件——任务状态变化写入后自动出现")}
               </div>
             )}
             {transState.status === "ok" &&
-              [...transState.events].reverse().map((ev, i) => (
-                <div
-                  key={`${ev.seq ?? "n"}-${i}`}
-                  style={{ fontSize: 11, lineHeight: "17px" }}
-                >
-                  <span style={{ color: t.textSecondary }}>
-                    {fmtTime(Date.parse(ev.ts) || 0)}
-                  </span>{" "}
-                  <span style={{ fontWeight: 500 }}>{ev.action}</span>{" "}
-                  <span style={{ color: t.textSecondary }}>
-                    {ev.from} → {ev.to}
-                  </span>
-                  {ev.actor ? (
-                    <span style={{ color: t.textSecondary }}> · {ev.actor}</span>
-                  ) : null}
-                  {ev.note ? (
-                    <div style={{ color: t.textSecondary, fontSize: 10.5 }}>
-                      {ev.note}
-                    </div>
-                  ) : null}
-                </div>
-              ))}
-          </div>
+              [...transState.events].reverse().map((ev, i) => {
+                const from = statusMeta(ev.from || "");
+                const to = statusMeta(ev.to || "");
+                return (
+                  <div
+                    key={`${ev.seq ?? "n"}-${i}`}
+                    style={{ fontSize: 11.5, lineHeight: "18px", marginTop: 5 }}
+                  >
+                    <span style={{ color: t.textSecondary }}>
+                      {fmtTime(Date.parse(ev.ts) || 0)}
+                    </span>{" "}
+                    <span style={{ fontWeight: 500 }}>{taskActionLabel(ev.action)}</span>{" "}
+                    <span style={{ color: t.textSecondary }}>
+                      {from.label} → <span style={{ color: to.color }}>{to.label}</span>
+                    </span>
+                    {ev.actor ? (
+                      <span style={{ color: t.textSecondary }}> · {shortActor(ev.actor)}</span>
+                    ) : null}
+                    {ev.note ? (
+                      <div style={{ color: t.textSecondary, fontSize: 11 }}>
+                        {ev.note}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+          </details>
         )}
       </div>
 
@@ -456,6 +417,8 @@ function ProjectTopologyBody(
         onDone={refreshServiceRows}
         metaSupported={metaSupported}
         onOpenMeta={(taskId, title) => setMetaTarget({ id: taskId, title })}
+        onOpenArtifacts={onOpenArtifacts}
+        onOpenRoom={onGotoRoom}
       />
       <MetaEditorModal
         open={!!metaTarget}

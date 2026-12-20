@@ -3,7 +3,7 @@
  *
  * * 数据与后端链路实盘验证完好（controller /tasks/{id}/artifact 200+内容，
  * 插件 catch-all 代理同链 E2E 200），缺口在表面——任务巡检 Drawer 有
- * 查看/下载，但拓扑任务详情行（TopoTaskDetailRow）只有路径文本（原注释
+ * 查看/下载，但任务巡检（TaskInspectionDrawer）的任务说明区使用 Markdown 渲染、产物区用本组件（原注释
  * 「本行无 runId 上下文」= 没把 ev 传下来）。两处行为必须一致 →
  * 抽共享组件：monospace 路径 + 查看（共享 FilePreview 内联预览
  * md/图片/文本/xlsx）+ 下载（downloadViaHost），Drawer 与拓扑行同用。

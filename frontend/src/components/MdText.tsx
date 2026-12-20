@@ -357,6 +357,9 @@ interface MdTextProps {
   /** 富文本正文（org.matrix.custom.html）——渲染源优先取它并归一成
    * 纯文本（dashboard markdown-message 同款），缺省走 text。 */
   formattedBody?: string;
+  /** Nested panels (task inspection / specs): smaller headings and tighter
+   * spacing, while keeping the same parser and block semantics. */
+  compact?: boolean;
 }
 
 /** 零依赖 markdown 渲染：代码块/标题/列表/引用 + 行内格式 + @高亮 + 长文折叠。
@@ -367,6 +370,7 @@ export default React.memo(function MdText({
   maxLength = 800,
   onMentionClick,
   formattedBody,
+  compact = false,
 }: MdTextProps) {
   const tr = useT();
   const [expanded, setExpanded] = React.useState(false);
@@ -389,11 +393,25 @@ export default React.memo(function MdText({
             return <CodeBlock key={bi} code={b.content} lang={b.lang || ""} />;
           case "h": {
             const lvl = b.level || 3;
-            const fontSize = lvl <= 1 ? 17 : lvl <= 2 ? 16 : lvl <= 4 ? 15 : 13.5;
+            const fontSize = compact
+              ? lvl <= 1
+                ? 14.5
+                : lvl <= 2
+                  ? 13.5
+                  : lvl <= 4
+                    ? 12.5
+                    : 12
+              : lvl <= 1
+                ? 17
+                : lvl <= 2
+                  ? 16
+                  : lvl <= 4
+                    ? 15
+                    : 13.5;
             return (
               <div
                 key={bi}
-                style={{ fontWeight: 700, fontSize, margin: "6px 0 2px" }}
+                style={{ fontWeight: 700, fontSize, margin: compact ? "4px 0 2px" : "6px 0 2px" }}
               >
                 <InlineMd text={b.content} onMentionClick={onMentionClick} />
               </div>
@@ -427,7 +445,7 @@ export default React.memo(function MdText({
                   style={{
                     borderCollapse: "collapse",
                     width: "100%",
-                    fontSize: 12.5,
+                    fontSize: compact ? 11.5 : 12.5,
                     lineHeight: 1.5,
                   }}
                 >
@@ -486,7 +504,7 @@ export default React.memo(function MdText({
                   borderLeft: "3px solid rgba(0,0,0,0.2)",
                   paddingLeft: 10,
                   color: "#888",
-                  fontSize: 13,
+                  fontSize: compact ? 12 : 13,
                   margin: "4px 0",
                 }}
               >
@@ -505,7 +523,7 @@ export default React.memo(function MdText({
         <antd.Button
           type="link"
           size="small"
-          style={{ padding: 0, fontSize: 12 }}
+          style={{ padding: 0, fontSize: compact ? 11.5 : 12 }}
           onClick={() => setExpanded((v) => !v)}
         >
           {expanded ? tr("收起") + " ↑" : tr("展开全文（{kb} KB）↓", { kb: Math.round(source.length / 1024) })}

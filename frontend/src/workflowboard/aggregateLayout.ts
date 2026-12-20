@@ -1,26 +1,14 @@
-export type AggKind = "project" | "subproject" | "room" | "workflow";
-
-export type AggNode = {
-  id: string;
-  kind: AggKind;
-  label: string;
-  sub?: string;
-  status: string;
-  parent?: string;
-  children: string[];
-  projectId: string;
-  teamId?: string;
-  taskId?: string;
-  roomId?: string;
-  assignedTo?: string;
-  summary?: string;
-  taskKind?: string;
-};
+import type { AggKind, AggNode } from "./aggregateModel";
+export type { AggKind, AggNode } from "./aggregateModel";
 
 export const COL_W = 224;
 export const ROW_H = 54;
 export const PAD = 20;
-export const CARD_H = 40;
+/** Compact rail padding (CSS px); keeps two 124px cards legible at ~100% in 304px. */
+export const PAD_COMPACT = 8;
+export const CARD_H = 48;
+/** Compact rail cards use two title lines; still fits 8 rows in a 304px rail at ~100%. */
+export const CARD_H_COMPACT = 56;
 export const CARD_W: Record<AggKind, number> = {
   project: 178,
   subproject: 170,
@@ -81,7 +69,7 @@ export function layoutAggTree(
     if (!n.parent && visible.has(n.id)) roots.push(n.id);
   });
   const vertical = orientation === "vertical";
-  const rowStep = vertical ? CARD_H + 36 : ROW_H;
+  const rowStep = vertical ? (cardWidths.workflow < CARD_W.workflow ? CARD_H_COMPACT : CARD_H) + 36 : ROW_H;
   const colStep = vertical ? cardWidths.workflow + 24 : COL_W;
   type TreeLayout = {
     pos: Map<string, Pos>;
@@ -90,6 +78,8 @@ export function layoutAggTree(
     height: number;
   };
   const compactCards = cardWidths.workflow < CARD_W.workflow;
+  const pad = compactCards ? PAD_COMPACT : PAD;
+  const cardH = compactCards ? CARD_H_COMPACT : CARD_H;
   const vGapX = compactCards ? 12 : 24;
   const vGapY = 28;
   const vParentGap = 36;
@@ -106,7 +96,7 @@ export function layoutAggTree(
           pos: new Map([[id, { x: 0, y: 0 }]]),
           edges: [],
           width: cardWidths[n.kind],
-          height: CARD_H,
+          height: cardH,
         };
       }
       type Item = { id: string; x: number; tree: TreeLayout };
@@ -141,7 +131,7 @@ export function layoutAggTree(
         [id, { x: (blockWidth - cardWidths[n.kind]) / 2, y: 0 }],
       ]);
       const edges: { from: string; to: string }[] = [];
-      let y = CARD_H + vParentGap;
+      let y = cardH + vParentGap;
       rows.forEach((row) => {
         const startX = (blockWidth - row.width) / 2;
         row.items.forEach((item) => {
@@ -186,16 +176,16 @@ export function layoutAggTree(
     pos.forEach((p, id) => {
       const n = nodes.get(id)!;
       maxX = Math.max(maxX, p.x + cardWidths[n.kind]);
-      maxY = Math.max(maxY, p.y + CARD_H);
+      maxY = Math.max(maxY, p.y + cardH);
     });
     return { pos, edges, width: Math.max(1, maxX), height: Math.max(1, maxY) };
   };
   if (!roots.length) {
-    return { pos: new Map(), edges: [], width: PAD * 2, height: PAD * 2 };
+    return { pos: new Map(), edges: [], width: pad * 2, height: pad * 2 };
   }
   const pos = new Map<string, Pos>();
   const edges: { from: string; to: string }[] = [];
-  const gap = compactCards ? 12 : 28;
+  const gap = compactCards ? 8 : 28;
   let cursorX = 0;
   let cursorY = 0;
   let rowHeight = 0;
@@ -208,7 +198,7 @@ export function layoutAggTree(
       rowHeight = 0;
     }
     tree.pos.forEach((p, id) => {
-      pos.set(id, { x: PAD + cursorX + p.x, y: PAD + cursorY + p.y });
+      pos.set(id, { x: pad + cursorX + p.x, y: pad + cursorY + p.y });
     });
     tree.edges.forEach((edge) => edges.push(edge));
     cursorX += tree.width + gap;
@@ -218,7 +208,7 @@ export function layoutAggTree(
   return {
     pos,
     edges,
-    width: maxWidth + PAD * 2,
-    height: cursorY + rowHeight + PAD * 2,
+    width: maxWidth + pad * 2,
+    height: cursorY + rowHeight + pad * 2,
   };
 }

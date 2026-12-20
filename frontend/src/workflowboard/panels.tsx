@@ -10,6 +10,7 @@ import {
   type TaskExecutionMeta,
   cancelTask,
   classifyMetaError,
+  getCachedRooms,
   getTaskMeta,
   httpErrorStatus,
   parseTaskMetaExecution,
@@ -17,6 +18,8 @@ import {
   reworkTask,
 } from "../api";
 import ArtifactLines from "../components/ArtifactLines";
+import MdText from "../components/MdText";
+import TruncatedId from "../components/TruncatedId";
 import { RUNTIME_LABELS } from "../components/WorkerManageShared";
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
@@ -26,12 +29,17 @@ import { TaskHandoffRetry } from "../components/TaskHandoffRetry";
 import { TaskReviewSection } from "./TaskReviewSection";
 import { UserIcon } from "../components/icons";
 import {
+  shortActor,
   statusMeta,
+  taskActionLabel,
+  taskKindLabel,
   TERMINAL_NODE_STATUSES,
   nodeLabel,
   workflowStatusToTaskStatus,
 } from "./helpers";
 import { tasksForEvent } from "../lib/workflowTasks.ts";
+import { OUTCOME_LABEL } from "../kanban/types";
+import { nodeArtifactEntries, type MfgraphLocator } from "../lib/nodeWorkflowDetail";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -249,6 +257,14 @@ export function TaskMoveOutModal(props: {
  * 的 agentteams.project.id / agentteams.task.id 属性，不构造 URL）。
  * 补 result_path 查看/下载（此前
  * 类型有字段、UI 不渲染）+ 任务级取消（走共享 TaskCancelModal）。 */
+function fmtHistoryTime(ts: string): string {
+  if (!ts) return "";
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return ts;
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 export function TaskInspectionDrawer(props: {
   ev: WorkflowEvent | null;
   taskId: string | null;
@@ -259,10 +275,13 @@ export function TaskInspectionDrawer(props: {
   metaSupported?: boolean;
   /** #1540 打开任务 meta 编辑（同一共享弹窗；父组件持有目标态）。 */
   onOpenMeta?: (taskId: string, title: string) => void;
+  /** Optional navigation actions shared with the project rail. */
+  onOpenRoom?: (roomId: string) => void;
+  onOpenArtifacts?: (locator: MfgraphLocator) => void;
 }) {
   const t = useThemeColors();
   const tr = useT();
-  const { ev, taskId, metaSupported, onOpenMeta } = props;
+  const { ev, taskId, metaSupported, onOpenMeta, onOpenRoom, onOpenArtifacts } = props;
   // spec/结果产物/交付物的查看/下载/预览 = 共享
   // ArtifactLines（与拓扑任务详情行同一组件——预览态随组件内聚，
   // 本 Drawer 不再自持 preview/downloading）。
@@ -270,13 +289,29 @@ export function TaskInspectionDrawer(props: {
   const [cancelOpen, setCancelOpen] = React.useState(false);
   const [reworkOpen, setReworkOpen] = React.useState(false);
   const open = ev !== null && taskId !== null;
-  const detail =
-    ev && taskId
-      ? tasksForEvent(ev).find((d) => d.task_id === taskId)
-      : undefined;
+  const tasks = ev ? tasksForEvent(ev) : [];
+  const detail = taskId ? tasks.find((d) => d.task_id === taskId) : undefined;
   const node =
     ev && taskId ? (ev.nodes || []).find((n) => n.id === taskId) : undefined;
-  const deps = (node?.dependsOn || []).filter(Boolean);
+  const taskTitleOf = (id: string | undefined): string =>
+    id ? tasks.find((td) => td.task_id === id)?.title || "" : "";
+  const title =
+    detail?.title ||
+    (typeof node?.name === "string" && node.name.trim()) ||
+    (node ? nodeLabel(node) : "") ||
+    taskId ||
+    tr("任务巡检");
+  const deps = Array.from(
+    new Set([
+      ...(detail?.depends_on || []),
+      ...(node?.dependsOn || []),
+    ]),
+  ).filter(Boolean);
+  const depTitles = deps.map((id) => taskTitleOf(String(id))).filter(Boolean);
+  const parentTitle =
+    detail?.main_task_id && detail.main_task_id !== taskId
+      ? taskTitleOf(detail.main_task_id)
+      : "";
   const history = Array.isArray(detail?.history) ? detail.history : [];
   const deliverables = (
     Array.isArray(detail?.deliverables) ? detail.deliverables : []
@@ -287,6 +322,20 @@ export function TaskInspectionDrawer(props: {
     "";
   const status = String(node?.status || detail?.status || "");
   const meta = statusMeta(status);
+  const kindName = taskKindLabel(detail?.task_kind);
+  const specText = typeof detail?.spec === "string" ? detail.spec.trim() : "";
+  const summaryText = typeof detail?.summary === "string" ? detail.summary.trim() : "";
+  // Task rows often carry the spec as summary too; avoid rendering the same
+  // markdown twice. Keep summary only when it adds information.
+  const showSummary =
+    Boolean(summaryText) &&
+    (!specText || (!specText.includes(summaryText) && !summaryText.includes(specText)));
+  const roomName =
+    detail?.room_title ||
+    (detail?.room_id
+      ? getCachedRooms()?.rooms?.find((r) => r.room_id === detail.room_id)?.name || ""
+      : "");
+  const artifactEntries = nodeArtifactEntries(detail);
   const canCancel =
     !!taskId && status !== "" && !TERMINAL_NODE_STATUSES.includes(status);
   // Failed first handoff is only meaningful for a pending main task.
@@ -353,35 +402,44 @@ export function TaskInspectionDrawer(props: {
     <antd.Drawer
       open={open}
       onClose={props.onClose}
-      width={460}
-      title={node ? nodeLabel(node) : taskId || tr("任务巡检")}
+      width="min(460px, 100vw)"
+      title={<span style={{ fontSize: 14.5, fontWeight: 600, lineHeight: 1.4 }}>{title}</span>}
     >
       {!ev || !taskId ? null : (
         <div style={{ display: "grid", gap: 12, fontSize: 12.5 }}>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
             <antd.Tag color={meta.color} style={{ margin: 0 }}>
-              {tr(meta.label)}
+              {meta.label}
             </antd.Tag>
+            {kindName ? <antd.Tag style={{ margin: 0 }}>{kindName}</antd.Tag> : null}
             {assignee ? (
-              // worker 短名（@name，保留 @，非全 MXID）。
               <antd.Tag style={{ margin: 0, maxWidth: "100%", overflow: "hidden" }}>
-                <UserIcon size={11} style={{ verticalAlign: "-1px", marginRight: 2 }} /> {assignee.split(":")[0]}
+                <UserIcon size={11} style={{ verticalAlign: "-1px", marginRight: 2 }} /> {shortActor(assignee)}
               </antd.Tag>
             ) : null}
-            <span style={{ fontFamily: "monospace", fontSize: 11, color: t.textSecondary, overflowWrap: "anywhere" }}>
-              {taskId}
-            </span>
+            {roomName ? (
+              onOpenRoom && detail?.room_id ? (
+                <antd.Button
+                  size="small"
+                  type="link"
+                  style={{ padding: 0, height: "auto", maxWidth: "100%" }}
+                  onClick={() => onOpenRoom(detail.room_id as string)}
+                >
+                  {tr("房间")}: {roomName}
+                </antd.Button>
+              ) : (
+                <span style={{ color: t.textSecondary, fontSize: 12 }}>{tr("房间")}: {roomName}</span>
+              )
+            ) : null}
             {/* #1540：任务 meta 编辑入口 + 取消——同一右对齐操作区。 */}
             {canEditMeta || canCancel || canRework ? (
-              <span style={{ marginLeft: "auto", display: "flex", gap: 4 }}>
+              <span style={{ marginLeft: "auto", display: "flex", gap: 4, flexWrap: "wrap" }}>
                 {canEditMeta ? (
                   <antd.Button
                     size="small"
                     type="text"
                     title={tr("打开任务备注（meta.json）")}
-                    onClick={() =>
-                      onOpenMeta?.(taskId, node ? nodeLabel(node) : taskId)
-                    }
+                    onClick={() => onOpenMeta?.(taskId, title)}
                   >
                     {tr("备注")}
                   </antd.Button>
@@ -408,6 +466,11 @@ export function TaskInspectionDrawer(props: {
               </span>
             ) : null}
           </div>
+          {parentTitle ? (
+            <div style={{ fontSize: 12, color: t.textSecondary }}>
+              {tr("上级任务")}: {parentTitle}
+            </div>
+          ) : null}
           {taskId && pendingMain ? (
             <TaskHandoffRetry
               taskId={taskId}
@@ -421,16 +484,26 @@ export function TaskInspectionDrawer(props: {
             </div>
           ) : (
             <>
-              {detail.summary ? (
+              {showSummary ? (
                 <div>
                   <div style={{ color: t.textSecondary, fontSize: 11, marginBottom: 3 }}>{tr("摘要")}</div>
-                  <div style={{ lineHeight: 1.6 }}>{detail.summary}</div>
+                  <div style={{ lineHeight: 1.6, fontSize: 12.5 }}>
+                    <MdText text={summaryText} compact maxLength={500} />
+                  </div>
+                </div>
+              ) : null}
+              {specText ? (
+                <div>
+                  <div style={{ color: t.textSecondary, fontSize: 11, marginBottom: 3 }}>{tr("任务说明")}</div>
+                  <div style={{ lineHeight: 1.6, fontSize: 12.5, padding: 8, border: `1px solid ${t.border}`, borderRadius: 6, background: t.popoverBg }}>
+                    <MdText text={specText} compact maxLength={900} />
+                  </div>
                 </div>
               ) : null}
               {detail.result_status ? (
                 <div>
                   <div style={{ color: t.textSecondary, fontSize: 11, marginBottom: 3 }}>{tr("验收结果")}</div>
-                  <div>{detail.result_status}</div>
+                  <div>{tr(OUTCOME_LABEL[detail.result_status as keyof typeof OUTCOME_LABEL] || detail.result_status)}</div>
                 </div>
               ) : null}
               <TaskReviewSection
@@ -569,14 +642,33 @@ export function TaskInspectionDrawer(props: {
                   })),
                 ]}
               />
-              {deps.length > 0 ? (
+              {onOpenArtifacts && artifactEntries.some((a) => a.mfgraph) ? (
+                <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                  {artifactEntries
+                    .filter((a) => a.mfgraph)
+                    .map((a) => (
+                      <antd.Button
+                        key={a.path}
+                        size="small"
+                        type="link"
+                        style={{ padding: 0, height: "auto", fontSize: 12 }}
+                        onClick={() => onOpenArtifacts(a.mfgraph as MfgraphLocator)}
+                      >
+                        {tr("在产物中打开")}
+                      </antd.Button>
+                    ))}
+                </div>
+              ) : null}
+              {depTitles.length > 0 ? (
                 <div>
                   <div style={{ color: t.textSecondary, fontSize: 11, marginBottom: 3 }}>{tr("依赖任务")}</div>
-                  {deps.map((d) => (
-                    <antd.Tag key={d} color="geekblue" style={{ fontFamily: "monospace", fontSize: 10.5 }}>
-                      {d}
-                    </antd.Tag>
-                  ))}
+                  <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                    {depTitles.map((label) => (
+                      <antd.Tag key={label} color="geekblue" style={{ margin: 0, whiteSpace: "normal", height: "auto", padding: "0 6px", lineHeight: "20px" }}>
+                        {label}
+                      </antd.Tag>
+                    ))}
+                  </div>
                 </div>
               ) : null}
               {history.length > 0 ? (
@@ -585,47 +677,72 @@ export function TaskInspectionDrawer(props: {
                     {tr("状态转换（{n}，新→旧）", { n: history.length })}
                   </div>
                   <antd.Timeline
-                    items={[...history].reverse().map((h, i) => ({
-                      key: h.seq ?? i,
-                      children: (
-                        <div style={{ fontSize: 11.5, fontFamily: "monospace", paddingBottom: 2 }}>
-                          <b>{h.from || "∅"} → {h.to}</b>
-                          <span style={{ color: t.textSecondary }}>
-                            {" "}{h.action}
-                            {/* actor 短名（@name，非全 MXID） */}
-                            {h.actor ? `（${h.actor.split(":")[0]}）` : ""}
-                          </span>
-                          <div style={{ color: t.textSecondary, fontSize: 10.5, fontFamily: "inherit" }}>
-                            {h.ts}
-                            {h.note ? ` · ${h.note}` : ""}
+                    items={[...history].reverse().map((h, i) => {
+                      const from = h.from ? statusMeta(h.from) : null;
+                      const to = statusMeta(h.to);
+                      return {
+                        key: h.seq ?? i,
+                        color: to.color,
+                        children: (
+                          <div style={{ fontSize: 12, lineHeight: 1.5, paddingBottom: 2 }}>
+                            <div>
+                              {from ? <span style={{ color: t.textSecondary }}>{from.label} → </span> : null}
+                              <span style={{ fontWeight: 600, color: to.color }}>{to.label}</span>
+                              {h.action ? <span style={{ color: t.textSecondary }}> · {taskActionLabel(h.action)}</span> : null}
+                              {h.actor ? <span style={{ color: t.textSecondary }}> · {shortActor(h.actor)}</span> : null}
+                            </div>
+                            <div style={{ color: t.textSecondary, fontSize: 11 }}>
+                              {fmtHistoryTime(h.ts)}
+                              {h.note ? ` · ${h.note}` : ""}
+                            </div>
                           </div>
-                        </div>
-                      ),
-                    }))}
+                        ),
+                      };
+                    })}
                   />
                 </div>
               ) : null}
             </>
           )}
           <TaskFileTraceSections taskId={taskId} />
-          <div>
-            <div style={{ color: t.textSecondary, fontSize: 11, marginBottom: 3 }}>{tr("tracing 过滤提示")}</div>
-            <antd.Typography.Text
-              copyable={{ text: `agentteams.project.id=${ev.runId} · agentteams.task.id=${taskId}` }}
-              style={{ fontFamily: "monospace", fontSize: 11 }}
-            >
-              agentteams.project.id={ev.runId} · agentteams.task.id={taskId}
-            </antd.Typography.Text>
-            <div style={{ color: t.textSecondary, fontSize: 10.5, marginTop: 2 }}>
-              {tr("值用于匹配 worker entry span 属性（tracing 后端为部署特定，不构造 URL）")}
+          <details style={{ fontSize: 12 }}>
+            <summary style={{ cursor: "pointer", color: t.textSecondary, fontSize: 11 }}>
+              {tr("技术信息")}
+            </summary>
+            <div style={{ display: "grid", gap: 6, marginTop: 8 }}>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", minWidth: 0 }}>
+                <span style={{ color: t.textSecondary, minWidth: 62 }}>{tr("任务 ID")}</span>
+                <TruncatedId value={taskId} label={tr("任务 ID")} />
+              </div>
+              {detail?.room_id ? (
+                <div style={{ display: "flex", gap: 8, alignItems: "center", minWidth: 0 }}>
+                  <span style={{ color: t.textSecondary, minWidth: 62 }}>{tr("房间 ID")}</span>
+                  <TruncatedId value={detail.room_id} label={tr("房间 ID")} />
+                </div>
+              ) : null}
+              {ev.runId ? (
+                <div style={{ display: "flex", gap: 8, alignItems: "center", minWidth: 0 }}>
+                  <span style={{ color: t.textSecondary, minWidth: 62 }}>{tr("项目")}</span>
+                  <TruncatedId value={ev.runId} label={tr("项目")} />
+                </div>
+              ) : null}
+              <div style={{ fontSize: 11, color: t.textSecondary }}>
+                {tr("tracing 过滤提示")}:{" "}
+                <antd.Typography.Text
+                  copyable={{ text: `agentteams.project.id=${ev.runId} · agentteams.task.id=${taskId}` }}
+                  style={{ fontFamily: "monospace", fontSize: 11, wordBreak: "break-all" }}
+                >
+                  agentteams.project.id={ev.runId} · agentteams.task.id={taskId}
+                </antd.Typography.Text>
+              </div>
             </div>
-          </div>
+          </details>
         </div>
       )}
       {ev && taskId ? (
         <TaskCancelModal
           open={cancelOpen}
-          title={node ? nodeLabel(node) : taskId}
+          title={title}
           taskId={taskId}
           onClose={() => setCancelOpen(false)}
           onDone={props.onDone}
@@ -634,7 +751,7 @@ export function TaskInspectionDrawer(props: {
       {ev && taskId && detail?.submission_id ? (
         <TaskReworkModal
           open={reworkOpen}
-          title={node ? nodeLabel(node) : taskId}
+          title={title}
           taskId={taskId}
           teamId={ev.team_id}
           submissionId={detail.submission_id}

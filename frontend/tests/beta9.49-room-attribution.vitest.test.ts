@@ -14,7 +14,6 @@ import {
   type TaskDetail,
   type TaskRoomBinding,
 } from "../src/api/domains/workflow.ts";
-import { buildProjectGraph } from "../src/workflowboard/topologyModel.ts";
 import { scopeProjectWorkflow } from "../src/lib/workflowScope.ts";
 
 describe("mergeServiceTaskRows taskRooms（beta9.49）", () => {
@@ -159,45 +158,6 @@ describe("mergeServiceTaskRows taskRooms（beta9.49）", () => {
     ];
     const out = mergeServiceTaskRows(undefined, rows);
     expect(out[0].room_id).toBe("!string-meta-room:d41.example");
-  });
-});
-
-describe("buildProjectGraph 任务节点房间透传（beta9.49）", () => {
-  it("TaskDetail.room_id/room_title = 节点 roomId/roomTitle", () => {
-    const ev = {
-      runId: "P1",
-      title: "Room-Association Proof",
-      status: "active",
-      room_id: "",
-      room_name: "",
-      sender: "",
-      ts: 0,
-      taskDetails: [
-        {
-          task_id: "01M87CBP7P7F1Q086R2W26412P",
-          title: "proof task explicit room",
-          status: "planned",
-          room_id: "!proof-task-room:d41.example",
-          room_title: "proof task explicit room",
-        },
-        {
-          task_id: "01M87CBP94612R6D2A37144G17",
-          title: "proof task meta-doc room",
-          status: "planned",
-        },
-      ],
-    } as unknown as Parameters<typeof buildProjectGraph>[0];
-    const g = buildProjectGraph(ev);
-    const withRoom = g.nodes.find(
-      (n) => n.taskId === "01M87CBP7P7F1Q086R2W26412P",
-    );
-    const withoutRoom = g.nodes.find(
-      (n) => n.taskId === "01M87CBP94612R6D2A37144G17",
-    );
-    expect(withRoom?.roomId).toBe("!proof-task-room:d41.example");
-    expect(withRoom?.roomTitle).toBe("proof task explicit room");
-    expect(withoutRoom?.roomId).toBeUndefined();
-    expect(withoutRoom?.roomTitle).toBeUndefined();
   });
 });
 

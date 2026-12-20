@@ -249,7 +249,7 @@ export default function WorkbenchPage() {
   // 「任务看板」卡/旧 board 入口 resolveTabRoute("board") → home + openTaskBoard。
   // 非持久化（每次进工作台默认不弹看板，与顶层 tab 记忆解耦）。
   const [taskBoardOpen, setTaskBoardOpen] = React.useState(false);
-  // beta9.41 P4：产物→MFGraph 定位（NodeDetailPanel「在产物中打开」→ 切产物 tab +
+  // beta9.41 P4：产物→MFGraph 定位（TaskInspectionDrawer「在产物中打开」→ 切产物 tab +
   // Artifacts 自动选中对应工作区行）。
   const [artifactsFocus, setArtifactsFocus] = React.useState<{
     wsId: string;

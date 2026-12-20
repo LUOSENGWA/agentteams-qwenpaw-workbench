@@ -46,6 +46,8 @@ export interface UseGraphViewportOptions {
   /** Reattach the native wheel listener when an async canvas appears. */
   attachKey?: string | number;
   fitPadding?: number;
+  /** Coarse pointers should not shrink cards below touch size for a "fit all". */
+  minFitZoom?: number;
   getFitBounds?: () => GraphBounds | null;
   onEscape?: () => void;
   minZoom?: number;
@@ -78,6 +80,7 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
 export function useGraphViewport(options: UseGraphViewportOptions) {
   const { viewportRef, attachKey, getFitBounds, onEscape } = options;
   const fitPadding = options.fitPadding ?? 24;
+  const minFitZoom = Math.max(0, options.minFitZoom ?? 0);
   const minZoom = options.minZoom ?? 0.25;
   const maxZoom = options.maxZoom ?? 2.5;
   const wheelMode = options.wheelMode ?? "zoom";
@@ -222,10 +225,23 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
     if (!bounds) return;
     const metrics = viewportMetrics();
     if (!metrics || metrics.width <= 0 || metrics.height <= 0) return;
-    const next = fitGraphView(metrics.width, metrics.height, bounds, opts?.padding ?? fitPadding, opts?.axis ?? "both");
+    const pad = opts?.padding ?? fitPadding;
+    let next = fitGraphView(metrics.width, metrics.height, bounds, pad, opts?.axis ?? "both");
+    if (minFitZoom > 0 && next.zoom < minFitZoom) {
+      const zoom = Math.min(maxZoom, Math.max(minZoom, minFitZoom));
+      const contentW = Math.max(1, bounds.maxX - bounds.minX);
+      const contentH = Math.max(1, bounds.maxY - bounds.minY);
+      next = {
+        zoom,
+        pan: {
+          x: (metrics.width - contentW * zoom) / 2 - bounds.minX * zoom,
+          y: (metrics.height - contentH * zoom) / 2 - bounds.minY * zoom,
+        },
+      };
+    }
     lastZoomAnchorRef.current = null;
     applyViewport(next, opts?.interactive !== false);
-  }, [applyViewport, fitPadding, viewportMetrics]);
+  }, [applyViewport, fitPadding, maxZoom, minFitZoom, minZoom, viewportMetrics]);
 
   const zoomBy = React.useCallback((factor: number, opts?: { interactive?: boolean; at?: GraphPoint }) => {
     const metrics = viewportMetrics();

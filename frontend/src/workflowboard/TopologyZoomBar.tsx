@@ -31,6 +31,7 @@ export function TopologyZoomBar({
   const button = (label: string, title: string, onClick: () => void, size = 11) => (
     <button
       type="button"
+      className="topo-zoom-btn"
       aria-label={title}
       title={title}
       onClick={onClick}

@@ -1,3 +1,13 @@
+## 0.5.2-beta9.523（2026-12-20）：共享卡片/共享详情重构 + 多尺寸/触屏密度 + 任务阅读层
+
+- 拓扑架构：抽出纯数据模型 `aggregateModel.ts`（`buildAggTree`，房间名由调用方传入，可纯测试）和共享 `AggregateNodeCard`；Home/团队/项目页只保留 **一套 Aggregate 拓扑、一套卡片、一套详情**。删除已无消费者的 `topologyModel.ts`/`DagTopo.tsx`、内联 `NodeDetailPanel` 及对应死测试；`nodeWorkflowDetail` 收敛为任务产物投影。
+- 卡片信息：compact（<420px，304 右栏）为 124×56 两行标题卡；regular 为 48px 单行卡。卡片只保留“类型图标 + 标题 + 状态词 + 子项数/执行者”，去掉状态圆点重复、原始 ID、kind 文本堆叠；主任务/子任务由 `taskKind` 推断并用 `↳` 前缀与 `Main task/Subtask` 区分。状态统一走 `statusMeta`（planned/prepared/assigned/in_progress/submitted/revision/completed/cancelled 等同一词表与色）。子项数带单位，窄栏在展开箭头旁显示数字。
+- 画布尺寸：compact 边距 8、根间距 8、卡片 56、fit padding 4，304px 右栏 15 个任务组两块列在 **100%** 显示（此前 78%）；两行标题可读。触屏设备最低 fit 95%，避免大总览把卡片缩到 44px 以下；粗指针缩放/Fit/弹窗按钮最小 44px，触屏隐藏无意义的 Wheel/Trackpad 切换。鼠标滚轮缩放、触控板平移、触控单指平移/双指捏合均保留；DPR 2 下图元/文本仍按 CSS px 清晰绘制。
+- 任务详情：项目页任务“任务巡检”及双击任务卡统一打开全站 `TaskInspectionDrawer`（460px，小屏 100vw）；删除项目页内联 NodeDetailPanel。标题改为任务标题，状态/类型/执行者/房间/上级任务人类可读；摘要与规格用 Markdown 渲染并去重；任务历史翻译状态/动作/执行者；依赖显示任务标题；任务 ID、房间 ID、项目 ID、tracing 过滤提示移入“技术信息”折叠区；保留“在产物中打开”、任务文件、任务 trace、运行时/评审/取消等能力。
+- Aggregate 双击节点概览不再抓取/铺陈原始项目/任务事件与 projectId/roomId；保留摘要、子节点、打开项目/群/任务巡检入口。项目页转换事件折叠并翻译状态与动作。
+- 参考核对：React Flow（自定义节点/键盘/工具栏）、AntV G6（CollapseExpand/AutoAdaptLabel）、n8n（节点详情与键盘）、Langflow/Figma（渐进披露、移动端手势）、Sandglass（阶段全景）、SC Dashboard/RepositoryGraph；UI/UX 使用 Anthropic frontend-design + UI/UX Pro Max 检查口径。
+- 验证：tsc/build；node 367/367；topology 9/9；default 8/8；service merge 13/13；room attribution 12/12；project workflow merge 2/2；a11y 36/36；i18n DICT 4554 缺0重0。QP002 304 右栏：15 个任务组根、0 项目节点、100% 两列、卡片 124×56；触屏（DPR2）粗指针、44px 控件、单指平移与双指捏合验证；QP003 smoke 9.523。证据 `state/r1-2/evidence/workbench-9523-card-detail-20261220/`。
+
 ## 0.5.2-beta9.522（2026-12-20）：项目页复用首页拓扑（去项目根）+ 左栏纯列表 + 流/边修复
 
 - 项目页右栏改回**与首页同一套 `AggregateTopology`**，选中项目传 `hideProject + hideRooms`：顶层直接是任务组卡，点任务组展开任务；项目名只留在面板头，图里不再重复项目根。仍保留同一套缩放/适配/平移、节点 hover、任务巡检与详情；Expand 后是同一张图的大窗口，不再有另画的项目 DAG 网格。删除实验性的 `ProjectTaskDag` 模型/组件/测试。房间层沿用项目页既有 `hideRooms` 口径，不额外增加一层。

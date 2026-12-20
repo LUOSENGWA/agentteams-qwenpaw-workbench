@@ -1,14 +1,19 @@
-// 聚合拓扑（beta9.128：首页工作流页与团队 scope 工作流共用这一实现）：
-// 单一层级 = 项目 → 子项目/任务组
-// → 群（房间）→ 工作流（任务）。默认展示 3 层；单击节点=选中+展开后续拓扑+
-// 画布内浮层详情，再点取消；项目按 projectOrg 分组同步；连线=避障圆角+状态色+流光。
+// Aggregate topology: Home overview, team scope and the project rail all use
+// this one hierarchy — project → task group → (room) → workflow/task. The
+// project page passes hideProject + hideRooms; Home passes neither. Node cards
+// come from AggregateNodeCard, the pure data builder from aggregateModel, the
+// layout from aggregateLayout and viewport/gesture handling from
+// useGraphViewport. Cards show kind (shape icon), state (bar + word), title,
+// and secondary content for the current density; raw IDs belong to technical
+// details, never the glance layer.
 import type * as ReactNS from "react";
-import { fetchProjectSignalEvents, fetchProjectTransitionEvents, fetchTaskTimeline, getCachedRooms, type ProjectSignalEvent, type ProjectTransitionEvent, type TaskTimelineEvent, type WorkflowEvent } from "../api";
+import { getCachedRooms, type WorkflowEvent } from "../api";
 import type { ThemeColors } from "../theme";
-import { statusMeta } from "./helpers";
-import { tasksForEvent } from "../lib/workflowTasks.ts";
+import { shortActor, statusMeta, taskKindLabel } from "./helpers";
 import type { GraphBounds, GraphFitAxis } from "./graphViewport";
-import { CARD_H, CARD_W, CARD_W_COMPACT, PAD, layoutAggGroupLabels, layoutAggTree, type AggKind, type AggNode } from "./aggregateLayout";
+import { CARD_H, CARD_H_COMPACT, CARD_W, CARD_W_COMPACT, PAD, PAD_COMPACT, layoutAggGroupLabels, layoutAggTree } from "./aggregateLayout";
+import { AggregateNodeCard } from "./AggregateNodeCard";
+import { buildAggTree, type AggKind, type AggNode } from "./aggregateModel";
 import { useGraphViewport } from "./useGraphViewport";
 import { useTopologySelection } from "./useTopologySelection";
 import { useTopoWheelMode } from "./useTopoWheelMode";
@@ -21,8 +26,6 @@ import { TopologyEdgePath } from "./TopologyEdge";
 import { TopologyZoomBar } from "./TopologyZoomBar";
 import { TopologyCanvasSurface } from "./TopologyCanvasSurface";
 import { isWideTopology } from "./topologyViewport";
-export type { AggKind, AggNode };
-export { layoutAggTree };
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
@@ -33,7 +36,7 @@ export type AggregateTopologyProps = {
   orgGroups?: { id: string; name: string }[];
   projectGroupOf?: (pid: string) => string;
   t: ThemeColors;
-  tr: (k: string) => string;
+  tr: (k: string, vars?: Record<string, string | number>) => string;
   onOpenProject?: (runId: string) => void;
   onOpenRoom?: (roomId: string) => void;
   onSelectTask?: (taskId: string) => void;
@@ -45,40 +48,8 @@ export type AggregateTopologyProps = {
   projectOrder?: string[];
 };
 
-const EDGE_COLOR: Record<string, string> = {
-  running: "#FF7F16",
-  assigned: "#FF7F16",
-  active: "#1668dc",
-  executing: "#FF7F16",
-  planned: "#8c8c8c",
-  done: "#52c41a",
-  completed: "#52c41a",
-  blocked: "#ff4d4f",
-  failed: "#ff4d4f",
-  unknown: "#8c8c8c",
-};
-
 function edgeColor(status: string): string {
-  return EDGE_COLOR[status] || "#8c8c8c";
-}
-
-// 卡片左侧状态条：与连线同一套状态色分类（进行中/已指派/计划/完成/异常）。
-const BAR_COLOR: Record<string, string> = {
-  running: "#FF7F16",
-  active: "#1668dc",
-  executing: "#FF7F16",
-  in_progress: "#FF7F16",
-  assigned: "#fa8c16",
-  planned: "#8c8c8c",
-  unknown: "#8c8c8c",
-  done: "#52c41a",
-  completed: "#52c41a",
-  blocked: "#ff4d4f",
-  failed: "#cf1322",
-  cancelled: "#8c8c8c",
-};
-function barColor(status: string): string {
-  return BAR_COLOR[status] || "#8c8c8c";
+  return statusMeta(status).color;
 }
 
 function isRunning(status: string): boolean {
@@ -131,134 +102,12 @@ function kindLabel(kind: AggKind, tr: (k: string) => string): string {
   return tr("工作流");
 }
 
-export function buildAggTree(
-  events: WorkflowEvent[],
-  orgGroups: { id: string; name: string }[] = [],
-  projectGroupOf?: (pid: string) => string,
-  hideRooms = false,
-  projectOrder: string[] = [],
-  hideProject = false,
-): Map<string, AggNode> {
-  const nodes = new Map<string, AggNode>();
-  const groupRank = new Map<string, number>();
-  orgGroups.forEach((g, i) => groupRank.set(g.id, i));
-  const projectRank = new Map<string, number>();
-  projectOrder.forEach((id, i) => projectRank.set(id, i));
-  // Room labels come from the synced room cache when the workflow event itself
-  // carries no room name (authoritative name over the task-group fallback).
-  const roomNameById = new Map<string, string>();
-  const cachedRooms = getCachedRooms();
-  if (cachedRooms?.rooms?.length) {
-    for (const room of cachedRooms.rooms) {
-      if (room.room_id && room.name) roomNameById.set(room.room_id, room.name);
-    }
+function nodeKindLabel(n: AggNode, tr: (k: string) => string): string {
+  if (n.kind === "workflow" && n.taskKind) {
+    const kind = taskKindLabel(n.taskKind);
+    if (kind) return kind;
   }
-  const ordered = [...(events || [])].sort((a, b) => {
-    const pa = projectRank.get(a.runId);
-    const pb = projectRank.get(b.runId);
-    if (pa !== undefined && pb !== undefined && pa !== pb) return pa - pb;
-    if ((pa !== undefined) !== (pb !== undefined)) return pa !== undefined ? -1 : 1;
-    const ga = projectGroupOf ? (groupRank.get(projectGroupOf(a.runId)) ?? 999) : 0;
-    const gb = projectGroupOf ? (groupRank.get(projectGroupOf(b.runId)) ?? 999) : 0;
-    if (ga !== gb) return ga - gb;
-    return String(a.title || a.runId).localeCompare(String(b.title || b.runId), "zh");
-  });
-  ordered.forEach((ev) => {
-    const projId = "p:" + ev.runId;
-    if (!hideProject) {
-      nodes.set(projId, {
-        id: projId,
-        kind: "project",
-        label: ev.title || ev.runId,
-        sub: ev.runId,
-        status: ev.status || "active",
-        children: [],
-        projectId: ev.runId,
-        teamId: ev.team_id,
-      });
-    }
-    const tasks = tasksForEvent(ev);
-    const mains = tasks.filter((tk) => {
-      const mid = (tk as { main_task_id?: string }).main_task_id || "";
-      return !mid || mid === tk.task_id;
-    });
-    const groups: { key: string; title: string; list: typeof tasks }[] = [];
-    if (mains.length === 0) {
-      groups.push({ key: "__all__", title: ev.title || ev.runId, list: tasks });
-    } else {
-      mains.forEach((m) => {
-        const kids = tasks.filter(
-          (tk) => (tk as { main_task_id?: string }).main_task_id === m.task_id && tk.task_id !== m.task_id,
-        );
-        groups.push({ key: m.task_id, title: m.title || m.task_id, list: [m, ...kids] });
-      });
-      const orphan = tasks.filter((tk) => {
-        const mid = (tk as { main_task_id?: string }).main_task_id || "";
-        return mid && mid !== tk.task_id && !mains.some((m) => m.task_id === mid);
-      });
-      if (orphan.length) groups.push({ key: "__orphan__", title: "未归属主任务", list: orphan });
-    }
-    groups.forEach((g) => {
-      const subId = "s:" + ev.runId + ":" + g.key;
-      nodes.set(subId, {
-        id: subId,
-        kind: "subproject",
-        label: g.title,
-        sub: g.key,
-        status: g.list[0]?.status || "planned",
-        parent: hideProject ? undefined : projId,
-        children: [],
-        projectId: ev.runId,
-      });
-      if (!hideProject) nodes.get(projId)!.children.push(subId);
-      const addWorkflow = (parentId: string, tk: (typeof tasks)[number]) => {
-        const wfId = "w:" + ev.runId + ":" + tk.task_id;
-        nodes.set(wfId, {
-          id: wfId,
-          kind: "workflow",
-          label: tk.title || tk.task_id,
-          sub: tk.task_id,
-          status: tk.status || "planned",
-          parent: parentId,
-          children: [],
-          projectId: ev.runId,
-          taskId: tk.task_id,
-          assignedTo: (tk as { assigned_to?: string }).assigned_to,
-          summary: (tk as { summary?: string }).summary,
-          taskKind: (tk as { task_kind?: string }).task_kind,
-        });
-        nodes.get(parentId)!.children.push(wfId);
-      };
-      // 任务组自己的「项目群」：一个群节点承载本组全部任务（主任务+执行任务），
-      // 不再按任务房拆成多个节点、不再出现「未绑定」标签；项目页 hideRooms 时
-      // 任务直接挂任务组（相邻列，短连线）。
-      const groupRoomId =
-        ev.projectRoomId ||
-        ev.room_id ||
-        g.list.find((tk) => (tk as { room_id?: string }).room_id)?.room_id ||
-        "";
-      const groupRoomName = ev.room_name || (groupRoomId ? roomNameById.get(groupRoomId) : "") || g.title || "项目群";
-      if (hideRooms) {
-        g.list.forEach((tk) => addWorkflow(subId, tk));
-      } else {
-        const roomNodeId = "r:" + ev.runId + ":" + g.key + ":__group__";
-        nodes.set(roomNodeId, {
-          id: roomNodeId,
-          kind: "room",
-          label: groupRoomName,
-          sub: groupRoomId ? String(groupRoomId).slice(0, 18) : undefined,
-          status: "active",
-          parent: subId,
-          children: [],
-          projectId: ev.runId,
-          roomId: groupRoomId || undefined,
-        });
-        nodes.get(subId)!.children.push(roomNodeId);
-        g.list.forEach((tk) => addWorkflow(roomNodeId, tk));
-      }
-    });
-  });
-  return nodes;
+  return kindLabel(n.kind, tr);
 }
 
 export function AggregateTopology(props: AggregateTopologyProps) {
@@ -273,10 +122,24 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     onSelectTask,
   } = props;
   const { hideRooms, hideProject, projectOrder } = props;
-  const nodes = React.useMemo(
-    () => buildAggTree(events, orgGroups, projectGroupOf, hideRooms, projectOrder, hideProject),
-    [events, orgGroups, projectGroupOf, hideRooms, projectOrder, hideProject],
-  );
+  const nodes = React.useMemo(() => {
+    const roomNameById = new Map<string, string>();
+    const cachedRooms = getCachedRooms();
+    if (cachedRooms?.rooms?.length) {
+      for (const room of cachedRooms.rooms) {
+        if (room.room_id && room.name) roomNameById.set(room.room_id, room.name);
+      }
+    }
+    return buildAggTree(
+      events,
+      orgGroups,
+      projectGroupOf,
+      hideRooms,
+      projectOrder,
+      hideProject,
+      roomNameById,
+    );
+  }, [events, orgGroups, projectGroupOf, hideRooms, projectOrder, hideProject]);
   const [expanded, setExpanded] = React.useState<Set<string>>(() => new Set());
   const {
     selectedId: selected,
@@ -286,95 +149,18 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   } = useTopologySelection();
   const [entering, setEntering] = React.useState<Set<string>>(new Set());
   const [wheelMode, setWheelMode] = useTopoWheelMode();
+  const touchOnly = React.useMemo(() => {
+    try {
+      return Boolean(window.matchMedia?.("(hover: none) and (pointer: coarse)").matches);
+    } catch {
+      return false;
+    }
+  }, []);
   const prevVisibleRef = React.useRef<Set<string> | null>(null);
   const pendingFocusRef = React.useRef<string | null>(null);
   const [hoverId, setHoverId] = React.useState<string | null>(null);
   const [hoverEdgeId, setHoverEdgeId] = React.useState<string | null>(null);
   const [infoId, setInfoId] = React.useState<string | null>(null);
-  // 详情抽屉的「事件流」：双击项目节点时拉取 controller 项目转换事件
-  // （GET /api/v1/projects/{id}/events，service-first，来自 work.task_events）。
-  const [projEvents, setProjEvents] = React.useState<ProjectTransitionEvent[] | null>(null);
-  const [signalEvents, setSignalEvents] = React.useState<ProjectSignalEvent[] | null>(null);
-  const [signalLoading, setSignalLoading] = React.useState(false);
-  const [signalErr, setSignalErr] = React.useState("");
-  const [projEvLoading, setProjEvLoading] = React.useState(false);
-  const [projEvErr, setProjEvErr] = React.useState("");
-  const [taskEvents, setTaskEvents] = React.useState<TaskTimelineEvent[] | null>(null);
-  const [taskEvLoading, setTaskEvLoading] = React.useState(false);
-  const [taskEvErr, setTaskEvErr] = React.useState("");
-  React.useEffect(() => {
-    const n = infoId ? nodes.get(infoId) : undefined;
-    if (!n) {
-      setProjEvents(null);
-      setProjEvErr("");
-      setTaskEvents(null);
-      setTaskEvErr("");
-      return;
-    }
-    let dead = false;
-    if (n.kind === "workflow" && n.taskId) {
-      setSignalEvents(null);
-      setSignalErr("");
-      setTaskEvLoading(true);
-      fetchTaskTimeline(n.taskId, { limit: 20 })
-        .then((res) => {
-          if (dead) return;
-          setTaskEvents(res?.events || []);
-          setTaskEvErr("");
-        })
-        .catch((e: unknown) => {
-          if (dead) return;
-          setTaskEvErr(String(e).slice(0, 120));
-        })
-        .finally(() => {
-          if (!dead) setTaskEvLoading(false);
-        });
-      return () => {
-        dead = true;
-      };
-    }
-    setTaskEvents(null);
-    setTaskEvErr("");
-    if (n.kind !== "project") {
-      setSignalEvents(null);
-      setSignalErr("");
-
-      setProjEvents(null);
-      setProjEvErr("");
-      return;
-    }
-    setProjEvLoading(true);
-    setSignalLoading(true);
-    fetchProjectSignalEvents(n.projectId, n.teamId, { limit: 10 })
-      .then((res) => {
-        if (dead) return;
-        setSignalEvents(res?.events || []);
-        setSignalErr("");
-      })
-      .catch((e: unknown) => {
-        if (dead) return;
-        setSignalErr(String(e).slice(0, 120));
-      })
-      .finally(() => {
-        if (!dead) setSignalLoading(false);
-      });
-    fetchProjectTransitionEvents(n.projectId, n.teamId, { limit: 20 })
-      .then((res) => {
-        if (dead) return;
-        setProjEvents(res?.events || []);
-        setProjEvErr("");
-      })
-      .catch((e: unknown) => {
-        if (dead) return;
-        setProjEvErr(String(e).slice(0, 120));
-      })
-      .finally(() => {
-        if (!dead) setProjEvLoading(false);
-      });
-    return () => {
-      dead = true;
-    };
-  }, [infoId, nodes]);
   const [canvasH, setCanvasH] = React.useState<number>(() => {
     try {
       const saved = Number(window.localStorage.getItem("wb.homeTopoH") || "");
@@ -421,7 +207,8 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   }, [nodes.size]);
   // Narrow rails get compact cards and a shallower default so sibling task
   // groups can sit in two columns instead of collapsing into one chain.
-  const compactCards = Boolean(canvasBox && canvasBox.w < 620);
+  const compactCards = Boolean(canvasBox && canvasBox.w < 420);
+  const cardH = compactCards ? CARD_H_COMPACT : CARD_H;
   const cardWidths = compactCards ? CARD_W_COMPACT : CARD_W;
 
   // 可见集：默认前 3 层（窄栏 compact 时 2 层）；更深层 = 有任意祖先展开。
@@ -462,9 +249,10 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     ? !isWideTopology(canvasBox.w, canvasBox.h, 720)
     : window.innerWidth < 900 || window.innerHeight > window.innerWidth * 1.05;
   const fitAxis: GraphFitAxis = vertical ? "width" : "height";
-  const minWrapWidth = compactCards ? CARD_W_COMPACT.workflow * 2 + 12 : 0;
+  const minWrapWidth = compactCards ? CARD_W_COMPACT.workflow * 2 + 8 : 0;
+  const layoutPad = compactCards ? PAD_COMPACT : PAD;
   const wrapWidth = canvasBox
-    ? Math.max(cardWidths.project, minWrapWidth, Math.min(1160, canvasBox.w - PAD * 2))
+    ? Math.max(cardWidths.project, minWrapWidth, Math.min(1160, canvasBox.w - layoutPad * 2))
     : 1160;
   const layout = React.useMemo(
     () => layoutAggTree(nodes, visible, vertical ? "vertical" : "horizontal", wrapWidth, cardWidths),
@@ -482,10 +270,10 @@ export function AggregateTopology(props: AggregateTopologyProps) {
       minX = Math.min(minX, p.x);
       minY = Math.min(minY, p.y);
       maxX = Math.max(maxX, p.x + cardWidths[n.kind]);
-      maxY = Math.max(maxY, p.y + CARD_H);
+      maxY = Math.max(maxY, p.y + cardH);
     });
     if (!Number.isFinite(minX) || !Number.isFinite(minY)) return null;
-    const routePad = 32;
+    const routePad = compactCards ? 6 : 32;
     return {
       minX: minX - routePad,
       minY: minY - routePad,
@@ -498,7 +286,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     layout.pos.forEach((p, id) => {
       const n = nodes.get(id);
       if (!n) return;
-      out.push({ id, x: p.x, y: p.y, w: cardWidths[n.kind], h: CARD_H });
+      out.push({ id, x: p.x, y: p.y, w: cardWidths[n.kind], h: cardH });
     });
     return out;
   }, [layout, nodes, cardWidths]);
@@ -520,7 +308,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
           target: rb,
           nodes: routeNodes,
           nodeW: CARD_W.workflow,
-          nodeH: CARD_H,
+          nodeH: cardH,
           gapX: gap,
           gapY: 36,
           orientation: vertical ? "vertical-flow" : "horizontal-flow",
@@ -550,6 +338,10 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     getFitBounds: () => visibleBounds,
     onEscape: clearSelection,
     wheelMode,
+    fitPadding: compactCards ? 4 : 24,
+    // Touch-only layouts keep cards at least ~44px tall even in a large
+    // portfolio overview; users can pan/pinch instead of getting tiny targets.
+    minFitZoom: touchOnly ? 0.95 : 0,
   });
   const didInitialFitRef = React.useRef(false);
   const lastVerticalRef = React.useRef<boolean | null>(null);
@@ -618,6 +410,10 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   const dblNode = (n: AggNode) => {
     if (n.kind === "project" && onOpenProject) {
       onOpenProject(n.projectId);
+      return;
+    }
+    if (n.kind === "workflow" && n.taskId && onSelectTask) {
+      onSelectTask(n.taskId);
       return;
     }
     setInfoId(n.id);
@@ -709,8 +505,8 @@ export function AggregateTopology(props: AggregateTopologyProps) {
             viewport.pan.x +
             (selectedPos.x + cardWidths[selectedNode.kind] / 2) * viewport.zoom,
           nodeScreenY:
-            viewport.pan.y + (selectedPos.y + CARD_H / 2) * viewport.zoom,
-          nodeScreenHeight: CARD_H * viewport.zoom,
+            viewport.pan.y + (selectedPos.y + cardH / 2) * viewport.zoom,
+          nodeScreenHeight: cardH * viewport.zoom,
           canvasW: canvasBox?.w ?? 304,
           canvasH: canvasBox?.h ?? canvasH,
         })
@@ -745,6 +541,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   const wheelModeButton = (
     <button
       type="button"
+      className="agg-ctl"
       onClick={() => setWheelMode(wheelMode === "zoom" ? "pan" : "zoom")}
       title={tr(
         wheelMode === "zoom"
@@ -790,11 +587,8 @@ export function AggregateTopology(props: AggregateTopologyProps) {
         <span style={{ width: 9, height: 9, borderRadius: 5, background: statusOf(selectedNode).color }} />
         <span style={{ fontWeight: 700 }}>{selectedNode.label}</span>
         <span style={{ fontSize: 11, color: t.textSecondary }}>
-          {kindLabel(selectedNode.kind, tr) + " · " + statusOf(selectedNode).label}
+          {nodeKindLabel(selectedNode, tr) + " · " + statusOf(selectedNode).label}
         </span>
-        {selectedNode.sub ? (
-          <span style={{ fontSize: 10.5, color: t.textSecondary, fontFamily: "monospace" }}>{selectedNode.sub}</span>
-        ) : null}
         <span style={{ flex: 1 }} />
         <button
           type="button"
@@ -824,17 +618,19 @@ export function AggregateTopology(props: AggregateTopologyProps) {
           </button>
         ) : null}
       </div>
-      <div style={{ marginTop: 4, fontSize: 11, color: t.textSecondary }}>
-        {tr("所属项目") + ": " + selectedNode.projectId}
-        {selectedNode.roomId ? " · " + tr("房间") + ": " + selectedNode.roomId : ""}
-        {selectedNode.children.length > 0 ? " · " + tr("下级") + ": " + selectedNode.children.length : ""}
-      </div>
+      {selectedNode.assignedTo || selectedNode.children.length > 0 ? (
+        <div style={{ marginTop: 4, fontSize: 11, color: t.textSecondary }}>
+          {selectedNode.assignedTo ? tr("执行者") + ": " + shortActor(selectedNode.assignedTo) : ""}
+          {selectedNode.assignedTo && selectedNode.children.length > 0 ? " · " : ""}
+          {selectedNode.children.length > 0 ? tr("下级") + ": " + selectedNode.children.length : ""}
+        </div>
+      ) : null}
     </div>
   ) : null;
 
   return (
     <div>
-      <style>{TOPOLOGY_FLOW_STYLE + "@keyframes agg-breath { 0%,100% { opacity: 0.35 } 50% { opacity: 1 } } .agg-breath { animation: agg-breath 1.3s ease-in-out infinite } @media (prefers-reduced-motion: reduce) { .agg-breath { animation: none; opacity: 0.9 } } .agg-canvas:focus-visible { outline: 2px solid var(--app-accent, #FF7F16); outline-offset: 2px; } .agg-node:focus-visible { outline: 2px solid var(--app-accent, #FF7F16); outline-offset: 2px; }"}</style>
+      <style>{TOPOLOGY_FLOW_STYLE + "@keyframes agg-breath { 0%,100% { opacity: 0.35 } 50% { opacity: 1 } } .agg-breath { animation: agg-breath 1.3s ease-in-out infinite } @media (prefers-reduced-motion: reduce) { .agg-breath { animation: none; opacity: 0.9 } } .agg-canvas:focus-visible { outline: 2px solid var(--app-accent, #FF7F16); outline-offset: 2px; } .agg-node:focus-visible { outline: 2px solid var(--app-accent, #FF7F16); outline-offset: 2px; } @media (any-pointer: coarse) { .topo-zoom-btn, .agg-ctl { min-width: 44px; min-height: 44px; padding: 6px 8px; } .topo-popover button { min-width: 44px; min-height: 44px; padding: 6px 8px; } }"}</style>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
         {compactChrome ? null : (
           <span style={{ fontSize: 11.5, color: t.textSecondary }}>
@@ -854,7 +650,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
           variant="inline"
           resetLabel={tr("重置视图")}
         />
-        {compactChrome ? wheelModeButton : null}
+        {compactChrome && !touchOnly ? wheelModeButton : null}
         {compactChrome ? (
           <antd.Popover
             trigger="click"
@@ -887,7 +683,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
       {compactChrome ? null : (
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
           <span style={{ fontSize: 10.5, color: t.textSecondary }}>{wheelHelp}</span>
-          {wheelModeButton}
+          {touchOnly ? null : wheelModeButton}
         </div>
       )}
       <TopologyCanvasSurface
@@ -981,25 +777,29 @@ export function AggregateTopology(props: AggregateTopologyProps) {
               ? n.children.some((childId) => visible.has(childId))
               : undefined;
             return (
-              <button
+              <AggregateNodeCard
                 key={n.id}
-                type="button"
-                className={
-                  "agg-node" +
-                  (entering.has(n.id) && !reduceMotion ? " wb-topo-in" : "")
-                }
-                data-node-id={n.id}
-                data-node-kind={n.kind}
-                aria-label={`${tr(n.label)} · ${kindLabel(n.kind, tr)} · ${sm.label}`}
-                aria-expanded={childrenVisible}
-                aria-pressed={isSel}
-                onClick={() => clickNode(n)}
+                node={n}
+                width={w}
+                height={cardH}
+                left={p.x}
+                top={p.y}
+                status={sm}
+                kindLabel={nodeKindLabel(n, tr)}
+                compact={compactCards}
+                selected={isSel}
+                hovered={isHover}
+                entering={entering.has(n.id)}
+                reduceMotion={reduceMotion}
+                childrenVisible={childrenVisible}
+                t={t}
+                tr={tr}
+                onActivate={() => clickNode(n)}
                 onDoubleClick={() => dblNode(n)}
-                onMouseEnter={() => setHoverId(n.id)}
-                onMouseLeave={() => setHoverId((v) => (v === n.id ? null : v))}
-                onFocus={(e) => {
+                onHover={(id) => setHoverId(id)}
+                onFocusVisible={(el) => {
                   try {
-                    if (!e.currentTarget.matches(":focus-visible")) return;
+                    if (!el.matches(":focus-visible")) return;
                   } catch {
                     return;
                   }
@@ -1007,68 +807,10 @@ export function AggregateTopology(props: AggregateTopologyProps) {
                     minX: p.x,
                     minY: p.y,
                     maxX: p.x + w,
-                    maxY: p.y + CARD_H,
+                    maxY: p.y + cardH,
                   }, 24);
                 }}
-                title={n.label + (n.sub ? " · " + n.sub : "")}
-                style={{
-                  position: "absolute",
-                  left: p.x,
-                  top: p.y,
-                  width: w,
-                  height: CARD_H,
-                  borderRadius: 9,
-                  border: "1px solid " + (isSel ? "#FF7F16" : isHover ? t.textSecondary : t.border),
-                  background: isSel ? t.accentBg : t.popoverBg,
-                  color: t.text,
-                  cursor: "pointer",
-                  textAlign: "left",
-                  display: "block",
-                  appearance: "none",
-                  fontFamily: "inherit",
-                  padding: "4px 8px 4px 12px",
-                  fontSize: 12,
-                  overflow: "hidden",
-                  transition: reduceMotion
-                    ? undefined
-                    : "left 180ms ease, top 180ms ease, opacity 180ms ease",
-                  boxShadow: isSel ? "0 0 0 2px rgba(255,127,22,0.25)" : isHover ? "0 2px 8px rgba(0,0,0,0.16)" : "none",
-                  userSelect: "none",
-                }}
-              >
-                <span
-                  className={n.kind === "workflow" && isRunning(n.status) ? "agg-breath" : undefined}
-                  style={{
-                    position: "absolute",
-                    left: 0,
-                    top: 0,
-                    bottom: 0,
-                    width: 4,
-                    background: barColor(n.status),
-                    borderTopLeftRadius: 9,
-                    borderBottomLeftRadius: 9,
-                  }}
-                />
-                <div style={{ display: "flex", alignItems: "center", gap: 5, minWidth: 0 }}>
-                  <span style={{ width: 7, height: 7, borderRadius: 4, background: barColor(n.status), flexShrink: 0 }} />
-                  <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: n.kind === "project" ? 700 : 500 }}>
-                    {tr(n.label)}
-                  </span>
-                  {childrenVisible !== undefined ? (
-                    <span
-                      aria-hidden="true"
-                      style={{ fontSize: 9, color: t.textSecondary, flexShrink: 0, lineHeight: "10px" }}
-                    >
-                      {childrenVisible ? "▾" : "▸"}
-                    </span>
-                  ) : null}
-                </div>
-                <div style={{ fontSize: 10.5, color: t.textSecondary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  <span style={{ color: sm.color }}>{sm.label}</span>
-                  {" · "}
-                  {kindLabel(n.kind, tr)}
-                </div>
-              </button>
+              />
             );
           })}
         </div>
@@ -1107,8 +849,15 @@ export function AggregateTopology(props: AggregateTopologyProps) {
                 <span style={{ width: 7, height: 7, borderRadius: 4, background: hm.color }} />
                 <span style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{hn.label}</span>
               </div>
-              <div style={{ color: t.textSecondary, marginTop: 2 }}>{kindLabel(hn.kind, tr)} · {hm.label}</div>
-              {hn.sub ? <div style={{ color: t.textSecondary, fontFamily: "monospace", fontSize: 10.5, marginTop: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{hn.sub}</div> : null}
+              <div style={{ color: t.textSecondary, marginTop: 2 }}>{nodeKindLabel(hn, tr)} · {hm.label}</div>
+              {hn.assignedTo ? (
+                <div style={{ color: t.textSecondary, marginTop: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {tr("执行者")}: {shortActor(hn.assignedTo)}
+                </div>
+              ) : null}
+              {hn.children.length > 0 ? (
+                <div style={{ color: t.textSecondary, marginTop: 1 }}>{tr("下级")}: {hn.children.length}</div>
+              ) : null}
               <div style={{ color: t.textSecondary, marginTop: 2 }}>
                 {hn.kind === "project" && onOpenProject
                   ? tr("双击打开项目页")
@@ -1141,16 +890,16 @@ export function AggregateTopology(props: AggregateTopologyProps) {
           <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 12.5 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <span style={{ width: 9, height: 9, borderRadius: 5, background: statusOf(infoNode).color }} />
-              <span style={{ fontWeight: 600 }}>{kindLabel(infoNode.kind, tr)}</span>
+              <span style={{ fontWeight: 600 }}>{nodeKindLabel(infoNode, tr)}</span>
               <span style={{ color: t.textSecondary }}>· {statusOf(infoNode).label}</span>
             </div>
-            <div style={{ color: t.textSecondary }}>{tr("所属项目")}: <span style={{ fontFamily: "monospace" }}>{infoNode.projectId}</span></div>
-            {infoNode.roomId ? <div style={{ color: t.textSecondary }}>{tr("房间")}: <span style={{ fontFamily: "monospace" }}>{infoNode.roomId}</span></div> : null}
-            {infoNode.taskId ? <div style={{ color: t.textSecondary }}>{tr("任务")}: <span style={{ fontFamily: "monospace" }}>{infoNode.taskId}</span>{infoNode.taskKind ? " · " + infoNode.taskKind : ""}</div> : null}
-            {infoNode.assignedTo ? <div style={{ color: t.textSecondary }}>{tr("执行者")}: <span style={{ fontFamily: "monospace" }}>{infoNode.assignedTo}</span></div> : null}
-            {infoNode.summary ? <div style={{ color: t.textSecondary }}>{tr("摘要")}: {infoNode.summary.slice(0, 220)}</div> : null}
-            {infoNode.sub ? <div style={{ color: t.textSecondary }}>{tr("标识")}: <span style={{ fontFamily: "monospace" }}>{infoNode.sub}</span></div> : null}
-            {infoNode.children.length > 0 ? <div style={{ color: t.textSecondary }}>{tr("下级")}: {infoNode.children.length}</div> : null}
+            {infoNode.assignedTo ? (
+              <div style={{ color: t.textSecondary }}>{tr("执行者")}: {shortActor(infoNode.assignedTo)}</div>
+            ) : null}
+            {infoNode.summary ? <div style={{ color: t.textSecondary }}>{tr("摘要")}: {infoNode.summary.slice(0, 260)}</div> : null}
+            {infoNode.children.length > 0 ? (
+              <div style={{ color: t.textSecondary }}>{tr("下级")}: {infoNode.children.length}</div>
+            ) : null}
             {infoNode.children.length > 0 ? (
               <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                 {infoNode.children.slice(0, 12).map((cid) => {
@@ -1160,62 +909,10 @@ export function AggregateTopology(props: AggregateTopologyProps) {
                     <div key={cid} style={{ display: "flex", alignItems: "center", gap: 6, overflow: "hidden" }}>
                       <span style={{ width: 6, height: 6, borderRadius: 3, background: statusOf(cn).color, flexShrink: 0 }} />
                       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{cn.label}</span>
-                      <span style={{ color: t.textSecondary, fontSize: 10.5 }}>{kindLabel(cn.kind, tr)}</span>
+                      <span style={{ color: t.textSecondary, fontSize: 10.5 }}>{nodeKindLabel(cn, tr)}</span>
                     </div>
                   );
                 })}
-              </div>
-            ) : null}
-            <div style={{ marginTop: 4, borderTop: "1px solid " + t.border, paddingTop: 6 }}>
-              <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4 }}>{tr("事件流")}</div>
-              {(infoNode.kind === "project" ? projEvLoading : taskEvLoading) ? (
-                <div style={{ fontSize: 11, color: t.textSecondary }}>{tr("加载中…")}</div>
-              ) : null}
-              {(infoNode.kind === "project" ? projEvErr : taskEvErr) ? (
-                <div style={{ fontSize: 11, color: "#ff4d4f" }}>{infoNode.kind === "project" ? projEvErr : taskEvErr}</div>
-              ) : null}
-              {(() => {
-                const rows = infoNode.kind === "project"
-                  ? (projEvents || []).map((ev) => ({ ts: ev.ts, action: ev.action, from: ev.from, to: ev.to, taskId: ev.task_id, actor: ev.actor || "" }))
-                  : (taskEvents || []).map((ev) => ({ ts: ev.CreatedAt, action: ev.Action, from: ev.FromStatus, to: ev.ToStatus, taskId: infoNode.taskId || "", actor: ev.ActorID || ev.ActorType || "" }));
-                if (rows.length === 0) {
-                  return <div style={{ fontSize: 11, color: t.textSecondary }}>{tr("暂无事件")}</div>;
-                }
-                return (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 3, maxHeight: 180, overflow: "auto" }}>
-                    {rows.slice(0, 20).map((row, i) => (
-                      <div key={row.action + i + row.ts} style={{ display: "flex", gap: 8, fontSize: 10.5, color: t.textSecondary, fontFamily: "monospace" }}>
-                        <span style={{ whiteSpace: "nowrap" }}>{(row.ts || "").replace("T", " ").replace("Z", "")}</span>
-                        <span style={{ color: t.text }}>{row.action}</span>
-                        <span>{row.from || "-"}→{row.to || "-"}</span>
-                        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{(row.taskId || "").slice(0, 18)}</span>
-                        {row.actor ? <span>{row.actor}</span> : null}
-                      </div>
-                    ))}
-                  </div>
-                );
-              })()}
-            </div>
-            {infoNode.kind === "project" ? (
-              <div style={{ marginTop: 4, borderTop: "1px solid " + t.border, paddingTop: 6 }}>
-                <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4 }}>{tr("信号事件")}</div>
-                {signalLoading ? <div style={{ fontSize: 11, color: t.textSecondary }}>{tr("加载中…")}</div> : null}
-                {signalErr ? <div style={{ fontSize: 11, color: "#ff4d4f" }}>{signalErr}</div> : null}
-                {!signalLoading && !signalErr && signalEvents && signalEvents.length === 0 ? (
-                  <div style={{ fontSize: 11, color: t.textSecondary }}>{tr("暂无信号事件")}</div>
-                ) : null}
-                {signalEvents && signalEvents.length > 0 ? (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 3, maxHeight: 140, overflow: "auto" }}>
-                    {signalEvents.slice(0, 10).map((ev) => (
-                      <div key={ev.event_id} style={{ display: "flex", gap: 8, fontSize: 10.5, color: t.textSecondary, fontFamily: "monospace" }}>
-                        <span style={{ whiteSpace: "nowrap" }}>{(ev.occurred_at || "").replace("T", " ").replace("Z", "")}</span>
-                        <span style={{ color: t.text }}>{ev.event_type}</span>
-                        <span>{(ev.task_id || "").slice(0, 18)}</span>
-                        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ev.ref}</span>
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
               </div>
             ) : null}
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>

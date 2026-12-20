@@ -186,6 +186,10 @@ export function WorkflowOverviewDrawer(props: WorkflowOverviewDrawerProps) {
         onClose={() => setInspectTaskId(null)}
         metaSupported={metaSupported}
         onOpenMeta={(taskId, title) => setMetaTarget({ id: taskId, title })}
+        onOpenRoom={(roomId) => {
+          onClose();
+          onOpenRoom?.(roomId);
+        }}
       />
       <MetaEditorModal
         open={!!metaTarget}

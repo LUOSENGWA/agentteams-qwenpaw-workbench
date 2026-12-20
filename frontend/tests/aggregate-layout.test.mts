@@ -6,6 +6,7 @@ import {
   CARD_W,
   CARD_W_COMPACT,
   PAD,
+  PAD_COMPACT,
   layoutAggGroupLabels,
   layoutAggTree,
   type AggNode,
@@ -138,7 +139,7 @@ test("compact vertical tree keeps two task-group columns in a 304px rail", () =>
     rows.set(p.y, (rows.get(p.y) || 0) + 1);
   });
   assert.deepEqual([...rows.values()], [2, 2, 2]);
-  assert.equal(layout.width, PAD * 2 + CARD_W_COMPACT.subproject * 2 + 12);
+  assert.equal(layout.width, PAD_COMPACT * 2 + CARD_W_COMPACT.subproject * 2 + 12);
 });
 
 test("group labels anchor to the first project of each packed group", () => {

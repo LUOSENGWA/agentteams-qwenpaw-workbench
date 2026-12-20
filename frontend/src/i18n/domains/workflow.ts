@@ -930,4 +930,27 @@ export const workflowDict: Record<string, { en: string }> = {
   "查看全文": { en: "View full text" },
   "详情": { en: "Details" },
 
+
+  // task status / history vocabulary shared by cards and inspection
+  "已准备": { en: "Prepared" },
+  "主任务节点": { en: "Main task" },
+  "子任务节点": { en: "Subtask" },
+  "准备任务": { en: "Prepare task" },
+  "派发任务": { en: "Assign task" },
+  "开始任务": { en: "Start task" },
+  "提交任务": { en: "Submit task" },
+  "验收任务": { en: "Review task" },
+  "验收通过": { en: "Accept task" },
+  "验收退回": { en: "Reject task" },
+  "退回返工": { en: "Request rework" },
+  "完成任务": { en: "Complete task" },
+  "续租": { en: "Renew lease" },
+  "租约到期": { en: "Lease expired" },
+  "{n} 个任务组": { en: "{n} task groups" },
+  "{n} 个任务": { en: "{n} tasks" },
+  "上级任务": { en: "Parent task" },
+  "技术信息": { en: "Technical details" },
+  "任务 ID": { en: "Task ID" },
+  "1 个任务组": { en: "1 task group" },
+  "1 个任务": { en: "1 task" },
 };

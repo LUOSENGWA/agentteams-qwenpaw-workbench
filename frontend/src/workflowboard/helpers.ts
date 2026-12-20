@@ -10,6 +10,7 @@ import type { DagNodeColor } from "../components/WorkflowDag";
 //（beta9.19 F3 relativeTime/shortId 单测直接 load 本模块）。
 import { translate } from "../i18n.ts";
 import { workflowTaskEntries } from "../lib/workflowTasks.ts";
+import { KANBAN_COLUMNS, TASK_STATUS_LABEL } from "../kanban/types.ts";
 
 export const PRIMARY = "var(--app-accent, #FF7F16)";
 
@@ -34,6 +35,7 @@ export const STATUS_COLOR: Record<string, string> = {
 
 const STATUS_LABEL: Record<string, string> = {
   planned: "计划",
+  prepared: "已准备",
   assigned: "已分配",
   running: "执行中",
   active: "进行中",
@@ -43,14 +45,121 @@ const STATUS_LABEL: Record<string, string> = {
   blocked: "阻塞",
   cancelled: "已取消",
   canceled: "已取消",
+  planning: "规划中",
+  paused: "已暂停",
 };
 
+const KANBAN_COLOR: Record<string, string> = Object.fromEntries(
+  KANBAN_COLUMNS.map((c) => [String(c.key), c.color]),
+);
+
+/** Task lifecycle synonyms → canonical board status (single vocabulary for
+ * cards, details, history and other task surfaces). */
+const TASK_STATUS_ALIAS: Record<string, string> = {
+  planned: "pending",
+  pending: "pending",
+  prepared: "prepared",
+  assigned: "assigned",
+  delegated: "assigned",
+  running: "in_progress",
+  active: "in_progress",
+  "in-progress": "in_progress",
+  in_progress: "in_progress",
+  submitted: "submitted",
+  revision: "revision",
+  completed: "completed",
+  done: "completed",
+  failed: "failed",
+  error: "failed",
+  blocked: "blocked",
+  cancelled: "cancelled",
+  canceled: "cancelled",
+  unknown: "unknown",
+};
+
+export function canonicalTaskStatus(status?: string): string | null {
+  const s = (status || "").trim().toLowerCase();
+  if (!s) return null;
+  if (s === "active" || s === "planning" || s === "paused") return null;
+  return TASK_STATUS_ALIAS[s] || null;
+}
+
+/** One status resolver for topology cards, task inspection and history.
+ * Canonical task states use the same labels/colors as the task board; project
+ * lifecycle states (active/planning/paused) keep their own labels. */
 export function statusMeta(status: string): { label: string; color: string } {
   const s = status || "";
+  const key = canonicalTaskStatus(s);
+  if (key === "prepared") {
+    return { label: translate("已准备"), color: "#8c8c8c" };
+  }
+  if (key) {
+    const label = TASK_STATUS_LABEL[key];
+    return {
+      label: label ? translate(label) : s,
+      color: KANBAN_COLOR[key] || STATUS_COLOR[s] || "#8c8c8c",
+    };
+  }
   return {
     label: STATUS_LABEL[s] ? translate(STATUS_LABEL[s]) : s || "?",
-    color: STATUS_COLOR[s] || "#999",
+    color: STATUS_COLOR[s] || KANBAN_COLOR[s] || "#8c8c8c",
   };
+}
+
+/** Short human actor name: "@bot:server" → "bot"; ordinary names unchanged. */
+export function shortActor(actor?: string): string {
+  const s = (actor || "").trim();
+  if (!s) return "";
+  if (!s.startsWith("@")) return s;
+  const at = s.indexOf(":", 1);
+  return at > 0 ? s.slice(1, at) : s.slice(1);
+}
+
+const ACTION_LABEL: Record<string, string> = {
+  prepare_task: "准备任务",
+  prepare: "准备任务",
+  assign_task: "派发任务",
+  assign: "派发任务",
+  dispatch: "派发任务",
+  start_task: "开始任务",
+  start: "开始任务",
+  submit_task: "提交任务",
+  submit: "提交任务",
+  review_task: "验收任务",
+  review: "验收任务",
+  accept_task: "验收通过",
+  accept: "验收通过",
+  reject_task: "验收退回",
+  reject: "验收退回",
+  request_rework: "退回返工",
+  rework_task: "退回返工",
+  rework: "退回返工",
+  cancel_task: "取消任务",
+  cancel: "取消任务",
+  complete_task: "完成任务",
+  complete: "完成任务",
+  renew_lease: "续租",
+  renew: "续租",
+  lease_expired: "租约到期",
+};
+
+/** Human action label for task history; falls back to a readable form of an
+ * unknown server action instead of showing an opaque enum. */
+export function taskActionLabel(action?: string): string {
+  const a = (action || "").trim();
+  if (!a) return "";
+  const mapped = ACTION_LABEL[a] || ACTION_LABEL[a.toLowerCase()];
+  if (mapped) return translate(mapped);
+  return a.replace(/[_-]+/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+}
+
+/** Human label for a task kind; TaskDetail.task_kind is "main"|"execution". */
+export function taskKindLabel(kind?: string): string {
+  const k = (kind || "").trim().toLowerCase();
+  if (!k) return "";
+  if (k === "main") return translate("主任务节点");
+  if (k === "execution" || k === "exec") return translate("子任务节点");
+  return k;
 }
 
 export function fmtTime(ts: number): string {
@@ -109,7 +218,7 @@ export function secTitleStyle(t: ThemeColors): ReactNS.CSSProperties {
 /** MXID → 显示短名（命名约定：UI 正文用名字，完整 MXID 走 title 悬停）。
  `@tech-writer:example.org` → `tech-writer`。
  只认 @开头且含 : 的串（真 MXID 形态）——普通任务名不误伤。 */
-function mxidShort(s: string): string {
+export function mxidShort(s: string): string {
   const t = s.trim();
   if (!t.startsWith("@")) return t;
   const at = t.indexOf(":", 1);

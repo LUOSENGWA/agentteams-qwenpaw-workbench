@@ -4,10 +4,10 @@ const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
 
 /**
- * Shared canvas shell for both topology models (Aggregate containment tree and
- * project Task DAG). It owns only the input/viewport surface contract: sizing,
- * border/background, grab cursor, touch-action and focusability. Data models,
- * headers and node rendering stay in their own components.
+ * Shared canvas shell for the aggregate topology (Home, team scope and the
+ * project page all render the same hierarchy). It owns only the input/viewport
+ * surface contract: sizing, border/background, grab cursor, touch-action and
+ * focusability. Data models, cards and headers stay in their own modules.
  */
 export function TopologyCanvasSurface(props: {
   canvasRef: ReactNS.RefObject<HTMLDivElement>;

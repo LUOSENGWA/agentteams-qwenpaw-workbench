@@ -1,5 +1,6 @@
-import type { TopoOrientation } from "./topologyModel";
 import type { TopoPathPoint } from "./topologyPath";
+
+export type TopoOrientation = "vertical-flow" | "horizontal-flow";
 
 const MARGIN = 2;
 

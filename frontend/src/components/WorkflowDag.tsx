@@ -250,7 +250,7 @@ export function WorkflowDagSvg(props: {
   );
   const { width, height, positions } = layout;
 
-  // 内容尺寸上抛——窄屏 auto-fit（DagTopo 按容器宽算初始 zoom）。
+  // 内容尺寸上抛——窄屏 auto-fit（看板卡按容器宽算初始 zoom）。
   React.useEffect(() => {
     if (dag.nodes.length > 0) onContentSize?.(width, height);
   }, [dag.nodes.length, width, height, onContentSize]);
