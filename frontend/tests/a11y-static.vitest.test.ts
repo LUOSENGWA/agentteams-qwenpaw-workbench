@@ -57,6 +57,7 @@ const PAGES = {
   "Human CRD 表单": ["src/crdmanage/CrdHumanForm.tsx"],
   "知识库": ["src/components/KnowledgeBase.tsx"],
   "Ops 面板": ["src/components/OpsPanel.tsx"],
+  "Coding CLI 配置": ["src/components/WorkerCodingCliPanelEditor.tsx"],
 } as const;
 
 describe("a11y 静态扫描器（纯函数）", () => {

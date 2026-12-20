@@ -1,3 +1,8 @@
+## 0.5.2-beta9.458 (2026-12-20): Coding CLI config panel a11y
+
+- Secret, array JSON, and bool/string controls use the field path as label; JSON patch textarea gets a label.
+- WorkerCodingCliPanelEditor joins the a11y gate; no business logic changes.
+
 ## 0.5.2-beta9.457 (2026-12-20): OpsPanel a11y
 
 - Cluster/SGLang/log refresh icon buttons get aria-labels; log component select, level segmented control, auto-scroll switch get labels.

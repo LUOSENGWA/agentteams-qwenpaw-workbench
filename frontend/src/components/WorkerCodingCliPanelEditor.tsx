@@ -451,6 +451,7 @@ export function SettingsTreeEditor({
         : Boolean(typeof value === "string" && value);
       return (
         <antd.Input.Password
+          aria-label={joined}
           value={secretDraft[joined] ?? (typeof value === "string" ? value : "")}
           onChange={(e: { target: { value: string } }) =>
             setSecretDraft((p) => ({ ...p, [joined]: e.target.value }))}
@@ -470,6 +471,7 @@ export function SettingsTreeEditor({
       }
       return (
         <antd.Input.TextArea
+          aria-label={path.join(".")}
           value={JSON.stringify(value, null, 2)}
           onChange={(e: { target: { value: string } }) => {
             try {
@@ -625,6 +627,7 @@ export function SettingsTreeEditor({
         case "bool":
           return (
             <antd.Switch
+              aria-label={path.join(".")}
               checked={value === true}
               onChange={(c: boolean) => setAtPath(path, c)}
               disabled={readOnly}
@@ -660,6 +663,7 @@ export function SettingsTreeEditor({
         default:
           return (
             <antd.Input
+              aria-label={path.join(".")}
               value={typeof value === "string" ? value : ""}
               onChange={(e: { target: { value: string } }) =>
                 setAtPath(path, e.target.value)}
@@ -679,6 +683,7 @@ export function SettingsTreeEditor({
     if (typeof value === "boolean") {
       return (
         <antd.Switch
+          aria-label={path.join(".")}
           checked={value}
           onChange={(c: boolean) => setAtPath(path, c)}
           disabled={readOnly}
@@ -702,6 +707,7 @@ export function SettingsTreeEditor({
     }
     return (
       <antd.Input
+        aria-label={path.join(".")}
         value={String(value)}
         onChange={(e: { target: { value: string } }) => setAtPath(path, e.target.value)}
         disabled={readOnly}
@@ -1002,6 +1008,7 @@ export function SettingsTreeEditor({
             {tr("JSON 补丁（可选，任意字段；同键以补丁为准，如 mcp / tools）")}
           </span>
           <antd.Input.TextArea
+            aria-label={tr("JSON 补丁（可选，任意字段；同键以补丁为准，如 mcp / tools）")}
             value={jsonPatch}
             onChange={(e: { target: { value: string } }) => {
               setJsonPatch(e.target.value);

@@ -1,3 +1,8 @@
+## 0.5.2-beta9.458（2026-12-20）：Coding CLI 配置面板 a11y
+
+- secret、数组 JSON、bool/string 控件使用字段 path 作为 label；JSON 补丁文本域补 label。
+- WorkerCodingCliPanelEditor 纳入 a11y 门禁；不改业务逻辑。
+
 ## 0.5.2-beta9.457（2026-12-20）：OpsPanel a11y
 
 - 集群/SGLang/日志刷新图标按钮补 aria-label；日志组件 Select、级别 Segmented、自动滚动 Switch 补 label。
