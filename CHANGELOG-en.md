@@ -1,3 +1,8 @@
+## 0.5.2-beta9.493 (2026-12-20): React #310 regression guard
+
+- Adds `tests/topology-hook-order.test.mts`: statically checks all TopologyView/AggregateTopology hooks are above early returns; an empty→data hook-order regression now fails.
+- Adds hook-order guard comments to empty-state branches; runtime semantics unchanged.
+
 ## 0.5.2-beta9.492 (2026-12-20): fix React #310 (TopologyView hook order)
 
 - Moved the empty/single-project early returns below posById/orderedEdges/routedEdges hooks, so hook count stays stable when an empty project later gets tasks. Fixes “Rendered more hooks than during the previous render” introduced in 9.490/9.491.

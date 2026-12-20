@@ -1,3 +1,8 @@
+## 0.5.2-beta9.493（2026-12-20）：React #310 防回归门
+
+- 新增 `tests/topology-hook-order.test.mts`：静态检查 TopologyView/AggregateTopology 所有 hooks 均位于 early return 之前；空态→有数据 hook 顺序回归将直接失败。
+- TopologyView/Aggregate 空态分支加 hook-order guard 注释；运行时语义不变。
+
 ## 0.5.2-beta9.492（2026-12-20）：修复 React #310（TopologyView hook 顺序）
 
 - 空态/单项目空态 early return 下移到 posById/orderedEdges/routedEdges 等 hooks 之后，保证空项目→有任务时 hook 数量恒定；修复 9.490/9.491 引入的 “Rendered more hooks than during the previous render”。

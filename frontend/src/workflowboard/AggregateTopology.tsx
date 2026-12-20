@@ -635,6 +635,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     return { label: m.label, color: m.color };
   };
 
+  // Hook-order guard: all hooks must stay above this empty-state return.
   if (nodes.size === 0) {
     return (
       <div style={{ color: t.textSecondary, fontSize: 12, padding: 12 }}>

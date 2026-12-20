@@ -587,6 +587,7 @@ export function TopologyView(props: TopologyViewProps) {
     posById,
   ]);
 
+  // Hook-order guard: all hooks must stay above these empty-state returns.
   if (!graph.nodes.length) {
     return (
       <div style={{ color: t.textSecondary, fontSize: 12, padding: "12px 2px" }}>
