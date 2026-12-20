@@ -1,3 +1,8 @@
+## 0.5.2-beta9.448 (2026-12-20): Manager detail pane a11y
+
+- Config summary cards get button semantics and keyboard activation; CfgField, document editor, Skills, MCP/env row inputs get labels.
+- ManagerDetailPane joins the a11y gate; no business logic changes.
+
 ## 0.5.2-beta9.447 (2026-12-20): Worker env panel a11y
 
 - Env key/value inputs, RTE filter, group select, MCP select, and LLM heartbeat switch get labels; the RTE header exposes button semantics and keyboard activation.

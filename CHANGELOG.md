@@ -1,3 +1,8 @@
+## 0.5.2-beta9.448（2026-12-20）：Manager 详情面板 a11y
+
+- 配置摘要卡补 button/键盘；CfgField、文档编辑、Skills、MCP/env 行输入补 label。
+- ManagerDetailPane 纳入 a11y 门禁；不改业务逻辑。
+
 ## 0.5.2-beta9.447（2026-12-20）：Worker 环境变量面板 a11y
 
 - env 键/值输入、RTE 过滤、变量分组、MCP 选择、LLM 心跳开关补 label；RTE 展开 header 补 button 语义与键盘。

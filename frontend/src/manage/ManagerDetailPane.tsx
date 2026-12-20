@@ -70,6 +70,14 @@ const PlusIcon = antdIcons.PlusOutlined ?? null;
 const CloseIcon = antdIcons.CloseOutlined ?? null;
 const MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
 
+const activateOnKey = (e: ReactNS.KeyboardEvent<HTMLElement>) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.click();
+  }
+};
+
 /** 配置摘要卡（图标 + 标题 + 只读摘要；L1 可点击进编辑）。 */
 function ConfigCard({
   icon,
@@ -88,6 +96,8 @@ function ConfigCard({
   const tr = useT();
   return (
     <div
+      role={clickable ? "button" : undefined}
+      tabIndex={clickable ? 0 : undefined}
       style={{
         padding: "10px 14px",
         borderRadius: 8,
@@ -97,6 +107,7 @@ function ConfigCard({
         transition: "border 0.2s",
       }}
       onClick={clickable ? onClick : undefined}
+      onKeyDown={clickable ? activateOnKey : undefined}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <span style={{ display: "inline-flex", color: t.textSecondary, flexShrink: 0 }}>{icon}</span>
@@ -168,6 +179,7 @@ function CfgField({
       <div style={{ fontSize: 10, color: t.textSecondary, marginBottom: 6, lineHeight: 1.5 }}>{hint}</div>
       <antd.Input
         size="small"
+        aria-label={label}
         style={{ width: "100%", fontFamily: MONO }}
         placeholder={placeholder}
         value={value}
@@ -1077,6 +1089,7 @@ export default function ManagerDetailPane({
         destroyOnClose
       >
         <antd.Input.TextArea
+          aria-label={docKind === "agents" ? tr("编辑 AGENTS.md") : tr("编辑 SOUL.md")}
           value={docDraft}
           onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setDocDraft(e.target.value)}
           autoSize={false}
@@ -1115,6 +1128,7 @@ export default function ManagerDetailPane({
           </div>
           <antd.Select
             mode="tags"
+            aria-label={tr("Skills 配置")}
             style={{ width: "100%" }}
             size="large"
             value={skillsDraft}
@@ -1147,6 +1161,7 @@ export default function ManagerDetailPane({
             <div key={i} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               <antd.Input
                 size="small"
+                aria-label={tr("MCP server 名称")}
                 style={{ width: 130, flexShrink: 0 }}
                 placeholder="name"
                 value={s.name}
@@ -1154,6 +1169,7 @@ export default function ManagerDetailPane({
               />
               <antd.Input
                 size="small"
+                aria-label={tr("MCP server URL")}
                 style={{ flex: 1, minWidth: 120, fontFamily: MONO, fontSize: 11 }}
                 placeholder="http://host/mcp"
                 value={s.url}
@@ -1161,6 +1177,7 @@ export default function ManagerDetailPane({
               />
               <antd.Input
                 size="small"
+                aria-label={tr("MCP transport（可选）")}
                 style={{ width: 110, flexShrink: 0, fontFamily: MONO, fontSize: 11 }}
                 placeholder={tr("transport（可选）")}
                 value={s.transport ?? ""}
@@ -1227,6 +1244,7 @@ export default function ManagerDetailPane({
             <div key={i} style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <antd.Input
                 size="small"
+                aria-label={tr("环境变量键")}
                 style={{ width: 150, flexShrink: 0, fontFamily: MONO, fontSize: 11 }}
                 placeholder="KEY"
                 value={r.key}
@@ -1234,6 +1252,7 @@ export default function ManagerDetailPane({
               />
               <antd.Input
                 size="small"
+                aria-label={tr("环境变量值")}
                 style={{ flex: 1, minWidth: 0, fontFamily: MONO, fontSize: 11 }}
                 placeholder="value"
                 value={r.value}
