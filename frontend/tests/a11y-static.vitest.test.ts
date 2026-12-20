@@ -43,6 +43,7 @@ const PAGES = {
   "审批控制": ["src/components/ApprovalControl.tsx"],
   "通知中心": ["src/components/NotificationCenter.tsx", "src/components/ApprovalCard.tsx"],
   "运行配置": ["src/components/WorkerRuntimeConfigView.tsx"],
+  "项目侧栏": ["src/components/ProjectSidebar.tsx"],
 } as const;
 
 describe("a11y 静态扫描器（纯函数）", () => {

@@ -51,6 +51,14 @@ import {
 const host = window.QwenPaw.host;
 const React = host.React;
 const antd = host.antd;
+
+const activateOnKey = (e: ReactNS.KeyboardEvent<HTMLElement>) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.click();
+  }
+};
 const icons = (host.antdIcons || {}) as Record<string, ReactNS.ComponentType>;
 const EmptyIcon = (() => null) as unknown as ReactNS.FC<Record<string, unknown>>;
 const pick = (name: string): ReactNS.FC<Record<string, unknown>> =>
@@ -363,6 +371,7 @@ export function ProjectSidebar({
             「图」形态下排序无意义 = 不渲染排序段。 */}
         <antd.Segmented
           size="small"
+          aria-label={tr("项目视图")}
           value={viewForm}
           onChange={(v: string | number) => setViewForm(v === "graph" ? "graph" : "list")}
           options={[
@@ -375,6 +384,7 @@ export function ProjectSidebar({
           // beta9.43 P8：团队 scope（"" = 全部团队）——≥2 团队才渲染（单团队无选择意义）。
           <antd.Select
             size="small"
+            aria-label={tr("团队范围")}
             value={effTeamId}
             onChange={(v: unknown) => onSelectTeam?.(String(v))}
             style={{ width: 96 }}
@@ -391,6 +401,7 @@ export function ProjectSidebar({
           <div data-testid="project-sort-control">
             <antd.Segmented
               size="small"
+              aria-label={tr("项目排序")}
               value={sort}
               onChange={(v: string | number) => writeProjectSort(v as ProjectSort)}
               options={[
@@ -413,6 +424,7 @@ export function ProjectSidebar({
       >
         <antd.Segmented
           size="small"
+          aria-label={tr("项目归档状态")}
           value={orgTab}
           onChange={(v: string | number) => setOrgTab(v as "active" | "archived")}
           options={[
@@ -422,6 +434,7 @@ export function ProjectSidebar({
         />
         <antd.Select
           size="small"
+          aria-label={tr("项目分组")}
           value={orgFilter}
           onChange={(v: unknown) => setOrgFilter(String(v))}
           style={{ width: 96 }}
@@ -440,6 +453,7 @@ export function ProjectSidebar({
           <antd.Input
             size="small"
             autoFocus
+            aria-label={tr("分组名称")}
             style={{ width: 100 }}
             placeholder={tr("分组名称")}
             value={newGroupName}
@@ -486,6 +500,7 @@ export function ProjectSidebar({
         <antd.Input
           size="small"
           allowClear
+          aria-label={tr("搜索项目")}
           prefix={<SearchIcon size={12} style={{ color: t.textSecondary }} />}
           placeholder={tr("搜索项目")}
           value={query}
@@ -523,9 +538,12 @@ export function ProjectSidebar({
                 <div
                   key={"assistant:" + mgr.name}
                   data-testid={"project-assistant-" + mgr.name}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => {
                     void onDm?.(mgr.matrixUserID || mgr.name, mgr.roomID, mgr.name);
                   }}
+                  onKeyDown={activateOnKey}
                   title={mgr.name + " · " + tr("与助手私聊")}
                   style={{
                     display: "flex",
@@ -553,9 +571,12 @@ export function ProjectSidebar({
                 <div
                   key={"group:" + row.id}
                   data-testid={"project-group-" + row.id}
+                  role="button"
+                  tabIndex={0}
                   onClick={() =>
                     setCollapsedGroups((prev) => ({ ...prev, [row.id]: !prev[row.id] }))
                   }
+                  onKeyDown={activateOnKey}
                   onDragOver={(e) => {
                     if (!dragIdRef.current) return;
                     e.preventDefault();
@@ -602,9 +623,12 @@ export function ProjectSidebar({
                 {/* 项目行：点行 = 选中/取消（col2 过滤跟随）；chevron = 展开子任务 */}
                 <div
                   data-project-id={ev.runId}
+                  role="button"
+                  tabIndex={0}
                   onClick={() =>
                     selected ? onClearSelection() : onSelectProject(ev.runId)
                   }
+                  onKeyDown={activateOnKey}
                   draggable={sort === "custom" || groupHeaderMode}
                   onDragStart={(e) => {
                     dragIdRef.current = ev.runId;
@@ -849,7 +873,10 @@ export function ProjectSidebar({
                       return (
                       <div
                         key={td.task_id}
+                        role="button"
+                        tabIndex={rid ? 0 : -1}
                         onClick={rid ? () => onOpenRoom(rid) : undefined}
+                        onKeyDown={rid ? activateOnKey : undefined}
                         title={td.room_id ? tr("打开任务房") : tr("子任务")}
                         style={{
                           display: "flex",

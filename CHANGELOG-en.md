@@ -1,3 +1,8 @@
+## 0.5.2-beta9.441 (2026-12-20): ProjectSidebar a11y
+
+- ProjectSidebar view/team/sort/archive/group/search controls get labels; assistant/group/project/subtask rows expose button semantics and keyboard activation.
+- ProjectSidebar joins the a11y gate; no business logic changes.
+
 ## 0.5.2-beta9.440 (2026-12-20): L2 approval persistence permission note
 
 - When an L2/read-only account sets OFF/AUTO, a 403 writing the Worker CR now reports that it is runtime-only and persistence needs an L1 admin; other CR errors remain warnings.
