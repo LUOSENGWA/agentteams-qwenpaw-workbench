@@ -1,6 +1,6 @@
 // 项目页右栏「工作流」：
-// - 选中项目：窄栏（railW < 640）用 AggregateTreeList 缩进树（项目→任务组→群→
-//   工作流，原生滚动）；宽栏用 AggregateTopology 画布（hideRooms 的包含树）。
+// - 选中项目：TopologyView project 级 DAG（项目入口→任务→执行者，依赖边来自
+//   main_task_id / depends_on；窄栏走 compact dots，宽栏走节点卡）。
 // - 未选项目 + 团队 scope：团队项目群 AggregateTopology；无 scope 走空态。
 // - 数据用 workflowEvents[runId] 快照 + 权威 /rooms 绑定 + service task 行；
 //   房间作用域先经 scopeProjectWorkflow 裁剪。
@@ -22,7 +22,7 @@ import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
 import { statusMeta, fmtTime } from "../workflowboard/helpers";
 import { AggregateTopology } from "../workflowboard/AggregateTopology";
-import { AggregateTreeList } from "../workflowboard/AggregateTreeList";
+import { TopologyView } from "../workflowboard/TopologyView";
 import { NodeDetailPanel } from "../workflowboard/NodeDetailPanel";
 import { tasksForEvent } from "../lib/workflowTasks.ts";
 import { TaskInspectionDrawer } from "../workflowboard/panels";
@@ -59,8 +59,6 @@ export interface ProjectWorkflowPanelProps {
   onOpenProject?: (runId: string) => void;
   /** 节点详情动作：打开任务房。 */
   onGotoRoom?: (roomId: string) => void;
-  /** 项目页右栏实际宽度；窄于 640 时用缩进树，避免把卡片树塞进 304px 画布。 */
-  railW?: number;
   /** 节点详情 MFGraph 定位 → 切右栏「产物」面板。 */
   onOpenArtifacts?: (locator: MfgraphLocator) => void;
 }
@@ -150,7 +148,7 @@ export function ProjectWorkflowPanel(props: ProjectWorkflowPanelProps) {
 function ProjectTopologyBody(
   props: ProjectWorkflowPanelProps & { project: WorkflowEvent },
 ) {
-  const { project, scopeRoomId, scopeRoomName, projectRooms, onOpenProject, onGotoRoom, onOpenArtifacts, railW } = props;
+  const { project, scopeRoomId, scopeRoomName, projectRooms, onOpenProject, onGotoRoom, onOpenArtifacts } = props;
   const t = useThemeColors();
   const tr = useT();
 
@@ -369,28 +367,18 @@ function ProjectTopologyBody(
       </div>
 
       <div style={{ flex: "1 1 auto", minHeight: 0, overflow: "auto", padding: 8 }}>
-        {/* 窄栏使用缩进列表；宽栏继续用画布树。两者共用 buildAggTree 模型。 */}
+        {/* 项目级任务依赖 DAG：窄栏 compact dots，宽栏节点卡。 */}
         <SubprojectTree projectId={project.runId} />
-        {typeof railW === "number" && railW < 640 ? (
-          <AggregateTreeList
-            events={projectScopedEvents}
-            t={t}
-            tr={tr}
-            onOpenProject={onOpenProject}
-            onOpenRoom={onGotoRoom}
-            onSelectTask={(taskId: string) => setDetailTaskId(taskId)}
-          />
-        ) : (
-          <AggregateTopology
-            events={projectScopedEvents}
-            hideRooms
-            t={t}
-            tr={tr}
-            onOpenProject={onOpenProject}
-            onOpenRoom={onGotoRoom}
-            onSelectTask={(taskId: string) => setDetailTaskId(taskId)}
-          />
-        )}
+        <TopologyView
+          events={projectScopedEvents}
+          project={scopedProject}
+          initialLevel="project"
+          levels={["project"]}
+          t={t}
+          tr={tr}
+          onSelectProject={onOpenProject}
+          onSelectTask={(taskId: string) => setDetailTaskId(taskId)}
+        />
         {/* P4：选中任务节点的内联详情（元信息 + 事件流 + 产物→MFGraph + 动作）。 */}
         {detailNode ? (
           <NodeDetailPanel

@@ -1,3 +1,9 @@
+## 0.5.2-beta9.474 (2026-12-20): restore the project dependency DAG
+
+- Direction correction: remove the 9.472/9.473 narrow indented list; the project rail is back on TopologyView project-level DAG (project entry → tasks → executors, `main_task_id`/`depends_on` edges).
+- `buildProjectGraph`: project connects only to dependency roots (no star hub); supports `depends_on`/`dependsOn`; `layoutGraph` uses longest-path layering; narrow compact dots, wide node cards.
+- Removed AggregateTreeList, its pure logic/test, and list-only i18n; AggregateTopology remains for overview/team scope.
+
 ## 0.5.2-beta9.473 (2026-12-20): keyboard navigation for the tree list
 
 - AggregateTreeList now supports ARIA tree keys: ↑/↓ move, → expand/focus first child, ← collapse/focus parent, Home/End; Enter/Space keep native button activation.

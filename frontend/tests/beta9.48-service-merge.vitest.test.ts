@@ -266,6 +266,24 @@ describe("buildProjectGraph（beta9.48 数据面）", () => {
     expect(depEdge!.to).toBe("task:exec-1");
   });
 
+  it("project 只连依赖根任务，不把 execution 任务也连成星形", () => {
+    const ev = {
+      runId: "P2b",
+      title: "coord project",
+      status: "active",
+      room_id: "",
+      room_name: "",
+      ts: 0,
+      taskDetails: [
+        { task_id: "main-1", status: "assigned", title: "main" },
+        { task_id: "exec-1", status: "running", title: "exec", main_task_id: "main-1" },
+      ],
+    };
+    const g = buildProjectGraph(ev as never);
+    const belongs = g.edges.filter((e) => e.kind === "belongs");
+    expect(belongs.map((e) => e.to)).toEqual(["task:main-1"]);
+  });
+
   it("main_task_id 指向不存在节点 = 边不炸（渲染层 posById 守卫丢弃）", () => {
     const ev = {
       runId: "P3",

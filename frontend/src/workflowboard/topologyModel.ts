@@ -226,6 +226,31 @@ export function buildProjectGraph(ev: WorkflowEvent): TopoGraph {
   });
   const tasks = tasksForEvent(ev);
   const executors = new Map<string, TopoNode>();
+  const taskNodeIds = new Set(tasks.map((tk) => "task:" + tk.task_id));
+  const incomingTasks = new Set<string>();
+  const depEdges: TopoEdge[] = [];
+  const seenDepEdges = new Set<string>();
+  const addDependency = (sourceTaskId: string, targetTaskId: string) => {
+    if (
+      !sourceTaskId ||
+      !targetTaskId ||
+      sourceTaskId === targetTaskId ||
+      !taskNodeIds.has("task:" + sourceTaskId) ||
+      !taskNodeIds.has("task:" + targetTaskId)
+    ) {
+      return;
+    }
+    const id = "task:" + sourceTaskId + "=>task:" + targetTaskId;
+    if (seenDepEdges.has(id)) return;
+    seenDepEdges.add(id);
+    depEdges.push({
+      id,
+      from: "task:" + sourceTaskId,
+      to: "task:" + targetTaskId,
+      kind: "depends",
+    });
+    incomingTasks.add(targetTaskId);
+  };
   tasks.forEach((tk) => {
     const taskNodeId = "task:" + tk.task_id;
     nodes.push({
@@ -244,7 +269,6 @@ export function buildProjectGraph(ev: WorkflowEvent): TopoGraph {
       roomId: tk.room_id || undefined,
       roomTitle: tk.room_title || undefined,
     });
-    edges.push({ id: rootId + "->" + taskNodeId, from: rootId, to: taskNodeId, kind: "belongs" });
     const who = tk.assigned_to || "";
     if (who) {
       const eid = "executor:" + who;
@@ -259,31 +283,46 @@ export function buildProjectGraph(ev: WorkflowEvent): TopoGraph {
   // beta9.48 T3：任务→任务依赖边 = execution→main 任务正源（服务域
   // main_task_id；exec 节点依赖 main 节点，方向与 DAG 语义一致）。孤儿边
   // 直接丢弃（与上方 depends_on 分支同一纪律：两端节点都在图内才留边）。
-  const taskNodeIds = new Set(tasks.map((tk) => "task:" + tk.task_id));
   tasks.forEach((tk) => {
     const parentId = typeof tk.main_task_id === "string" ? tk.main_task_id.trim() : "";
-    if (parentId && parentId !== tk.task_id) {
-      const fromId = "task:" + parentId;
-      const toId = "task:" + tk.task_id;
-      if (taskNodeIds.has(fromId) && taskNodeIds.has(toId)) {
-        edges.push({ id: fromId + "=>" + toId, from: fromId, to: toId, kind: "depends" });
-      }
-    }
+    addDependency(parentId, tk.task_id);
+    const raw = tk as { depends_on?: unknown; dependsOn?: unknown };
+    const deps = Array.isArray(raw.depends_on)
+      ? raw.depends_on
+      : Array.isArray(raw.dependsOn)
+        ? raw.dependsOn
+        : [];
+    deps.forEach((dep) => {
+      if (typeof dep === "string") addDependency(dep.trim(), tk.task_id);
+    });
   });
   (ev.nodes || []).forEach((n) => {
-    const deps = Array.isArray((n as { depends_on?: unknown }).depends_on)
-      ? ((n as { depends_on?: string[] }).depends_on || [])
-      : [];
+    const raw = n as { depends_on?: unknown; dependsOn?: unknown };
+    const deps = Array.isArray(raw.depends_on)
+      ? raw.depends_on
+      : Array.isArray(raw.dependsOn)
+        ? raw.dependsOn
+        : [];
     const targetId = (n as { id?: string; task?: string }).id || (n as { task?: string }).task;
     if (!targetId) return;
     deps.forEach((dep) => {
-      const fromId = "task:" + dep;
-      const toId = "task:" + targetId;
-      if (nodes.some((x) => x.id === fromId) && nodes.some((x) => x.id === toId)) {
-        edges.push({ id: fromId + "=>" + toId, from: fromId, to: toId, kind: "depends" });
-      }
+      if (typeof dep === "string") addDependency(dep.trim(), targetId);
     });
   });
+  // Project is the DAG entry, not a star hub: connect only dependency roots.
+  // Tasks with main_task_id/depends_on are reached through their dependency
+  // edges, so layer depth reflects execution order.
+  tasks.forEach((tk) => {
+    if (!incomingTasks.has(tk.task_id)) {
+      edges.push({
+        id: rootId + "->task:" + tk.task_id,
+        from: rootId,
+        to: "task:" + tk.task_id,
+        kind: "belongs",
+      });
+    }
+  });
+  edges.push(...depEdges);
   return { level: "project", nodes, edges };
 }
 
@@ -306,21 +345,24 @@ export function layoutGraph(
   maxCross?: number,
 ): TopoLayout {
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
-  const incoming = new Map<string, number>();
-  graph.nodes.forEach((n) => incoming.set(n.id, 0));
-  graph.edges.forEach((e) => { if (incoming.has(e.to)) incoming.set(e.to, (incoming.get(e.to) || 0) + 1); });
+  // Longest-path layering: a node's layer is one more than its deepest
+  // dependency. BFS shortest-depth would flatten a task with both a direct
+  // project edge and a deep dependency edge; project edges now only target
+  // dependency roots, so this also gives the project DAG meaningful layers.
   const layer = new Map<string, number>();
-  const roots = graph.nodes.filter((n) => (incoming.get(n.id) || 0) === 0).map((n) => n.id);
-  const queue: Array<{ id: string; depth: number }> = roots.map((id) => ({ id, depth: 0 }));
-  if (!queue.length && graph.nodes.length) queue.push({ id: graph.nodes[0].id, depth: 0 });
-  while (queue.length) {
-    const item = queue.shift()!;
-    const prev = layer.get(item.id);
-    if (prev !== undefined && prev <= item.depth) continue;
-    layer.set(item.id, item.depth);
-    graph.edges.filter((e) => e.from === item.id).forEach((e) => {
-      if (byId.has(e.to)) queue.push({ id: e.to, depth: item.depth + 1 });
-    });
+  graph.nodes.forEach((n) => layer.set(n.id, 0));
+  const maxPasses = graph.nodes.length + 1;
+  for (let pass = 0; pass < maxPasses; pass++) {
+    let changed = false;
+    for (const e of graph.edges) {
+      if (!byId.has(e.from) || !byId.has(e.to)) continue;
+      const next = Math.min(maxPasses, (layer.get(e.from) || 0) + 1);
+      if (next > (layer.get(e.to) || 0)) {
+        layer.set(e.to, next);
+        changed = true;
+      }
+    }
+    if (!changed) break;
   }
   const layers = new Map<number, TopoNode[]>();
   graph.nodes.forEach((n) => {

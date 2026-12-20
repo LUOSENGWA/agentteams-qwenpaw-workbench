@@ -1,3 +1,9 @@
+## 0.5.2-beta9.474（2026-12-20）：恢复项目依赖 DAG
+
+- 按用户方向纠正：移除 9.472/9.473 的窄栏缩进列表，项目页右栏恢复 `TopologyView` project 级 DAG（项目入口→任务→执行者，`main_task_id`/`depends_on` 依赖边）。
+- 优化 `buildProjectGraph`：project 只连依赖根任务（不再 star hub）；支持 `depends_on`/`dependsOn`；`layoutGraph` 改 longest-path 分层；窄栏 compact dots、宽栏节点卡。
+- 删除 AggregateTreeList 组件/纯逻辑/单测与列表 i18n；保留 AggregateTopology 给 overview/团队范围图。
+
 ## 0.5.2-beta9.473（2026-12-20）：缩进树键盘导航
 
 - AggregateTreeList 增加 ARIA tree 键盘操作：↑/↓ 移动、→ 展开/进入首个子节点、← 收起/回父节点、Home/End；Enter/Space 仍走原生按钮激活。
