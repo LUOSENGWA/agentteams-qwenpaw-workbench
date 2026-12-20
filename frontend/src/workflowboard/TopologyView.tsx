@@ -16,6 +16,16 @@ import { TopologyFlow, TOPOLOGY_FLOW_STYLE } from "./TopologyFlow";
 import { TopologyPopover } from "./TopologyPopover";
 import { TopologyEdgePath } from "./TopologyEdge";
 import { TopologyZoomBar } from "./TopologyZoomBar";
+import { TopologyCanvasSurface } from "./TopologyCanvasSurface";
+import {
+  TOPOLOGY_DOT_VISUAL_SIZE,
+  shiftTopologyLayout,
+  topologyFocusCenterShift,
+  topologyLayoutBounds,
+  topologyMaxCross,
+  topologyMetrics,
+  topologyNodeVisualBox,
+} from "./topologyFocusLayout";
 import { dotStatusGlyph } from "./topologyStatusGlyph";
 import { isWideTopology, nextTopologyDetailMode } from "./topologyViewport";
 import {
@@ -117,6 +127,9 @@ export function TopologyView(props: TopologyViewProps) {
     belongs: boolean;
   }>({ depends: false, executes: false, belongs: false });
   const [morphEdges, setMorphEdges] = React.useState<{ edge: TopoEdge; d: string }[] | null>(null);
+  const [layoutShift, setLayoutShift] = React.useState({ x: 0, y: 0 });
+  const [focusNodeId, setFocusNodeId] = React.useState<string | null>(null);
+  const [morphing, setMorphing] = React.useState(false);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const nestedRef = React.useRef<HTMLDivElement | null>(null);
   const [wheelMode, setWheelMode] = useTopoWheelMode();
@@ -195,9 +208,7 @@ export function TopologyView(props: TopologyViewProps) {
     return () => ro.disconnect();
   }, [graph.nodes.length, graph.edges.length]);
 
-  const metrics = compact
-    ? { nodeW: 30, nodeH: 30, gapX: 20, gapY: 52 }
-    : { nodeW: 172, nodeH: 80, gapX: 26, gapY: 88 };
+  const metrics = topologyMetrics(compact);
   // Dots fit both axes so a dense rail shows the complete DAG. Cards fit the
   // cross axis and let the flow axis scroll; users can still zoom/pan.
   const fitAxis: GraphFitAxis = compact
@@ -205,36 +216,23 @@ export function TopologyView(props: TopologyViewProps) {
     : orientation === "vertical-flow"
       ? "width"
       : "height";
-  const maxCross =
-    orientation === "vertical-flow"
-      ? containerW > 0
-        ? Math.max(metrics.nodeW, containerW - 32)
-        : undefined
-      : canvasH > 0
-        ? Math.max(metrics.nodeH, canvasH - 32)
-        : undefined;
-  const layout = React.useMemo(
+  const maxCross = topologyMaxCross(metrics, orientation, containerW, canvasH);
+  const rawLayout = React.useMemo(
     () => layoutGraph(graph, metrics, orientation, maxCross),
     [graph, compact, orientation, maxCross],
   );
+  // The semantic tier switch translates the new layout around the zoom focus
+  // so the camera pan never jumps. Node centers stay fixed in screen space.
+  const layout = React.useMemo(
+    () => shiftTopologyLayout(rawLayout, layoutShift, metrics),
+    [rawLayout, layoutShift, metrics],
+  );
   const bounds = React.useMemo<GraphBounds | null>(() => {
     if (!layout.nodes.length) return null;
-    let maxX = 0;
-    let maxY = 0;
-    layout.nodes.forEach((n) => {
-      maxX = Math.max(maxX, n.x + metrics.nodeW);
-      maxY = Math.max(maxY, n.y + metrics.nodeH);
-    });
     // Outer gutters are part of the routed DAG (see topologyRouting.ts), so
     // fit bounds must include them instead of clipping those detours.
-    const edgePad = Math.max(metrics.gapX, metrics.gapY) / 2 + 8;
-    return {
-      minX: -edgePad,
-      minY: -edgePad,
-      maxX: Math.max(maxX, layout.width) + edgePad,
-      maxY: Math.max(maxY, layout.height) + edgePad,
-    };
-  }, [layout, metrics.nodeH, metrics.nodeW]);
+    return topologyLayoutBounds(layout, metrics);
+  }, [layout, metrics]);
   const viewport = useGraphViewport({
     viewportRef: containerRef,
     attachKey: `${layout.width}:${layout.height}:${graph.nodes.length}:${graph.edges.length}`,
@@ -247,26 +245,22 @@ export function TopologyView(props: TopologyViewProps) {
   React.useEffect(() => {
     setZoomMode(null);
     setHoverEdgeId(null);
+    setLayoutShift({ x: 0, y: 0 });
+    setFocusNodeId(null);
   }, [effLevel, project?.runId]);
-  const prevLayoutRef = React.useRef<{
-    layout: typeof layout;
-    nodeW: number;
-    nodeH: number;
-    panX: number;
-    panY: number;
-    zoom: number;
-    compact: boolean;
-  } | null>(null);
-  const morphAnchorRef = React.useRef<string | null>(null);
-  const morphFromRef = React.useRef<{
-    layout: typeof layout;
-    nodeW: number;
-    nodeH: number;
-    panX: number;
-    panY: number;
-    zoom: number;
-    compact: boolean;
-  } | null>(null);
+  React.useEffect(() => {
+    if (!morphing) return;
+    const id = window.setTimeout(() => setMorphing(false), 620);
+    return () => window.clearTimeout(id);
+  }, [morphing]);
+
+  // Semantic tier switch is object-centric, not content-centric:
+  // the camera never moves; the *node* nearest the zoom focus keeps its center
+  // and expands in place. Preserving the pointer's local fraction would move
+  // the card centre by up to half a card width (measured ~40px on a 172px
+  // card) when the cursor is off-centre, which is seen as the focused node
+  // jumping sideways. The pointer itself stays fixed because the camera pan is
+  // untouched; for an empty focus the nearest node centre is the anchor.
   React.useEffect(() => {
     if (containerW <= 0) return;
     const next = nextTopologyDetailMode(
@@ -275,65 +269,121 @@ export function TopologyView(props: TopologyViewProps) {
       sizeDense,
     );
     if (!next) return;
-    // Anchor to the last actually painted frame, not to the intermediate
-    // zoomed-but-not-yet-reflowed frame. That keeps the user's focal point
-    // stable across the zoom step and the detail re-layout.
-    const from = prevLayoutRef.current;
-    const base = from ?? {
-      layout,
-      nodeW: metrics.nodeW,
-      nodeH: metrics.nodeH,
-      panX: viewport.pan.x,
-      panY: viewport.pan.y,
-      zoom: viewport.zoom,
-      compact,
-    };
-    let anchor = selectedId || hoverId || null;
-    let node = anchor ? base.layout.nodes.find((n) => n.id === anchor) : undefined;
-    if (node) {
-      const sx = base.panX + (node.x + base.nodeW / 2) * base.zoom;
-      const sy = base.panY + (node.y + base.nodeH / 2) * base.zoom;
-      if (sx < -24 || sx > containerW + 24 || sy < -24 || sy > canvasH + 24) {
-        node = undefined;
-        anchor = null;
-      }
+    const targetCompact = next === "dot";
+    const targetMetrics = topologyMetrics(targetCompact);
+    let targetGraph = graph;
+    if (effLevel === "project" && project) {
+      targetGraph = buildProjectGraph(project, !targetCompact && showExecutors);
     }
-    if (!node) {
-      // The wheel/pinch anchor is the user's actual focus. A semantic switch
-      // triggered by wheel-zooming a dot must expand that dot, not whichever
-      // node happens to be nearest the canvas centre.
-      const zoomAnchor = viewport.lastZoomAnchorRef.current;
-      if (zoomAnchor && performance.now() - zoomAnchor.ts < 900) {
-        let best = Infinity;
-        for (const candidate of base.layout.nodes) {
-          const sx = base.panX + (candidate.x + base.nodeW / 2) * base.zoom;
-          const sy = base.panY + (candidate.y + base.nodeH / 2) * base.zoom;
-          const d = Math.hypot(sx - zoomAnchor.x, sy - zoomAnchor.y);
-          if (d < best) {
-            best = d;
-            node = candidate;
-            anchor = candidate.id;
-          }
+    const targetLayout = layoutGraph(
+      targetGraph,
+      targetMetrics,
+      orientation,
+      topologyMaxCross(targetMetrics, orientation, containerW, canvasH),
+    );
+    if (!targetLayout.nodes.length) return;
+
+    const now = performance.now();
+    const zoomAnchor = viewport.lastZoomAnchorRef.current;
+    // Real pointer/pinch focus wins over a possibly far-away selection. Button
+    // and keyboard zoom have a synthetic centre anchor, so selection still
+    // wins there.
+    const recentPointerFocus = Boolean(
+      zoomAnchor &&
+        now - zoomAnchor.ts < 900 &&
+        (zoomAnchor.source === "pointer" || zoomAnchor.source === "pinch"),
+    );
+    let focusWorld: { x: number; y: number } | null = null;
+    let preferredNodeId: string | null = null;
+
+    if (recentPointerFocus && zoomAnchor) {
+      focusWorld = {
+        x: (zoomAnchor.x - viewport.pan.x) / viewport.zoom,
+        y: (zoomAnchor.y - viewport.pan.y) / viewport.zoom,
+      };
+    } else {
+      let activeId = selectedId || hoverId || null;
+      let activeNode = activeId
+        ? layout.nodes.find((n) => n.id === activeId)
+        : undefined;
+      if (activeNode) {
+        const sx = viewport.pan.x + (activeNode.x + metrics.nodeW / 2) * viewport.zoom;
+        const sy = viewport.pan.y + (activeNode.y + metrics.nodeH / 2) * viewport.zoom;
+        if (sx < -24 || sx > containerW + 24 || sy < -24 || sy > canvasH + 24) {
+          activeNode = undefined;
+          activeId = null;
         }
       }
+      if (activeNode) {
+        preferredNodeId = activeNode.id;
+        focusWorld = {
+          x: activeNode.x + metrics.nodeW / 2,
+          y: activeNode.y + metrics.nodeH / 2,
+        };
+      } else {
+        focusWorld = {
+          x: (containerW / 2 - viewport.pan.x) / viewport.zoom,
+          y: (canvasH / 2 - viewport.pan.y) / viewport.zoom,
+        };
+      }
     }
-    if (!node) {
-      const cx = containerW / 2;
-      const cy = canvasH / 2;
+    if (!focusWorld) return;
+
+    // Pick the node whose centre is nearest the focus point. This handles both
+    // an off-centre pointer inside a node and pointer-empty-space focus without
+    // inventing a per-node content anchor.
+    let anchorId = preferredNodeId;
+    let anchorNode = anchorId
+      ? layout.nodes.find((n) => n.id === anchorId)
+      : undefined;
+    if (!anchorNode) {
       let best = Infinity;
-      for (const candidate of base.layout.nodes) {
-        const sx = base.panX + (candidate.x + base.nodeW / 2) * base.zoom;
-        const sy = base.panY + (candidate.y + base.nodeH / 2) * base.zoom;
-        const d = Math.hypot(sx - cx, sy - cy);
+      for (const candidate of layout.nodes) {
+        const d = Math.hypot(
+          candidate.x + metrics.nodeW / 2 - focusWorld.x,
+          candidate.y + metrics.nodeH / 2 - focusWorld.y,
+        );
         if (d < best) {
           best = d;
-          node = candidate;
-          anchor = candidate.id;
+          anchorNode = candidate;
+          anchorId = candidate.id;
         }
       }
     }
-    morphAnchorRef.current = anchor;
-    morphFromRef.current = from;
+    if (!anchorNode) return;
+    const oldCx = anchorNode.x + metrics.nodeW / 2;
+    const oldCy = anchorNode.y + metrics.nodeH / 2;
+
+    // If an executor node disappears in compact mode, anchor the nearest
+    // remaining target node at the same world centre instead of giving up.
+    let targetFocusId = anchorId;
+    let targetFocus = targetLayout.nodes.find((n) => n.id === anchorId);
+    if (!targetFocus) {
+      let best = Infinity;
+      for (const candidate of targetLayout.nodes) {
+        const d = Math.hypot(
+          candidate.x + targetMetrics.nodeW / 2 - oldCx,
+          candidate.y + targetMetrics.nodeH / 2 - oldCy,
+        );
+        if (d < best) {
+          best = d;
+          targetFocus = candidate;
+          targetFocusId = candidate.id;
+        }
+      }
+    }
+    if (!targetFocus || !targetFocusId) return;
+    setLayoutShift(
+      topologyFocusCenterShift(
+        { x: oldCx, y: oldCy },
+        {
+          x: targetFocus.x + targetMetrics.nodeW / 2,
+          y: targetFocus.y + targetMetrics.nodeH / 2,
+        },
+      ),
+    );
+    setFocusNodeId(targetFocusId);
+    setMorphing(true);
     setZoomMode(next);
   }, [
     compact,
@@ -343,45 +393,16 @@ export function TopologyView(props: TopologyViewProps) {
     viewport.pan.x,
     viewport.pan.y,
     layout,
-    metrics.nodeW,
-    metrics.nodeH,
+    metrics,
+    orientation,
+    canvasH,
     selectedId,
     hoverId,
-    canvasH,
+    showExecutors,
+    effLevel,
+    project,
+    graph,
   ]);
-  React.useLayoutEffect(() => {
-    const from = morphFromRef.current;
-    if (from && morphAnchorRef.current) {
-      const oldNode = from.layout.nodes.find((n) => n.id === morphAnchorRef.current);
-      const newNode = layout.nodes.find((n) => n.id === morphAnchorRef.current);
-      if (oldNode && newNode) {
-        const sx = from.panX + (oldNode.x + from.nodeW / 2) * from.zoom;
-        const sy = from.panY + (oldNode.y + from.nodeH / 2) * from.zoom;
-        viewport.setViewport({
-          zoom: viewport.zoom,
-          pan: {
-            x: sx - (newNode.x + metrics.nodeW / 2) * viewport.zoom,
-            y: sy - (newNode.y + metrics.nodeH / 2) * viewport.zoom,
-          },
-        });
-      }
-    }
-    morphFromRef.current = null;
-    morphAnchorRef.current = null;
-  }, [layout, metrics.nodeW, metrics.nodeH, viewport]);
-  React.useEffect(() => {
-    // Passive effect so the mode effect above reads the previous painted
-    // snapshot before this one is advanced.
-    prevLayoutRef.current = {
-      layout,
-      nodeW: metrics.nodeW,
-      nodeH: metrics.nodeH,
-      panX: viewport.pan.x,
-      panY: viewport.pan.y,
-      zoom: viewport.zoom,
-      compact,
-    };
-  });
   const fitIdentity = React.useMemo(() => {
     if (effLevel === "project" && project) {
       // Executor nodes/edges appear only in card detail; keep the fit identity
@@ -690,25 +711,6 @@ export function TopologyView(props: TopologyViewProps) {
           {tr("归属视图（非依赖关系）")}
         </span>
       ) : null}
-      {!compact && canToggleExecutors ? (
-        <button
-          type="button"
-          aria-pressed={showExecutors}
-          onClick={() => setShowExecutors((v) => !v)}
-          title={tr("显示执行者")}
-          style={{
-            border: `1px solid ${showExecutors ? "var(--app-accent, #FF7F16)" : t.border}`,
-            background: showExecutors ? t.accentBg : "transparent",
-            color: showExecutors ? t.text : t.textSecondary,
-            borderRadius: 6,
-            padding: "1px 7px",
-            fontSize: 11,
-            cursor: "pointer",
-          }}
-        >
-          {tr("执行者")}
-        </button>
-      ) : null}
       {/* beta9.48 T4（D2）：图例 = 边三型 + 卡住红点（仅在依赖/执行边真实存在时
           渲染，纯归属视图不挂图例 = 不误导）。 */}
       {hasRealEdgeTypes ? (
@@ -718,13 +720,6 @@ export function TopologyView(props: TopologyViewProps) {
                 "depends",
                 tr("依赖"),
                 <span style={{ width: 14, borderTop: "2px solid #1677ff", display: "inline-block" }} />,
-              )
-            : null}
-          {hasExecutes
-            ? legendBtn(
-                "executes",
-                tr("执行"),
-                <span style={{ width: 14, borderTop: "2px solid var(--app-accent, #FF7F16)", display: "inline-block" }} />,
               )
             : null}
           {hasBelongs
@@ -768,6 +763,21 @@ export function TopologyView(props: TopologyViewProps) {
     () => new Map(layout.nodes.map((n) => [n.id, n])),
     [layout],
   );
+  // Routing uses the visible node border, not the compact 30px slot. This is
+  // the same box the DOM-based transition feeds into the router, so endpoints
+  // no longer snap by 3px when the transition ends.
+  const routeNodes = React.useMemo(
+    () =>
+      layout.nodes.map((n) => {
+        const box = topologyNodeVisualBox(n, compact, metrics);
+        return { ...n, x: box.x, y: box.y, w: box.w, h: box.h };
+      }),
+    [layout, compact, metrics],
+  );
+  const routeById = React.useMemo(
+    () => new Map(routeNodes.map((n) => [n.id, n])),
+    [routeNodes],
+  );
   const selectedPos = selected ? posById.get(selected.id) : null;
   const popoverPlacement =
     selected && selectedPos
@@ -805,14 +815,16 @@ export function TopologyView(props: TopologyViewProps) {
       }
       for (const [nodeId, edges] of groups) {
         if (edges.length < 2) continue;
-        const node = posById.get(nodeId);
+        const node = routeById.get(nodeId);
         if (!node) continue;
         const cross = (e: TopoEdge) => {
-          const other = posById.get(side === "source" ? e.to : e.from);
+          const other = routeById.get(side === "source" ? e.to : e.from);
           if (!other) return 0;
+          const ow = other.w ?? nodeW;
+          const oh = other.h ?? nodeH;
           return orientation === "horizontal-flow"
-            ? other.y + nodeH / 2
-            : other.x + nodeW / 2;
+            ? other.y + oh / 2
+            : other.x + ow / 2;
         };
         const sorted = [...edges].sort((a, b) => cross(a) - cross(b));
         const spread = compact
@@ -833,12 +845,12 @@ export function TopologyView(props: TopologyViewProps) {
     add("source");
     add("target");
     return ports;
-  }, [compact, nodeH, nodeW, orderedEdges, orientation, posById]);
+  }, [compact, nodeH, nodeW, orderedEdges, orientation, routeById]);
   const routedEdges = React.useMemo(() => {
     const out: { edge: TopoEdge; d: string }[] = [];
     orderedEdges.forEach((e, edgeIndex) => {
-      const a = posById.get(e.from);
-      const b = posById.get(e.to);
+      const a = routeById.get(e.from);
+      const b = routeById.get(e.to);
       if (!a || !b) return;
       const laneBias = e.kind === "belongs" ? -9 : e.kind === "executes" ? 9 : 0;
       const port = edgePorts.get(e.id);
@@ -846,9 +858,9 @@ export function TopologyView(props: TopologyViewProps) {
       const points = routeTopoEdge({
         source: a,
         target: b,
-        nodes: layout.nodes,
-        nodeW,
-        nodeH,
+        nodes: routeNodes,
+        nodeW: compact ? TOPOLOGY_DOT_VISUAL_SIZE : nodeW,
+        nodeH: compact ? TOPOLOGY_DOT_VISUAL_SIZE : nodeH,
         gapX: metrics.gapX,
         gapY: metrics.gapY,
         orientation,
@@ -873,6 +885,8 @@ export function TopologyView(props: TopologyViewProps) {
     orderedEdges,
     orientation,
     posById,
+    routeNodes,
+    routeById,
   ]);
   // A zoom-driven card↔dot switch can remove executor edges while the
   // pointer is still over one; ignore a stale hover instead of dimming all edges.
@@ -901,7 +915,15 @@ export function TopologyView(props: TopologyViewProps) {
     }
     let raf = 0;
     const started = performance.now();
-    const duration = 320;
+    const duration = 460;
+    // Node elements are stable across the compact/card switch (keyed React
+    // children), so collect them once instead of querying the canvas every
+    // frame. Only geometry is re-read while CSS animates.
+    const domById = new Map<string, HTMLElement>();
+    containerRef.current?.querySelectorAll<HTMLElement>("[data-node-id]").forEach((el) => {
+      const id = el.getAttribute("data-node-id");
+      if (id) domById.set(id, el);
+    });
     const tick = () => {
       const canvas = containerRef.current;
       if (!canvas) {
@@ -910,11 +932,6 @@ export function TopologyView(props: TopologyViewProps) {
       }
       const cr = canvas.getBoundingClientRect();
       const live = viewportLiveRef.current;
-      const domById = new Map<string, HTMLElement>();
-      canvas.querySelectorAll<HTMLElement>("[data-node-id]").forEach((el) => {
-        const id = el.getAttribute("data-node-id");
-        if (id) domById.set(id, el);
-      });
       const liveNodes = layout.nodes.map((n) => {
         const el = domById.get(n.id);
         if (!el) return { ...n, w: metrics.nodeW, h: metrics.nodeH };
@@ -1025,28 +1042,18 @@ export function TopologyView(props: TopologyViewProps) {
         "@media (prefers-reduced-motion: reduce) { .topo-node, .topo-node-detail, .topo-node-glyph { transition: none !important; } .topo-node-pulse { animation: none; } }"
       }</style>
       {header}
-      <div
-        ref={containerRef}
+      <TopologyCanvasSurface
+        canvasRef={containerRef}
         className="topo-canvas"
-        role="region"
-        aria-label={tr("工作流拓扑画布")}
-        data-topo-detail={compact ? "dot" : "card"}
-        data-topo-orientation={orientation}
-        tabIndex={0}
-        {...viewport.bind}
+        ariaLabel={tr("工作流拓扑画布")}
+        height={canvasH}
+        borderColor={t.border}
+        cardBg={t.cardBg}
+        panning={viewport.panning}
+        viewportBind={viewport.bind}
         onClick={onCanvasClick}
-        style={{
-          position: "relative",
-          height: canvasH,
-          overflow: "hidden",
-          border: "1px solid " + t.border,
-          borderRadius: 10,
-          background: t.cardBg,
-          cursor: viewport.panning ? "grabbing" : "grab",
-          touchAction: "none",
-          // beta9.118：拖动画布时不选中文字（用户要求）。
-          userSelect: "none",
-        }}
+        dataDetail={compact ? "dot" : "card"}
+        dataOrientation={orientation}
       >
         <div
           className="topo-controls"
@@ -1064,6 +1071,30 @@ export function TopologyView(props: TopologyViewProps) {
             padding: "2px 4px",
           }}
         >
+          {!compact && canToggleExecutors ? (
+            <button
+              type="button"
+              aria-pressed={showExecutors}
+              onClick={() => setShowExecutors((v) => !v)}
+              title={tr("显示执行者节点与执行关系")}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 4,
+                border: `1px solid ${showExecutors ? "var(--app-accent, #FF7F16)" : "transparent"}`,
+                background: showExecutors ? t.accentBg : "transparent",
+                color: showExecutors ? t.text : t.textSecondary,
+                borderRadius: 6,
+                padding: "2px 6px",
+                fontSize: 11,
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+              }}
+            >
+              <span style={{ width: 12, borderTop: "2px solid var(--app-accent, #FF7F16)", display: "inline-block" }} />
+              {tr("执行者")}
+            </button>
+          ) : null}
           <TopologyZoomBar
             t={t}
             tr={tr}
@@ -1071,7 +1102,11 @@ export function TopologyView(props: TopologyViewProps) {
             onZoomOut={() => viewport.zoomBy(1 / 1.2)}
             onZoomIn={() => viewport.zoomBy(1.2)}
             onFit={() => viewport.fitTo(bounds, { axis: fitAxis })}
-            onReset={() => viewport.reset()}
+            onReset={() => {
+              setLayoutShift({ x: 0, y: 0 });
+              setFocusNodeId(null);
+              viewport.reset();
+            }}
             variant="overlay"
           />
         </div>
@@ -1093,7 +1128,7 @@ export function TopologyView(props: TopologyViewProps) {
           >
             {/* 小箭头只给有方向的依赖边；执行/归属靠线型区分，避免箭头噪声。 */}
             <defs>
-              <marker id="topo-arrow-depends" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="4.5" markerHeight="4.5" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+              <marker id="topo-arrow-depends" viewBox="0 0 8 8" refX="8" refY="4" markerWidth={3.6 / Math.max(viewport.zoom, 0.25)} markerHeight={3.6 / Math.max(viewport.zoom, 0.25)} markerUnits="userSpaceOnUse" orient="auto-start-reverse">
                 <path d="M 0 0 L 8 4 L 0 8 z" fill="#1677ff" />
               </marker>
             </defs>
@@ -1212,7 +1247,7 @@ export function TopologyView(props: TopologyViewProps) {
               }
               viewport.ensureContentBoxVisible(focusBox, 24);
             };
-            const dotD = 24;
+            const dotD = TOPOLOGY_DOT_VISUAL_SIZE;
             const visualW = compact ? dotD : nodeW;
             const visualH = compact ? dotD : nodeH;
             return (
@@ -1272,6 +1307,13 @@ export function TopologyView(props: TopologyViewProps) {
                       ? "0 2px 8px rgba(0,0,0,0.10)"
                       : "none",
                   opacity: dimmed ? 0.35 : 1,
+                  // Focus node expands immediately; context nodes reflow after
+                  // a short beat so the user's eye is not dragged everywhere.
+                  transitionDelay: morphing
+                    ? n.id === focusNodeId
+                      ? "0ms"
+                      : "140ms"
+                    : undefined,
                   cursor: "pointer",
                   zIndex: isSel || isHot ? 2 : 1,
                 }}
@@ -1291,6 +1333,13 @@ export function TopologyView(props: TopologyViewProps) {
                     fontWeight: 700,
                     lineHeight: 1,
                     opacity: compact ? 0.95 : 0,
+                    transitionDelay: morphing
+                      ? compact
+                        ? n.id === focusNodeId
+                          ? "70ms"
+                          : "380ms"
+                        : "0ms"
+                      : undefined,
                     pointerEvents: "none",
                   }}
                 >
@@ -1308,6 +1357,13 @@ export function TopologyView(props: TopologyViewProps) {
                     opacity: compact ? 0 : 1,
                     transform: compact ? "translateY(2px)" : "translateY(0)",
                     pointerEvents: compact ? "none" : "auto",
+                    transitionDelay: morphing
+                      ? compact
+                        ? "0ms"
+                        : n.id === focusNodeId
+                          ? "70ms"
+                          : "380ms"
+                      : undefined,
                     overflow: "hidden",
                   }}
                 >
@@ -1364,7 +1420,7 @@ export function TopologyView(props: TopologyViewProps) {
             {infoCard}
           </TopologyPopover>
         ) : null}
-      </div>
+      </TopologyCanvasSurface>
       <div
         onMouseDown={startHResize}
         title={tr("拖动调整高度")}

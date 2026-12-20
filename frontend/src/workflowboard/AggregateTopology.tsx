@@ -19,6 +19,7 @@ import { TopologyFlow, TOPOLOGY_FLOW_STYLE } from "./TopologyFlow";
 import { TopologyPopover } from "./TopologyPopover";
 import { TopologyEdgePath } from "./TopologyEdge";
 import { TopologyZoomBar } from "./TopologyZoomBar";
+import { TopologyCanvasSurface } from "./TopologyCanvasSurface";
 import { isWideTopology } from "./topologyViewport";
 export type { AggKind, AggNode };
 export { layoutAggTree };
@@ -882,25 +883,16 @@ export function AggregateTopology(props: AggregateTopologyProps) {
           {wheelModeButton}
         </div>
       )}
-      <div
-        ref={contentRef}
+      <TopologyCanvasSurface
+        canvasRef={contentRef}
         className="agg-canvas"
-        role="region"
-        aria-label={tr("工作流拓扑画布")}
-        tabIndex={0}
-        {...viewport.bind}
+        ariaLabel={tr("工作流拓扑画布")}
+        height={canvasH}
+        borderColor={t.border}
+        cardBg={t.cardBg}
+        panning={viewport.panning}
+        viewportBind={viewport.bind}
         onClick={onCanvasClick}
-        style={{
-          position: "relative",
-          height: canvasH,
-          overflow: "hidden",
-          border: "1px solid " + t.border,
-          borderRadius: 10,
-          background: t.cardBg,
-          cursor: viewport.panning ? "grabbing" : "grab",
-          userSelect: "none",
-          touchAction: "none",
-        }}
       >
         <div
           style={{
@@ -1125,7 +1117,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
             {selectedPopoverContent}
           </TopologyPopover>
         ) : null}
-      </div>
+      </TopologyCanvasSurface>
       {infoNode ? (
         <antd.Drawer
           open

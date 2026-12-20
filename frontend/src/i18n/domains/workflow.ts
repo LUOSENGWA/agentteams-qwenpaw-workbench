@@ -552,6 +552,7 @@ export const workflowDict: Record<string, { en: string }> = {
   // chat/admin 域已有唯一定义（i18n 门要求跨域键唯一），此处不重复声明。
   "执行者": { en: "Executor" },
   "显示执行者": { en: "Show executor nodes" },
+  "显示执行者节点与执行关系": { en: "Show executor nodes and execution links" },
   "节点左条 = 状态": { en: "Node left bar = status" },
   "项目总图": { en: "Portfolio" },
   "子项目图": { en: "Project graph" },

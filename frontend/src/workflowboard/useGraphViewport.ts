@@ -85,7 +85,14 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
   // Last real zoom gesture anchor (canvas-local CSS px). Semantic detail switches
   // use this to keep the point under the cursor/pinch stable; without it, a
   // wheel zoom at a node could re-anchor to "nearest to canvas centre".
-  const lastZoomAnchorRef = React.useRef<{ x: number; y: number; ts: number } | null>(null);
+  const lastZoomAnchorRef = React.useRef<{
+    x: number;
+    y: number;
+    ts: number;
+    /** Pointer/pinch anchors are the user's literal zoom focus; center anchors
+     * come from buttons/keyboard and may defer to an explicit selection. */
+    source: "pointer" | "pinch" | "center";
+  } | null>(null);
   const userMovedRef = React.useRef(false);
   const suppressClickRef = React.useRef(false);
   const suppressTimerRef = React.useRef<number | null>(null);
@@ -181,7 +188,7 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
       midpoint,
       distance,
     };
-    lastZoomAnchorRef.current = { ...midpoint, ts: performance.now() };
+    lastZoomAnchorRef.current = { ...midpoint, ts: performance.now(), source: "pinch" };
     gestureRef.current = { mode: "pinch", panPointerId: -1, moved: false };
   }, [currentViewport, toLocalPoint]);
 
@@ -205,7 +212,7 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
     const metrics = viewportMetrics();
     const point = opts?.at ?? (metrics ? { x: metrics.width / 2, y: metrics.height / 2 } : { x: 0, y: 0 });
     const next = zoomGraphAtPoint(currentViewport(), currentViewport().zoom * factor, point);
-    lastZoomAnchorRef.current = { ...point, ts: performance.now() };
+    lastZoomAnchorRef.current = { ...point, ts: performance.now(), source: "center" };
     applyViewport(next, opts?.interactive !== false);
   }, [applyViewport, currentViewport, viewportMetrics]);
 
@@ -256,7 +263,7 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
         x: e.clientX - metrics.left,
         y: e.clientY - metrics.top,
       };
-      lastZoomAnchorRef.current = { ...pointer, ts: performance.now() };
+      lastZoomAnchorRef.current = { ...pointer, ts: performance.now(), source: "pointer" };
       applyViewport(zoomGraphAtPoint(currentViewport(), currentViewport().zoom * factor, pointer), true);
       return;
     }
@@ -335,7 +342,7 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
       gestureRef.current.moved = true;
       setPanning(true);
       captureAllPointers();
-      lastZoomAnchorRef.current = { ...midpoint, ts: performance.now() };
+      lastZoomAnchorRef.current = { ...midpoint, ts: performance.now(), source: "pinch" };
       applyViewport(pinchGraphViewport(
         { viewport: pinch.viewport, midpoint: pinch.midpoint, distance: pinch.distance },
         { midpoint, distance },

@@ -1,3 +1,14 @@
+## 0.5.2-beta9.518（2026-12-20）：焦点对象中心 / 顶栏稳定 / 可见盒路由 / 拓扑画布壳复用
+
+- 焦点语义缩放改为**对象中心**：连续滚轮/捏合期间指针世界位置保持（实测 <0.001px），语义切换不移动镜头，焦点节点中心保持并原位展开；真实指针/捏合 source 优先于远处选中节点。否定“按指针局部比例平移卡片”的方案（172px 卡、指针 f≈0.3 会让卡片中心侧跳约 40px，造成人眼失焦）。
+- 焦点先展开：焦点节点几何 0ms / 内容 70ms，其他节点几何 140ms / 内容 380ms，620ms 收尾；边逐帧跟随实际 DOM 盒，节点 refs 只收集一次；`prefers-reduced-motion` 走最终路径。
+- 右栏顶栏稳定：Executor 开关从顶栏移入画布工具条，304px rail dot/card 顶栏均 60px、画布 top 不变；不再因为切卡多换一行而整体下移约 30px。
+- 路由改用可见节点盒：compact 24px 圆点（与 30px 槽分离）、card 172×80；最终路径与过渡路径同源（compactInset 0），避免过渡结束再跳 3px。依赖箭头 marker 4.5→屏幕恒定约 3.6px；执行/归属无箭头；1440 rail dot/card 边节点碰撞采样 0 hits。
+- 复用：新增 `TopologyCanvasSurface`（Aggregate/TopologyView 共用画布壳）与 `topologyFocusLayout`（纯焦点几何）；继续共享 viewport/selection/popover/routing/flow/zoom bar。拓扑模型仍分开（包含树 vs 依赖 DAG）。
+- 全链路语义测试：新增 project chain 2 条（project 只连依赖根；depends 链；executor opt-in；room 是属性不造节点）。
+- 验收：node 369/369、default 8/8、topology 21/21、service-merge 22/22、project-merge 2/2、a11y 35/35、i18n 4528/3659 缺0重0、tsc/build；1440 rail 与 1277×740 全屏 0 pageerror。
+- 未做：边过渡仍逐帧 DOM 重算（非纯几何 morph）；`workflow_edges=0` 与 task↔subproject 外键缺口仍属数据线。
+
 ## 0.5.2-beta9.517（2026-12-20）：消息渲染去噪声（progress-only / 短 reasoning）+ 打开置底验收
 
 - Matrix 执行状态帧不再渲染成消息：识别 `org.agentteams.progress_only=true`（以及带 `com.agentteams.execution` 的 running/failed/completed/stopped… `m.notice` 帧），在正文渲染与未读计数中吸收；任务房的 8 条裸 `running`/`failed` 行消失，只保留有语义的失败说明/最终消息。

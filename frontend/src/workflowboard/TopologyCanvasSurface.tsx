@@ -1,0 +1,67 @@
+import type * as ReactNS from "react";
+
+const host = window.QwenPaw.host;
+const React: typeof ReactNS = host.React;
+
+/**
+ * Shared canvas shell for both topology models (Aggregate containment tree and
+ * project Task DAG). It owns only the input/viewport surface contract: sizing,
+ * border/background, grab cursor, touch-action and focusability. Data models,
+ * headers and node rendering stay in their own components.
+ */
+export function TopologyCanvasSurface(props: {
+  canvasRef: ReactNS.RefObject<HTMLDivElement>;
+  className: string;
+  ariaLabel: string;
+  height: number;
+  borderColor: string;
+  cardBg: string;
+  panning: boolean;
+  viewportBind: ReactNS.HTMLAttributes<HTMLDivElement>;
+  onClick?: (event: ReactNS.MouseEvent<HTMLDivElement>) => void;
+  dataDetail?: "dot" | "card";
+  dataOrientation?: string;
+  children?: ReactNS.ReactNode;
+}) {
+  const {
+    canvasRef,
+    className,
+    ariaLabel,
+    height,
+    borderColor,
+    cardBg,
+    panning,
+    viewportBind,
+    onClick,
+    dataDetail,
+    dataOrientation,
+    children,
+  } = props;
+  return (
+    <div
+      ref={canvasRef}
+      className={className}
+      role="region"
+      aria-label={ariaLabel}
+      data-topo-detail={dataDetail}
+      data-topo-orientation={dataOrientation}
+      tabIndex={0}
+      {...viewportBind}
+      onClick={onClick}
+      style={{
+        position: "relative",
+        height,
+        overflow: "hidden",
+        border: "1px solid " + borderColor,
+        borderRadius: 10,
+        background: cardBg,
+        cursor: panning ? "grabbing" : "grab",
+        // Dragging a canvas must not select surrounding UI text.
+        userSelect: "none",
+        touchAction: "none",
+      }}
+    >
+      {children}
+    </div>
+  );
+}

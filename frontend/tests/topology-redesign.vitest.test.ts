@@ -10,7 +10,7 @@ import {
 } from "../src/lib/workflowDagLayout.ts";
 import { clampRailWidth } from "../src/lib/railWidth.ts";
 import { scopeProjectWorkflow } from "../src/lib/workflowScope.ts";
-import { layoutGraph, type TopoGraph } from "../src/workflowboard/topologyModel.ts";
+import { buildProjectGraph, layoutGraph, type TopoGraph } from "../src/workflowboard/topologyModel.ts";
 import {
   matchTaskForNode,
   nodeArtifactEntries,
@@ -317,5 +317,41 @@ describe("layoutGraph 层内换行（窄容器纵向/横向）", () => {
       ["b", 120, 0],
       ["c", 240, 0],
     ]);
+  });
+});
+
+describe("project chain semantics (Task DAG)", () => {
+  const event = {
+    runId: "p1",
+    title: "Project 1",
+    status: "running",
+    team_id: "team-1",
+    room_name: "project-room",
+    nodes: [],
+    taskDetails: [
+      { task_id: "A", title: "Root A", status: "done", assigned_to: "@lead:matrix", room_id: "!room-a:matrix", room_title: "A room" },
+      { task_id: "B", title: "After A", status: "running", assigned_to: "@dev:matrix", main_task_id: "A", depends_on: ["A"] },
+      { task_id: "C", title: "After B", status: "planned", assigned_to: "@dev:matrix", depends_on: ["B"] },
+      { task_id: "D", title: "Independent D", status: "planned", assigned_to: "@ops:matrix" },
+    ],
+  } as never;
+
+  it("project only points at dependency roots; dependency edges drive chain", () => {
+    const g = buildProjectGraph(event, false);
+    expect(g.nodes.length).toBe(5);
+    expect(g.edges.filter((e) => e.kind === "executes").length).toBe(0);
+    expect(g.edges.filter((e) => e.kind === "belongs").map((e) => e.to).sort()).toEqual(["task:A", "task:D"]);
+    expect(
+      g.edges.filter((e) => e.kind === "depends").map((e) => e.from + "=>" + e.to).sort(),
+    ).toEqual(["task:A=>task:B", "task:B=>task:C"]);
+  });
+
+  it("executors are opt-in; task rooms stay metadata, not invented DAG nodes", () => {
+    const g = buildProjectGraph(event, true);
+    expect(g.nodes.filter((n) => n.kind === "executor").length).toBe(3);
+    expect(g.edges.filter((e) => e.kind === "executes").length).toBe(4);
+    const a = g.nodes.find((n) => n.id === "task:A")!;
+    expect(a.roomId).toBe("!room-a:matrix");
+    expect(g.nodes.some((n) => n.kind === "room")).toBe(false);
   });
 });

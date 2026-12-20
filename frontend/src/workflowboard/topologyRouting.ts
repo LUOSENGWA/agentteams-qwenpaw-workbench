@@ -95,7 +95,8 @@ export function routeTopoEdge(input: {
   laneOffset: number;
   layoutWidth: number;
   layoutHeight: number;
-  /** Compact dot layouts route to the visual 24px dot, not the 30px slot. */
+  /** Compact layouts keep a screen-scale target gap; callers should pass
+   * visual node boxes (24px dots), not the 30px slot. */
   compact?: boolean;
   /** Cross-axis port offset (y for horizontal-flow, x for vertical-flow). */
   sourceOffset?: number;
@@ -121,10 +122,10 @@ export function routeTopoEdge(input: {
   const sourceSize = sizeOf(source);
   const targetSize = sizeOf(target);
   const vertical = orientation === "vertical-flow";
-  // Dots sit centered in a 30px slot with a 24px visual diameter. Older
-  // routing always stopped at the slot edge, leaving arrows visibly detached
-  // from dots; cards keep the 7px breathing room.
-  const compactInset = compact ? 3 : 0;
+  // Callers pass the node's visual box (24px dot / card), so the routed
+  // endpoint is already on the visible border. Compact keeps only a small
+  // 2px breathing room before the arrow; cards keep 7px.
+  const compactInset = 0;
   const compactGap = compact ? 2 : 7;
   const sx = vertical
     ? source.x + sourceSize.w / 2 + sourceOffset

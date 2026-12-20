@@ -1,3 +1,14 @@
+## 0.5.2-beta9.518 (2026-12-20): object-centered focus, stable header, visible-box routing, shared canvas shell
+
+- Semantic zoom now keeps the focused **node center** in place: continuous wheel/pinch keeps the pointer's world point (measured <0.001px), the semantic switch never moves the camera, and real pointer/pinch focus wins over a far-away selection. The pointer-local-fraction variant was rejected: on a 172px card it can push the card centre sideways by ~40px (f≈0.3), which reads as the focused node jumping.
+- Focus-first reflow: focus node geometry 0ms / content 70ms; other nodes geometry 140ms / content 380ms; settle 620ms. Edges follow real DOM boxes per frame; node refs are collected once; `prefers-reduced-motion` takes the final path.
+- Stable side-rail header: the Executor toggle moved from the header into the canvas toolbar; at 304px the dot/card header is 60px and canvas top stays fixed (it previously dropped ~30px when the extra button forced a new line).
+- Routing now uses visible boxes: compact 24px dots (separate from the 30px slot), cards 172×80; final and transition routes share the same boxes (compactInset 0), eliminating the 3px end-of-transition snap. Dependency arrow marker 4.5→screen-constant ~3.6px; executes/belongs have no arrow; 1440 rail sample shows 0 edge-node hits in dot/card.
+- Reuse: new shared `TopologyCanvasSurface` and pure `topologyFocusLayout`; viewport/selection/popover/routing/flow/zoom bar stay shared. Containment and dependency models remain separate.
+- Project-chain semantics tests (2): project links only dependency roots; depends chain; executor opt-in; rooms remain metadata rather than invented DAG nodes.
+- Gates: node 369/369, default 8/8, topology 21/21, service-merge 22/22, project-merge 2/2, a11y 35/35, i18n 4528/3659 missing 0 duplicate 0, tsc/build; 1440 rail and 1277×740 fullscreen 0 pageerror.
+- Not done: edge transition still re-routes from DOM per frame (no pure geometric morph); `workflow_edges=0` and the task↔subproject link remain data-line gaps.
+
 ## 0.5.2-beta9.517 (2026-12-20): message-render noise cleanup (progress-only / short reasoning) + open-at-bottom verification
 
 - Matrix execution status frames are no longer rendered as messages: `org.agentteams.progress_only=true` and running/failed/completed/stopped `m.notice` frames carrying `com.agentteams.execution` are absorbed from the body render and unread count; the task room's 8 bare running/failed rows disappear, leaving the meaningful failure/final text.
