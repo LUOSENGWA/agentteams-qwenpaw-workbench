@@ -81,7 +81,75 @@ export function layoutAggTree(
     width: number;
     height: number;
   };
+  const vGapX = 24;
+  const vGapY = 28;
+  const vParentGap = 36;
+  /** Vertical trees wrap siblings into rows inside wrapWidth. Each subtree is
+   * a rectangular block, so a tall/wide project still fits a narrow rail
+   * instead of one endless horizontal lane row. */
+  const layoutVerticalRootTree = (rootId: string): TreeLayout => {
+    const limit = Math.max(CARD_W.project, wrapWidth);
+    const build = (id: string): TreeLayout => {
+      const n = nodes.get(id)!;
+      const kids = n.children.filter((child) => visible.has(child));
+      if (kids.length === 0) {
+        return {
+          pos: new Map([[id, { x: 0, y: 0 }]]),
+          edges: [],
+          width: CARD_W[n.kind],
+          height: CARD_H,
+        };
+      }
+      type Item = { id: string; x: number; tree: TreeLayout };
+      type Row = { items: Item[]; width: number; height: number };
+      const rows: Row[] = [];
+      let current: Item[] = [];
+      let cursor = 0;
+      let rowWidth = 0;
+      let rowHeight = 0;
+      const flush = () => {
+        if (current.length === 0) return;
+        rows.push({ items: current, width: rowWidth, height: rowHeight });
+        current = [];
+        cursor = 0;
+        rowWidth = 0;
+        rowHeight = 0;
+      };
+      kids.forEach((kid) => {
+        const tree = build(kid);
+        const next = cursor + (current.length > 0 ? vGapX : 0) + tree.width;
+        if (current.length > 0 && next > limit) flush();
+        const x = current.length > 0 ? cursor + vGapX : 0;
+        current.push({ id: kid, x, tree });
+        cursor = x + tree.width;
+        rowWidth = Math.max(rowWidth, cursor);
+        rowHeight = Math.max(rowHeight, tree.height);
+      });
+      flush();
+      const maxRowWidth = rows.reduce((m, row) => Math.max(m, row.width), 0);
+      const blockWidth = Math.max(CARD_W[n.kind], maxRowWidth);
+      const pos = new Map<string, Pos>([
+        [id, { x: (blockWidth - CARD_W[n.kind]) / 2, y: 0 }],
+      ]);
+      const edges: { from: string; to: string }[] = [];
+      let y = CARD_H + vParentGap;
+      rows.forEach((row) => {
+        const startX = (blockWidth - row.width) / 2;
+        row.items.forEach((item) => {
+          item.tree.pos.forEach((p, nodeId) => {
+            pos.set(nodeId, { x: startX + item.x + p.x, y: y + p.y });
+          });
+          item.tree.edges.forEach((edge) => edges.push(edge));
+          edges.push({ from: id, to: item.id });
+        });
+        y += row.height + vGapY;
+      });
+      return { pos, edges, width: blockWidth, height: y - vGapY };
+    };
+    return build(rootId);
+  };
   const layoutRootTree = (rootId: string): TreeLayout => {
+    if (vertical) return layoutVerticalRootTree(rootId);
     const pos = new Map<string, Pos>();
     const edges: { from: string; to: string }[] = [];
     let laneCursor = 0;

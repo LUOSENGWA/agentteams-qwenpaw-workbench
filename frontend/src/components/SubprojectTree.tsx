@@ -96,14 +96,15 @@ export default function SubprojectTree({ projectId }: { projectId: string }) {
   );
 
   const nodes = state.status === "ok" ? state.nodes : [];
+  const compactEmpty = state.status === "ok" && nodes.length === 0;
   return (
     <div
       style={{
-        border: `1px solid ${t.border}`,
+        border: compactEmpty ? "none" : `1px solid ${t.border}`,
         borderRadius: 8,
-        padding: "6px 8px",
-        marginBottom: 8,
-        background: t.cardBg,
+        padding: compactEmpty ? "0 2px" : "6px 8px",
+        marginBottom: compactEmpty ? 6 : 8,
+        background: compactEmpty ? "transparent" : t.cardBg,
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
@@ -141,11 +142,6 @@ export default function SubprojectTree({ projectId }: { projectId: string }) {
                 : ""}
         </span>
       </div>
-      {state.status === "ok" && nodes.length === 0 ? (
-        <div style={{ fontSize: 11, color: t.textSecondary, padding: "4px 0 2px" }}>
-          {tr("暂无子项目——项目树 API 创建后显示")}
-        </div>
-      ) : null}
       {state.status === "error" ? (
         <div style={{ fontSize: 10.5, color: t.textSecondary, padding: "4px 0 2px" }}>
           {state.message}

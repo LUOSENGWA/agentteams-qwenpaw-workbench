@@ -1,3 +1,9 @@
+## 0.5.2-beta9.466 (2026-12-20): wrapped vertical topology and compact chrome
+
+- AggregateTopology vertical layout now uses recursive blocks: sibling subtrees wrap into rows inside wrapWidth, with the parent centered above its child rows; a project tree in a narrow right rail no longer becomes one endless wide row.
+- Containers under 620px (project rail / narrow screens) hide the long instruction, legend, and wheel help; the wheel mode moves to the toolbar and legend/help sit behind a `?` popover. The empty subproject card becomes a borderless one-line row.
+- Horizontal layout retains the old algorithm and test semantics.
+
 ## 0.5.2-beta9.465 (2026-12-20): i18n coverage and duplicate-key cleanup
 
 - Added English entries for 权重, Worker 运行时, and 删除 Worker; i18n coverage 2/2.

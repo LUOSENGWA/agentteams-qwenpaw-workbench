@@ -77,6 +77,40 @@ test("root-tree packing preserves parent/child positions and edges", () => {
   assert.deepEqual(layout.edges[0], { from: "p1", to: "sub1" });
 });
 
+test("vertical tree wraps a wide sibling layer into rows inside wrapWidth", () => {
+  const root: AggNode = {
+    id: "p1",
+    kind: "project",
+    label: "p1",
+    status: "active",
+    children: ["w1", "w2", "w3", "w4", "w5", "w6"],
+    projectId: "p1",
+  };
+  const kids: AggNode[] = ["w1", "w2", "w3", "w4", "w5", "w6"].map((id) => ({
+    id,
+    kind: "workflow",
+    label: id,
+    status: "planned",
+    parent: "p1",
+    children: [],
+    projectId: "p1",
+  }));
+  const nodes = mapOf([root, ...kids]);
+  const layout = layoutAggTree(nodes, new Set(nodes.keys()), "vertical", 400);
+  const rp = layout.pos.get("p1")!;
+  const rows = new Set(Array.from(layout.pos.entries()).filter(([id]) => id !== "p1").map(([, p]) => p.y));
+  assert.equal(rows.size, 3);
+  assert.ok(layout.width <= 400 + PAD * 2);
+  assert.ok(layout.height > CARD_H * 2);
+  assert.equal(layout.edges.length, 6);
+  for (const kid of kids) {
+    const kp = layout.pos.get(kid.id)!;
+    assert.ok(kp.x + CARD_W.workflow <= PAD + 400);
+    assert.ok(kp.y > rp.y);
+  }
+  assert.ok(rp.x > 0);
+});
+
 test("group labels anchor to the first project of each packed group", () => {
   const nodes = mapOf(["p1", "p2", "p3"].map(projectRoot));
   const visible = new Set(nodes.keys());

@@ -692,6 +692,8 @@ export const workflowDict: Record<string, { en: string }> = {
     en: "Project → Task group → Room → Workflow; click to select and inspect, double-click a project for its page (other nodes open details); ▸ expands a subgraph",
   },
   "图例": { en: "Legend" },
+  "图例与操作": { en: "Legend and controls" },
+  "查看图例与操作": { en: "View legend and controls" },
   "执行中（流光）": { en: "Running (flow)" },
   "已指派": { en: "Assigned" },
   "已完成": { en: "Completed" },

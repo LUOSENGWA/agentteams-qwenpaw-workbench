@@ -608,23 +608,69 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   const groupLabels = projectGroupOf
     ? layoutAggGroupLabels(nodes, visible, layout.pos, projectGroupOf, orgGroups, tr("未分组"))
     : [];
+  const compactChrome = !canvasBox || canvasBox.w < 620;
+  const instruction = tr("项目 → 任务组 → 群 → 工作流；单击选中看信息，双击项目进项目页、其他节点看详情；▸ 展开子拓扑");
+  const wheelHelp = tr(
+    wheelMode === "zoom"
+      ? "滚轮缩放（光标锚定）；Shift+滚轮或横向触控板平移；Ctrl/⌘ + 滚轮与捏合缩放；拖动空白处平移；触屏单指平移、双指捏合；键盘 +/-、方向键、F 适应、0 100%"
+      : "触控板模式：双指滑动平移；Ctrl/⌘ + 滚轮与捏合缩放；Shift+滚轮或横向触控板平移；拖动空白处平移；触屏单指平移、双指捏合；键盘 +/-、方向键、F 适应、0 100%",
+  );
+  const legend = (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 10, fontSize: 10.5, color: t.textSecondary, flexWrap: "wrap" }}>
+      <span>{tr("图例")}:</span>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 18, height: 3, background: "#FF7F16", borderRadius: 2 }} />{tr("执行中（流光）")}</span>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 18, height: 3, background: "#FF7F16", borderRadius: 2, opacity: 0.65 }} />{tr("已指派")}</span>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 18, height: 0, borderTop: "2px dashed #8c8c8c" }} />{tr("计划")}</span>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 18, height: 3, background: "#52c41a", borderRadius: 2 }} />{tr("已完成")}</span>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 18, height: 0, borderTop: "2px dashed #ff4d4f" }} />{tr("阻塞/失败")}</span>
+    </span>
+  );
+  const wheelModeButton = (
+    <button
+      type="button"
+      onClick={() => setWheelMode(wheelMode === "zoom" ? "pan" : "zoom")}
+      title={tr(
+        wheelMode === "zoom"
+          ? "切换为触控板模式（双指平移）"
+          : "切换为鼠标模式（滚轮缩放）",
+      )}
+      aria-label={tr(
+        wheelMode === "zoom"
+          ? "当前滚轮缩放，切换为触控板模式"
+          : "当前触控板平移，切换为鼠标模式",
+      )}
+      style={{
+        border: "1px solid " + t.border,
+        background: "transparent",
+        borderRadius: 6,
+        cursor: "pointer",
+        fontSize: 10.5,
+        color: t.textSecondary,
+        padding: "1px 6px",
+      }}
+    >
+      {tr(wheelMode === "zoom" ? "滚轮缩放" : "触控板平移")}
+    </button>
+  );
+  const infoContent = (
+    <div style={{ maxWidth: 360, fontSize: 11, lineHeight: 1.5, color: t.text }}>
+      <div>{instruction}</div>
+      <div style={{ marginTop: 6 }}>{legend}</div>
+      <div style={{ marginTop: 6, color: t.textSecondary }}>{wheelHelp}</div>
+    </div>
+  );
 
   return (
     <div>
       <style>{"@keyframes agg-breath { 0%,100% { opacity: 0.35 } 50% { opacity: 1 } } .agg-breath { animation: agg-breath 1.3s ease-in-out infinite } @media (prefers-reduced-motion: reduce) { .agg-breath { animation: none; opacity: 0.9 } } .agg-canvas:focus-visible { outline: 2px solid var(--app-accent, #FF7F16); outline-offset: 2px; } .agg-node:focus-visible { outline: 2px solid var(--app-accent, #FF7F16); outline-offset: 2px; }"}</style>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
-        <span style={{ fontSize: 11.5, color: t.textSecondary }}>
-          {tr("项目 → 任务组 → 群 → 工作流；单击选中看信息，双击项目进项目页、其他节点看详情；▸ 展开子拓扑")}
-        </span>
+        {compactChrome ? null : (
+          <span style={{ fontSize: 11.5, color: t.textSecondary }}>
+            {instruction}
+          </span>
+        )}
         <span style={{ flex: 1 }} />
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 10, fontSize: 10.5, color: t.textSecondary, flexWrap: "wrap" }}>
-          <span>{tr("图例")}:</span>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 18, height: 3, background: "#FF7F16", borderRadius: 2 }} />{tr("执行中（流光）")}</span>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 18, height: 3, background: "#FF7F16", borderRadius: 2, opacity: 0.65 }} />{tr("已指派")}</span>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 18, height: 0, borderTop: "2px dashed #8c8c8c" }} />{tr("计划")}</span>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 18, height: 3, background: "#52c41a", borderRadius: 2 }} />{tr("已完成")}</span>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 18, height: 0, borderTop: "2px dashed #ff4d4f" }} />{tr("阻塞/失败")}</span>
-        </span>
+        {compactChrome ? null : legend}
         <button type="button" aria-label={tr("缩小")} title={tr("缩小")} onClick={() => viewport.zoomBy(1 / 1.25)} style={{ border: "1px solid " + t.border, background: "transparent", borderRadius: 6, cursor: "pointer", fontSize: 12, color: t.textSecondary, padding: "0 7px", lineHeight: "20px" }}>−</button>
         <span style={{ fontSize: 11, color: t.textSecondary, minWidth: 34, textAlign: "center" }}>{Math.round(viewport.zoom * 100)}%</span>
         <button type="button" aria-label={tr("放大")} title={tr("放大")} onClick={() => viewport.zoomBy(1.25)} style={{ border: "1px solid " + t.border, background: "transparent", borderRadius: 6, cursor: "pointer", fontSize: 12, color: t.textSecondary, padding: "0 7px", lineHeight: "20px" }}>+</button>
@@ -662,41 +708,42 @@ export function AggregateTopology(props: AggregateTopologyProps) {
         >
           {tr("重置视图")}
         </button>
+        {compactChrome ? wheelModeButton : null}
+        {compactChrome ? (
+          <antd.Popover
+            trigger="click"
+            placement="bottomRight"
+            title={tr("图例与操作")}
+            content={infoContent}
+          >
+            <button
+              type="button"
+              aria-label={tr("查看图例与操作")}
+              title={tr("查看图例与操作")}
+              style={{
+                border: "1px solid " + t.border,
+                background: "transparent",
+                borderRadius: "50%",
+                width: 20,
+                height: 20,
+                padding: 0,
+                cursor: "pointer",
+                color: t.textSecondary,
+                fontSize: 11,
+                lineHeight: "18px",
+              }}
+            >
+              ?
+            </button>
+          </antd.Popover>
+        ) : null}
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
-        <span style={{ fontSize: 10.5, color: t.textSecondary }}>
-          {tr(
-            wheelMode === "zoom"
-              ? "滚轮缩放（光标锚定）；Shift+滚轮或横向触控板平移；Ctrl/⌘ + 滚轮与捏合缩放；拖动空白处平移；触屏单指平移、双指捏合；键盘 +/-、方向键、F 适应、0 100%"
-              : "触控板模式：双指滑动平移；Ctrl/⌘ + 滚轮与捏合缩放；Shift+滚轮或横向触控板平移；拖动空白处平移；触屏单指平移、双指捏合；键盘 +/-、方向键、F 适应、0 100%",
-          )}
-        </span>
-        <button
-          type="button"
-          onClick={() => setWheelMode(wheelMode === "zoom" ? "pan" : "zoom")}
-          title={tr(
-            wheelMode === "zoom"
-              ? "切换为触控板模式（双指平移）"
-              : "切换为鼠标模式（滚轮缩放）",
-          )}
-          aria-label={tr(
-            wheelMode === "zoom"
-              ? "当前滚轮缩放，切换为触控板模式"
-              : "当前触控板平移，切换为鼠标模式",
-          )}
-          style={{
-            border: "1px solid " + t.border,
-            background: "transparent",
-            borderRadius: 6,
-            cursor: "pointer",
-            fontSize: 10.5,
-            color: t.textSecondary,
-            padding: "1px 6px",
-          }}
-        >
-          {tr(wheelMode === "zoom" ? "滚轮缩放" : "触控板平移")}
-        </button>
-      </div>
+      {compactChrome ? null : (
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
+          <span style={{ fontSize: 10.5, color: t.textSecondary }}>{wheelHelp}</span>
+          {wheelModeButton}
+        </div>
+      )}
       <div
         ref={contentRef}
         className="agg-canvas"
