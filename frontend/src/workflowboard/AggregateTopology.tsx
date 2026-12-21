@@ -276,7 +276,9 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   const narrowRail = Boolean(canvasBox && canvasBox.w < 420);
   const compactCards = narrowRail || Boolean(canvasBox && vertical);
   const cardH = compactCards ? CARD_H_COMPACT : CARD_H;
-  const cardWidths = compactCards ? (vertical ? VERTICAL_CARD_W : CARD_W_COMPACT) : CARD_W;
+  const cardWidths = compactCards
+    ? (vertical && canvasBox && canvasBox.w >= 420 ? VERTICAL_CARD_W : CARD_W_COMPACT)
+    : CARD_W;
 
   // 可见集：默认前 3 层（窄栏 compact 时 2 层）；更深层 = 有任意祖先展开。
   const visible = React.useMemo(() => {
@@ -461,12 +463,19 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     const verticalChanged = lastVerticalRef.current !== vertical;
     const identityChanged = fitIdentityRef.current !== fitIdentity;
     const visibleSize = visible.size;
-    const visibleGrewFromRoot =
-      lastVisibleSizeRef.current > 0 && lastVisibleSizeRef.current <= 1 && visibleSize > 1;
+    const lastVisibleSize = lastVisibleSizeRef.current;
+    // Expanding a node can make the subtree wider than the fitted view. Keep
+    // the fitted overview in place until the user pans/zooms themselves,
+    // otherwise the new columns are clipped off the right edge on narrow
+    // canvases (e.g. a project root opening a two-column task-group band at
+    // 390px). The first root expansion still refits even after a manual move.
+    const visibleGrew =
+      lastVisibleSize > 0 && visibleSize > lastVisibleSize &&
+      (vertical ? (!hasUserMoved() || lastVisibleSize <= 1) : lastVisibleSize <= 1);
     if (
       !didInitialFitRef.current ||
       identityChanged ||
-      visibleGrewFromRoot ||
+      visibleGrew ||
       ((sizeChanged || verticalChanged) && !hasUserMoved())
     ) {
       if (identityChanged) resetUserMoved();
