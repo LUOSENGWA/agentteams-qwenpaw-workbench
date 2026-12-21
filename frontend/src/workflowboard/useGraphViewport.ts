@@ -4,6 +4,7 @@ import {
   fitGraphView,
   normalizeWheelDelta,
   panGraphBy,
+  sameGraphViewport,
   wheelZoomFactor,
   wheelAction,
   zoomGraphAtPoint,
@@ -120,11 +121,16 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
 
   const applyViewport = React.useCallback((next: GraphViewport, byUser = true) => {
     const z = Math.min(maxZoom, Math.max(minZoom, clampGraphZoom(next.zoom)));
+    if (byUser) userMovedRef.current = true;
+    // A fit/render may recompute the exact viewport that is already in state.
+    // Applying it would allocate a new pan object and re-render for nothing.
+    if (sameGraphViewport({ zoom: zoomRef.current, pan: panRef.current }, { zoom: z, pan: next.pan })) {
+      return;
+    }
     zoomRef.current = z;
     panRef.current = next.pan;
     setZoom(z);
     setPan(next.pan);
-    if (byUser) userMovedRef.current = true;
   }, [maxZoom, minZoom]);
 
   const viewportMetrics = React.useCallback(() => {
@@ -548,20 +554,28 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
     }
   }, [applyViewport, currentViewport, fitTo, getFitBounds, onEscape, reset, zoomBy]);
 
+  // Stable callbacks/objects for consumers that only need the camera or the
+  // "user has moved" flag. A fresh object per render made the fit layout
+  // effect in AggregateTopology re-run on every parent render.
+  const hasUserMoved = React.useCallback(() => userMovedRef.current, []);
+  const resetUserMoved = React.useCallback(() => {
+    userMovedRef.current = false;
+  }, []);
+  const viewport = React.useMemo(
+    () => ({ zoom, pan, panning }),
+    [zoom, pan, panning],
+  );
+
   return {
-    zoom,
-    pan,
-    panning,
+    ...viewport,
     fitTo,
     zoomBy,
     reset,
     setViewport,
     ensureContentBoxVisible,
     lastZoomAnchorRef,
-    hasUserMoved: () => userMovedRef.current,
-    resetUserMoved: () => {
-      userMovedRef.current = false;
-    },
+    hasUserMoved,
+    resetUserMoved,
     bind: {
       onPointerDown,
       onPointerMove,

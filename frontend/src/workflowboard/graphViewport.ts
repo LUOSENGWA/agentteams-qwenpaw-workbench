@@ -6,6 +6,13 @@ export interface GraphViewport {
   pan: GraphPoint;
 }
 
+/** Value equality for viewports. Viewport updates that resolve to the same
+ * zoom/pan are no-ops (a fit that does not move the camera must not schedule
+ * another render, otherwise a parent-driven re-render can feed itself). */
+export function sameGraphViewport(a: GraphViewport, b: GraphViewport): boolean {
+  return a.zoom === b.zoom && a.pan.x === b.pan.x && a.pan.y === b.pan.y;
+}
+
 export interface GraphBounds {
   minX: number;
   minY: number;

@@ -1,3 +1,10 @@
+## 0.5.2-beta9.526（2026-12-21）：右栏拓扑“无限刷新/闪卡”真根因修复（滚动条反馈环 + 父级 render 重建）
+
+- **复现与根因**：headed Chromium（经典 15px 滚动条）、1920×1200、项目右栏宽 640 时，右栏拓扑以约 16ms 周期无限震荡：`compactChrome` 由实测 `canvasBox.w < 620` 决定；显示说明/图例行使滚动区内容增高 → 出现滚动条，把可用宽度从 624 压到 609 → 触发 compact 隐藏说明行 → 滚动条消失、宽度回到 624 …… 形成 ResizeObserver↔滚动条反馈环。6s 内 ResizeObserver 回调 375 次、拓扑子树 DOM mutation 5444 次，用户看到“一直无限刷新/闪卡/CPU 爆”。headless Chromium 默认 overlay 滚动条（宽 0），所以 9.525 的 idle 探测看不到。
+- **修复**：项目页右栏工作流滚动容器常驻 `scrollbar-gutter: stable`（滚动条显隐不再改变画布宽度）；`AggregateTopology` 的 `orgGroups`/`projectOrder` 默认改为模块级空数组（原解构里的 `= []` 每次父级 render 都新建数组，使 nodes/layout 全部 memo 失效）；`useGraphViewport` 返回 memo 化 viewport、稳定 `hasUserMoved`/`resetUserMoved`，`applyViewport` 对相同 zoom/pan 直接 no-op，fit layout effect 不再依赖每轮新建的 viewport 对象；ResizeObserver 的 `setCanvasBox` 尺寸不变复用旧对象；团队 scope 的 teamEvents/topologyOrder 用 useMemo 钉住。
+- **顺带**：service task 拉取失败清空内容签名，下一次相同成功响应不再被误吞；流光动画只在悬停边下声明（静止图 0 个 topo-edge-flow Animation），`html[data-wb-fx="off"]` 下卡片过渡/入场动画/流光全停。
+- **验证**：tsc/build；node 377/377（含新增 `topology-stability` 5 测试）；topology 9/9；default 8/8；merge 13+12+2；a11y 36/36；i18n DICT 4565/缺0/重0。live QP002/QP003 均 `0.5.2-beta9.526`：QP002 15 根→展开 59 节点（15 房间/29 任务/14 依赖），QP003 13→52；headed Chromium 1920×1200 + rail 638/640：修复前 canvas 609↔624 每 ~16ms 振荡、6s 375 RO/5444 拓扑 DOM mutation，修复后 canvas 稳定 607/609、0 RO；60s idle 拓扑子树 0 DOM mutation、raf=0、ro=0、0 流光 Animation；仅悬停边 1 条流光，移开即停；collapse/expand 59↔56↔59、QP003 房间跳转 200 并返回，0 pageerror。证据 `state/r1-2/evidence/workbench-9526-flash-repro-20261220/`。
+
 ## 0.5.2-beta9.525（2026-12-20）：项目页恢复房间层 + 真实任务依赖边 + 修右栏持续流光刷新
 
 - **纠正 9.522 的两个过度收窄**：项目页是 `rootless` 仅指“不画最顶部项目节点”，不是隐藏房间层。项目页 project 已恢复房间层（`hideProject` only），链路为任务组→房间→任务；任务组卡的子项数仍按真实任务数计（不因多出房间层变成“1 task”）。顶部项目节点仍不画。

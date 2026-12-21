@@ -5,16 +5,13 @@ const React: typeof ReactNS = host.React;
 
 export const TOPOLOGY_FLOW_STYLE =
   "@keyframes topo-edge-flow { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -100; } }" +
-  // One glint, paused outside hover/focus. 9.522 removed the pause gate and
-  // made every running edge repaint continuously; right-rail topologies with
-  // many active tasks looked like an endless refresh and saturated the CPU.
-  ".topo-edge-flow { animation: topo-edge-flow 2.4s linear infinite; animation-play-state: paused; }" +
-  // Animate only the edge under the pointer (not every running edge on the
-  // canvas). The 9.522 canvas-wide gate made an untouched right-rail graph
-  // keep repainting while the pointer happened to rest over the canvas.
-  ".topo-canvas [data-edge-id]:hover .topo-edge-flow, .agg-canvas [data-edge-id]:hover .topo-edge-flow { animation-play-state: running; }" +
-  "html[data-wb-fx=\"off\"] .topo-edge-flow { animation: none; }" +
-  "@media (prefers-reduced-motion: reduce) { .topo-edge-flow { animation: none; stroke-dasharray: none; } }";
+  // One glint, declared only while the edge is under the pointer. Declaring an
+  // infinite animation on every running edge (even paused) kept an Animation
+  // object alive for each edge and let a canvas-wide hover gate resume them
+  // all. An untouched graph now has zero topo-edge-flow animations.
+  ".topo-canvas [data-edge-id]:hover .topo-edge-flow, .agg-canvas [data-edge-id]:hover .topo-edge-flow { animation: topo-edge-flow 2.4s linear infinite; }" +
+  "html[data-wb-fx=\"off\"] .topo-edge-flow { animation: none !important; }" +
+  "@media (prefers-reduced-motion: reduce) { .topo-edge-flow { animation: none !important; stroke-dasharray: none; } }";
 
 function TopologyFlowImpl(props: {
   d: string;

@@ -67,22 +67,40 @@ export function ProjectWorkflowPanel(props: ProjectWorkflowPanelProps) {
   // 团队范围「项目群」图与项目页左栏/首页总图共用排序 + 分组 + 组内顺序。
   const sortSettings = useProjectSortSettings();
   const org = useProjectOrg();
-  if (!project) {
-    // beta9.43 P8：团队 scope + 未选项目 = 该团队「项目群」子图（events 按
-    // team_id 过滤；组内点项目节点 = 与选中项目同路径下钻 onOpenProject）。
-    // 该团队无项目（过滤后 0）= 走下方诚实空态。
-    const teamEvents = teamScopeId
-      ? (events || []).filter((e) => (e.team_id || "") === teamScopeId)
-      : [];
-    if (teamScopeId && teamEvents.length > 0) {
-      const topologyOrder = projectTopologyOrder(
+  // Keep the team-scope topology inputs referentially stable. Rebuilding
+  // teamEvents / topologyOrder (including projectGroupOf) on every parent
+  // render invalidated every AggregateTopology memo even when nothing changed.
+  const teamEvents = React.useMemo(
+    () =>
+      teamScopeId
+        ? (events || []).filter((e) => (e.team_id || "") === teamScopeId)
+        : [],
+    [events, teamScopeId],
+  );
+  const teamTopologyOrder = React.useMemo(
+    () =>
+      projectTopologyOrder(
         teamEvents,
         sortSettings.sort,
         sortSettings.customOrder,
         sortSettings.groupOrders,
         org,
         tr,
-      );
+      ),
+    [
+      teamEvents,
+      sortSettings.sort,
+      sortSettings.customOrder,
+      sortSettings.groupOrders,
+      org,
+      tr,
+    ],
+  );
+  if (!project) {
+    // beta9.43 P8：团队 scope + 未选项目 = 该团队「项目群」子图（events 按
+    // team_id 过滤；组内点项目节点 = 与选中项目同路径下钻 onOpenProject）。
+    // 该团队无项目（过滤后 0）= 走下方诚实空态。
+    if (teamScopeId && teamEvents.length > 0) {
       return (
         <div
           style={{
@@ -105,9 +123,9 @@ export function ProjectWorkflowPanel(props: ProjectWorkflowPanelProps) {
           <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "0 12px 12px" }}>
             <AggregateTopology
               events={teamEvents}
-              projectOrder={topologyOrder.projectOrder}
-              orgGroups={topologyOrder.orgGroups}
-              projectGroupOf={topologyOrder.projectGroupOf}
+              projectOrder={teamTopologyOrder.projectOrder}
+              orgGroups={teamTopologyOrder.orgGroups}
+              projectGroupOf={teamTopologyOrder.projectGroupOf}
               hideRooms
               t={t}
               tr={tr}
@@ -182,7 +200,11 @@ function ProjectTopologyBody(
         setServiceRows(rows);
       })
       .catch(() => {
-        if (!dead) setServiceRows(null);
+        if (dead) return;
+        // Failure = no authoritative rows. Reset the signature too, otherwise
+        // the next successful fetch with the same rows is dropped as equal.
+        serviceSigRef.current = "";
+        setServiceRows(null);
       });
     return () => {
       dead = true;
@@ -358,7 +380,22 @@ function ProjectTopologyBody(
         {scopeTag}
       </div>
 
-      <div style={{ flex: "1 1 auto", minHeight: 0, overflow: "auto", padding: 8 }}>
+      <div
+        style={{
+          flex: "1 1 auto",
+          minHeight: 0,
+          overflow: "auto",
+          padding: 8,
+          // The topology header chrome toggles with the measured canvas width.
+          // Without a reserved gutter, showing/hiding that chrome changes the
+          // scrollable height, which shows/hides the scrollbar, which changes
+          // the width again — an endless ResizeObserver ↔ scrollbar loop when
+          // the rail is near the inline-chrome threshold (640 rail, 1920x1200
+          // produced canvas widths 609↔624 every ~16ms). Reserve the gutter so
+          // scrollbar visibility can never feed back into layout width.
+          scrollbarGutter: "stable",
+        }}
+      >
         {/* 项目页图 = 首页 AggregateTopology 去掉项目根：任务组为顶层，展开见任务。 */}
         <SubprojectTree projectId={project.runId} />
         <AggregateTopology

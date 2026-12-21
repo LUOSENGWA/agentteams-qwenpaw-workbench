@@ -32,6 +32,12 @@ const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
 const antd = host.antd;
 
+// Module-level empty defaults: inline empty-array defaults in the destructuring
+// would allocate a new array on every render, invalidating the node/layout
+// memos for every parent re-render (SSE, polls, typing).
+const EMPTY_ORG_GROUPS: { id: string; name: string }[] = [];
+const EMPTY_PROJECT_ORDER: string[] = [];
+
 export type AggregateTopologyProps = {
   events: WorkflowEvent[];
   orgGroups?: { id: string; name: string }[];
@@ -147,7 +153,7 @@ function nodeKindLabel(n: AggNode, tr: (k: string) => string): string {
 export function AggregateTopology(props: AggregateTopologyProps) {
   const {
     events,
-    orgGroups = [],
+    orgGroups = EMPTY_ORG_GROUPS,
     projectGroupOf,
     t,
     tr,
@@ -155,7 +161,12 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     onOpenRoom,
     onSelectTask,
   } = props;
-  const { hideRooms, hideProject, projectOrder, roomNames } = props;
+  const {
+    hideRooms,
+    hideProject,
+    projectOrder = EMPTY_PROJECT_ORDER,
+    roomNames,
+  } = props;
   const nodes = React.useMemo(() => {
     const roomNameById = new Map<string, string>();
     const cachedRooms = getCachedRooms();
@@ -237,7 +248,13 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   React.useEffect(() => {
     const el = contentRef.current;
     if (!el) return;
-    const update = () => setCanvasBox({ w: el.clientWidth, h: el.clientHeight });
+    const update = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      // ResizeObserver reports layout, not state: keep the previous object
+      // when the size is unchanged so React bails out instead of re-rendering.
+      setCanvasBox((prev) => (prev && prev.w === w && prev.h === h ? prev : { w, h }));
+    };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(el);
@@ -395,6 +412,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     // portfolio overview; users can pan/pinch instead of getting tiny targets.
     minFitZoom: touchOnly ? 0.95 : 0,
   });
+  const { fitTo, hasUserMoved, resetUserMoved } = viewport;
   const didInitialFitRef = React.useRef(false);
   const lastVerticalRef = React.useRef<boolean | null>(null);
   const lastCanvasSizeRef = React.useRef<{ w: number; h: number } | null>(null);
@@ -425,17 +443,29 @@ export function AggregateTopology(props: AggregateTopologyProps) {
       !didInitialFitRef.current ||
       identityChanged ||
       visibleGrewFromRoot ||
-      ((sizeChanged || verticalChanged) && !viewport.hasUserMoved())
+      ((sizeChanged || verticalChanged) && !hasUserMoved())
     ) {
-      if (identityChanged) viewport.resetUserMoved();
-      viewport.fitTo(visibleBounds, { interactive: false, axis: fitAxis });
+      if (identityChanged) resetUserMoved();
+      fitTo(visibleBounds, { interactive: false, axis: fitAxis });
       didInitialFitRef.current = true;
     }
     lastVerticalRef.current = vertical;
     lastCanvasSizeRef.current = size;
     fitIdentityRef.current = fitIdentity;
     lastVisibleSizeRef.current = visibleSize;
-  }, [visibleBounds, vertical, fitAxis, canvasBox, canvasBox?.w, canvasBox?.h, viewport, fitIdentity, visible.size]);
+  }, [
+    visibleBounds,
+    vertical,
+    fitAxis,
+    canvasBox,
+    canvasBox?.w,
+    canvasBox?.h,
+    fitTo,
+    hasUserMoved,
+    resetUserMoved,
+    fitIdentity,
+    visible.size,
+  ]);
 
   // 单击 = 选择（画布内浮层）/展开，再点取消；双击 = 打开信息抽屉。
   // 单击 = 选中 + 展开子拓扑；再点同一节点 = 取消选中并收起。
@@ -700,7 +730,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
 
   return (
     <div>
-      <style>{TOPOLOGY_FLOW_STYLE + "@media (prefers-reduced-motion: reduce) { .agg-breath { opacity: 0.9 } } .agg-canvas:focus-visible { outline: 2px solid var(--app-accent, #FF7F16); outline-offset: 2px; } .agg-node:focus-visible { outline: 2px solid var(--app-accent, #FF7F16); outline-offset: 2px; } @media (any-pointer: coarse) { .topo-zoom-btn, .agg-ctl { min-width: 44px; min-height: 44px; padding: 6px 8px; } .topo-popover button { min-width: 44px; min-height: 44px; padding: 6px 8px; } }"}</style>
+      <style>{TOPOLOGY_FLOW_STYLE + "html[data-wb-fx=\"off\"] .agg-node { transition: none !important; animation: none !important; } @media (prefers-reduced-motion: reduce) { .agg-breath { opacity: 0.9 } } .agg-canvas:focus-visible { outline: 2px solid var(--app-accent, #FF7F16); outline-offset: 2px; } .agg-node:focus-visible { outline: 2px solid var(--app-accent, #FF7F16); outline-offset: 2px; } @media (any-pointer: coarse) { .topo-zoom-btn, .agg-ctl { min-width: 44px; min-height: 44px; padding: 6px 8px; } .topo-popover button { min-width: 44px; min-height: 44px; padding: 6px 8px; } }"}</style>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
         {compactChrome ? null : (
           <span style={{ fontSize: 11.5, color: t.textSecondary }}>
