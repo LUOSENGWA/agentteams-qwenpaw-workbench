@@ -273,3 +273,38 @@ def test_bad_json_falls_back_to_raw_body(prb):
     assert "json" not in k
     h = k.get("headers") or {}
     assert h.get("Content-Type") == "application/json"
+
+
+# ── F4 条件/幂等请求头透传（ETag/If-Match 工作台写） ─────────────────
+
+
+def test_conditional_headers_forwarded(prb):
+    """F4：If-Match / If-None-Match / Idempotency-Key 原样到 controller；
+    其他浏览器头（cookie/authorization）不得被转发。"""
+    clients, spec = prb
+    spec.append(
+        (
+            LAN,
+            _Resp(200, b'{"ok":true}', headers={"content-type": "application/json", "etag": "org-1"}),
+        )
+    )
+    with _app() as tc:
+        r = tc.put(
+            "/controller/api/v1/project-org",
+            headers={
+                "If-Match": "org-0",
+                "If-None-Match": '"x"',
+                "Idempotency-Key": "idem-1",
+                "Cookie": "session=secret",
+            },
+            json={"groups": []},
+        )
+    assert r.status_code == 200
+    _m, u, k = _last_call(clients)
+    assert u.endswith("/api/v1/project-org")
+    sent = k["headers"]
+    assert sent.get("If-Match") == "org-0"
+    assert sent.get("If-None-Match") == '"x"'
+    assert sent.get("Idempotency-Key") == "idem-1"
+    assert "Cookie" not in sent
+    assert r.headers.get("etag") == "org-1"

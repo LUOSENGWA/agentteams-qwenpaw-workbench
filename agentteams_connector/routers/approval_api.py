@@ -652,6 +652,14 @@ def build_approval_router(kb_shared: Dict[str, Any]) -> APIRouter:
                 cred = (matrix_cfg.get("access_token") or "").strip()
             if cred:
                 headers["Authorization"] = f"Bearer {cred}"
+            # Conditional/idempotency request headers are part of the
+            # controller contract (ETag + If-Match CAS writes, If-None-Match
+            # cache revalidation, Idempotency-Key writes). Forward only this
+            # allowlist — never the browser's cookies or arbitrary headers.
+            for header_name in ("If-Match", "If-None-Match", "Idempotency-Key"):
+                header_value = request.headers.get(header_name)
+                if header_value:
+                    headers[header_name] = header_value
 
         if not base_urls:
             raise HTTPException(
