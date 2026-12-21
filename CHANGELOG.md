@@ -1,3 +1,11 @@
+## 0.5.2-beta9.531（2026-12-21）：项目分组/归档/置顶/排序改为 AgentTeams DB（Y-22，per-human project-org 文档）
+
+- **谁的问题**：工作台的用户项目分组、归档、置顶、排序模式、自定义全局序、组内序此前只存浏览器 localStorage（`wb.projectOrg.v1` + `agentteams-qwenpaw-workbench:proj-*`），换浏览器/清缓存/换设备即丢，且不是 DB 级；2026-12-20 用户明确要求 DB 化。
+- **前端**：新增 `api/domains/projectOrg.ts`（GET/PUT `/agentteams-proxy/controller/api/v1/project-org`，读 ETag、写 `If-Match`，409/404/401/403/offline 分类）与单一 `lib/projectOrgStore.ts` 文档 store（org+sort 一份文档、单飞写队列、乐观更新）；`lib/projectOrg.ts` / `projectSort.ts` 原公开 API 保持兼容 facade。localStorage 旧键降级为初始/离线缓存；仅当远端 `version==0` 且本地有旧数据时做一次幂等导入（owner 级导入标记、`If-Match: org-0`；失败/409 不丢本地、不清远端）。identity reset 清缓存并重拉。侧栏/总览抽屉/产物三处加同步状态提示（冲突可“重试同步/载入服务端版本”，旧 controller 404/405 显式“仅本机（未同步）”，401/403 权限错误，网络失败 offline）；分组交互语义不变。
+- **后端依赖**：AgentTeams service/controller `feat/f046-project-org-db`（F-046）：`work` 迁移 `0063-project-org.sql` 三表（state/groups/items）；`GET/PUT /internal/v1/project-org` + controller `GET/PUT /api/v1/project-org`；owner 仅来自 claims 的 human（含 L1 `system+X-Atf-Human`，经 `res.humans` 规范化为 human_uid）；按项目 ACL 一次性过滤可见项目（不可见引用 GET 丢弃/PUT 404）；ETag `org-<version>`、PUT 缺 If-Match 428/陈旧 409+当前 ETag；operations catalog + `skills/task-operations/SKILL.md` 同步（109 ops）；新增 `docs/PROJECT-ORG.md`。旧 controller 无此路由时前端诚实 local-only。
+- **验证**：workbench tsc、node 400/400（+18）、project-sort/group-order/source 20/20、vitest account-identity-cache 1/1 + i18n-coverage 2/2 + a11y 36/36、i18n DICT 4568/缺0/重0；service `go test ./...` PASS（含 operations drift）；controller auth/taskforge/server（43s）PASS；迁移集成测试 MySQL 8 PASS（work tables=41）；seekdb 临时库 DDL 3 表创建成功并已清理。
+- **边界**：本轮不自动合并冲突（提供显式二选一）；GITHUB 推送/live 部署在后续步骤；不改变分组 UI 交互。
+
 ## 0.5.2-beta9.530（2026-12-21）：首页有 root 的纵向拓扑连线路由根治（左轨/门架/左干）
 
 - **现象**：9.529 把叶子任务纵向堆叠后，卡片排列不再拉长单列，但纵向连线仍从父卡中心直接落向每个后代：被换行折叠的 task group 行（root→第 2~5 排）的连线会从前面各排卡片背后垂直穿过；同一 room 下多张纵向堆叠 task 的连线穿过第一张 task。视觉上像“上一张卡片连着下一排 task group / 上一张 task 连着下一张 task”，整棵树像一串错接的链，而非一棵树。
