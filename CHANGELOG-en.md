@@ -1,3 +1,11 @@
+## 0.5.2-beta9.534 (2026-12-21): topology hover consolidation and richer node details
+
+- **Interaction**: desktop mouse users no longer get an information popover after selecting a node; the hover overview is the only quick-info surface. Click selects/expands, double-click keeps its project page / task inspection / node detail destinations. Touch tap and keyboard activation retain the existing info popover as an accessibility fallback.
+- **Less duplication**: removed the node's native `title` tooltip so it cannot duplicate the custom hover card; the hover card now shows child count, task count, dependency count and a per-kind double-click hint, including while the node is selected.
+- **Double-click drawer**: task-group, room and project nodes use a sectioned drawer with kind/status tags, ancestor path, summary, task/direct-child/dependency stats, task status distribution, dependencies, clickable direct children, and technical IDs. Actions open the project or room, inspect a task, or expand/collapse the subgraph.
+- **Task inspection**: adds the owning project context; the existing summary/spec, execution recovery, artifacts, review, history and files/trace sections are unchanged.
+- **Verification**: node tests 417/417, legacy 63/63, i18n DICT=4573 with no missing/duplicate entries, tsc and vite build; live QP002/QP003 hot-reload shows the hover card, no mouse click popover, the richer drawer fields, and zero page errors.
+
 ## 0.5.2-beta9.533 (2026-12-21): task-room human approval cards
 
 - **Compatibility**: AgentTeams 1.2.9+/1.3.0 tasks can emit `org.agentteams.approval` cards with `runtime:"task"` and `reply_format:"task_review"`. The workbench now renders approve/reject on the task-room card instead of ignoring it and leaving the task at `humanApproval=pending`.
