@@ -1,4 +1,11 @@
-## 0.5.2-beta9.528（2026-12-21）：首页工作流总图项目节点逐层展开，避免一次铺开整棵子树
+## 0.5.2-beta9.529（2026-12-21）：纵向拓扑叶子排布对照 Sandglass 修正，回退 9.528 展开限制
+
+- **回退 9.528**：项目根仍展开完整后代（含房间/任务）；“一次展开所有后代”不是根因。
+- **真根因**：`layoutVerticalRootTree` 把同层 leaf tasks（任务）横向铺开；一个 room 下两张任务卡就把 subtree 宽撑到 324px，task-group 子树随之膨胀。带 project root 的纵向总图里，15 个 task group 的子树宽超过 wrapWidth，只能一行一个，形成用户看到的超长纵向链。Sandglass 的 down 模式（`src/views/projects/panorama/layout.ts`）把 leaf 在父列内纵向堆叠，phase/group 才按可用宽度换行。
+- **修复**：vertical 模式下，非 project 节点的 leaf children 纵向堆叠（每列一个任务）；非 leaf 的 task group 兄弟仍按宽度多列换行。这样 room/task-group 子树保持卡片宽度，root 下的任务组能共享行，完整展开后代仍然保留。project 节点本身继续按宽换行，保持 44 项目/大组合览网格。
+- **测试**：新增 `aggregate-layout` 用例：任务组下两个 room/task 兄弟仍同一行、leaf tasks 纵向堆叠；node 378/378、tsc 通过。
+
+## 0.5.2-beta9.528（2026-12-21，已于 9.529 回退）：首页工作流总图项目节点逐层展开，避免一次铺开整棵子树
 
 - 工作流总图（首页 Workflow overview Drawer）里，点击项目节点现在只展开其直属任务组；不再把 15 任务组 + 15 房间 + 29 任务一次性全部展开（103 节点）。任务组展开仍会显示房间→任务链；项目页右栏原来的展开行为保持不变。
 - 修复“Children: 15”与画面一次出现几十个后代不一致的问题，减少首页/团队 scope 大项目展开时的乱与卡顿。

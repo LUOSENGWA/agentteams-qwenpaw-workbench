@@ -283,36 +283,20 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     const ancestorExpanded = (id: string): boolean => {
       let p = parentOf.get(id);
       while (p) {
-        // A project root opens its direct task groups first. Expanding a task
-        // group still reveals the full room→task chain (project-page behavior
-        // stays unchanged). Do not let a project root fan out every descendant
-        // at once: one large project otherwise fills the whole overview.
-        if (nodes.get(p)?.kind !== "project" && expanded.has(p)) return true;
+        if (expanded.has(p)) return true;
         p = parentOf.get(p);
       }
       return false;
     };
-    // Large portfolios default to a collapsed overview (project roots only).
-    // A project root reveals its direct task groups; task-group expansion
-    // reveals the room→task chain.
+    // Large portfolios default to a collapsed overview (project roots only):
+    // expanding a root reveals its subtree through the existing expanded set.
     let rootCount = 0;
     nodes.forEach((n) => {
       if (!n.parent) rootCount += 1;
     });
     const maxDefaultDepth = rootCount > 12 ? 0 : compactCards ? 1 : 2;
     nodes.forEach((n) => {
-      const parent = parentOf.get(n.id);
-      const projectParentExpanded =
-        parent !== undefined &&
-        nodes.get(parent)?.kind === "project" &&
-        expanded.has(parent);
-      if (
-        depthOf(n.id) <= maxDefaultDepth ||
-        ancestorExpanded(n.id) ||
-        projectParentExpanded
-      ) {
-        set.add(n.id);
-      }
+      if (depthOf(n.id) <= maxDefaultDepth || ancestorExpanded(n.id)) set.add(n.id);
     });
     return set;
   }, [nodes, expanded, compactCards]);

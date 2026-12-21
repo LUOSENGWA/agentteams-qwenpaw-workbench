@@ -99,6 +99,17 @@ export function layoutAggTree(
           height: cardH,
         };
       }
+      // Sandglass's down map stacks leaf work under its parent column. In a
+      // vertical aggregate this keeps a room/task-group subtree only as wide
+      // as its cards instead of summing side-by-side tasks; sibling task
+      // groups can then share rows under the project root. Project roots keep
+      // their own row wrapping so a portfolio stays an overview grid.
+      const leafKids =
+        n.kind !== "project" &&
+        kids.every((kid) => {
+          const child = nodes.get(kid);
+          return !child || !child.children.some((c) => visible.has(c));
+        });
       type Item = { id: string; x: number; tree: TreeLayout };
       type Row = { items: Item[]; width: number; height: number };
       const rows: Row[] = [];
@@ -117,7 +128,7 @@ export function layoutAggTree(
       kids.forEach((kid) => {
         const tree = build(kid);
         const next = cursor + (current.length > 0 ? vGapX : 0) + tree.width;
-        if (current.length > 0 && next > limit) flush();
+        if (current.length > 0 && (leafKids || next > limit)) flush();
         const x = current.length > 0 ? cursor + vGapX : 0;
         current.push({ id: kid, x, tree });
         cursor = x + tree.width;

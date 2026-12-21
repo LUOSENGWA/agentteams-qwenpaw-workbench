@@ -1,4 +1,11 @@
-## 0.5.2-beta9.528 (2026-12-21): Home workflow overview expands project roots by level
+## 0.5.2-beta9.529 (2026-12-21): Sandglass-style vertical leaf stacking; revert 9.528 expansion limit
+
+- **Reverted 9.528**: project roots again reveal their full descendants (rooms/tasks); "expand all descendants" was not the root cause.
+- **Root cause**: `layoutVerticalRootTree` laid leaf tasks out side by side. Two tasks under a room widened its subtree to 324px, which inflated the task-group subtree as well. With a project root in a tall viewport, 15 task groups exceeded wrapWidth and were placed one per row — the long vertical chain in the screenshot. Sandglass's down map (`src/views/projects/panorama/layout.ts`) stacks leaves inside the parent column and wraps phases/groups by available width.
+- **Fix**: in vertical mode, leaf children of non-project nodes now stack one per row. Non-leaf task-group siblings still wrap into columns based on width, so room/task-group subtrees stay card-sized and a rooted project can share rows while all descendants remain visible. Project roots keep row wrapping for the 44-project portfolio grid.
+- **Tests**: new `aggregate-layout` case: task groups with room/task children share a row while leaf tasks stack vertically; node 378/378, tsc pass.
+
+## 0.5.2-beta9.528 (2026-12-21, reverted in 9.529): Home workflow overview expands project roots by level
 
 - In the Home Workflow overview drawer, clicking a project root now reveals only its direct task groups. It no longer unfolds all 15 task groups + 15 rooms + 29 tasks at once (103 nodes). Expanding a task group still reveals the room→task chain; the project-page rail behavior is unchanged.
 - Fixes the mismatch between the project card's "Children: 15" and the dozens of descendants that previously appeared at once, reducing clutter/load for large projects in Home and team scope.

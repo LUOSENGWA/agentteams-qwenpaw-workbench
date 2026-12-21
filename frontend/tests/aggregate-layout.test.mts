@@ -142,6 +142,60 @@ test("compact vertical tree keeps two task-group columns in a 304px rail", () =>
   assert.equal(layout.width, PAD_COMPACT * 2 + CARD_W_COMPACT.subproject * 2 + 12);
 });
 
+test("vertical leaf tasks stack under a room so task-group siblings share rows", () => {
+  const root: AggNode = {
+    id: "p1",
+    kind: "project",
+    label: "p1",
+    status: "active",
+    children: ["g1", "g2"],
+    projectId: "p1",
+  };
+  const children: AggNode[] = [];
+  for (const gid of ["g1", "g2"]) {
+    const rid = "r-" + gid;
+    children.push({
+      id: gid,
+      kind: "subproject",
+      label: gid,
+      status: "active",
+      parent: "p1",
+      children: [rid],
+      projectId: "p1",
+    });
+    children.push({
+      id: rid,
+      kind: "room",
+      label: rid,
+      status: "active",
+      parent: gid,
+      children: ["t-" + gid + "-1", "t-" + gid + "-2"],
+      projectId: "p1",
+    });
+    for (const tid of ["t-" + gid + "-1", "t-" + gid + "-2"]) {
+      children.push({
+        id: tid,
+        kind: "workflow",
+        label: tid,
+        status: "planned",
+        parent: rid,
+        children: [],
+        projectId: "p1",
+      });
+    }
+  }
+  const nodes = mapOf([root, ...children]);
+  const layout = layoutAggTree(nodes, new Set(nodes.keys()), "vertical", 500);
+  const g1 = layout.pos.get("g1")!;
+  const g2 = layout.pos.get("g2")!;
+  const t1 = layout.pos.get("t-g1-1")!;
+  const t2 = layout.pos.get("t-g1-2")!;
+  assert.equal(g1.y, g2.y);
+  assert.equal(t1.x, t2.x);
+  assert.notEqual(t1.y, t2.y);
+  assert.ok(t1.y > layout.pos.get("r-g1")!.y);
+});
+
 test("group labels anchor to the first project of each packed group", () => {
   const nodes = mapOf(["p1", "p2", "p3"].map(projectRoot));
   const visible = new Set(nodes.keys());
