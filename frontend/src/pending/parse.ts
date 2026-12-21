@@ -40,7 +40,22 @@ export function parseAttentionMessage(
 export function attentionPendingKind(
   question: string | null | undefined,
 ): "intervention" | "approval" {
+  if (isTaskReviewAttention({ question })) return "approval";
   return question ? "intervention" : "approval";
+}
+
+/** 任务交付人工审批只能通过任务房审批卡决定；【干预答复】文本不会生效。 */
+export function isTaskReviewAttention(value: {
+  question?: string | null;
+  submissionId?: string | null;
+}): boolean {
+  if (
+    typeof value.submissionId === "string" &&
+    value.submissionId.trim().length > 0
+  ) {
+    return true;
+  }
+  return /^请确认是否允许队长验收/.test((value.question || "").trim());
 }
 
 // ── ② 选项识别（intervention-heuristic 移植，裸 id）────────────────
@@ -303,7 +318,9 @@ export function resolveRoomReplyTarget(
 ): string | null {
   const kind = hitlResolutionKind(body);
   if (!kind || !roomId) return null;
-  const inRoom = items.filter((it) => it.roomId === roomId);
+  const inRoom = items.filter(
+    (it) => it.roomId === roomId && !isTaskReviewAttention(it),
+  );
   if (relatedEventId) {
     const linked = inRoom.find((it) => it.eventId === relatedEventId);
     return linked ? linked.id : null;

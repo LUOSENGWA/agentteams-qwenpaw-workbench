@@ -16,6 +16,7 @@ import {
 } from "../api";
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
+import { isTaskReviewAttention } from "../pending/parse";
 import { statusVariant } from "./CodingRunsPanel";
 
 const host = window.QwenPaw.host;
@@ -150,9 +151,10 @@ export function AttentionDecisionModal({
   const expired = Boolean(cd?.expired);
   const roomId = item ? item.room_id || resolveAttentionRoom(item) : "";
   const roomMissing = Boolean(item) && !roomId;
+  const taskReview = Boolean(item && isTaskReviewAttention(item));
 
   const answerText = hasOptions ? selectedOption || "" : freeText.trim();
-  const locked = alreadyAnswered || expired || sending;
+  const locked = alreadyAnswered || expired || sending || taskReview;
   // 有 task_id = resolve（task-scope）主通道可用，不依赖房间定位；
   // 无 task_id 的 legacy 项仍须房间（DECISION 是唯一通道）。
   const canSubmit =
@@ -173,6 +175,14 @@ export function AttentionDecisionModal({
     border: `1px solid ${t.border}`,
     color: "#e5484d",
     fontSize: 13,
+  };
+  const hintStyle: React.CSSProperties = {
+    padding: "10px 12px",
+    borderRadius: 8,
+    border: `1px solid ${t.border}`,
+    color: t.textSecondary,
+    fontSize: 13,
+    lineHeight: 1.6,
   };
 
   async function trySubmit() {
@@ -339,86 +349,94 @@ export function AttentionDecisionModal({
             </div>
           ) : null}
 
-          {/* 答案面：有 options → 按钮组（推荐仅徽章）；无 → A/B/C + 自定义 */}
-          {hasOptions ? (
-            <div>
-              <div style={labelStyle}>{tr("快捷回答")}</div>
-              <div style={{ display: "grid", gap: 8 }}>
-                {options.map((o) => {
-                  const selected = selectedOption === o.id;
-                  return (
-                    <button
-                      key={o.id}
-                      type="button"
-                      disabled={locked}
-                      onClick={() => setSelectedOption(o.id)}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 8,
-                        padding: "10px 12px",
-                        borderRadius: 8,
-                        cursor: locked ? "not-allowed" : "pointer",
-                        border: selected
-                          ? "2px solid #1677ff"
-                          : `1px solid ${t.border}`,
-                        background: selected
-                          ? "rgba(22,119,255,0.08)"
-                          : t.cardBg,
-                        opacity: locked ? 0.5 : 1,
-                        textAlign: "left",
-                        color: t.text,
-                        fontSize: 13,
-                      }}
-                    >
-                      <span style={{ flex: 1 }}>{o.label || o.id}</span>
-                      {item.suggested === o.id ? (
-                        <antd.Tag color="gold" style={{ marginRight: 0 }}>
-                          {tr("推荐")}
-                        </antd.Tag>
-                      ) : null}
-                    </button>
-                  );
-                })}
-              </div>
+          {taskReview ? (
+            <div style={hintStyle}>
+              {tr("该提交需在任务房的审批卡上批准或拒绝；文本答复不会生效。")}
             </div>
           ) : (
-            <div>
-              <div style={labelStyle}>{tr("快捷回答")}</div>
-              <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-                {["A", "B", "C"].map((c) => (
-                  <antd.Button
-                    key={c}
-                    size="small"
-                    type={freeText === c ? "primary" : "default"}
+            <>
+              {/* 答案面：有 options → 按钮组（推荐仅徽章）；无 → A/B/C + 自定义 */}
+              {hasOptions ? (
+                <div>
+                  <div style={labelStyle}>{tr("快捷回答")}</div>
+                  <div style={{ display: "grid", gap: 8 }}>
+                    {options.map((o) => {
+                      const selected = selectedOption === o.id;
+                      return (
+                        <button
+                          key={o.id}
+                          type="button"
+                          disabled={locked}
+                          onClick={() => setSelectedOption(o.id)}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 8,
+                            padding: "10px 12px",
+                            borderRadius: 8,
+                            cursor: locked ? "not-allowed" : "pointer",
+                            border: selected
+                              ? "2px solid #1677ff"
+                              : `1px solid ${t.border}`,
+                            background: selected
+                              ? "rgba(22,119,255,0.08)"
+                              : t.cardBg,
+                            opacity: locked ? 0.5 : 1,
+                            textAlign: "left",
+                            color: t.text,
+                            fontSize: 13,
+                          }}
+                        >
+                          <span style={{ flex: 1 }}>{o.label || o.id}</span>
+                          {item.suggested === o.id ? (
+                            <antd.Tag color="gold" style={{ marginRight: 0 }}>
+                              {tr("推荐")}
+                            </antd.Tag>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <div style={labelStyle}>{tr("快捷回答")}</div>
+                  <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+                    {["A", "B", "C"].map((c) => (
+                      <antd.Button
+                        key={c}
+                        size="small"
+                        type={freeText === c ? "primary" : "default"}
+                        disabled={locked}
+                        onClick={() => setFreeText(c)}
+                      >
+                        {c}
+                      </antd.Button>
+                    ))}
+                  </div>
+                  <antd.Input.TextArea
+                    value={freeText}
+                    maxLength={500}
+                    autoSize={{ minRows: 2, maxRows: 5 }}
                     disabled={locked}
-                    onClick={() => setFreeText(c)}
-                  >
-                    {c}
-                  </antd.Button>
-                ))}
-              </div>
-              <antd.Input.TextArea
-                value={freeText}
-                maxLength={500}
-                autoSize={{ minRows: 2, maxRows: 5 }}
-                disabled={locked}
-                placeholder={tr("自定义回答")}
-                onChange={(e: { target: { value: string } }) => setFreeText(e.target.value)}
-              />
-            </div>
-          )}
+                    placeholder={tr("自定义回答")}
+                    onChange={(e: { target: { value: string } }) => setFreeText(e.target.value)}
+                  />
+                </div>
+              )}
 
-          {/* 依据（可选）——写入答案消息 basis: 行 */}
-          <div>
-            <div style={labelStyle}>{tr("依据（可选）")}</div>
-            <antd.Input
-              value={basis}
-              disabled={locked}
-              placeholder={tr("依据（可选）")}
-              onChange={(e: { target: { value: string } }) => setBasis(e.target.value)}
-            />
-          </div>
+              {/* 依据（可选）——写入答案消息 basis: 行 */}
+              <div>
+                <div style={labelStyle}>{tr("依据（可选）")}</div>
+                <antd.Input
+                  value={basis}
+                  disabled={locked}
+                  placeholder={tr("依据（可选）")}
+                  onChange={(e: { target: { value: string } }) => setBasis(e.target.value)}
+                />
+              </div>
+            </>
+          )}
 
           {/* 状态提示：已答（本会话）/ 房间未定位 / 发送失败 */}
           {alreadyAnswered ? (
@@ -466,9 +484,11 @@ export function AttentionDecisionModal({
               {tr("下一条")}
             </antd.Button>
             <div style={{ flex: 1 }} />
-            <span style={{ fontSize: 11, color: t.textSecondary }}>
-              {tr("答案以当前登录身份提交：优先结构化留痕，不可用时发回任务房间")}
-            </span>
+            {taskReview ? null : (
+              <span style={{ fontSize: 11, color: t.textSecondary }}>
+                {tr("答案以当前登录身份提交：优先结构化留痕，不可用时发回任务房间")}
+              </span>
+            )}
             <antd.Button
               type="primary"
               disabled={!canSubmit}

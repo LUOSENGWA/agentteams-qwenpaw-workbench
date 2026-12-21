@@ -71,6 +71,8 @@ export interface AttentionItem {
   worker?: string;
   /** controller payload 若带（任务房间）；缺失时按房间名约定回退解析。 */
   room_id?: string;
+  /** 任务交付人工审批绑定的提交（存在时只能走任务房审批卡）。 */
+  submissionId?: string;
   /** 连接器本地已答记录命中（UI 状态：标记已答、不计入 badge）。 */
   answered_locally?: boolean;
   // ── 解决溯源（#1394 字段：resolvedVia/resolvedBy/resolveEvidence/
@@ -185,6 +187,8 @@ export interface TeamAttentionRow {
   /** 最新通知日志；null = 未发送（不得由 room 接受推断）。 */
   notified?: TeamAttentionNotified | null;
   roomId?: string | null;
+  /** 任务交付人工审批绑定的提交（存在时只能走任务房审批卡）。 */
+  submissionId?: string | null;
   /** Controller 任务详情 URL。 */
   url?: string | null;
   // NMH 结构化载体（camelCase 轨道——controller team inbox 行键名）。
@@ -435,6 +439,7 @@ export function teamRowToAttentionItem(row: TeamAttentionRow): AttentionItem {
         }))
       : undefined,
     room_id: row.roomId ?? undefined,
+    submissionId: row.submissionId ?? undefined,
     timeout_at: row.timeoutAt ?? undefined,
     overdue: row.overdue,
     resolvedVia: row.resolvedVia ?? undefined,

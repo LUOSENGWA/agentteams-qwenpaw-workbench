@@ -51,6 +51,9 @@ export const attentionDict: Record<string, { en: string }> = {
   "请选择一个选项或填写自由回答": { en: "Please select an option or enter a free-form answer" },
   "回答失败：{e}": { en: "Answer failed: {e}" },
   "回答失败（端点拒绝）": { en: "Answer failed (endpoint rejected)" },
+  "该提交需在任务房的审批卡上批准或拒绝；文本答复不会生效。": {
+    en: "Approve or reject this submission on the approval card in the task room; text replies do not count.",
+  },
   "resolve 端点不可用且无任务房间（无法回答）": { en: "Resolve endpoint unavailable and no task room (cannot answer)" },
   "未定位到任务房间（无 task_id，无法发送）": { en: "Task room not resolved (no task id; cannot send)" },
   "答案以当前登录身份提交：优先结构化留痕，不可用时发回任务房间": {

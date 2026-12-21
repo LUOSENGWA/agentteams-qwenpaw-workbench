@@ -23,8 +23,9 @@ export interface RuntimeApproval {
   version: 1;
   runtime: string;
   request_id: string;
+  task_id?: string;
   context_id?: string;
-  reply_format?: "com.agentteams.answer";
+  reply_format?: "com.agentteams.answer" | "task_review";
   status: RuntimeApprovalStatus;
   tool_name?: string;
   parameters?: string;
@@ -79,6 +80,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** Matrix 任务房人工验收卡（Controller review-decision 协议的入口）。 */
+export function isTaskReviewApproval(approval: RuntimeApproval): boolean {
+  return approval.runtime === "task" && approval.reply_format === "task_review";
+}
+
 /** Matrix 工具审批载荷（与 Dashboard runtime-approval.ts 同校验）。 */
 export function parseRuntimeApproval(
   value: unknown,
@@ -86,7 +92,16 @@ export function parseRuntimeApproval(
   if (!isRecord(value)) return undefined;
   if (value.version !== 1) return undefined;
   if (typeof value.runtime !== "string" || !value.runtime) return undefined;
-  if (
+  if (value.runtime === "task" || value.reply_format === "task_review") {
+    if (
+      value.runtime !== "task" ||
+      value.reply_format !== "task_review" ||
+      typeof value.task_id !== "string" ||
+      !/^[\w.:-]+$/.test(value.task_id)
+    ) {
+      return undefined;
+    }
+  } else if (
     value.reply_format !== "com.agentteams.answer" &&
     !LEGACY_RUNTIMES.includes(value.runtime)
   ) {
@@ -106,6 +121,15 @@ export function parseRuntimeApproval(
     (typeof value.tool_name !== "string" || !value.tool_name)
   ) {
     return undefined;
+  }
+  if (value.reply_format === "task_review") {
+    if (
+      typeof value.context_id !== "string" ||
+      !/^[\w.:-]+$/.test(value.context_id)
+    ) {
+      return undefined;
+    }
+    return value as unknown as RuntimeApproval;
   }
   if (value.reply_format === "com.agentteams.answer") {
     if (
@@ -138,6 +162,9 @@ export function runtimeApprovalReplies(a: RuntimeApproval): {
   reject: string;
 } {
   const id = a.request_id;
+  if (a.reply_format === "task_review") {
+    throw new Error("task review approvals use the review-decision API");
+  }
   if (a.reply_format === "com.agentteams.answer") {
     return { approve: `批准请求 ${id}`, reject: `拒绝请求 ${id}` };
   }

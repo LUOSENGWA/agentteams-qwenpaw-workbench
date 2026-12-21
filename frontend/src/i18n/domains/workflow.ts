@@ -918,6 +918,14 @@ export const workflowDict: Record<string, { en: string }> = {
   "已接受": { en: "Accepted" },
   "已退回修改": { en: "Revision requested" },
   "提交摘要": { en: "Submission summary" },
+  "等待人工确认：请在任务房的审批卡上批准或拒绝该提交。": {
+    en: "Waiting for human approval: approve or reject this submission on the approval card in the task room.",
+  },
+  "人工确认已通过": { en: "Human approval granted" },
+  "人工确认已拒绝": { en: "Human approval declined" },
+  "审批卡缺少任务或提交信息": {
+    en: "The approval card is missing its task or submission identity",
+  },
 
   "返工": { en: "Rework" },
   "返工要求（必填）": { en: "Rework requirements (required)" },

@@ -37,6 +37,8 @@ export interface PendingItem {
   /** 运行时请求/上下文绑定，用于终态回执精确去重。 */
   requestId?: string;
   contextId?: string;
+  /** 任务交付人工审批绑定的提交（只能走任务房审批卡）。 */
+  submissionId?: string;
   createdAt: number;
   raw?: string;
 }

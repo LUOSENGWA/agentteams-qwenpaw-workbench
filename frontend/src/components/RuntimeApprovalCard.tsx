@@ -1,9 +1,11 @@
 import type { ThemeColors } from "../theme";
 import { hitlAuditForRuntimeAnswer } from "../lib/hitlAudit";
 import { recordHitlAudit } from "../api/domains/audit";
+import { submitTaskReviewDecision } from "../api/domains/workflow";
 import { ShieldIcon } from "./icons";
 import {
   buildAnswerContent,
+  isTaskReviewApproval,
   runtimeApprovalReplies,
   type AddressedSend,
   type RuntimeApproval,
@@ -51,6 +53,7 @@ export function RuntimeApprovalCard({
 }: RuntimeApprovalCardProps) {
   const [sending, setSending] = React.useState(false);
   const [sent, setSent] = React.useState(false);
+  const [error, setError] = React.useState("");
   const expired =
     typeof approval.expires_at === "number" &&
     approval.expires_at > 0 &&
@@ -65,9 +68,38 @@ export function RuntimeApprovalCard({
   const severity = (approval.severity || "").toUpperCase();
   const color = SEVERITY_COLOR[severity] || "#d48806";
   const structured = approval.reply_format === "com.agentteams.answer";
+  const taskReview = isTaskReviewApproval(approval);
 
   const decide = async (decision: "approved" | "rejected") => {
-    if (!onSendAddressed || sending || !sender) return;
+    if (sending) return;
+    setError("");
+    if (taskReview) {
+      if (!approval.task_id || !approval.context_id) {
+        setError(tr("审批卡缺少任务或提交信息"));
+        return;
+      }
+      setSending(true);
+      try {
+        await submitTaskReviewDecision(approval.task_id, {
+          submissionId: approval.context_id,
+          requestId: approval.request_id,
+          eventId,
+          decision,
+        });
+        setSent(true);
+        if (roomId && sender) {
+          void recordHitlAudit(
+            hitlAuditForRuntimeAnswer(roomId, sender, approval, decision),
+          );
+        }
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+    if (!onSendAddressed || !sender) return;
     const replies = runtimeApprovalReplies(approval);
     const body = decision === "approved" ? replies.approve : replies.reject;
     const extra = structured
@@ -98,6 +130,8 @@ export function RuntimeApprovalCard({
           );
         }
       }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setSending(false);
     }
@@ -175,6 +209,18 @@ export function RuntimeApprovalCard({
           {approval.parameters}
         </div>
       ) : null}
+      {error ? (
+        <div
+          style={{
+            fontSize: 12,
+            color: "#cf1322",
+            marginBottom: 8,
+            wordBreak: "break-word",
+          }}
+        >
+          {error}
+        </div>
+      ) : null}
       {waiting && effective === "pending" ? (
         sent || submitted ? (
           <div style={{ fontSize: 12, color: t.textSecondary }}>
@@ -186,7 +232,7 @@ export function RuntimeApprovalCard({
               size="small"
               type="primary"
               loading={sending}
-              disabled={!onSendAddressed || sending}
+              disabled={taskReview ? sending : !onSendAddressed || sending}
               onClick={() => void decide("approved")}
             >
               {tr("批准")}
@@ -195,7 +241,7 @@ export function RuntimeApprovalCard({
               size="small"
               danger
               loading={sending}
-              disabled={!onSendAddressed || sending}
+              disabled={taskReview ? sending : !onSendAddressed || sending}
               onClick={() => void decide("rejected")}
             >
               {tr("拒绝")}

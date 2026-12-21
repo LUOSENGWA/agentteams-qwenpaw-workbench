@@ -9,6 +9,7 @@ import {
   parseOptions,
   classifyMentions,
   attentionPendingKind,
+  isTaskReviewAttention,
 } from "./parse.ts";
 
 declare const process: { exitCode?: number };
@@ -114,6 +115,14 @@ function check(name: string, cond: boolean, detail?: string): void {
 {
   check("K1 有 question=intervention", attentionPendingKind("怎么做？") === "intervention");
   check("K2 无 question=approval", attentionPendingKind("") === "approval");
+  check(
+    "K3 任务交付人工审批=approval",
+    attentionPendingKind("请确认是否允许队长验收这次提交并继续后续步骤。") === "approval",
+  );
+  check(
+    "K4 submissionId 绑定也是任务交付人工审批",
+    isTaskReviewAttention({ question: "任意问题", submissionId: "submission-1" }),
+  );
 }
 
 console.log(`\nparse.test: ${passed} passed, ${failed} failed`);

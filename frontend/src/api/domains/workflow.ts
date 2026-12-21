@@ -1639,6 +1639,7 @@ export interface TaskReviewContext {
   taskId: string;
   status: string;
   submissionId: string;
+  humanApproval?: "pending" | "approved" | "rejected";
   candidateSummary?: string;
   resultStatus?: string;
   review?: {
@@ -1679,10 +1680,17 @@ export async function fetchTaskReviewContext(
     raw.candidate && typeof raw.candidate === "object"
       ? (raw.candidate as Record<string, unknown>)
       : null;
+  const humanApproval =
+    raw.humanApproval === "pending" ||
+    raw.humanApproval === "approved" ||
+    raw.humanApproval === "rejected"
+      ? raw.humanApproval
+      : undefined;
   return {
     taskId,
     status,
     submissionId,
+    humanApproval,
     candidateSummary:
       typeof candidate?.summary === "string" ? candidate.summary : undefined,
     resultStatus:
@@ -1698,6 +1706,35 @@ export async function fetchTaskReviewContext(
         }
       : undefined,
   };
+}
+
+/** Human decision on the task-room approval card. Bound to the exact Matrix
+ * card event and submission; never sent as a Matrix text command. */
+export interface TaskReviewDecisionBody {
+  submissionId: string;
+  requestId: string;
+  eventId: string;
+  decision: "approved" | "rejected";
+}
+
+export async function submitTaskReviewDecision(
+  taskId: string,
+  body: TaskReviewDecisionBody,
+): Promise<void> {
+  await requestJson(
+    `/agentteams-proxy/controller/api/v1/tasks/${encodeURIComponent(taskId)}/review-decision`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        submissionId: body.submissionId,
+        requestId: body.requestId,
+        eventId: body.eventId,
+        decision: body.decision,
+      }),
+    },
+  );
+  invalidateTags(["workflow", "projects", "attention"]);
 }
 
 /** Accept or request revision against an immutable submission identity. */

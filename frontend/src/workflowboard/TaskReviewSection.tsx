@@ -107,41 +107,64 @@ export function TaskReviewSection(props: {
       <div style={{ fontSize: 11, color: "#666" }}>
         {tr("评审作用于当前提交")} {ctx.submissionId}
       </div>
-      <antd.Input.TextArea
-        rows={3}
-        value={note}
-        placeholder={tr("评审备注（必填）")}
-        aria-label={tr("评审备注")}
-        onChange={(e: ReactNS.ChangeEvent<HTMLTextAreaElement>) =>
-          setNote(e.target.value)
-        }
-      />
-      {error ? (
-        <div style={{ fontSize: 11, color: "#cf1322" }}>{error}</div>
-      ) : null}
-      {ok ? (
-        <div style={{ fontSize: 11, color: "#389e0d" }}>{ok}</div>
-      ) : null}
-      <div style={{ display: "flex", gap: 6 }}>
-        <antd.Button
-          size="small"
-          type="primary"
-          loading={busy === "accept"}
-          disabled={!!busy}
-          onClick={() => void submit(true)}
+      {ctx.humanApproval ? (
+        <div
+          style={{
+            fontSize: 11,
+            color:
+              ctx.humanApproval === "pending"
+                ? "#d48806"
+                : ctx.humanApproval === "approved"
+                  ? "#389e0d"
+                  : "#cf1322",
+          }}
         >
-          {tr("接受")}
-        </antd.Button>
-        <antd.Button
-          size="small"
-          danger
-          loading={busy === "reject"}
-          disabled={!!busy}
-          onClick={() => void submit(false)}
-        >
-          {tr("退回修改")}
-        </antd.Button>
-      </div>
+          {ctx.humanApproval === "pending"
+            ? tr("等待人工确认：请在任务房的审批卡上批准或拒绝该提交。")
+            : ctx.humanApproval === "approved"
+              ? tr("人工确认已通过")
+              : tr("人工确认已拒绝")}
+        </div>
+      ) : null}
+      {ctx.humanApproval === "pending" || ctx.humanApproval === "rejected" ? null : (
+        <>
+          <antd.Input.TextArea
+            rows={3}
+            value={note}
+            placeholder={tr("评审备注（必填）")}
+            aria-label={tr("评审备注")}
+            onChange={(e: ReactNS.ChangeEvent<HTMLTextAreaElement>) =>
+              setNote(e.target.value)
+            }
+          />
+          {error ? (
+            <div style={{ fontSize: 11, color: "#cf1322" }}>{error}</div>
+          ) : null}
+          {ok ? (
+            <div style={{ fontSize: 11, color: "#389e0d" }}>{ok}</div>
+          ) : null}
+          <div style={{ display: "flex", gap: 6 }}>
+            <antd.Button
+              size="small"
+              type="primary"
+              loading={busy === "accept"}
+              disabled={!!busy}
+              onClick={() => void submit(true)}
+            >
+              {tr("接受")}
+            </antd.Button>
+            <antd.Button
+              size="small"
+              danger
+              loading={busy === "reject"}
+              disabled={!!busy}
+              onClick={() => void submit(false)}
+            >
+              {tr("退回修改")}
+            </antd.Button>
+          </div>
+        </>
+      )}
     </div>
   );
 }
