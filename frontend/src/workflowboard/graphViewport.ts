@@ -25,24 +25,51 @@ export interface GraphBounds {
  * main (scrollable) axis overflow. */
 export type GraphFitAxis = "both" | "width" | "height";
 
-/** Wheel intent follows the React Flow / Miro mouse default: plain wheel
- * zooms, Shift+wheel pans, horizontal trackpad gestures pan, and pinch
- * (Ctrl/Cmd+wheel) always zooms. */
+/** The user preference for a *mouse wheel*: scroll vertically (standard) or
+ * zoom. Trackpad gestures do not have a mode; two-finger scrolling always
+ * pans and pinch always zooms. */
+export type WheelPreference = "zoom" | "scroll";
+
+export interface WheelActionEvent {
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+  deltaX: number;
+  deltaY: number;
+  /** Firefox reports notched wheels in lines/pages (`1`/`2`). */
+  deltaMode?: number;
+  /** Chromium's legacy per-notch value: ±120 for a classic mouse wheel. */
+  wheelDeltaY?: number;
+  wheelDelta?: number;
+  /** Newer Chromium marks the momentum tail of a trackpad swipe. */
+  momentum?: boolean;
+}
+
+/** A positive mouse-wheel-notch signal, not a device identity. Browsers expose
+ * no reliable wheel source type (W3C pointerevents#596), so only use the
+ * mouse-wheel preference for a confident notch; everything ambiguous stays a
+ * trackpad pan. This keeps two-finger scrolling fixed for trackpad users. */
+export function isMouseWheelNotch(e: WheelActionEvent): boolean {
+  if (e.momentum) return false;
+  if (Math.abs(e.deltaX) > 0) return false;
+  if ((e.deltaMode ?? 0) !== 0) return true;
+  const legacy = e.wheelDeltaY ?? e.wheelDelta;
+  return typeof legacy === "number" && legacy !== 0 && Math.abs(legacy) % 120 === 0;
+}
+
+/** Wheel intent. Ctrl/Cmd+wheel and pinch always zoom; Shift+wheel and
+ * horizontal/diagonal scrolling always pan. Only a recognized mouse-wheel
+ * notch follows the preference; a trackpad's two-finger scroll remains a pan
+ * in both settings. */
 export function wheelAction(
-  e: {
-    ctrlKey: boolean;
-    metaKey: boolean;
-    shiftKey: boolean;
-    deltaX: number;
-    deltaY: number;
-  },
-  mode: "zoom" | "pan" = "zoom",
+  e: WheelActionEvent,
+  preference: WheelPreference = "scroll",
 ): "zoom" | "pan" {
   if (e.ctrlKey || e.metaKey) return "zoom";
-  if (mode === "pan") return "pan";
   if (e.shiftKey) return "pan";
-  if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return "pan";
-  return "zoom";
+  if (Math.abs(e.deltaX) > 0) return "pan";
+  if (preference === "zoom" && isMouseWheelNotch(e)) return "zoom";
+  return "pan";
 }
 
 export const MIN_GRAPH_ZOOM = 0.25;

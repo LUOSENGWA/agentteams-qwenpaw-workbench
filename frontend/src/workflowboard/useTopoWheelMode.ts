@@ -1,16 +1,18 @@
-// Shared wheel preference for all topology canvases. Default = mouse mode
-// (wheel zooms, React Flow default); opt into trackpad mode (two-finger
-// scroll pans, ctrl/meta + wheel/pinch still zooms), mirroring Miro's
-// Mouse/Trackpad switch. Module store keeps mounted canvases in lockstep.
+// Shared mouse-wheel preference for all topology canvases. Default = scroll
+// (standard vertical wheel scroll); opt into mouse wheel zoom. Trackpad
+// gestures never take a mode: two-finger scrolling pans and pinch zooms.
+// Module store keeps mounted canvases in lockstep.
 
 const host = window.QwenPaw.host;
 const React = host.React;
-export type TopoWheelMode = "zoom" | "pan";
+export type TopoWheelMode = "zoom" | "scroll";
 
 const KEY = "wb.topoWheelMode";
-let current: TopoWheelMode = "zoom";
+let current: TopoWheelMode = "scroll";
 try {
-  if (window.localStorage.getItem(KEY) === "pan") current = "pan";
+  const saved = window.localStorage.getItem(KEY);
+  if (saved === "zoom") current = "zoom";
+  else if (saved === "pan") current = "scroll";
 } catch {
   /* localStorage unavailable */
 }

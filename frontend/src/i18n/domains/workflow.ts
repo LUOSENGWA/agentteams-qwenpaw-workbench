@@ -710,18 +710,22 @@ export const workflowDict: Record<string, { en: string }> = {
   "重置视图": { en: "Reset view" },
   "适应画布": { en: "Fit view" },
   "工作流拓扑画布": { en: "Workflow topology canvas" },
-  "滚轮缩放（光标锚定）；Shift+滚轮或横向触控板平移；Ctrl/⌘ + 滚轮与捏合缩放；拖动空白处平移；触屏单指平移、双指捏合；键盘 +/-、方向键、F 适应、0 100%": {
-    en: "Wheel zooms around the pointer; Shift+wheel or horizontal trackpad gestures pan; Ctrl/⌘ + wheel or pinch zooms; drag blank space to pan; touch: one finger pans, two fingers pinch; keyboard: +/-/arrows, F fit, 0 100%",
+  "鼠标滚轮缩放": { en: "Mouse wheel zoom" },
+  "鼠标滚轮：缩放；Ctrl/⌘+滚轮仍缩放；Shift+滚轮横向滚动": {
+    en: "Mouse wheel: zoom; Ctrl/⌘+wheel still zooms; Shift+wheel scrolls sideways",
   },
-  "触控板模式：双指滑动平移；Ctrl/⌘ + 滚轮与捏合缩放；Shift+滚轮或横向触控板平移；拖动空白处平移；触屏单指平移、双指捏合；键盘 +/-、方向键、F 适应、0 100%": {
-    en: "Trackpad mode: two-finger scroll pans; Ctrl/⌘ + wheel or pinch zooms; Shift+wheel or horizontal trackpad gestures pan; drag blank space to pan; touch: one finger pans, two fingers pinch; keyboard: +/-/arrows, F fit, 0 100%",
+  "鼠标滚轮：纵向滚动；Ctrl/⌘+滚轮缩放；Shift+滚轮横向滚动": {
+    en: "Mouse wheel: scrolls vertically; Ctrl/⌘+wheel zooms; Shift+wheel scrolls sideways",
   },
-  "滚轮缩放": { en: "Wheel zoom" },
-  "触控板平移": { en: "Trackpad pan" },
-  "切换为触控板模式（双指平移）": { en: "Switch to trackpad mode (two-finger pan)" },
-  "切换为鼠标模式（滚轮缩放）": { en: "Switch to mouse mode (wheel zoom)" },
-  "当前滚轮缩放，切换为触控板模式": { en: "Wheel zoom is active; switch to trackpad mode" },
-  "当前触控板平移，切换为鼠标模式": { en: "Trackpad pan is active; switch to mouse mode" },
+  "触控板：双指滑动平移；捏合缩放": {
+    en: "Trackpad: two-finger scroll pans; pinch zooms",
+  },
+  "拖动空白处平移；触屏单指平移、双指捏合；键盘 +/− 缩放、方向键平移、F 适应画布、0 回到 100%": {
+    en: "Drag empty space to pan. Touch: one-finger pan, two-finger pinch. Keyboard: +/− zoom, arrows pan, F fit, 0 reset to 100%",
+  },
+  "浏览器可能无法区分鼠标滚轮与触控板双指滑动；个别设备行为可能不同。": {
+    en: "Browsers may not distinguish a mouse wheel from two-finger trackpad scrolling; behavior may vary by device.",
+  },
   "拖动调整高度": { en: "Drag to resize height" },
   "双击查看详情": { en: "Double-click for details" },
   "双击打开项目页": { en: "Double-click to open project" },

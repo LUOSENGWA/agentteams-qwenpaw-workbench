@@ -53,8 +53,9 @@ export interface UseGraphViewportOptions {
   onEscape?: () => void;
   minZoom?: number;
   maxZoom?: number;
-  /** `zoom` = mouse mode (wheel zooms); `pan` = trackpad mode (wheel pans). */
-  wheelMode?: "zoom" | "pan";
+  /** `scroll` = wheel scrolls; `zoom` = mouse wheel zooms. Trackpad gestures
+   * always pan/pinch regardless of this preference. */
+  wheelMode?: "zoom" | "scroll";
   /** Optional object focus for zoom gestures. Return a screen-space pivot (for
    * example a node center) to zoom about instead of the raw pointer/midpoint. */
   resolveZoomAnchor?: (
@@ -84,7 +85,7 @@ export function useGraphViewport(options: UseGraphViewportOptions) {
   const minFitZoom = Math.max(0, options.minFitZoom ?? 0);
   const minZoom = options.minZoom ?? 0.25;
   const maxZoom = options.maxZoom ?? 2.5;
-  const wheelMode = options.wheelMode ?? "zoom";
+  const wheelMode = options.wheelMode ?? "scroll";
   const resolveZoomAnchorRef = React.useRef(options.resolveZoomAnchor);
   resolveZoomAnchorRef.current = options.resolveZoomAnchor;
   const [zoom, setZoom] = React.useState(1);

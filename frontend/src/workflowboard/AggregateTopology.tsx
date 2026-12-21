@@ -209,6 +209,15 @@ export function AggregateTopology(props: AggregateTopologyProps) {
       return false;
     }
   }, []);
+  const hasFinePointer = React.useMemo(() => {
+    try {
+      const pointer = window.matchMedia?.("(any-pointer: fine)");
+      if (pointer) return pointer.matches;
+    } catch {
+      /* matchMedia unavailable */
+    }
+    return !touchOnly;
+  }, [touchOnly]);
   const prevVisibleRef = React.useRef<Set<string> | null>(null);
   const pendingFocusRef = React.useRef<string | null>(null);
   const [hoverId, setHoverId] = React.useState<string | null>(null);
@@ -637,11 +646,13 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   const instruction = hideProject
     ? tr("任务组 → 房间 → 任务；单击展开；") + " " + dependencyHint
     : tr("项目 → 任务组 → 房间 → 任务；单击选中看信息，双击项目进项目页、其他节点看详情；▸ 展开子拓扑；") + " " + dependencyHint;
-  const wheelHelp = tr(
-    wheelMode === "zoom"
-      ? "滚轮缩放（光标锚定）；Shift+滚轮或横向触控板平移；Ctrl/⌘ + 滚轮与捏合缩放；拖动空白处平移；触屏单指平移、双指捏合；键盘 +/-、方向键、F 适应、0 100%"
-      : "触控板模式：双指滑动平移；Ctrl/⌘ + 滚轮与捏合缩放；Shift+滚轮或横向触控板平移；拖动空白处平移；触屏单指平移、双指捏合；键盘 +/-、方向键、F 适应、0 100%",
-  );
+  const wheelZoom = wheelMode === "zoom";
+  const wheelHelp = wheelZoom
+    ? tr("鼠标滚轮：缩放；Ctrl/⌘+滚轮仍缩放；Shift+滚轮横向滚动")
+    : tr("鼠标滚轮：纵向滚动；Ctrl/⌘+滚轮缩放；Shift+滚轮横向滚动");
+  const trackpadHelp = tr("触控板：双指滑动平移；捏合缩放");
+  const sharedHelp = tr("拖动空白处平移；触屏单指平移、双指捏合；键盘 +/− 缩放、方向键平移、F 适应画布、0 回到 100%");
+  const browserWheelNote = tr("浏览器可能无法区分鼠标滚轮与触控板双指滑动；个别设备行为可能不同。");
   const legend = (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 10, fontSize: 10.5, color: t.textSecondary, flexWrap: "wrap" }}>
       <span>{tr("图例")}:</span>
@@ -657,39 +668,28 @@ export function AggregateTopology(props: AggregateTopologyProps) {
       <span>{tr("节点左条 = 状态")}</span>
     </span>
   );
-  const wheelModeButton = (
-    <button
-      type="button"
-      className="agg-ctl"
-      onClick={() => setWheelMode(wheelMode === "zoom" ? "pan" : "zoom")}
-      title={tr(
-        wheelMode === "zoom"
-          ? "切换为触控板模式（双指平移）"
-          : "切换为鼠标模式（滚轮缩放）",
-      )}
-      aria-label={tr(
-        wheelMode === "zoom"
-          ? "当前滚轮缩放，切换为触控板模式"
-          : "当前触控板平移，切换为鼠标模式",
-      )}
-      style={{
-        border: "1px solid " + t.border,
-        background: "transparent",
-        borderRadius: 6,
-        cursor: "pointer",
-        fontSize: 10.5,
-        color: t.textSecondary,
-        padding: "1px 6px",
-      }}
-    >
-      {tr(wheelMode === "zoom" ? "滚轮缩放" : "触控板平移")}
-    </button>
+  const wheelZoomControl = (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+      <span style={{ fontSize: 10.5, color: t.textSecondary }}>{tr("鼠标滚轮缩放")}</span>
+      <antd.Switch
+        size="small"
+        checked={wheelZoom}
+        onChange={(checked: boolean) => setWheelMode(checked ? "zoom" : "scroll")}
+        aria-label={tr("鼠标滚轮缩放")}
+        title={wheelHelp}
+      />
+    </span>
   );
   const infoContent = (
     <div style={{ maxWidth: 360, fontSize: 11, lineHeight: 1.5, color: t.text }}>
       <div>{instruction}</div>
       <div style={{ marginTop: 6 }}>{legend}</div>
-      <div style={{ marginTop: 6, color: t.textSecondary }}>{wheelHelp}</div>
+      {hasFinePointer ? <div style={{ marginTop: 6, color: t.textSecondary }}>{wheelHelp}</div> : null}
+      <div style={{ marginTop: 6, color: t.textSecondary }}>{trackpadHelp}</div>
+      <div style={{ marginTop: 6, color: t.textSecondary }}>{sharedHelp}</div>
+      {hasFinePointer ? (
+        <div style={{ marginTop: 6, fontSize: 10, color: t.textSecondary }}>{browserWheelNote}</div>
+      ) : null}
     </div>
   );
   const selectedPopoverContent = selectedNode ? (
@@ -783,7 +783,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
           variant="inline"
           resetLabel={tr("重置视图")}
         />
-        {compactChrome && !touchOnly ? wheelModeButton : null}
+        {compactChrome && hasFinePointer ? wheelZoomControl : null}
         {compactChrome ? (
           <antd.Popover
             trigger="click"
@@ -815,8 +815,12 @@ export function AggregateTopology(props: AggregateTopologyProps) {
       </div>
       {compactChrome ? null : (
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
-          <span style={{ fontSize: 10.5, color: t.textSecondary }}>{wheelHelp}</span>
-          {touchOnly ? null : wheelModeButton}
+          {hasFinePointer ? wheelZoomControl : null}
+          <span style={{ fontSize: 10.5, color: t.textSecondary }}>
+            {hasFinePointer
+              ? `${wheelHelp} · ${trackpadHelp} · ${sharedHelp}`
+              : `${trackpadHelp} · ${sharedHelp}`}
+          </span>
         </div>
       )}
       <TopologyCanvasSurface

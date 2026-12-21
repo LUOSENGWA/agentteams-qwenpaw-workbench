@@ -11,6 +11,7 @@ import {
   pinchGraphViewport,
   wheelZoomFactor,
   wheelAction,
+  isMouseWheelNotch,
   zoomGraphAtPoint,
   type GraphViewport,
 } from "../src/workflowboard/graphViewport.ts";
@@ -109,13 +110,33 @@ test("height-fit keeps the cross axis readable and leaves wide content scrollabl
   assert.equal(v.pan.y, 50);
 });
 
-test("wheel intent: wheel zooms, Shift/horizontal trackpad pans, pinch zooms", () => {
+test("wheel notch signal: notched mouse wheels only, ambiguous events stay trackpad", () => {
   const e = { ctrlKey: false, metaKey: false, shiftKey: false, deltaX: 0, deltaY: 100 };
-  assert.equal(wheelAction(e), "zoom");
-  assert.equal(wheelAction({ ...e, shiftKey: true }), "pan");
-  assert.equal(wheelAction({ ...e, deltaX: 80, deltaY: 20 }), "pan");
-  assert.equal(wheelAction({ ...e, ctrlKey: true, deltaX: 80 }), "zoom");
-  assert.equal(wheelAction({ ...e, metaKey: true, shiftKey: true }), "zoom");
-  assert.equal(wheelAction(e, "pan"), "pan");
-  assert.equal(wheelAction({ ...e, ctrlKey: true }, "pan"), "zoom");
+  assert.equal(isMouseWheelNotch({ ...e, deltaMode: 1 }), true);
+  assert.equal(isMouseWheelNotch({ ...e, wheelDeltaY: -120 }), true);
+  assert.equal(isMouseWheelNotch({ ...e, wheelDeltaY: -3 }), false);
+  assert.equal(isMouseWheelNotch({ ...e, deltaX: 4 }), false);
+  assert.equal(isMouseWheelNotch({ ...e, momentum: true, wheelDeltaY: -120 }), false);
+  assert.equal(isMouseWheelNotch(e), false);
+});
+
+test("wheel preference only affects a recognized mouse wheel; modifiers and trackpad stay fixed", () => {
+  const e = { ctrlKey: false, metaKey: false, shiftKey: false, deltaX: 0, deltaY: 100 };
+  const mouse = { ...e, wheelDeltaY: -120 };
+  const trackpad = { ...e, deltaY: 8, wheelDeltaY: -8 };
+  // The default is the standard mouse-wheel scroll behavior.
+  assert.equal(wheelAction(mouse), "pan");
+  assert.equal(wheelAction(mouse, "scroll"), "pan");
+  assert.equal(wheelAction(mouse, "zoom"), "zoom");
+  // A trackpad's two-finger scroll never becomes zoom.
+  assert.equal(wheelAction(trackpad, "scroll"), "pan");
+  assert.equal(wheelAction(trackpad, "zoom"), "pan");
+  // Modifier mappings are fixed in both wheel preferences.
+  assert.equal(wheelAction({ ...mouse, ctrlKey: true }, "scroll"), "zoom");
+  assert.equal(wheelAction({ ...trackpad, ctrlKey: true }, "scroll"), "zoom");
+  assert.equal(wheelAction({ ...mouse, metaKey: true }, "zoom"), "zoom");
+  assert.equal(wheelAction({ ...mouse, shiftKey: true }, "scroll"), "pan");
+  assert.equal(wheelAction({ ...trackpad, shiftKey: true }, "zoom"), "pan");
+  assert.equal(wheelAction({ ...mouse, deltaX: 40, deltaY: 20 }, "zoom"), "pan");
+  assert.equal(wheelAction({ ...mouse, momentum: true }, "zoom"), "pan");
 });
