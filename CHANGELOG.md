@@ -1,3 +1,11 @@
+## 0.5.2-beta9.532（2026-12-21）：拓扑滚轮交互：触控板不设模式，只保留“鼠标滚轮缩放”开关
+
+- **纠正**：9.462 的 `滚轮缩放 / 触控板平移` 把两种手势当成两个对等模式；实际触控板应始终使用标准多指手势（双指滑动平移、捏合缩放），只有鼠标滚轮需要偏好。本轮移除任何“触控板模式”。
+- **业界对照**：Figma 用 `Preferences > Use scroll wheel zoom`（默认滚轮滚动、Ctrl/⌘+滚轮缩放、Shift+滚轮横向）；draw.io 用单一 `Zoom with Mouse Wheel` 开关，触控板双指仍平移，但官方注明 Chromium/Firefox（macOS/Windows）及 Windows 精度触控板能区分，Safari/Linux 与无 precision 驱动的旧 Windows 触控板不能。W3C pointerevents#596 确认浏览器没有可靠的 `isTrackpad` 类型，只能启发式区分。tldraw/Excalidraw 采用显式 Mouse/Trackpad 偏好，本轮不采用（不设触控板模式）。
+- **实现**：移除“输入设备：鼠标 | 触控板”分段控件。只保留固定标签的“鼠标滚轮缩放”开关，默认关；关 = 鼠标滚轮纵向滚动，开 = 鼠标滚轮缩放。Ctrl/⌘+滚轮始终缩放，Shift+滚轮始终横向滚动，横向/斜向滚轮始终平移；触控板不参与该开关（双指滑动平移、捏合缩放）。开关开启时只对带明确鼠标滚轮特征的事件（Firefox LINE/PAGE、Chromium 经典 ±120 notch、非 momentum）应用缩放；歧义事件按触控板平移处理，个别高精度鼠标仍可用 Ctrl/⌘+滚轮缩放。
+- **界面/可访问性**：帮助拆为鼠标滚轮、触控板、共用快捷键三行；`?` 弹层补充浏览器可能无法区分设备的说明。删除旧 `Wheel zoom / Trackpad pan / 当前…切换…` 文案；开关使用固定可访问名称。只对 `any-pointer: fine` 的设备显示鼠标专用开关。
+- **验证**：tsc 0；`node --test tests/*.test.mts` 401/401（topology 10/10）；i18n gate DICT=4566 缺 0 重 0；vite build。
+
 ## 0.5.2-beta9.531（2026-12-21）：项目分组/归档/置顶/排序改为 AgentTeams DB（Y-22，per-human project-org 文档）
 
 - **谁的问题**：工作台的用户项目分组、归档、置顶、排序模式、自定义全局序、组内序此前只存浏览器 localStorage（`wb.projectOrg.v1` + `agentteams-qwenpaw-workbench:proj-*`），换浏览器/清缓存/换设备即丢，且不是 DB 级；2026-12-20 用户明确要求 DB 化。
