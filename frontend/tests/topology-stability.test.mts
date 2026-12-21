@@ -84,3 +84,9 @@ test("edge flow is declared only while hovered and fx-off gates node motion", ()
     /html\[data-wb-fx=\\"off\\"\] \.agg-node \{ transition: none !important; animation: none !important; \}/,
   );
 });
+
+test("project roots expand one level, while task groups keep the room/task chain", () => {
+  const agg = read("src/workflowboard/AggregateTopology.tsx");
+  assert.match(agg, /nodes\.get\(p\)\?\.kind !== "project" && expanded\.has\(p\)/);
+  assert.match(agg, /const projectParentExpanded =/);
+});

@@ -1,3 +1,9 @@
+## 0.5.2-beta9.528 (2026-12-21): Home workflow overview expands project roots by level
+
+- In the Home Workflow overview drawer, clicking a project root now reveals only its direct task groups. It no longer unfolds all 15 task groups + 15 rooms + 29 tasks at once (103 nodes). Expanding a task group still reveals the room→task chain; the project-page rail behavior is unchanged.
+- Fixes the mismatch between the project card's "Children: 15" and the dozens of descendants that previously appeared at once, reducing clutter/load for large projects in Home and team scope.
+- Added a regression assertion (`topology-stability`); no data/API changes.
+
 ## 0.5.2-beta9.527 (2026-12-21): remove redundant KB aggregate-mode notice
 
 - Removed the `Aggregating N scopes` / `Aggregate mode` info Alert on the Knowledge Base page; the per-row aggregate toggle, active count and failure/partial-failure warnings remain.
