@@ -728,6 +728,7 @@ export const workflowDict: Record<string, { en: string }> = {
   "双击巡检任务": { en: "Double-click to inspect task" },
   "直接下级": { en: "Direct children" },
   "状态分布": { en: "Status distribution" },
+  "状态历史": { en: "Status history" },
   "项目 ID": { en: "Project ID" },
   "团队 ID": { en: "Team ID" },
   "节点 ID": { en: "Node ID" },

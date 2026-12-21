@@ -338,6 +338,9 @@ export function TaskInspectionDrawer(props: {
       : "");
   const roomName = roomDisplayName("task", rawRoomName, detail?.title || "");
   const artifactEntries = nodeArtifactEntries(detail);
+  const deliverableCount = artifactEntries.filter(
+    (entry) => entry.kind === "deliverable",
+  ).length;
   const canCancel =
     !!taskId && status !== "" && !TERMINAL_NODE_STATUSES.includes(status);
   // Failed first handoff is only meaningful for a pending main task.
@@ -404,11 +407,31 @@ export function TaskInspectionDrawer(props: {
     <antd.Drawer
       open={open}
       onClose={props.onClose}
-      width="min(460px, 100vw)"
-      title={<span style={{ fontSize: 14.5, fontWeight: 600, lineHeight: 1.4 }}>{title}</span>}
+      width="min(480px, 100vw)"
+      title={
+        <span
+          style={{
+            fontSize: 14.5,
+            fontWeight: 600,
+            lineHeight: 1.4,
+            overflowWrap: "anywhere",
+          }}
+        >
+          {title}
+        </span>
+      }
     >
       {!ev || !taskId ? null : (
-        <div style={{ display: "grid", gap: 12, fontSize: 12.5 }}>
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "minmax(0, 1fr)",
+            gap: 12,
+            fontSize: 12.5,
+            minWidth: 0,
+            overflowWrap: "anywhere",
+          }}
+        >
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
             <antd.Tag color={meta.color} style={{ margin: 0 }}>
               {meta.label}
@@ -416,7 +439,7 @@ export function TaskInspectionDrawer(props: {
             {kindName ? <antd.Tag style={{ margin: 0 }}>{kindName}</antd.Tag> : null}
             {assignee ? (
               <antd.Tag style={{ margin: 0, maxWidth: "100%", overflow: "hidden" }}>
-                <UserIcon size={11} style={{ verticalAlign: "-1px", marginRight: 2 }} /> {shortActor(assignee)}
+                <UserIcon size={11} style={{ verticalAlign: "-1px", marginRight: 2 }} /> {tr("执行者")}: {shortActor(assignee)}
               </antd.Tag>
             ) : null}
             {roomName ? (
@@ -424,7 +447,16 @@ export function TaskInspectionDrawer(props: {
                 <antd.Button
                   size="small"
                   type="link"
-                  style={{ padding: 0, height: "auto", maxWidth: "100%" }}
+                  style={{
+                    padding: 0,
+                    height: "auto",
+                    maxWidth: "100%",
+                    minWidth: 0,
+                    whiteSpace: "normal",
+                    textAlign: "left",
+                    lineHeight: 1.5,
+                    overflowWrap: "anywhere",
+                  }}
                   onClick={() => onOpenRoom(detail.room_id as string)}
                 >
                   {tr("房间")}: {roomName}
@@ -478,6 +510,33 @@ export function TaskInspectionDrawer(props: {
               {tr("上级任务")}: {parentTitle}
             </div>
           ) : null}
+          {detail ? (
+            <div
+              style={{
+                display: "flex",
+                gap: 10,
+                flexWrap: "wrap",
+                alignItems: "center",
+                minWidth: 0,
+                fontSize: 11,
+                color: t.textSecondary,
+              }}
+            >
+              {detail.creator_id ? (
+                <span>{tr("创建者")}: {shortActor(detail.creator_id)}</span>
+              ) : null}
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                  minWidth: 0,
+                }}
+              >
+                {tr("任务 ID")}: <TruncatedId value={taskId} label={tr("任务 ID")} />
+              </span>
+            </div>
+          ) : null}
           {taskId && pendingMain ? (
             <TaskHandoffRetry
               taskId={taskId}
@@ -491,6 +550,41 @@ export function TaskInspectionDrawer(props: {
             </div>
           ) : (
             <>
+              <div>
+                <div style={{ color: t.textSecondary, fontSize: 11, marginBottom: 5 }}>
+                  {tr("概览")}
+                </div>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(94px, 1fr))",
+                    gap: 6,
+                  }}
+                >
+                  {[
+                    { label: tr("依赖任务"), value: deps.length },
+                    { label: tr("交付物"), value: deliverableCount },
+                    { label: tr("状态历史"), value: history.length },
+                  ].map((item) => (
+                    <div
+                      key={item.label}
+                      style={{
+                        border: `1px solid ${t.border}`,
+                        borderRadius: 6,
+                        padding: "6px 8px",
+                        background: t.cardBg,
+                      }}
+                    >
+                      <div style={{ fontSize: 10.5, color: t.textSecondary }}>
+                        {item.label}
+                      </div>
+                      <div style={{ fontSize: 17, fontWeight: 600, lineHeight: 1.3 }}>
+                        {item.value}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
               {showSummary ? (
                 <div>
                   <div style={{ color: t.textSecondary, fontSize: 11, marginBottom: 3 }}>{tr("摘要")}</div>
@@ -716,7 +810,15 @@ export function TaskInspectionDrawer(props: {
             <summary style={{ cursor: "pointer", color: t.textSecondary, fontSize: 11 }}>
               {tr("技术信息")}
             </summary>
-            <div style={{ display: "grid", gap: 6, marginTop: 8 }}>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "minmax(0, 1fr)",
+                gap: 6,
+                marginTop: 8,
+                minWidth: 0,
+              }}
+            >
               <div style={{ display: "flex", gap: 8, alignItems: "center", minWidth: 0 }}>
                 <span style={{ color: t.textSecondary, minWidth: 62 }}>{tr("任务 ID")}</span>
                 <TruncatedId value={taskId} label={tr("任务 ID")} />

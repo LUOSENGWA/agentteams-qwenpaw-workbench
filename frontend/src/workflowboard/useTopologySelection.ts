@@ -25,6 +25,14 @@ export function useTopologySelection(onClear?: () => void, closeMs = 180) {
     [cancelClose],
   );
 
+  const restore = React.useCallback(
+    (id: string | null) => {
+      cancelClose();
+      setSelectedId(id);
+    },
+    [cancelClose],
+  );
+
   const clear = React.useCallback(
     (immediate = false) => {
       onClear?.();
@@ -52,5 +60,5 @@ export function useTopologySelection(onClear?: () => void, closeMs = 180) {
     [],
   );
 
-  return { selectedId, closingId, select, clear, cancelClose };
+  return { selectedId, closingId, select, clear, cancelClose, restore };
 }

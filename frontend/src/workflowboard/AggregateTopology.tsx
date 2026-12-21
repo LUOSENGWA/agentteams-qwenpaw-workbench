@@ -200,6 +200,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     closingId,
     select: selectNode,
     clear: clearSelection,
+    restore: restoreSelection,
   } = useTopologySelection();
   const [entering, setEntering] = React.useState<Set<string>>(new Set());
   const [wheelMode, setWheelMode] = useTopoWheelMode();
@@ -221,6 +222,11 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   }, [touchOnly]);
   const prevVisibleRef = React.useRef<Set<string> | null>(null);
   const pendingFocusRef = React.useRef<string | null>(null);
+  const clickSnapshotRef = React.useRef<{
+    nodeId: string;
+    selectedBefore: string | null;
+    expandedBefore: boolean;
+  } | null>(null);
   const [hoverId, setHoverId] = React.useState<string | null>(null);
   const [hoverEdgeId, setHoverEdgeId] = React.useState<string | null>(null);
   const [infoId, setInfoId] = React.useState<string | null>(null);
@@ -511,13 +517,21 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     visible.size,
   ]);
 
-  // 鼠标：悬停看摘要，单击选中/展开，双击打开详情。触屏保留点选浮层；
-  // 键盘激活时保留同样的“详情”入口，避免只依赖鼠标悬停。
-  const clickNode = (
-    n: AggNode,
-    event?: ReactNS.MouseEvent<HTMLButtonElement>,
-  ) => {
-    const fromKeyboard = Boolean(event && event.detail === 0);
+  // 单击立即选中/展开；若浏览器判为双击，第二击或 dblclick 回滚第一击状态，
+  // 再打开详情，避免双击把拓扑展开又收起。键盘激活立即生效。
+  const restoreClickSnapshot = (nodeId: string) => {
+    const snapshot = clickSnapshotRef.current;
+    clickSnapshotRef.current = null;
+    if (!snapshot || snapshot.nodeId !== nodeId) return;
+    restoreSelection(snapshot.selectedBefore);
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (snapshot.expandedBefore) next.add(snapshot.nodeId);
+      else next.delete(snapshot.nodeId);
+      return next;
+    });
+  };
+  const applyNodeClick = (n: AggNode, fromKeyboard: boolean) => {
     setKeyboardInfo(fromKeyboard);
     if (selected === n.id) {
       setKeyboardInfo(false);
@@ -539,7 +553,30 @@ export function AggregateTopology(props: AggregateTopologyProps) {
       });
     }
   };
+  const clickNode = (
+    n: AggNode,
+    event?: ReactNS.MouseEvent<HTMLButtonElement>,
+  ) => {
+    const fromKeyboard = Boolean(event && event.detail === 0);
+    if (fromKeyboard) {
+      clickSnapshotRef.current = null;
+      applyNodeClick(n, true);
+      return;
+    }
+    if (event && event.detail >= 2) {
+      restoreClickSnapshot(n.id);
+      return;
+    }
+    setKeyboardInfo(false);
+    clickSnapshotRef.current = {
+      nodeId: n.id,
+      selectedBefore: selected,
+      expandedBefore: expanded.has(n.id),
+    };
+    applyNodeClick(n, false);
+  };
   const dblNode = (n: AggNode) => {
+    restoreClickSnapshot(n.id);
     if (n.kind === "project" && onOpenProject) {
       onOpenProject(n.projectId);
       return;
@@ -553,6 +590,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   const onCanvasClick = (e: ReactNS.MouseEvent<HTMLDivElement>) => {
     const target = e.target as Element | null;
     if (!target || target.closest("button, .agg-node, .topo-popover, .topo-controls")) return;
+    clickSnapshotRef.current = null;
     setKeyboardInfo(false);
     clearSelection();
   };

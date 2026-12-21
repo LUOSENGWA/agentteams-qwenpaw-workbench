@@ -37,3 +37,28 @@ test("task inspection keeps the owning project visible", () => {
   const panels = read("src/workflowboard/panels.tsx");
   assert.match(panels, /\{tr\("所属项目"\)\}: \{ev\.title \|\| ev\.runId\}/);
 });
+
+test("single-click acts immediately and a double-click rolls back the click state", () => {
+  const agg = read("src/workflowboard/AggregateTopology.tsx");
+  const selection = read("src/workflowboard/useTopologySelection.ts");
+  assert.match(agg, /event\.detail >= 2/);
+  assert.match(agg, /restoreSelection\(snapshot\.selectedBefore\)/);
+  assert.match(agg, /applyNodeClick\(n, false\)/);
+  assert.doesNotMatch(agg, /clickTimerRef/);
+  assert.match(selection, /const restore = React\.useCallback/);
+  const canvas = agg.slice(
+    agg.indexOf("const onCanvasClick"),
+    agg.indexOf("const openInfoNode"),
+  );
+  assert.match(canvas, /target\.closest\("button, \.agg-node, \.topo-popover, \.topo-controls"\)/);
+});
+
+test("task inspection wraps long content and shows an overview", () => {
+  const panels = read("src/workflowboard/panels.tsx");
+  assert.match(panels, /width="min\(480px, 100vw\)"/);
+  assert.match(panels, /gridTemplateColumns: "minmax\(0, 1fr\)"/);
+  assert.match(panels, /whiteSpace: "normal"/);
+  assert.match(panels, /tr\("状态历史"\)/);
+  assert.match(panels, /tr\("创建者"\)/);
+  assert.match(panels, /tr\("概览"\)/);
+});

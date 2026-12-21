@@ -267,7 +267,14 @@ export function AggNodeInfoDrawer(props: AggNodeInfoDrawerProps) {
       onClose={onClose}
       width="min(480px, 100vw)"
       title={
-        <span style={{ fontSize: 14.5, fontWeight: 600, lineHeight: 1.4 }}>
+        <span
+          style={{
+            fontSize: 14.5,
+            fontWeight: 600,
+            lineHeight: 1.4,
+            overflowWrap: "anywhere",
+          }}
+        >
           {node.label}
         </span>
       }
@@ -277,7 +284,16 @@ export function AggNodeInfoDrawer(props: AggNodeInfoDrawerProps) {
         </antd.Button>
       }
     >
-      <div style={{ display: "grid", gap: 12, fontSize: 12.5 }}>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "minmax(0, 1fr)",
+          gap: 12,
+          fontSize: 12.5,
+          minWidth: 0,
+          overflowWrap: "anywhere",
+        }}
+      >
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
           <antd.Tag style={{ margin: 0 }}>{kind}</antd.Tag>
           {kind !== status.label ? (
