@@ -106,7 +106,7 @@ ok("AuditLog：useForceReload(fetchPage(false), [audit]) + 按钮 loading/reload
 
 ok("NotificationCenter：useForceReload(load, [inbox]) + 按钮 loading/reload", () => {
   assert.match(nfc, /import \{ useForceReload \} from "\.\.\/lib\/useForceReload";/);
-  assert.match(nfc, /useForceReload\(load, \["inbox"\]\)/);
+  assert.match(nfc, /useForceReload\(load, \[\s*"inbox",\s*"room-approvals",?\s*\]\)/);
   assert.match(nfc, /loading=\{reloadLoading\}/);
   assert.match(nfc, /onClick=\{\(\) => void reload\(\)\}/);
 });
@@ -132,11 +132,14 @@ ok("WorkerCodingRuns / CodingRunsPanel / WorkerPluginsPanel / VersionTablePicker
   assert.match(vtp, /void reload\(\)/);
 });
 
-ok("同一反模式一个实现：7 个被修组件无直调 invalidateTags（全走 helper）", () => {
+ok("NotificationCenter 的 SSE 主动刷新显式失效 inbox/room-approvals（有意例外）", () => {
+  assert.match(nfc, /invalidateTags\(\["inbox", "room-approvals"\]\)/);
+});
+
+ok("同一反模式一个实现：6 个被修组件无直调 invalidateTags（全走 helper）", () => {
   const fixed: Array<[string, string]> = [
     ["WorkerMcpPanel", mcp],
     ["AuditLog", audit],
-    ["NotificationCenter", nfc],
     ["WorkerCodingRuns", wcr],
     ["CodingRunsPanel", crp],
     ["WorkerPluginsPanel", wpp],

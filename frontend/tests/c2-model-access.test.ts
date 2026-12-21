@@ -262,7 +262,7 @@ try {
 ok("locked 时保存按钮禁用（okButtonProps 含 locked + 两 surface 的 pair 门）", () => {
   assert.match(
     modalSrc,
-    /okButtonProps=\{\{ disabled: !dirty \|\| locked \|\| !mainPairOk \|\| !subagentPairOk \}\}/,
+    /okButtonProps=\{\{\s*disabled:\s*!dirty \|\| locked \|\| !mainPairOk \|\| !subagentPairOk \|\| advLoading,\s*\}\}/,
   );
 });
 

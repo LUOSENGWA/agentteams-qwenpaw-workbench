@@ -157,7 +157,7 @@ try {
     jsx: "transform",
     // ManagePage 图含 OpenClawIcon → assets/*.svg（vite 下 = URL 字符串；
     // 测试以文本内联，<img src> 消费字符串即可）。
-    loader: { ".svg": "text" },
+    loader: { ".svg": "text", ".webp": "text", ".png": "text", ".jpg": "text", ".jpeg": "text", ".gif": "text" },
     outfile: path.join(tmp, "bundle.mjs"),
   });
 
