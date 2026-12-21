@@ -1,3 +1,12 @@
+## 0.5.2-beta9.533 (2026-12-21): task-room human approval cards
+
+- **Compatibility**: AgentTeams 1.2.9+/1.3.0 tasks can emit `org.agentteams.approval` cards with `runtime:"task"` and `reply_format:"task_review"`. The workbench now renders approve/reject on the task-room card instead of ignoring it and leaving the task at `humanApproval=pending`.
+- **Decision path**: approve/reject posts to `POST /api/v1/tasks/{id}/review-decision` with `submissionId`, `requestId`, the card message `eventId`, and `decision`; it does not send the old text commands or `【干预答复】`. A successful request enters a submitted state and the terminal card refreshes it; failures remain retryable and show the error.
+- **Task detail**: reads `humanApproval` from the task resource. While pending, it shows a waiting notice and hides the leader accept/reject actions; a rejected human decision shows its status without offering accept/reject. After approval the existing leader review actions remain available, so no ineffective request is sent behind the human gate.
+- **Pending/attention**: records created by `requireHumanApproval` no longer offer a text reply; they point to the task-room approval card. Ordinary attention options/freeform/buttons are unchanged.
+- **Compatibility**: controllers without `task_review`/`humanApproval` keep the old behavior (fields absent, no such card); existing structured runtime approvals and legacy approvals are unchanged.
+- **Verification**: backend pytest 1080 passed; `node --test tests/*.test.mts` 409/409; legacy node tests 63/63; tsc 0; i18n DICT=4571, missing 0, duplicate 0; vite build.
+
 ## 0.5.2-beta9.532 (2026-12-21): topology wheel input — no trackpad mode, one Mouse wheel zoom switch
 
 - **Correction**: the 9.462 `Wheel zoom / Trackpad pan` toggle treated two gestures as equal modes. A trackpad should always use standard multi-finger gestures (two-finger scroll pans, pinch zooms); only the mouse wheel needs a preference. This release removes any trackpad mode.

@@ -1,3 +1,12 @@
+## 0.5.2-beta9.533（2026-12-21）：AgentTeams 任务房人工验收卡
+
+- **适配**：AgentTeams 1.2.9+/1.3.0 任务的 `org.agentteams.approval` 卡增加 `runtime:"task"`、`reply_format:"task_review"` 形态；工作台现在在任务房卡上提供批准/拒绝，不再忽略该卡或让任务停在 `humanApproval=pending`。
+- **决策路径**：批准/拒绝通过控制器 `POST /api/v1/tasks/{id}/review-decision` 提交，携带 `submissionId`、`requestId`、卡消息 `eventId` 与 `decision`；不发送旧文本命令/【干预答复】。成功后进入已提交态，控制器后续终态卡刷新；失败保留操作并显示错误，可重试。
+- **任务详情**：读取任务资源的 `humanApproval`；待人工确认时显示等待提示并隐藏队长验收按钮，人工拒绝同样只显示状态，人工通过后保留原有队长评审操作，避免在人工门未解除时发无效请求。
+- **待办/attention**：由 `requireHumanApproval` 产生的审批记录不再提供文本答复，改用任务房审批卡；普通 attention 的选项/自由文本/按钮保持原状。
+- **兼容**：旧控制器没有 `task_review`/`humanApproval` 时行为保持旧版（字段缺席、无该卡）；旧的结构化运行时审批与 legacy 审批不变。
+- **验证**：后端 pytest 1080 passed；`node --test tests/*.test.mts` 409/409；legacy node tests 63/63；tsc 0；i18n DICT=4571 缺少 0 重复 0；vite build。
+
 ## 0.5.2-beta9.532（2026-12-21）：拓扑滚轮交互：触控板不设模式，只保留“鼠标滚轮缩放”开关
 
 - **纠正**：9.462 的 `滚轮缩放 / 触控板平移` 把两种手势当成两个对等模式；实际触控板应始终使用标准多指手势（双指滑动平移、捏合缩放），只有鼠标滚轮需要偏好。本轮移除任何“触控板模式”。
