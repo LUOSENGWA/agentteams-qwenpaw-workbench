@@ -78,6 +78,10 @@ import {
   isTopLevelTabHiddenByCapabilities,
 } from "./lib/controllerCapabilities";
 import { normalizeRoomId } from "./lib/projectRooms";
+import {
+  resetProjectOrgClientCaches,
+  setProjectOrgOwner,
+} from "./lib/projectOrgStore.ts";
 import { isManagerCredentialRoom } from "./lib/secureInputRoom";
 import { projectAclPrincipalCandidates } from "./lib/projectAcl";
 import {
@@ -128,6 +132,10 @@ export default function WorkbenchPage() {
   // 连锁重建下游全部回调）。
   const configRef = React.useRef<WorkbenchConfig | null>(null);
   configRef.current = config;
+  // Y-22：项目分组文档的 owner 级导入标记需要当前 human 身份（config 到达后同步）。
+  React.useEffect(() => {
+    setProjectOrgOwner(config?.matrix?.user_id || "");
+  }, [config?.matrix?.user_id]);
  // config 加载态——设置页「加载中/失败+重试」横幅
   // + 保存钮禁用（防默认态覆盖真数据）的数据源。
   const [configLoadState, setConfigLoadState] = React.useState<
@@ -887,6 +895,7 @@ export default function WorkbenchPage() {
   // 再把数据面重置/重取交给数据 hook。只清 rooms/workflow 会残留旧房间、
   // 旧消息、旧项目选择和看板开合态。
   const handleIdentityReset = React.useCallback(() => {
+    resetProjectOrgClientCaches();
     setActiveRoom(null);
     setMessages([]);
     messagesRef.current = [];

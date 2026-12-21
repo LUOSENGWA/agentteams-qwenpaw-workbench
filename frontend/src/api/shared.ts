@@ -4,10 +4,10 @@
 // 同源读接口经 requestCache.cachedRequest 走 TTL+在飞去重+标签失效+LRU；
 // 写面（POST/DELETE）不包。
 
-import { isLocalHost } from "../hostEnv";
-import { translate } from "../i18n";
-import { tryLocalConfigEndpoint } from "../localConfigBackend";
-import { NOT_MODIFIED } from "../requestCache";
+import { isLocalHost } from "../hostEnv.ts";
+import { translate } from "../i18n.ts";
+import { tryLocalConfigEndpoint } from "../localConfigBackend.ts";
+import { NOT_MODIFIED } from "../requestCache.ts";
 import type { RoomMessage, RoomMessagesPage } from "./domains/chat";
 import type { TeamsRoomsResponse } from "./domains/teams";
 

@@ -25,6 +25,7 @@ import {
 import { projectTopologyOrder } from "../lib/projectViewOrder";
 import { tasksForEvent } from "../lib/workflowTasks.ts";
 import MetaEditorModal from "./MetaEditorModal";
+import { ProjectOrgSyncNotice } from "./ProjectOrgSyncNotice";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -114,6 +115,7 @@ export function WorkflowOverviewDrawer(props: WorkflowOverviewDrawerProps) {
         title={tr("工作流总图")}
       >
         <div style={{ paddingTop: 2 }}>
+          <ProjectOrgSyncNotice />
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
             <antd.Segmented
               size="small"

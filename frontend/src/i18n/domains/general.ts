@@ -61,4 +61,22 @@ export const generalDict: Record<string, { en: string }> = {
   },
   "（当前：{r}）": { en: "(current: {r})" },
   "：无": { en: ": none" },
+  // ── Y-22 项目分组 DB 化同步状态 ──
+  "项目分组同步中…": { en: "Syncing project groups…" },
+  "项目分组在别处已更新，本地修改尚未同步": {
+    en: "Project groups changed elsewhere; local changes are not synced",
+  },
+  "项目分组仅保存在本机（服务端未同步）": {
+    en: "Project groups are saved on this device only (not synced to the server)",
+  },
+  "项目分组未同步：没有保存权限": {
+    en: "Project groups not synced: no permission to save",
+  },
+  "项目分组未同步：网络不可用": {
+    en: "Project groups not synced: network unavailable",
+  },
+  "项目分组同步失败": { en: "Project group sync failed" },
+  "本地修改尚未同步": { en: "Local changes are not synced" },
+  "重试同步": { en: "Retry sync" },
+  "载入服务端版本": { en: "Load server version" },
 };

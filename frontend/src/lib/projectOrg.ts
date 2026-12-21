@@ -1,36 +1,38 @@
-// 项目分组 / 归档（本地组织面，参照 QwenPaw 会话的 groups + archived_at 语义：
-// 分组 = 用户自定义分组（非团队），归档 = 从活跃列表隐藏、可切回）。
-// 存储：localStorage（wb.projectOrg.v1），跨页面共享 + 订阅刷新。
-// **未做/待办**：AgentTeams DB 当前没有用户项目分组表/API；这是本地临时态，
-// 不能跨设备同步，不能当 DB 级分组（见 2026-12-20 缺口文档与 TODO）。
+// 项目分组 / 归档（Y-22：DB 化，见 lib/projectOrgStore.ts）。
+// 分组 = 用户自定义分组（非团队），归档 = 从活跃列表隐藏、可切回。
+// 唯一文档 store 负责内存态 + localStorage 缓存 + 远端 GET/PUT（ETag）；
+// 本文件是既有公开 API 的兼容 facade（同步乐观更新，写路径排队 PUT）。
 //
 // QwenPaw 式分组剩余两面：
 // ① 固定来源分组（QwenPaw 会话的 cron/subagents 分组等价物）：用项目流快照
 //    已有的 project meta source（WorkflowEvent.source = workflowResponse.source，
 //    零新增请求）分类出 定时任务 / 子代理 / Manager 派发 三个固定分组。无 source、
 //    自由文本渠道（matrix/qq…）或多重命中（无法判定）= 不归组（诚实缺省，
-//    不猜来源）。固定分组是**派生视图**：不写 localStorage，用户自建分组/置顶
-//    等本地组织面语义不变。
+//    不猜来源）。固定分组是**派生视图**：不落文档，用户自建分组/置顶等语义不变。
 // ② 手动分配权威：projectGroup 里的显式条目（含显式移出 = 空串）恒覆盖来源派生。
-//    assignProjectGroup(pid, null) 现在写显式空串（此前 delete key）——「把项目
-//    拖出固定来源组」需要显式表达；旧状态（无 key）= 未手动分配过，行为不变。
-// ③ 组内拖拽排序在 lib/projectSort.ts（组内顺序独立持久化、只改本组桶）。
+//    assignProjectGroup(pid, null) 写显式空串——「把项目拖出固定来源组」需要
+//    显式表达；无 key = 未手动分配过，行为不变。空串随 assignments 进 DB。
+// ③ 组内拖拽排序在 lib/projectSort.ts（与这里共用同一文档 store）。
 //
 // 模块顶层不触碰 window：宿主 React 延迟到 useProjectOrg 内取（纯函数/单测可在
 // node 直接 import；存储访问全部走 try/catch 兜底）。
 import type * as ReactNS from "react";
+import {
+  ensureProjectOrgLoaded,
+  getProjectOrgDocument,
+  getProjectOrgState,
+  mutateProjectOrgDocument,
+  subscribeProjectOrgDocument,
+  type ProjectGroup,
+  type ProjectOrgState,
+} from "./projectOrgStore.ts";
+
+export * from "./projectOrgStore.ts";
 
 /** 宿主 React 实例（hooks 必须用宿主同一实例；延迟取值 = 模块可 node 直载）。 */
 function hostReact(): typeof ReactNS {
   return window.QwenPaw.host.React;
 }
-
-export type ProjectGroup = { id: string; name: string; pinned?: boolean };
-export type ProjectOrgState = {
-  groups: ProjectGroup[];
-  projectGroup: Record<string, string>;
-  archived: string[];
-};
 
 // ── 固定来源分组（QwenPaw cron/subagents 等价物）─────────────────────────
 
@@ -90,119 +92,109 @@ export function fixedSourceGroupIdOf(source?: string): string {
   return "";
 }
 
-// ── 本地组织面状态（localStorage，单实例 + 订阅）───────────────────────
+// ── 文档变更（store 负责内存/缓存/同步）──────────────────────────────────
 
-const KEY = "wb.projectOrg.v1";
-const listeners = new Set<() => void>();
-
-function load(): ProjectOrgState {
-  try {
-    const raw = JSON.parse(window.localStorage.getItem(KEY) || "null") as
-      | Partial<ProjectOrgState>
-      | null;
-    if (raw && typeof raw === "object") {
-      const projectGroup: Record<string, string> = {};
-      const src =
-        raw.projectGroup && typeof raw.projectGroup === "object" ? raw.projectGroup : {};
-      // 只收字符串值（脏 localStorage 防御；显式空串 = 显式移出分组，保留）。
-      for (const [pid, gid] of Object.entries(src as Record<string, unknown>)) {
-        if (typeof gid === "string") projectGroup[pid] = gid;
-      }
-      return {
-        groups: Array.isArray(raw.groups) ? raw.groups : [],
-        projectGroup,
-        archived: Array.isArray(raw.archived) ? raw.archived : [],
-      };
-    }
-  } catch {
-    /* localStorage 不可用 → 空组织面 */
-  }
-  return { groups: [], projectGroup: {}, archived: [] };
-}
-
-let state: ProjectOrgState = load();
-
-function commit(next: ProjectOrgState): void {
-  state = next;
-  try {
-    window.localStorage.setItem(KEY, JSON.stringify(next));
-  } catch {
-    /* 忽略持久化失败 */
-  }
-  listeners.forEach((fn) => fn());
+function newProjectGroupId(): string {
+  const base = "g" + Date.now().toString(36);
+  const groups = getProjectOrgDocument().groups;
+  if (!groups.some((g) => g.id === base)) return base;
+  let suffix = 1;
+  while (groups.some((g) => g.id === base + suffix.toString(36))) suffix += 1;
+  return base + suffix.toString(36);
 }
 
 export function createProjectGroup(name: string): ProjectGroup {
-  const g: ProjectGroup = { id: "g" + Date.now().toString(36), name: name.trim() || "新分组" };
-  commit({ ...state, groups: [...state.groups, g] });
+  const g: ProjectGroup = {
+    id: newProjectGroupId(),
+    name: name.trim() || "新分组",
+  };
+  mutateProjectOrgDocument((doc) => ({ ...doc, groups: [...doc.groups, g] }));
   return g;
 }
 
 export function toggleProjectGroupPin(id: string): void {
-  commit({
-    ...state,
-    groups: state.groups.map((g) => (g.id === id ? { ...g, pinned: !g.pinned } : g)),
-  });
+  mutateProjectOrgDocument((doc) => ({
+    ...doc,
+    groups: doc.groups.map((g) =>
+      g.id === id ? { ...g, pinned: !g.pinned } : g,
+    ),
+  }));
 }
 
 export function renameProjectGroup(id: string, name: string): void {
   const next = name.trim();
   if (!next) return;
-  commit({
-    ...state,
-    groups: state.groups.map((g) => (g.id === id ? { ...g, name: next } : g)),
-  });
+  mutateProjectOrgDocument((doc) => ({
+    ...doc,
+    groups: doc.groups.map((g) => (g.id === id ? { ...g, name: next } : g)),
+  }));
 }
 
 export function moveProjectGroup(id: string, delta: -1 | 1): void {
-  const index = state.groups.findIndex((g) => g.id === id);
-  const target = index + delta;
-  if (index < 0 || target < 0 || target >= state.groups.length) return;
-  const groups = [...state.groups];
-  const [group] = groups.splice(index, 1);
-  groups.splice(target, 0, group);
-  commit({ ...state, groups });
+  mutateProjectOrgDocument((doc) => {
+    const index = doc.groups.findIndex((g) => g.id === id);
+    const target = index + delta;
+    if (index < 0 || target < 0 || target >= doc.groups.length) return doc;
+    const groups = [...doc.groups];
+    const [group] = groups.splice(index, 1);
+    groups.splice(target, 0, group);
+    return { ...doc, groups };
+  });
 }
 
 export function deleteProjectGroup(id: string): void {
-  const projectGroup = { ...state.projectGroup };
-  for (const pid of Object.keys(projectGroup)) if (projectGroup[pid] === id) delete projectGroup[pid];
-  commit({ ...state, groups: state.groups.filter((g) => g.id !== id), projectGroup });
+  mutateProjectOrgDocument((doc) => {
+    const assignments = { ...doc.assignments };
+    for (const pid of Object.keys(assignments)) {
+      if (assignments[pid] === id) delete assignments[pid];
+    }
+    return {
+      ...doc,
+      groups: doc.groups.filter((g) => g.id !== id),
+      assignments,
+    };
+  });
 }
 
 /** 手动分配分组（权威）：gid = null → 写显式空串覆盖固定来源分组（拖出分组），
  * 不 delete key（删除会回退到来源派生 = 拖出后又被吸回来源组）。 */
 export function assignProjectGroup(pid: string, gid: string | null): void {
-  const projectGroup = { ...state.projectGroup };
-  projectGroup[pid] = gid || "";
-  commit({ ...state, projectGroup });
+  mutateProjectOrgDocument((doc) => ({
+    ...doc,
+    assignments: { ...doc.assignments, [pid]: gid || "" },
+  }));
 }
 
 export function setProjectArchived(pid: string, archived: boolean): void {
-  const set = new Set(state.archived);
-  if (archived) set.add(pid);
-  else set.delete(pid);
-  commit({ ...state, archived: [...set] });
+  mutateProjectOrgDocument((doc) => {
+    const set = new Set(doc.archived);
+    if (archived) set.add(pid);
+    else set.delete(pid);
+    return { ...doc, archived: [...set] };
+  });
 }
 
 export function isProjectArchived(pid: string): boolean {
-  return state.archived.includes(pid);
+  return getProjectOrgDocument().archived.includes(pid);
 }
 
 /** 手动分配的分组 id（"" = 未手动分配或显式移出）。语义与旧实现一致：
  * Artifacts / 总览抽屉等消费方按「手动分组」理解，不受固定来源派生影响。 */
 export function projectGroupOf(pid: string): string {
-  return state.projectGroup[pid] || "";
+  return getProjectOrgDocument().assignments[pid] || "";
 }
 
 /** 是否手动分配过（含显式移出 = 空串覆盖）。 */
 export function hasProjectGroupOverride(pid: string): boolean {
-  return Object.prototype.hasOwnProperty.call(state.projectGroup, pid);
+  return Object.prototype.hasOwnProperty.call(
+    getProjectOrgDocument().assignments,
+    pid,
+  );
 }
 
 /** 有效分组 = 手动分配（权威，含显式移出）> 固定来源派生 > ""。 */
 export function effectiveProjectGroupOf(pid: string, source?: string): string {
-  if (hasProjectGroupOverride(pid)) return state.projectGroup[pid] || "";
+  if (hasProjectGroupOverride(pid)) return projectGroupOf(pid);
   return fixedSourceGroupIdOf(source);
 }
 
@@ -276,10 +268,9 @@ export function useProjectOrg(): ProjectOrgState {
   const React = hostReact();
   const [, force] = React.useReducer((x: number) => x + 1, 0);
   React.useEffect(() => {
-    listeners.add(force);
-    return () => {
-      listeners.delete(force);
-    };
+    const off = subscribeProjectOrgDocument(force);
+    void ensureProjectOrgLoaded();
+    return off;
   }, [force]);
-  return state;
+  return getProjectOrgState();
 }

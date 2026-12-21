@@ -19,9 +19,9 @@
  * 不由本层判定（hostEnv.ts / P2 qpwNet 落地后由数据面探针判定）。
  */
 
-import { isLocalHost } from "./hostEnv";
-import { translate } from "./i18n";
-import { buildExportEnvelope, decryptExportEnvelope } from "./lib/exportEnvelope";
+import { isLocalHost } from "./hostEnv.ts";
+import { translate } from "./i18n.ts";
+import { buildExportEnvelope, decryptExportEnvelope } from "./lib/exportEnvelope.ts";
 
 // 历史键名含 "offline"（15.12 期命名）——localStorage 持久化标识，不改值
 // （改了会丢已填存的配置）；概念上这是「独立宿主配置域」的存储键。

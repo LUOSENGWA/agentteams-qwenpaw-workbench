@@ -71,6 +71,7 @@ import {
   type ProjectSort,
 } from "../lib/projectSort";
 import { orderProjectDisplay } from "../lib/projectViewOrder";
+import { ProjectOrgSyncNotice } from "./ProjectOrgSyncNotice";
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
@@ -1172,6 +1173,8 @@ function Artifacts(props: ArtifactsProps) {
           {tr("刷新")}
         </antd.Button>
       </div>
+
+      <ProjectOrgSyncNotice />
 
       {/* MFGraph 降级横幅——诚实：分类原因 + detail 证据（不静默空列表，
           也不再以房间附件扫描顶替正源）。 */}

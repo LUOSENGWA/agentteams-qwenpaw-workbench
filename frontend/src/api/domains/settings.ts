@@ -10,6 +10,7 @@ import {
 } from "../../requestCache";
 import { lruReadThrough, lruClear } from "../../cache/memoryLru";
 import { notifyMatrixProfileChanged } from "../../lib/matrixProfileEvents";
+import { resetProjectOrgClientCaches } from "../../lib/projectOrgStore.ts";
 
 interface SelfCheckItem {
   name: string;
@@ -430,6 +431,7 @@ export function resetClientIdentityCaches(): void {
   lruClear();
   invalidateTags(["auth-status"]);
   notifyMatrixProfileChanged();
+  resetProjectOrgClientCaches();
 }
 
 /** Matrix 密码登录：成功后登录身份变化，必须同步清前端旧账号读缓存，

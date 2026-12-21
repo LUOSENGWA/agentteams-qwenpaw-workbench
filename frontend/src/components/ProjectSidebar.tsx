@@ -41,6 +41,7 @@ import { TASK_STATUS_LABEL } from "../kanban/types";
 import { useThemeColors } from "../theme";
 import { MessageIcon, RobotIcon, SearchIcon } from "./icons";
 import { ProjectRoomsColumn } from "./ProjectRoomsColumn";
+import { ProjectOrgSyncNotice } from "./ProjectOrgSyncNotice";
 import {
   assignProjectGroup,
   createProjectGroup,
@@ -885,6 +886,7 @@ export function ProjectSidebar({
           onChange={(e: { target: { value: string } }) => setQuery(e.target.value)}
         />
       </div>
+      <ProjectOrgSyncNotice />
 
       {visible.length === 0 ? (
         <div style={{ padding: 10 }}>

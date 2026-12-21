@@ -1,7 +1,9 @@
 // Project ordering shared by the project list, the home workflow overview and
 // the project page topology. One persisted setting = one visible order.
-// **Pending**: these ordering keys (including group order) are localStorage only;
-// AgentTeams DB has no project-group/user-org table yet (2026-12-20 gap).
+// Y-22: sort / custom order / group orders live in the same DB-backed document
+// store as groups/archive (lib/projectOrgStore.ts); localStorage keys remain a
+// synchronous compatibility cache and are imported once when the remote
+// document is still at version 0.
 //
 // 组内拖拽排序：
 // - 全局 customOrder（CUSTOM_ORDER_KEY）语义不变：与产物面板共用 = 同一份用户
@@ -9,30 +11,27 @@
 // - 新增「组内顺序」独立持久化（GROUP_ORDER_KEY，groupId → runId[]）：分组列表
 //   里拖拽只改本组桶，其他组显示顺序零变化（此前组内拖拽写的是扁平全局序，会
 //   连带重排其他组）。无显式组内序的组沿用全局 customOrder。
-// - 纯函数 + localStorage 薄封装可在 node 直跑（tests/project-group-order.test.ts）；
+// - 纯函数 + localStorage 缓存 facade 可在 node 直跑（tests/project-group-order.test.ts）；
 //   useProjectSortSettings 才延迟取宿主 React（模块顶层零 window/host 访问）。
 
-export type ProjectSort = "recent" | "name" | "custom";
+import {
+  PROJECT_ORG_LEGACY_KEYS,
+  ensureProjectOrgLoaded,
+  mutateProjectOrgDocument,
+  subscribeProjectOrgDocument,
+  type ProjectGroupOrders,
+  type ProjectSort,
+} from "./projectOrgStore.ts";
 
-const SORT_KEY = "agentteams-qwenpaw-workbench:proj-sort";
-const CUSTOM_ORDER_KEY = "agentteams-qwenpaw-workbench:proj-custom-order";
+export type { ProjectSort, ProjectGroupOrders };
+export { PROJECT_SORT_SETTINGS_EVENT } from "./projectOrgStore.ts";
+
+const SORT_KEY = PROJECT_ORG_LEGACY_KEYS.sort;
+const CUSTOM_ORDER_KEY = PROJECT_ORG_LEGACY_KEYS.customOrder;
 /** 组内顺序（）：与全局 customOrder 分开的持久化键。 */
-const GROUP_ORDER_KEY = "agentteams-qwenpaw-workbench:proj-group-order";
+const GROUP_ORDER_KEY = PROJECT_ORG_LEGACY_KEYS.groupOrder;
 /** 本模块持久化键的公共前缀（跨标签页 storage 事件只关心这些键）。 */
 const SETTINGS_STORAGE_PREFIX = "agentteams-qwenpaw-workbench:proj-";
-/** 同标签页写盘通知（localStorage 的 storage 事件只在其他标签页触发）。 */
-export const PROJECT_SORT_SETTINGS_EVENT =
-  "agentteams-qwenpaw-workbench:project-sort-settings";
-
-function notifyProjectSortSettings(): void {
-  try {
-    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
-      window.dispatchEvent(new Event(PROJECT_SORT_SETTINGS_EVENT));
-    }
-  } catch {
-    // 订阅通知失败不影响设置本身（UI 会在下一次挂载/持久化事件时读到新值）。
-  }
-}
 
 export function readProjectSort(): ProjectSort {
   try {
@@ -44,12 +43,9 @@ export function readProjectSort(): ProjectSort {
 }
 
 export function writeProjectSort(sort: ProjectSort): void {
-  try {
-    window.localStorage.setItem(SORT_KEY, sort);
-  } catch {
-    // Storage unavailable: keep the in-memory setting only.
-  }
-  notifyProjectSortSettings();
+  mutateProjectOrgDocument((doc) =>
+    doc.sort === sort ? doc : { ...doc, sort },
+  );
 }
 
 export function readProjectCustomOrder(): string[] {
@@ -62,16 +58,13 @@ export function readProjectCustomOrder(): string[] {
 }
 
 export function writeProjectCustomOrder(order: string[]): void {
-  try {
-    window.localStorage.setItem(CUSTOM_ORDER_KEY, JSON.stringify(order));
-  } catch {
-    // Storage unavailable: keep the in-memory order only.
-  }
-  notifyProjectSortSettings();
+  mutateProjectOrgDocument((doc) => ({
+    ...doc,
+    custom_order: [...order],
+  }));
 }
 
 /** 分组 → 组内 runId 顺序（组内拖拽产物；缺省 = 该组沿用全局 customOrder）。 */
-export type ProjectGroupOrders = Record<string, string[]>;
 
 /** 读组内顺序（本地组织面；非法/损坏值防御为 {}——绝不因脏数据崩列表）。 */
 export function readProjectGroupOrders(): ProjectGroupOrders {
@@ -91,12 +84,15 @@ export function readProjectGroupOrders(): ProjectGroupOrders {
 }
 
 export function writeProjectGroupOrders(orders: ProjectGroupOrders): void {
-  try {
-    window.localStorage.setItem(GROUP_ORDER_KEY, JSON.stringify(orders));
-  } catch {
-    // Storage unavailable: keep the in-memory order only.
+  const next: ProjectGroupOrders = {};
+  for (const [gid, ids] of Object.entries(orders)) {
+    if (!gid || !Array.isArray(ids)) continue;
+    const clean = ids.filter(
+      (id): id is string => typeof id === "string" && id.length > 0,
+    );
+    if (clean.length > 0) next[gid] = clean;
   }
-  notifyProjectSortSettings();
+  mutateProjectOrgDocument((doc) => ({ ...doc, group_orders: next }));
 }
 
 export interface ProjectSortSettings {
@@ -114,25 +110,25 @@ function readProjectSortSettings(): ProjectSortSettings {
   };
 }
 
-/** 订阅项目排序设置变化：同页写盘（自定义事件）+ 跨标签页（storage 事件）。
+/** 订阅项目排序设置变化：同页文档 store 更新 + 跨标签页（storage 事件）。
  * 返回退订函数；非浏览器环境 = 空订阅（node 单测可直接 import 纯函数）。 */
 export function subscribeProjectSortSettings(listener: () => void): () => void {
+  const offDoc = subscribeProjectOrgDocument(listener);
   if (
     typeof window === "undefined" ||
     typeof window.addEventListener !== "function" ||
     typeof window.removeEventListener !== "function"
   ) {
-    return () => {};
+    return offDoc;
   }
   const onStorage = (event: StorageEvent) => {
     const key = event?.key;
     if (key && !key.startsWith(SETTINGS_STORAGE_PREFIX)) return;
     listener();
   };
-  window.addEventListener(PROJECT_SORT_SETTINGS_EVENT, listener);
   window.addEventListener("storage", onStorage);
   return () => {
-    window.removeEventListener(PROJECT_SORT_SETTINGS_EVENT, listener);
+    offDoc();
     window.removeEventListener("storage", onStorage);
   };
 }
@@ -146,7 +142,9 @@ export function useProjectSortSettings(): ProjectSortSettings {
   React.useEffect(() => {
     const refresh = () => setSettings(readProjectSortSettings());
     refresh();
-    return subscribeProjectSortSettings(refresh);
+    const off = subscribeProjectSortSettings(refresh);
+    void ensureProjectOrgLoaded();
+    return off;
   }, []);
   return settings;
 }
