@@ -468,6 +468,11 @@ export function TaskInspectionDrawer(props: {
               </span>
             ) : null}
           </div>
+          {ev.title || ev.runId ? (
+            <div style={{ fontSize: 12, color: t.textSecondary }}>
+              {tr("所属项目")}: {ev.title || ev.runId}
+            </div>
+          ) : null}
           {parentTitle ? (
             <div style={{ fontSize: 12, color: t.textSecondary }}>
               {tr("上级任务")}: {parentTitle}

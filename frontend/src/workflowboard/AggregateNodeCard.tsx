@@ -34,7 +34,7 @@ export type AggregateNodeCardProps = {
   childrenVisible?: boolean;
   t: ThemeColors;
   tr: (key: string, vars?: Record<string, string | number>) => string;
-  onActivate: () => void;
+  onActivate: (event: ReactNS.MouseEvent<HTMLButtonElement>) => void;
   onDoubleClick: () => void;
   onHover: (id: string | null) => void;
   onFocusVisible: (el: HTMLButtonElement) => void;
@@ -97,7 +97,6 @@ export function AggregateNodeCard({
       onMouseEnter={() => onHover(node.id)}
       onMouseLeave={() => onHover(null)}
       onFocus={(e) => onFocusVisible(e.currentTarget)}
-      title={fullTitle}
       style={{
         position: "absolute",
         left,

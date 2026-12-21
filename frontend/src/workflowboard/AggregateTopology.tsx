@@ -14,6 +14,7 @@ import { shortActor, statusMeta, taskKindLabel } from "./helpers";
 import type { GraphBounds, GraphFitAxis } from "./graphViewport";
 import { CARD_H, CARD_H_COMPACT, CARD_W, CARD_W_COMPACT, PAD, PAD_COMPACT, layoutAggGroupLabels, layoutAggTree } from "./aggregateLayout";
 import { AggregateNodeCard } from "./AggregateNodeCard";
+import { AggNodeInfoDrawer } from "./AggNodeInfoDrawer";
 import { buildAggDependencyEdges, buildAggTree, type AggKind, type AggNode } from "./aggregateModel";
 import { useGraphViewport } from "./useGraphViewport";
 import { useTopologySelection } from "./useTopologySelection";
@@ -223,6 +224,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   const [hoverId, setHoverId] = React.useState<string | null>(null);
   const [hoverEdgeId, setHoverEdgeId] = React.useState<string | null>(null);
   const [infoId, setInfoId] = React.useState<string | null>(null);
+  const [keyboardInfo, setKeyboardInfo] = React.useState(false);
   const [canvasH, setCanvasH] = React.useState<number>(() => {
     try {
       const saved = Number(window.localStorage.getItem("wb.homeTopoH") || "");
@@ -509,10 +511,16 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     visible.size,
   ]);
 
-  // 单击 = 选择（画布内浮层）/展开，再点取消；双击 = 打开信息抽屉。
-  // 单击 = 选中 + 展开子拓扑；再点同一节点 = 取消选中并收起。
-  const clickNode = (n: AggNode) => {
+  // 鼠标：悬停看摘要，单击选中/展开，双击打开详情。触屏保留点选浮层；
+  // 键盘激活时保留同样的“详情”入口，避免只依赖鼠标悬停。
+  const clickNode = (
+    n: AggNode,
+    event?: ReactNS.MouseEvent<HTMLButtonElement>,
+  ) => {
+    const fromKeyboard = Boolean(event && event.detail === 0);
+    setKeyboardInfo(fromKeyboard);
     if (selected === n.id) {
+      setKeyboardInfo(false);
       clearSelection();
       setExpanded((prev) => {
         const next = new Set(prev);
@@ -545,7 +553,16 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   const onCanvasClick = (e: ReactNS.MouseEvent<HTMLDivElement>) => {
     const target = e.target as Element | null;
     if (!target || target.closest("button, .agg-node, .topo-popover, .topo-controls")) return;
+    setKeyboardInfo(false);
     clearSelection();
+  };
+  const openInfoNode = (child: AggNode) => {
+    if (child.kind === "workflow" && child.taskId && onSelectTask) {
+      setInfoId(null);
+      onSelectTask(child.taskId);
+      return;
+    }
+    setInfoId(child.id);
   };
   const toggleExpand = (id: string) => {
     setExpanded((prev) => {
@@ -610,6 +627,18 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     const m = statusMeta(n.status);
     return { label: m.label, color: m.color };
   };
+  const kindStatusOf = (n: AggNode): string => {
+    const k = nodeKindLabel(n, tr);
+    const s = statusOf(n).label;
+    return k === s ? k : k + " · " + s;
+  };
+  const doubleClickHint = (n: AggNode): string => {
+    if (n.kind === "project" && onOpenProject) return tr("双击打开项目页");
+    if (n.kind === "workflow" && n.taskId && onSelectTask) {
+      return tr("双击巡检任务");
+    }
+    return tr("双击查看详情");
+  };
 
   // Hook-order guard: all hooks must stay above this empty-state return.
   if (nodes.size === 0) {
@@ -644,8 +673,8 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   const compactChrome = !canvasBox || canvasBox.w < 620;
   const dependencyHint = tr("蓝色虚线箭头 = 任务依赖");
   const instruction = hideProject
-    ? tr("任务组 → 房间 → 任务；单击展开；") + " " + dependencyHint
-    : tr("项目 → 任务组 → 房间 → 任务；单击选中看信息，双击项目进项目页、其他节点看详情；▸ 展开子拓扑；") + " " + dependencyHint;
+    ? tr("任务组 → 房间 → 任务；悬停看概览，单击展开；") + " " + dependencyHint
+    : tr("项目 → 任务组 → 房间 → 任务；悬停看概览，单击展开；双击项目进项目页、其他节点看详情；▸ 展开子拓扑；") + " " + dependencyHint;
   const wheelZoom = wheelMode === "zoom";
   const wheelHelp = wheelZoom
     ? tr("鼠标滚轮：缩放；Ctrl/⌘+滚轮仍缩放；Shift+滚轮横向滚动")
@@ -706,11 +735,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
         <span style={{ width: 9, height: 9, borderRadius: 5, background: statusOf(selectedNode).color }} />
         <span style={{ fontWeight: 700 }}>{selectedNode.label}</span>
         <span style={{ fontSize: 11, color: t.textSecondary }}>
-          {(() => {
-            const k = nodeKindLabel(selectedNode, tr);
-            const s = statusOf(selectedNode).label;
-            return k === s ? k : k + " · " + s;
-          })()}
+          {kindStatusOf(selectedNode)}
         </span>
         <span style={{ flex: 1 }} />
         <button
@@ -958,9 +983,12 @@ export function AggregateTopology(props: AggregateTopologyProps) {
                 childrenVisible={childrenVisible}
                 t={t}
                 tr={tr}
-                onActivate={() => clickNode(n)}
+                onActivate={(event) => clickNode(n, event)}
                 onDoubleClick={() => dblNode(n)}
-                onHover={(id) => setHoverId(id)}
+                onHover={(id) => {
+                  setHoverId(id);
+                  if (id) setKeyboardInfo(false);
+                }}
                 onFocusVisible={(el) => {
                   try {
                     if (!el.matches(":focus-visible")) return;
@@ -978,10 +1006,21 @@ export function AggregateTopology(props: AggregateTopologyProps) {
             );
           })}
         </div>
-        {hoverId && hoverId !== selected && nodes.get(hoverId) && layout.pos.get(hoverId) ? (() => {
+        {hasFinePointer && hoverId && nodes.get(hoverId) && layout.pos.get(hoverId) ? (() => {
           const hn = nodes.get(hoverId)!;
           const hp = layout.pos.get(hoverId)!;
           const hm = statusOf(hn);
+          const taskCount = hn.taskCount;
+          const countParts: string[] = [];
+          if (hn.children.length > 0) {
+            countParts.push(`${tr("下级")}: ${hn.children.length}`);
+          }
+          if (taskCount && taskCount !== hn.children.length) {
+            countParts.push(`${tr("任务数")}: ${taskCount}`);
+          }
+          if (hn.dependsOn && hn.dependsOn.length > 0) {
+            countParts.push(`${tr("依赖任务")}: ${hn.dependsOn.length}`);
+          }
           const rawLeft = viewport.pan.x + (hp.x + cardWidths[hn.kind] + 10) * viewport.zoom;
           const rawTop = viewport.pan.y + hp.y * viewport.zoom;
           const left = Math.min(
@@ -990,10 +1029,11 @@ export function AggregateTopology(props: AggregateTopologyProps) {
           );
           const top = Math.min(
             Math.max(8, rawTop),
-            Math.max(8, (canvasBox?.h ?? 0) - 96),
+            Math.max(8, (canvasBox?.h ?? 0) - 124),
           );
           return (
             <div
+              data-testid="topo-hover-card"
               style={{
                 position: "absolute",
                 left,
@@ -1013,24 +1053,24 @@ export function AggregateTopology(props: AggregateTopologyProps) {
                 <span style={{ width: 7, height: 7, borderRadius: 4, background: hm.color }} />
                 <span style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{hn.label}</span>
               </div>
-              <div style={{ color: t.textSecondary, marginTop: 2 }}>{nodeKindLabel(hn, tr)} · {hm.label}</div>
+              <div style={{ color: t.textSecondary, marginTop: 2 }}>{kindStatusOf(hn)}</div>
               {hn.assignedTo ? (
                 <div style={{ color: t.textSecondary, marginTop: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {tr("执行者")}: {shortActor(hn.assignedTo)}
                 </div>
               ) : null}
-              {hn.children.length > 0 ? (
-                <div style={{ color: t.textSecondary, marginTop: 1 }}>{tr("下级")}: {hn.children.length}</div>
+              {countParts.length > 0 ? (
+                <div style={{ color: t.textSecondary, marginTop: 1 }}>
+                  {countParts.join(" · ")}
+                </div>
               ) : null}
               <div style={{ color: t.textSecondary, marginTop: 2 }}>
-                {hn.kind === "project" && onOpenProject
-                  ? tr("双击打开项目页")
-                  : tr("双击查看详情")}
+                {doubleClickHint(hn)}
               </div>
             </div>
           );
         })() : null}
-        {selectedNode && selectedPlacement && selectedPopoverContent ? (
+        {(touchOnly || keyboardInfo) && selectedNode && selectedPlacement && selectedPopoverContent ? (
           <TopologyPopover
             key={selectedNode.id}
             placement={selectedPlacement}
@@ -1044,57 +1084,22 @@ export function AggregateTopology(props: AggregateTopologyProps) {
         ) : null}
       </TopologyCanvasSurface>
       {infoNode ? (
-        <antd.Drawer
-          open
+        <AggNodeInfoDrawer
+          key={infoNode.id}
+          node={infoNode}
+          nodes={nodes}
+          t={t}
+          tr={tr}
+          kindOf={(n) => nodeKindLabel(n, tr)}
+          statusOf={statusOf}
+          expanded={expanded.has(infoNode.id)}
           onClose={() => setInfoId(null)}
-          width={420}
-          title={infoNode.label}
-          extra={<antd.Button size="small" onClick={() => setInfoId(null)}>{tr("关闭")}</antd.Button>}
-        >
-          <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 12.5 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <span style={{ width: 9, height: 9, borderRadius: 5, background: statusOf(infoNode).color }} />
-              <span style={{ fontWeight: 600 }}>{nodeKindLabel(infoNode, tr)}</span>
-              <span style={{ color: t.textSecondary }}>· {statusOf(infoNode).label}</span>
-            </div>
-            {infoNode.assignedTo ? (
-              <div style={{ color: t.textSecondary }}>{tr("执行者")}: {shortActor(infoNode.assignedTo)}</div>
-            ) : null}
-            {infoNode.summary ? <div style={{ color: t.textSecondary }}>{tr("摘要")}: {infoNode.summary.slice(0, 260)}</div> : null}
-            {infoNode.children.length > 0 ? (
-              <div style={{ color: t.textSecondary }}>{tr("下级")}: {infoNode.children.length}</div>
-            ) : null}
-            {infoNode.children.length > 0 ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                {infoNode.children.slice(0, 12).map((cid) => {
-                  const cn = nodes.get(cid);
-                  if (!cn) return null;
-                  return (
-                    <div key={cid} style={{ display: "flex", alignItems: "center", gap: 6, overflow: "hidden" }}>
-                      <span style={{ width: 6, height: 6, borderRadius: 3, background: statusOf(cn).color, flexShrink: 0 }} />
-                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{cn.label}</span>
-                      <span style={{ color: t.textSecondary, fontSize: 10.5 }}>{nodeKindLabel(cn, tr)}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : null}
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
-              {infoNode.children.length > 0 ? (
-                <antd.Button size="small" onClick={() => toggleExpand(infoNode.id)}>{expanded.has(infoNode.id) ? tr("收起子拓扑") : tr("展开子拓扑")}</antd.Button>
-              ) : null}
-              {infoNode.kind === "project" ? (
-                <antd.Button size="small" onClick={() => { onOpenProject?.(infoNode.projectId); setInfoId(null); }}>{tr("打开项目")}</antd.Button>
-              ) : null}
-              {infoNode.roomId ? (
-                <antd.Button size="small" onClick={() => { onOpenRoom?.(infoNode.roomId as string); setInfoId(null); }}>{tr("打开群")}</antd.Button>
-              ) : null}
-              {infoNode.kind === "workflow" && infoNode.taskId ? (
-                <antd.Button size="small" onClick={() => { onSelectTask?.(infoNode.taskId as string); setInfoId(null); }}>{tr("任务巡检")}</antd.Button>
-              ) : null}
-            </div>
-          </div>
-        </antd.Drawer>
+          onToggleExpand={toggleExpand}
+          onOpenProject={onOpenProject}
+          onOpenRoom={onOpenRoom}
+          onSelectTask={onSelectTask}
+          onOpenNode={openInfoNode}
+        />
       ) : null}
       <div
         onMouseDown={startHResize}
