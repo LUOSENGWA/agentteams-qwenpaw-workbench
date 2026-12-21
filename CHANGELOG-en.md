@@ -1,3 +1,10 @@
+## 0.5.2-beta9.535 (2026-12-21): immediate topology clicks and task-drawer layout
+
+- **Immediate click**: single-click selection/expansion is applied immediately; removed the click/double-click waiting timer. When the browser recognizes a double-click, the second click/dblclick rolls back the first click's selection/expansion before opening the project page, task inspection or node drawer, so double-clicking no longer expands then collapses the graph.
+- **Task drawer**: width `min(480px, 100vw)`; the root grid uses `minmax(0, 1fr)` plus anywhere wrapping so long room links, titles and summaries no longer create horizontal scrolling. Added an Overview (dependencies, deliverables, status history), copyable Task ID, creator when present, and an Executor label.
+- **Node drawer**: also hardened with min-width/wrapping so long titles do not widen it.
+- **Verification**: node 419/419, legacy 63/63, i18n DICT=4574 with no missing/duplicate entries, tsc and build; live QP002/QP003 .535: click applies immediately, double-click leaves selection and node count unchanged and opens drawers, task drawer fits 480px without horizontal overflow, keyboard and touch fallbacks pass, zero page errors.
+
 ## 0.5.2-beta9.534 (2026-12-21): topology hover consolidation and richer node details
 
 - **Interaction**: desktop mouse users no longer get an information popover after selecting a node; the hover overview is the only quick-info surface. Click selects/expands, double-click keeps its project page / task inspection / node detail destinations. Touch tap and keyboard activation retain the existing info popover as an accessibility fallback.
