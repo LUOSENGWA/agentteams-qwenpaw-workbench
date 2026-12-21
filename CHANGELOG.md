@@ -1,3 +1,17 @@
+## 0.5.2-beta9.530（2026-12-21）：首页有 root 的纵向拓扑连线路由根治（左轨/门架/左干）
+
+- **现象**：9.529 把叶子任务纵向堆叠后，卡片排列不再拉长单列，但纵向连线仍从父卡中心直接落向每个后代：被换行折叠的 task group 行（root→第 2~5 排）的连线会从前面各排卡片背后垂直穿过；同一 room 下多张纵向堆叠 task 的连线穿过第一张 task。视觉上像“上一张卡片连着下一排 task group / 上一张 task 连着下一张 task”，整棵树像一串错接的链，而非一棵树。
+- **根因（对照 Sandglass `panorama/layout.ts` 的 `stack()`）**：Sandglass 的组→叶子连线是**左侧立杆**（`M x+6 stem V middle(leaf) … h`）从叶子左侧进入，不再穿过堆叠卡片；多排 task group 应采用**侧轨 + 每排横向门架**挂接，而不是每个 child 一条纵穿整棵子树的直线。现实现只对齐了“叶子纵向堆叠”，没有对齐“连线沿空隙走”。
+- **修复**：新增纯函数 `aggregateVerticalRouting.ts::planAggVerticalRoutes`，纵向 containment 边按兄弟排布形态路由：
+  - 单个 child：直落（偏心时一次折线）；
+  - 单排同层兄弟：父卡下沿一条横向总线（母线）再落到每个 child；
+  - 多排换行兄弟：父卡左缘向下→左侧立轨（位于整棵子树左侧空隙），逐排横向门架→落到该排每个 child；
+  - 纵向堆叠的单 child 链（room→多个 task）：左侧立杆 + 横向短接头，从每个 child 的**左缘中点**进入，不再穿过上方已画卡片。
+  - 接入 `AggregateTopology` 的 containment 边渲染；hover 命中的仍是同一条路径。布局位置（9.529 的列/排布）不变。
+- **依据**：Sandglass down 模式 `src/views/projects/panorama/layout.ts` 的 `stack()` 左杆 + `root → left spine → phase` 连接；Org Chart 业界标准（Reingold–Tilford tidy tree / Buchheim；宽扇出用 2-col stack/list，parent→children 共享 bus 或中心 spine，不从卡片背后穿过）。
+- **验证**：live 836 真实几何：旧实现探针抽样命中卡片内部 **747** 处（14 组“边×无关卡片”：root→换行 task group、room→第二张 task 为主）；新路由对同一批 boxes/edges 抽样 **0** 命中。新增 `aggregate-vertical-routing.test.mts` 4 例（换行兄弟、堆叠叶子、单排母线、单 child）。
+- **纵向紧凑卡**：vertical 模式统一用 compact 卡（124×56，两行标题）：836 画布由 3 列×5 排 task group 变为 **5 列×3 排**，canvas scrollHeight 2872→**1714**；390 phone 保持 2 列；只放宽卡片密度，不改默认展开层级（narrow rail `<420` 的默认浅层规则不变）。
+
 ## 0.5.2-beta9.529（2026-12-21）：纵向拓扑叶子排布对照 Sandglass 修正，回退 9.528 展开限制
 
 - **回退 9.528**：项目根仍展开完整后代（含房间/任务）；“一次展开所有后代”不是根因。

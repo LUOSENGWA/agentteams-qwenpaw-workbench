@@ -21,6 +21,7 @@ import { useTopoWheelMode } from "./useTopoWheelMode";
 import { buildRoundedPath, type TopoPathPoint } from "./topologyPath";
 import { placeTopologyPopover } from "./topologyPopover";
 import { routeTopoEdge, type RouteNode } from "./topologyRouting";
+import { planAggVerticalRoutes, type AggRouteBox } from "./aggregateVerticalRouting";
 import { TopologyFlow, TOPOLOGY_FLOW_STYLE } from "./TopologyFlow";
 import { TopologyPopover } from "./TopologyPopover";
 import { TopologyEdgePath } from "./TopologyEdge";
@@ -262,7 +263,14 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   }, [nodes.size]);
   // Narrow rails get compact cards and a shallower default so sibling task
   // groups can sit in two columns instead of collapsing into one chain.
-  const compactCards = Boolean(canvasBox && canvasBox.w < 420);
+  // Vertical modes also take compact cards: two-line titles read better and
+  // the narrower card fits more siblings per wrapped band (5 vs 3 at 836px),
+  // which keeps the rooted tree much shorter.
+  const vertical = canvasBox
+    ? !isWideTopology(canvasBox.w, canvasBox.h, 720)
+    : window.innerWidth < 900 || window.innerHeight > window.innerWidth * 1.05;
+  const narrowRail = Boolean(canvasBox && canvasBox.w < 420);
+  const compactCards = narrowRail || Boolean(canvasBox && vertical);
   const cardH = compactCards ? CARD_H_COMPACT : CARD_H;
   const cardWidths = compactCards ? CARD_W_COMPACT : CARD_W;
 
@@ -294,19 +302,16 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     nodes.forEach((n) => {
       if (!n.parent) rootCount += 1;
     });
-    const maxDefaultDepth = rootCount > 12 ? 0 : compactCards ? 1 : 2;
+    const maxDefaultDepth = rootCount > 12 ? 0 : narrowRail ? 1 : 2;
     nodes.forEach((n) => {
       if (depthOf(n.id) <= maxDefaultDepth || ancestorExpanded(n.id)) set.add(n.id);
     });
     return set;
-  }, [nodes, expanded, compactCards]);
+  }, [nodes, expanded, narrowRail]);
   const dependencyEdges = React.useMemo(
     () => buildAggDependencyEdges(nodes, visible),
     [nodes, visible],
   );
-  const vertical = canvasBox
-    ? !isWideTopology(canvasBox.w, canvasBox.h, 720)
-    : window.innerWidth < 900 || window.innerHeight > window.innerWidth * 1.05;
   const fitAxis: GraphFitAxis = vertical ? "width" : "height";
   const minWrapWidth = compactCards ? CARD_W_COMPACT.workflow * 2 + 8 : 0;
   const layoutPad = compactCards ? PAD_COMPACT : PAD;
@@ -353,6 +358,19 @@ export function AggregateTopology(props: AggregateTopologyProps) {
     () => new Map(routeNodes.map((n) => [n.id, n])),
     [routeNodes],
   );
+  // Vertical containment edges need band-aware routing: wrapped sibling rows
+  // hang off a left rail and stacked leaf children use left stems, otherwise a
+  // parent link drops through unrelated cards and the tree reads as a chain.
+  const verticalRoutes = React.useMemo(() => {
+    if (!vertical) return null;
+    const boxes = new Map<string, AggRouteBox>();
+    routeById.forEach((n, id) => boxes.set(id, { id, x: n.x, y: n.y, w: n.w ?? 0, h: n.h ?? 0 }));
+    return planAggVerticalRoutes(layout.edges, boxes, {
+      compact: compactCards,
+      gap: compactCards ? 12 : 24,
+      bandGap: compactCards ? 8 : 12,
+    });
+  }, [vertical, routeById, layout.edges, compactCards]);
   const routedEdges = React.useMemo(() => {
     const out: { edge: { from: string; to: string }; d: string }[] = [];
     layout.edges.forEach((edge) => {
@@ -360,7 +378,9 @@ export function AggregateTopology(props: AggregateTopologyProps) {
       const rb = routeById.get(edge.to);
       if (!ra || !rb) return;
       const gap = compactCards ? 12 : 24;
+      const planned = verticalRoutes?.get(edge.from + "->" + edge.to);
       const points =
+        planned ||
         routeAggBusEdge({ source: ra, target: rb, vertical, gap }) ||
         routeTopoEdge({
           source: ra,
@@ -378,7 +398,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
       out.push({ edge, d: buildRoundedPath(points, 12) });
     });
     return out;
-  }, [compactCards, layout, routeById, routeNodes, vertical]);
+  }, [compactCards, layout, routeById, routeNodes, vertical, verticalRoutes]);
   const dependencyPaths = React.useMemo(() => {
     const out: { edge: (typeof dependencyEdges)[number]; d: string }[] = [];
     dependencyEdges.forEach((edge) => {
