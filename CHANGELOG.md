@@ -10,7 +10,7 @@
   - 接入 `AggregateTopology` 的 containment 边渲染；hover 命中的仍是同一条路径。布局位置（9.529 的列/排布）不变。
 - **依据**：Sandglass down 模式 `src/views/projects/panorama/layout.ts` 的 `stack()` 左杆 + `root → left spine → phase` 连接；Org Chart 业界标准（Reingold–Tilford tidy tree / Buchheim；宽扇出用 2-col stack/list，parent→children 共享 bus 或中心 spine，不从卡片背后穿过）。
 - **验证**：live 836 真实几何：旧实现探针抽样命中卡片内部 **747** 处（14 组“边×无关卡片”：root→换行 task group、room→第二张 task 为主）；新路由对同一批 boxes/edges 抽样 **0** 命中。新增 `aggregate-vertical-routing.test.mts` 4 例（换行兄弟、堆叠叶子、单排母线、单 child）。
-- **纵向紧凑卡**：vertical 模式统一用 compact 卡（124×56，两行标题）：836 画布由 3 列×5 排 task group 变为 **5 列×3 排**，canvas scrollHeight 2872→**1714**；390 phone 保持 2 列；只放宽卡片密度，不改默认展开层级（narrow rail `<420` 的默认浅层规则不变）。
+- **纵向紧凑卡**：vertical 模式统一用 compact 卡（124×56，两行标题；项目根例外 160 宽以保留项目名）：836 画布由 3 列×5 排 task group 变为 **5 列×3 排**，canvas scrollHeight 2872→**1714**；390 phone 保持 2 列；只放宽卡片密度，不改默认展开层级（narrow rail `<420` 的默认浅层规则不变）。
 
 ## 0.5.2-beta9.529（2026-12-21）：纵向拓扑叶子排布对照 Sandglass 修正，回退 9.528 展开限制
 

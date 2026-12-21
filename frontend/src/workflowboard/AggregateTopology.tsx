@@ -38,6 +38,10 @@ const antd = host.antd;
 // memos for every parent re-render (SSE, polls, typing).
 const EMPTY_ORG_GROUPS: { id: string; name: string }[] = [];
 const EMPTY_PROJECT_ORDER: string[] = [];
+// Vertical mode uses compact cards for every kind except the project root:
+// the root title needs a little more room to stay readable while leaf cards
+// keep the narrow width that fits five siblings per wrapped band.
+const VERTICAL_CARD_W: Record<AggKind, number> = { ...CARD_W_COMPACT, project: 160 };
 
 export type AggregateTopologyProps = {
   events: WorkflowEvent[];
@@ -272,7 +276,7 @@ export function AggregateTopology(props: AggregateTopologyProps) {
   const narrowRail = Boolean(canvasBox && canvasBox.w < 420);
   const compactCards = narrowRail || Boolean(canvasBox && vertical);
   const cardH = compactCards ? CARD_H_COMPACT : CARD_H;
-  const cardWidths = compactCards ? CARD_W_COMPACT : CARD_W;
+  const cardWidths = compactCards ? (vertical ? VERTICAL_CARD_W : CARD_W_COMPACT) : CARD_W;
 
   // 可见集：默认前 3 层（窄栏 compact 时 2 层）；更深层 = 有任意祖先展开。
   const visible = React.useMemo(() => {
