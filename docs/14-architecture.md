@@ -2,7 +2,7 @@
 
 ## 产品形态
 
-- **不改宿主一行代码**：纯插件（QwenPaw plugin 规范），装进任何 2.0–2.2 QwenPaw 实例即可
+- **不改宿主一行代码**：纯插件（QwenPaw plugin 规范），装进任何 2.0–2.x（<3.0.0）QwenPaw 实例即可（已在 2.3.0.post1 实测）
 - 两种打开方式功能一致：控制台内嵌页 / PawApp 独立桌面窗口
 - 前端 = React 单页（构建产物 dist，零裸 import，宿主 blob 环境兼容）；后端 = `agentteams_connector` 包（进程内 Python 模块）
 

@@ -28,7 +28,7 @@
 
 ## v1.2.5–v1.2.8 系列端点（0.5.2 适配线，2026-11-19 对上游 v1.2.8 源码核实）
 
-上表覆盖 v1.2.3→v1.2.4 期。工作台 0.5.2 系列适配的是**v1.2.5–v1.2.8 系列**端点（逐条对上游核心 v1.2.8 源码 `dc3c3545` 核实，见 `state/r1-2/WB-1.2.8-GAPSCAN.md`）。**v1.2.8 是适配线的当前里程碑，不是终点**：上游持续演进（1.2.9+ 在路上），工作台随上游继续适配。工作台不设版本门——旧 Controller 上这些新功能只是不可见。另注意：适配线已延伸到 **task/v1 代际**（下表，与版本号正交——代际取决于栈是否开 TaskForge 网关切流，而非某个 v1.2.x tag）。
+上表覆盖 v1.2.3→v1.2.4 期。工作台 0.5.2 系列适配的是**v1.2.5–v1.2.8 系列**端点（逐条对上游核心 v1.2.8 源码 `dc3c3545` 核实，见 `state/r1-2/WB-1.2.8-GAPSCAN.md`）。**v1.2.8 是历史里程碑；当前适配线已推进到 v1.2.9+/1.3.0**（见下方 v1.2.9+ 小节，2026-12-21 对上游 main `17f9571c6` 复核）。工作台不设版本门——旧 Controller 上这些新功能只是不可见。另注意：适配线已延伸到 **task/v1 代际**（下表，与版本号正交——代际取决于栈是否开 TaskForge 网关切流，而非某个 v1.2.x tag）。
 
 ### v1.2.5+ 已消费（0.5.2 既有）
 
@@ -52,11 +52,23 @@
 | OpenClaw 自主检查开关（Worker 环境面板） | `PUT /workers/{name}` `llmHeartbeatEnabled` | 旧控制器忽略该字段（读不回 → 开关回弹） |
 | 技能加载异常徽标（Worker 状态卡 / 技能面板） | `GET /workers` status 的 `skillWarnings` | 无字段 → 徽标 / 提示不显示 |
 | 重置密码（人员 → 重置密码） | `POST /humans/{name}/reset-password` + 列表行 `passwordResetAvailable` | 无字段 → 入口隐藏（不触发路由） |
-| task-rooms 归档族 | task-rooms 归档端点 | 缓做（chat 面批次，未排期） |
+| task-rooms 归档族 | task-rooms 归档端点 | Controller 默认 15 天自动归档已完成任务房；工作台尚无归档列表/恢复入口（P1），归档房会从 Matrix sync 消失 |
 
 - `POST /gateway/assets/...（模型/MCP 目录探测）` 是 **dashboard 侧**端点，工作台不直接消费，未列入上表。
-- `GET /api/v1/tasks/recoverable`（中断任务可恢复性）：**存在性取决于 Controller 世代**——night-line（d41 alpha10.21 实测 = 403 契约体，要求 worker/team-leader 服务账号身份）= 已注册；**mainline@c4d29479b（1.2.9+ 世代）= 未注册（ml1 实测 404）**。工作台未消费（前端无调用点），两种世代下均不进入上表消费矩阵；此处仅说明端点存在性。
+- `GET /api/v1/tasks/recoverable`（中断任务可恢复性）：**存在性取决于 Controller 世代**——night-line（d41 alpha10.21 实测 = 403 契约体，要求 worker/team-leader 服务账号身份）= 已注册；**当前 1.2.9+ main 已注册该路由（工作台仍不消费）**。工作台未消费（前端无调用点），两种世代下均不进入上表消费矩阵；此处仅说明端点存在性。
 - 「旧 Controller」= v1.2.7 及更早任一版本；缺失时一律「隐藏或原样显示错误码」——不崩、不编造数据。
+
+
+### v1.2.9+/1.3.0 新增能力（0.5.2-beta9.533 已适配任务房人工验收）
+
+| 能力 | 控制器契约 | 旧 Controller 下行为 |
+|---|---|---|
+| 任务房人工验收卡 | 任务房 `org.agentteams.approval` 卡：`runtime:"task"` / `reply_format:"task_review"` / `task_id` / `request_id` / `context_id`(submission) / `status`。工作台批准/拒绝调用 `POST /api/v1/tasks/{id}/review-decision`（body：`submissionId`、`requestId`、卡消息 `eventId`、`decision`） | 无此类卡；旧运行时审批与 legacy 审批不变 |
+| 任务人工确认状态 | `GET /api/v1/tasks/{id}` 返回 `humanApproval`（`pending`/`approved`/`rejected`）；`pending` 时任务评审区显示等待提示并隐藏队长验收操作 | 无 `humanApproval` 字段时按原评审动作显示 |
+| 待办 attention | `requireHumanApproval` 生成的 approval attention 只能跳任务房审批卡，不提供文本答复 | 旧 attention 条目规则不变 |
+| 其它已消费能力 | `/workers/{name}/health/probe` 与 Manager 健康探测、chat/context 与 compact/cancel、任务文件/`traces`、Steer、任务 review/accept/rework/replan、模型/MCP 目录、HITL/secure-input、开发小队、DSH 配置面 | 路由缺失时隐藏或降级 |
+
+**仍未消费（P1）**：完成的任务房默认 15 天后自动归档。工作台尚未消费 `GET /api/v1/task-rooms/archived`、`GET /api/v1/task-rooms/{roomId}/archive`、`POST /api/v1/task-rooms/{roomId}/unarchive`；归档后房间会从 Matrix sync/工作台会话列表消失，缺“已归档任务房”恢复入口。
 
 ## 0.5.2-beta9.288 起的路由能力门控（旧 Controller 隐藏新功能）
 

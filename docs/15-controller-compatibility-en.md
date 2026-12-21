@@ -28,7 +28,7 @@ The workbench gets its data from the AgentTeams Controller. Some features depend
 
 ## v1.2.5–v1.2.8 endpoint family (0.5.2 adaptation line, verified against upstream v1.2.8 source 2026-11-19)
 
-The table above covers the v1.2.3→v1.2.4 period. The 0.5.2 workbench series adapts the **v1.2.5–v1.2.8 family** of controller endpoints (verified line-by-line against the upstream v1.2.8 source `dc3c3545`; see `state/r1-2/WB-1.2.8-GAPSCAN.md`). **v1.2.8 is the current milestone of the adaptation line, not its end**: upstream keeps evolving (v1.2.9+ is on the way) and the workbench keeps tracking it. The workbench sets no version gate — on an older controller these features are simply invisible. Note also: the adaptation line now extends to the **task/v1 generation** (table below — orthogonal to version numbers: the generation depends on whether the stack has the TaskForge gateway cutover enabled, not on any specific v1.2.x tag).
+The table above covers the v1.2.3→v1.2.4 period. The 0.5.2 workbench series adapts the **v1.2.5–v1.2.8 family** of controller endpoints (verified line-by-line against the upstream v1.2.8 source `dc3c3545`; see `state/r1-2/WB-1.2.8-GAPSCAN.md`). **v1.2.8 is a historical milestone; the current adaptation line has advanced to v1.2.9+/1.3.0** (see the v1.2.9+ section below, rechecked against upstream main `17f9571c6` on 2026-12-21). The workbench sets no version gate — on an older controller these features are simply invisible. Note also: the adaptation line now extends to the **task/v1 generation** (table below — orthogonal to version numbers: the generation depends on whether the stack has the TaskForge gateway cutover enabled, not on any specific v1.2.x tag).
 
 ### v1.2.5+ already consumed (shipped in 0.5.2)
 
@@ -52,11 +52,23 @@ The table above covers the v1.2.3→v1.2.4 period. The 0.5.2 workbench series ad
 | OpenClaw autonomy check (worker env panel) | `PUT /workers/{name}` `llmHeartbeatEnabled` | older controllers ignore the field (value not read back → switch snaps back) |
 | Skill load-failure badge (worker status card / skill panel) | `skillWarnings` in `GET /workers` status | field absent → badge / alert not shown |
 | Password reset (People → reset password) | `POST /humans/{name}/reset-password` + `passwordResetAvailable` on list rows | field absent → entry hidden (route never hit) |
-| task-rooms archive family | task-rooms archive endpoint | pending (chat-surface batch, deferred) |
+| task-rooms archive family | task-rooms archive endpoints | Controller defaults to auto-archiving completed task rooms after 15 days; the workbench has no archive-list/restore UI yet (P1), so archived rooms disappear from Matrix sync |
 
 - `POST /gateway/assets/...` (model/MCP catalog probing) is a **dashboard-side** endpoint; the workbench does not consume it, so it is not listed above.
-- `GET /api/v1/tasks/recoverable` (recoverable interrupted tasks): **existence is generation-dependent** — night-line (verified on d41 alpha10.21 = 403 contract body, requires worker/team-leader service-account identity) = registered; **mainline@c4d29479b (1.2.9+ generation) = not registered (404, verified on ml1)**. Not consumed by the workbench (no frontend call site) either way; noted here only for endpoint existence; it does not enter the consumption matrix above.
+- `GET /api/v1/tasks/recoverable` (recoverable interrupted tasks): **existence is generation-dependent** — night-line (verified on d41 alpha10.21 = 403 contract body, requires worker/team-leader service-account identity) = registered; **current 1.2.9+ main registers the route (the workbench still does not consume it)**. Not consumed by the workbench (no frontend call site) either way; noted here only for endpoint existence; it does not enter the consumption matrix above.
 - "Older controller" = any of v1.2.7 or earlier; missing features uniformly degrade to "hidden or raw error" — no crashes, no fabricated data.
+
+
+### New in v1.2.9+/1.3.0 (task-room human approval adapted in 0.5.2-beta9.533)
+
+| Feature | Controller contract | Behavior on an older controller |
+|---|---|---|
+| Task-room human approval card | Task-room `org.agentteams.approval` card: `runtime:"task"` / `reply_format:"task_review"` / `task_id` / `request_id` / `context_id` (submission) / `status`. The workbench approve/reject call posts to `POST /api/v1/tasks/{id}/review-decision` with `submissionId`, `requestId`, the card message `eventId`, and `decision` | No such card; existing runtime and legacy approvals are unchanged |
+| Human-approval state in task detail | `GET /api/v1/tasks/{id}` returns `humanApproval` (`pending`/`approved`/`rejected`); when pending, the review area shows a waiting notice and hides the leader accept/reject actions | Without `humanApproval`, the previous review actions remain visible |
+| Pending attention | Approval attention records created by `requireHumanApproval` point to the task-room card and do not accept text replies | Existing attention behavior is unchanged |
+| Other consumed capabilities | `/workers/{name}/health/probe` and Manager health probes, chat/context plus compact/cancel, task files/`traces`, Steer, task review/accept/rework/replan, model/MCP catalogs, HITL/secure-input, Development Squad, DSH configuration surfaces | Hidden or degraded when the route is missing |
+
+**Still not consumed (P1)**: completed task rooms are auto-archived by default after 15 days. The workbench does not yet consume `GET /api/v1/task-rooms/archived`, `GET /api/v1/task-rooms/{roomId}/archive`, or `POST /api/v1/task-rooms/{roomId}/unarchive`; archived rooms disappear from Matrix sync and the workbench room list, with no archived-room restore entry.
 
 ## Route-capability gating from 0.5.2-beta9.288 (old controllers hide new features)
 

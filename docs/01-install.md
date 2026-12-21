@@ -4,16 +4,16 @@
 
 | 项 | 说明 |
 |----|------|
-| QwenPaw 宿主 | 2.0 – 2.2.x（插件版本门 `>=2.0.0, <3.0.0`） |
+| QwenPaw 宿主 | 2.0 – 2.x (<3.0.0)（插件版本门 `>=2.0.0, <3.0.0`） |
 | AgentTeams 集群 | 已部署的 AgentTeams 单一入口（Higress；推荐，D41 单入口）或旧版 Controller + Matrix homeserver（插件通过宿主进程内代理访问，凭据在服务器端，浏览器零凭据） |
-| 安装介质 | 本仓构建的 ZIP（`agentteams-qwenpaw-workbench-v0.5.2-beta9.18.zip`）或 Release 页对应版本 |
+| 安装介质 | 本仓构建的 ZIP（`agentteams-qwenpaw-workbench-v0.5.2-beta9.533.zip`）或 Release 页对应版本 |
 
 ## 安装
 
 **方式一：CLI（推荐）**
 
 ```
-qwenpaw plugin install agentteams-qwenpaw-workbench-v0.5.2-beta9.18.zip
+qwenpaw plugin install agentteams-qwenpaw-workbench-v0.5.2-beta9.533.zip
 ```
 
 **方式二：控制台**
@@ -50,7 +50,7 @@ QwenPaw 控制台 → 插件管理 → 上传 ZIP。
 2. **管理员账号**：L1 管理员账号（通常 `admin`）——**就是 Matrix 账号**；
 3. **管理员密码**。
 
-点 **保存并验证入口**：插件自动完成 Matrix 登录并用 `GET /api/v1/me` 确认 L1（`permissionLevel=1`），成功后 Controller 管理面/聊天/通知直接可用，无需再粘贴 Controller token。旧部署或旧 Controller 1.2.6 可展开「高级 / 兼容配置」继续用旧多地址字段（官方版本：AgentTeams 1.2.8 / Dashboard v1.4.3，统一入口为默认形态；Dashboard 位于 `<入口>/dashboard`）。详见 [配置参考](./12-config.md)。
+点 **保存并验证入口**：插件自动完成 Matrix 登录并用 `GET /api/v1/me` 确认 L1（`permissionLevel=1`），成功后 Controller 管理面/聊天/通知直接可用，无需再粘贴 Controller token。旧部署或旧 Controller 1.2.6 可展开「高级 / 兼容配置」继续用旧多地址字段（当前适配线：AgentTeams 1.2.9+/v1.3.0 / Dashboard v1.4.5，统一入口为默认形态；Dashboard 位于 `<入口>/dashboard`）。详见 [配置参考](./12-config.md)。
 
 ## 装完验证
 
