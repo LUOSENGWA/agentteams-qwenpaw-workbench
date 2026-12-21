@@ -1,3 +1,8 @@
+## 0.5.2-beta9.527（2026-12-21）：移除知识库聚合模式说明提示
+
+- 知识库聚合模式下的 `Aggregating N scopes` / `Aggregate mode` 信息 Alert 去掉（行内聚合开关与聚合中计数仍保留；失败/部分失败告警仍保留）。
+- 同步清理仅该 Alert 使用的 6 条 i18n 文案，不保留死条目。
+
 ## 0.5.2-beta9.526（2026-12-21）：右栏拓扑“无限刷新/闪卡”真根因修复（滚动条反馈环 + 父级 render 重建）
 
 - **复现与根因**：headed Chromium（经典 15px 滚动条）、1920×1200、项目右栏宽 640 时，右栏拓扑以约 16ms 周期无限震荡：`compactChrome` 由实测 `canvasBox.w < 620` 决定；显示说明/图例行使滚动区内容增高 → 出现滚动条，把可用宽度从 624 压到 609 → 触发 compact 隐藏说明行 → 滚动条消失、宽度回到 624 …… 形成 ResizeObserver↔滚动条反馈环。6s 内 ResizeObserver 回调 375 次、拓扑子树 DOM mutation 5444 次，用户看到“一直无限刷新/闪卡/CPU 爆”。headless Chromium 默认 overlay 滚动条（宽 0），所以 9.525 的 idle 探测看不到。

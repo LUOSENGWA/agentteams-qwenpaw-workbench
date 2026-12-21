@@ -1258,36 +1258,6 @@ function KnowledgeBase(props: { refreshTick?: number; l2?: boolean }) {
             ) : null}
             {aggregate ? (
               <>
-                <antd.Alert
-                  type={
-                    aggregateScopeCount === 0 ||
-                    (!hierarchyMode && aggregateScopeCount === 1)
-                      ? "warning"
-                      : "info"
-                  }
-                  showIcon
-                  style={{ marginTop: 8 }}
-                  message={
-                    aggregateScopeCount === 0
-                      ? hierarchyMode
-                        ? tr("该节点子树没有可聚合的 scope")
-                        : tr("当前筛选下没有可聚合的 scope")
-                      : hierarchyMode || aggregateScopeCount > 1
-                        ? tr("已聚合 {n} 个 scope", {
-                            n: aggregateScopeCount,
-                          })
-                        : tr("仅 1 个 scope，聚合无意义")
-                  }
-                  description={
-                    hierarchyMode
-                      ? tr(
-                          "聚合模式：当前行聚合其子树中匹配当前数据面的可读 scope（含自身）；下一级及更深选择器、scope 内搜索暂不可用；关闭该行聚合开关后恢复级联。",
-                        )
-                      : tr(
-                          "聚合模式：scope 选择与 scope 内搜索暂不可用；点击节点可按其所属 scope 打开内容。关闭聚合后恢复单 scope 浏览/搜索。",
-                        )
-                  }
-                />
                 {aggPartialFailures > 0 ? (
                   <antd.Alert
                     type="warning"

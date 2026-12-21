@@ -1,3 +1,8 @@
+## 0.5.2-beta9.527 (2026-12-21): remove redundant KB aggregate-mode notice
+
+- Removed the `Aggregating N scopes` / `Aggregate mode` info Alert on the Knowledge Base page; the per-row aggregate toggle, active count and failure/partial-failure warnings remain.
+- Removed the six i18n strings used only by that alert.
+
 ## 0.5.2-beta9.526 (2026-12-21): right-rail topology endless-refresh root cause (scrollbar feedback loop + per-parent-render rebuild)
 
 - **Reproduced / root cause**: headed Chromium (classic 15px scrollbars), 1920x1200, project rail width 640: the project-page topology oscillated about every 16ms. `compactChrome` is derived from the measured `canvasBox.w < 620`; showing the instruction/legend rows made the scroll area overflow, the scrollbar narrowed the available width from 624 to 609, compact mode hid the rows again, the scrollbar disappeared, and the width went back to 624 — a ResizeObserver ↔ scrollbar feedback loop. In 6s: 375 ResizeObserver callbacks and 5444 DOM mutations inside the topology subtree. Headless Chromium uses overlay scrollbars (width 0), which is why the 9.525 idle probes missed it.

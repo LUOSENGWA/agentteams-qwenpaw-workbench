@@ -81,9 +81,6 @@ export const kbDict: Record<string, { en: string }> = {
   "当前数据面无数据": {
     en: "No data under the current data plane",
   },
-  "该节点子树没有可聚合的 scope": {
-    en: "No scopes to aggregate in this node's subtree",
-  },
   "该入口下没有可见资源": {
     en: "No visible resources under this entry",
   },
@@ -101,25 +98,12 @@ export const kbDict: Record<string, { en: string }> = {
   "当前节点无自身可打开的 scope；可聚合其子树 {n} 个 scope 查看知识。": {
     en: "This node has no openable scope of its own; aggregate its {n} subtree scope(s) to view knowledge.",
   },
-  "聚合模式：当前行聚合其子树中匹配当前数据面的可读 scope（含自身）；下一级及更深选择器、scope 内搜索暂不可用；关闭该行聚合开关后恢复级联。": {
-    en: "Aggregate mode: this row aggregates readable scopes in its subtree that match the current data plane (including its own). Deeper selectors and scope search are unavailable; turn off this row's aggregate switch to restore the cascade.",
-  },
   "聚合模式下不可搜索": { en: "Search is unavailable in aggregate mode" },
   "当前 scope 不在筛选内，已切换到 {id}": {
     en: "Current scope is outside the filter; switched to {id}",
   },
   "当前筛选下没有可用 scope": {
     en: "No scope is available under the current filter",
-  },
-  "当前筛选下没有可聚合的 scope": {
-    en: "No scopes to aggregate under the current filter",
-  },
-  "仅 1 个 scope，聚合无意义": {
-    en: "Only 1 scope — aggregation adds nothing",
-  },
-  "已聚合 {n} 个 scope": { en: "Aggregating {n} scopes" },
-  "聚合模式：scope 选择与 scope 内搜索暂不可用；点击节点可按其所属 scope 打开内容。关闭聚合后恢复单 scope 浏览/搜索。": {
-    en: "Aggregate mode: scope selection and in-scope search are unavailable; click a node to open content from its source scope. Disable aggregate to return to single-scope browse/search.",
   },
   "有 {n} 个 scope 拉取失败，已展示其余结果": {
     en: "{n} scope(s) failed to load; showing the remaining results",
