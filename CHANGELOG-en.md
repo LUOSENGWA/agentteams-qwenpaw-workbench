@@ -1,3 +1,10 @@
+## 0.5.2-beta9.538 (2026-12-22): A17 session indicator — worker container phase override and team-room heartbeat running
+
+- **The dot follows the container phase**: `Stopped` / `Failed` / `Sleeping` / `Pending` force idle (stale typing keep-alive or the 10-minute done decay no longer shows blue/green for a stopped container; same rule as the dashboard `INACTIVE_PHASES`).
+- **Heartbeat reaches the derivation**: `useWorkerSessionStates` now puts the worker list `phase` into the heartbeat index (same source as `agentStatus` / `runningTaskCount` / `lastRunAt` / `lastFinishAt`); team-room running uses `workerMxidSetRunning` — any worker derived running (heartbeat / session / typing) lights the room header instead of typing only (falls back to `room.typing` when no per-worker map), so a heartbeat-running worker between typing frames is visible too.
+- **Pure derivation extracted to `frontend/src/workerActivity.ts`** (no React/host/window dependency; contract: inactive phase → idle; heartbeat running → running; session running → running; typing → running; `lastFinishAt` or the worker's own last message within 10 min → done; else idle); `workerSessionState.ts` keeps the hook and re-exports the same values. New `frontend/tests/worker-activity.vitest.test.ts` (7 cases), added to the vitest gate.
+- **Verification**: full `node scripts/vitest-gate.mjs` passes (new 7/7 included); real vitest `tests` = 859 passed / 9 failed (4 files, same set as the clean `.537` baseline: pre-existing gate/environment limits); `tsc --noEmit` 0 errors.
+
 ## 0.5.2-beta9.537 (2026-12-22): root-cause fix for the blank thread panel — effective m.replace content and progress_only process frames
 
 - **Symptom**: opening the chat Thread panel showed only the header ("Thread · N replies") plus one turn header; the root body and replies were completely blank (observed on QP002 in the Manager room for the 3-replies and 2-replies threads).

@@ -1,3 +1,10 @@
+# 0.5.2-beta9.538（2026-12-22）：A17 呼吸灯——worker 容器 phase 覆盖 + 团队房心跳 running 与 per-worker 同源
+
+- **worker 灯跟随容器 phase**：`Stopped`/`Failed`/`Sleeping`/`Pending` 强制 idle（容器已停时，滞留的 typing keep-alive 或 10min done 衰减不再亮蓝/绿；与 dashboard `INACTIVE_PHASES` 同规则）。
+- **心跳传进派生**：`useWorkerSessionStates` 把 worker 列表 `phase` 一并放进心跳索引（与 `agentStatus`/`runningTaskCount`/`lastRunAt`/`lastFinishAt` 同源）；团队房 running 改用 `workerMxidSetRunning`——任一 Worker 派生 running（心跳/session/typing 同源）即亮，不再只看 typing（无 per-worker 映射时回退 `room.typing`），心跳 running 但 typing 帧间隙的 Worker 也能在房间头显示。
+- **纯派生抽到 `frontend/src/workerActivity.ts`**（无 React/host/window 依赖；契约：非活跃 phase → idle；心跳 running → running；session running → running；typing → running；`lastFinishAt` 或该 Worker 自己最后消息 ≤10min → done；其余 idle）；`workerSessionState.ts` 保留 hook 与同值 re-export。新增 `frontend/tests/worker-activity.vitest.test.ts`（7 例）并纳入 vitest 门。
+- **验证**：`node scripts/vitest-gate.mjs` 全量通过（含新 7/7）；真 vitest 全量 `tests` = 859 passed / 9 failed（4 文件，与 `.537` 干净基线同集合：既有 gate 局限/环境类）；`tsc --noEmit` 0 错。
+
 # 0.5.2-beta9.537（2026-12-22）：话题面板空白的根因修复——m.replace 生效内容与 progress_only 过程帧
 
 - **现象**：聊天「话题 / Thread」面板打开后只剩标题「话题 · N 条回复」和一行 turn header，正文与回复整片空白（QP002 实测 Manager 房间 3 replies / 2 replies 两个话题面板均如此）。
