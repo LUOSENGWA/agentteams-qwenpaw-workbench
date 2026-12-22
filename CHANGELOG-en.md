@@ -1,3 +1,9 @@
+## 0.5.2-beta9.539 (2026-12-22): fix the .538 runtime `TICK_MS is not defined`
+
+- **Root cause**: when 9.538 extracted the pure derivation into `frontend/src/workerActivity.ts`, `TICK_MS` (the 15s aging tick) was neither exported nor imported in `workerSessionState.ts`; the hook's `usePoller({ intervalMs: TICK_MS })` threw `ReferenceError: TICK_MS is not defined` at runtime (full render error). `WorkerHeartbeatInfo` was left unexported too (real tsc: TS2459).
+- **Fix**: `workerActivity.ts` exports `TICK_MS` and `WorkerHeartbeatInfo`; `workerSessionState.ts` imports `TICK_MS` from `./workerActivity`.
+- **Verification**: real typecheck (`node node_modules/typescript/bin/tsc --noEmit`, TypeScript 5.9.3) **0 errors** (previously `.bin/tsc` was a broken symlink, so the earlier "tsc 0" was not a real run — that is how 9.538 slipped through); `node scripts/vitest-gate.mjs` all pass; real vitest 859 passed / 9 failed (4 files, same set as the clean .537 baseline); vite build; after hot-reloading 9.539 on QP002/QP003 the browser reports no `TICK_MS` error.
+
 ## 0.5.2-beta9.538 (2026-12-22): A17 session indicator — worker container phase override and team-room heartbeat running
 
 - **The dot follows the container phase**: `Stopped` / `Failed` / `Sleeping` / `Pending` force idle (stale typing keep-alive or the 10-minute done decay no longer shows blue/green for a stopped container; same rule as the dashboard `INACTIVE_PHASES`).

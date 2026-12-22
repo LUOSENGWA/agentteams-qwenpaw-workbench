@@ -1,3 +1,9 @@
+# 0.5.2-beta9.539（2026-12-22）：修复 .538 运行时 `TICK_MS is not defined`
+
+- **根因**：9.538 把纯派生拆进 `frontend/src/workerActivity.ts` 时，`TICK_MS`（15s 老化 tick）既未 export 也未在 `workerSessionState.ts` import；hook 里 `usePoller({ intervalMs: TICK_MS })` 运行时报 `ReferenceError: TICK_MS is not defined`（整页渲染错误）。`WorkerHeartbeatInfo` 同样未 export（真 tsc 报 TS2459）。
+- **修复**：`workerActivity.ts` 导出 `TICK_MS` 与 `WorkerHeartbeatInfo`；`workerSessionState.ts` 从 `./workerActivity` 导入 `TICK_MS`。
+- **验证**：真 tsc（`node node_modules/typescript/bin/tsc --noEmit`，TypeScript 5.9.3）**0 错**（此前 `.bin/tsc` 是坏软链，'tsc 0' 并非真跑——9.538 因此漏过）；`node scripts/vitest-gate.mjs` 全通；真 vitest 859 passed / 9 failed（4 文件，与 .537 干净基线同集合）；vite build；QP002/QP003 热加载 9.539 后浏览器无 `TICK_MS` 报错。
+
 # 0.5.2-beta9.538（2026-12-22）：A17 呼吸灯——worker 容器 phase 覆盖 + 团队房心跳 running 与 per-worker 同源
 
 - **worker 灯跟随容器 phase**：`Stopped`/`Failed`/`Sleeping`/`Pending` 强制 idle（容器已停时，滞留的 typing keep-alive 或 10min done 衰减不再亮蓝/绿；与 dashboard `INACTIVE_PHASES` 同规则）。
