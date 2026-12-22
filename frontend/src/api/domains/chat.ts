@@ -837,7 +837,15 @@ export async function fetchRoomMessages(
   // revision collapse 同语义）。
   const replaceMap = new Map<
     string,
-    { body: string; msgtype: string; ts: number; eventId: string; formatted?: string }
+    {
+      body: string;
+      msgtype: string;
+      ts: number;
+      eventId: string;
+      formatted?: string;
+      /** 完整 m.new_content——content 派生字段（运行块/进度标记/执行信号）按它取。 */
+      newContent: Record<string, unknown>;
+    }
   >();
   const isReplaceEvent = (ev: Record<string, unknown>): boolean => {
     const c = (ev.content as Record<string, unknown>) || {};
@@ -869,6 +877,7 @@ export async function fetchRoomMessages(
         nc.format === "org.matrix.custom.html"
           ? (nc.formatted as string | undefined)
           : undefined,
+      newContent: nc,
     });
   }
   const messages: RoomMessage[] = rawChunk
@@ -884,12 +893,22 @@ export async function fetchRoomMessages(
     )
     .map((ev) => {
       const content = (ev.content as Record<string, unknown>) || {};
-      const info = (content.info as Record<string, unknown>) || {};
       const eventId0 = String(ev.event_id || "");
       // 撤回（redaction）：unsigned.redacted_because 存在 = 事件被红条。
       const unsigned = (ev.unsigned as Record<string, unknown>) || {};
       const redacted = Boolean(unsigned.redacted_because);
       const editedBy = redacted ? undefined : replaceMap.get(eventId0);
+      // 编辑（m.replace）：协议约定 m.new_content 是替换后的完整内容
+      // （qwenpaw channel.py `_edit_matrix_event`：最终编辑显式清
+      // progress_only；native 进度协议 `progress.py`：tool_call 的
+      // running→succeeded/failed 状态更新写进 m.new_content）。
+      // body/msgtype/formatted 之外，运行块/进度标记/执行信号等 content
+      // 派生字段也以 new_content 为准（缺键回退原事件 content）；线程/
+      // 引用关系仍取原事件的 m.relates_to（编辑事件自身是 m.replace）。
+      const effContent: Record<string, unknown> = editedBy?.newContent
+        ? { ...content, ...editedBy.newContent }
+        : content;
+      const info = (effContent.info as Record<string, unknown>) || {};
       // 引用/线程回复解析：m.in_reply_to（用户引用回复）+ m.thread（Agent 线程协议，
       // agentteams-matrix-channel L3618 实锤：rel_type "m.thread" + event_id=thread root）。
       // 两协议分离（§4.1 读模型）：m.in_reply_to → reply（引用横幅）；
@@ -937,7 +956,7 @@ export async function fetchRoomMessages(
       // P0 人工介入闭环：@我 结构化提及 + 答复关联证据。
       // in_reply_to 只认标准回复；reference 只认 m.reference；
       // m.thread 不进这两个字段（任务书 §5 禁令）。
-      const mentionsRaw = (content["m.mentions"] as
+      const mentionsRaw = (effContent["m.mentions"] as
         | { user_ids?: unknown }
         | undefined)?.user_ids;
       const mentions = Array.isArray(mentionsRaw)
@@ -961,30 +980,30 @@ export async function fetchRoomMessages(
         }
       }
       // workflow 卡片载荷透传（规则 1：content 键存在且为对象）。
-      const rawWorkflow = content["agentteams.workflow"];
+      const rawWorkflow = effContent["agentteams.workflow"];
       // 结构化运行时块（org.agentteams.run）——无块/畸形 → undefined（回退 body）。
-      const runBlocks = redacted ? undefined : parseRunBlocks(content);
-      const execution = redacted ? undefined : parseAgentExecution(content);
-      const rawBody = String(content.body || "");
-      const rawMsgtype = String(content.msgtype || "m.text");
+      const runBlocks = redacted ? undefined : parseRunBlocks(effContent);
+      const execution = redacted ? undefined : parseAgentExecution(effContent);
+      const rawBody = String(effContent.body || "");
+      const rawMsgtype = String(effContent.msgtype || "m.text");
       const isExecutionStatusFrame =
         !!execution &&
         rawMsgtype === "m.notice" &&
         /^(running|failed|completed|stopped|stopping|unavailable)$/i.test(rawBody.trim());
       const progressOnly = !redacted && (
-        content["org.agentteams.progress_only"] === true || isExecutionStatusFrame
+        effContent["org.agentteams.progress_only"] === true || isExecutionStatusFrame
       );
       const runtimeApproval = redacted
         ? undefined
-        : parseRuntimeApproval(content[RUNTIME_APPROVAL_KEY]);
+        : parseRuntimeApproval(effContent[RUNTIME_APPROVAL_KEY]);
       const assistantReminder = redacted
         ? undefined
-        : parseAssistantReminder(content[ASSISTANT_REMINDER_KEY]);
+        : parseAssistantReminder(effContent[ASSISTANT_REMINDER_KEY]);
       const answerContent = redacted
         ? undefined
-        : parseAnswerContent(content[ANSWER_CONTENT_KEY]);
+        : parseAnswerContent(effContent[ANSWER_CONTENT_KEY]);
       // 团队共享文件引用（#87）——容错解析（信封/裸数组/畸形丢弃）。
-      const refs = parseFileRefs(content[FILE_REFS_CONTENT_KEY]);
+      const refs = parseFileRefs(effContent[FILE_REFS_CONTENT_KEY]);
       return {
         event_id: eventId0,
         sender: String(ev.sender || ""),

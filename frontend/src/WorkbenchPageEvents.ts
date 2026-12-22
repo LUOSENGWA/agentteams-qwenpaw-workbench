@@ -8,7 +8,7 @@ import {
   type RoomMessage,
   type TeamRoom,
 } from "./api";
-import { mergeForward } from "./roomHistory";
+import { mergeRefresh } from "./roomHistory";
 import {
   mergeRoomMembers,
   roomIdsWithMemberCountChange,
@@ -112,7 +112,8 @@ export function useWorkbenchEvents(ctx: WorkbenchPageEventsCtx) {
     const rid = st.roomId;
     st.msgs = [];
     if (rid && rid === activeRoomRef.current?.room_id) {
-      setMessages((prev) => mergeForward(prev, batch));
+      // 批内可能同时含既有消息的更新（编辑/进度）→ 同 id 以新解析为准。
+      setMessages((prev) => mergeRefresh(prev, batch));
     }
   }, [setMessages]);
   const queueRender = React.useCallback(

@@ -367,9 +367,12 @@ export function splitTurn(
           isThinkingNotice(m, isMineOf(m), workerMxids)),
     );
   for (const msg of turn.messages) {
-    if (msg.progressOnly) continue;
     const blocks = msg.runBlocks;
     if (blocks && blocks.length > 0) {
+      // progress_only 帧（矩阵进度协议：思考 / 工具调用 / 结束哨兵都带
+      // org.agentteams.progress_only）仍以结构化块贡献过程条数据；
+      // progress_only 只表示「不作为聊天气泡正文」，所以 text 块不产出
+      // answers（最终正文由显式清标记的最终编辑承载）。
       const texts: string[] = [];
       for (let i = 0; i < blocks.length; i += 1) {
         const block = blocks[i];
@@ -396,7 +399,7 @@ export function splitTurn(
           errors.push(block);
         }
       }
-      if (texts.length > 0) {
+      if (texts.length > 0 && !msg.progressOnly) {
         answers.push({
           id: msg.id,
           sender: msg.sender,
@@ -405,6 +408,13 @@ export function splitTurn(
           type: "m.text",
         });
       }
+      continue;
+    }
+    if (msg.progressOnly) {
+      // 无结构化块的 progress_only 帧：worker 占位根（「处理中...」）仍进
+      // answers——话题面板据此渲染紧凑「运行过程」状态行；其余状态帧
+      // （本轮处理已完成 / 正在处理…）不渲染正文。
+      if (AGENT_PLACEHOLDER_RE.test(msg.body ?? "")) answers.push(msg);
       continue;
     }
     if (msg.toolCalls && msg.toolCalls.length > 0) calls.push(...msg.toolCalls);

@@ -67,6 +67,47 @@ export function mergeForward(
 }
 
 /**
+ * refresh / 增量更新合并（服务器刷新）：与 mergeForward 同序（prev 在前、
+ * 新 id 追加），但同 event_id 以 fresh 为准——服务器侧可变字段（m.replace
+ * 生效内容、progress_only 进度标记、runBlocks 工具状态）会在既有 event_id
+ * 上更新；「已有 id 一律保留旧对象」会让旧解析结果永久压住新结果（旧缓存
+ * progressOnly=true 压住修复后的解析 → 话题面板仍空白）。仅当解析结果
+ * 变化才替换对象（未变保持 prev 身份，行级 memo 不击穿）；prev 独有 id
+ * （更早历史 / 在飞乐观副本）原样保留。无变化返回 prev（引用不变）。
+ */
+export function mergeRefresh(
+  prev: RoomMessage[],
+  page: RoomMessage[],
+): RoomMessage[] {
+  if (prev.length === 0) return page;
+  const freshById = new Map(page.map((m) => [m.event_id, m]));
+  const seen = new Set<string>();
+  let changed = false;
+  const out: RoomMessage[] = [];
+  for (const m of prev) {
+    const fresh = freshById.get(m.event_id);
+    if (!fresh) {
+      out.push(m);
+      continue;
+    }
+    seen.add(m.event_id);
+    if (JSON.stringify(fresh) === JSON.stringify(m)) {
+      out.push(m);
+    } else {
+      out.push(fresh);
+      changed = true;
+    }
+  }
+  for (const m of page) {
+    if (!seen.has(m.event_id)) {
+      out.push(m);
+      changed = true;
+    }
+  }
+  return changed ? out : prev;
+}
+
+/**
  * OPT-1（.271）：乐观副本清理原语（纯函数，node 可单测）。
  *
  * `event_id` 以 "pending-" 开头且 `pending === true` 的条目是本地生成的

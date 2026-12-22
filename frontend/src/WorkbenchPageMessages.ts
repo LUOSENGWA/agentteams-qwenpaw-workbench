@@ -16,7 +16,11 @@ import {
   type TeamRoom,
   type WorkerTreeTeam,
 } from "./api";
-import { RoomHistory, mergeForward, stripInflightPending } from "./roomHistory";
+import {
+  RoomHistory,
+  mergeRefresh,
+  stripInflightPending,
+} from "./roomHistory";
 import {
   nextBackfillAction,
   computeWindowFloorForJump,
@@ -261,7 +265,9 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
       // 合并基底/屏幕/缓存（正式事件经 SSE 主路补上——16.23 自己的消息也
       // 广播；假 id 永不 event_id 去重命中 → 此前永久双渲染 + 污染模块级
       // messagesCache）。failed 标记（pending=false）保留 = 用户可见失败态。
-      const merged = mergeForward(stripInflightPending(base), page.messages);
+      // 同 event_id 以 fresh（本次服务器解析）为准——编辑生效内容 / 进度标记 /
+      // runBlocks 状态更新必须刷新，旧缓存对象不能压住新解析（见 mergeRefresh）。
+      const merged = mergeRefresh(stripInflightPending(base), page.messages);
       if (displayed) messagesRef.current = merged;
       if (!silent && displayed) setMessages(merged);
       // I1 窗口游标：首窗 = 缓存 end ?? 本页 end；非首窗 = 既有游标
@@ -520,8 +526,17 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
       const known = new Set(
         messagesRef.current.map((m) => m.event_id),
       );
+      const byId = new Map(
+        messagesRef.current.map((m) => [m.event_id, m]),
+      );
       const page = { messages: await fetchRoomMessagesCatchup(activeRoom.room_id, known) };
-      const fresh = page.messages.filter((m) => !known.has(m.event_id));
+      // 新消息 + 既有消息的更新（m.replace 生效内容 / progressOnly / runBlocks
+      // 状态）——已知消息只有解析结果变化时才进增量（未变不进 → 不重渲/不落盘）。
+      const fresh = page.messages.filter(
+        (m) =>
+          !known.has(m.event_id) ||
+          JSON.stringify(byId.get(m.event_id)) !== JSON.stringify(m),
+      );
       if (fresh.length) {
         // 跨房间守卫：本轮响应在切房之后返回（闭包 activeRoom = 旧房）
         // → 旧房增量只落盘，不并入新房屏幕。
@@ -529,14 +544,15 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
           void putCachedMessages(cacheAccount, activeRoom.room_id, fresh);
           return;
         }
-        // I2：与窗口路径同一合并原语（去重追加；ref 二次防御并发前插）。
-        setMessages((prev) => mergeForward(prev, fresh));
+        // I2：与窗口路径同一合并原语（同 id 以新解析为准；ref 二次防御并发前插）。
+        setMessages((prev) => mergeRefresh(prev, fresh));
         // 本地持久缓存：增量落盘。
         void putCachedMessages(cacheAccount, activeRoom.room_id, fresh);
         // 已读：正在看的房间来了新消息 → 对最新一条发回执。
+        const newest = page.messages[page.messages.length - 1]?.event_id;
         void markCurrentRead(
           activeRoom.room_id,
-          fresh[fresh.length - 1].event_id,
+          newest || fresh[fresh.length - 1].event_id,
         );
       }
     } catch {
