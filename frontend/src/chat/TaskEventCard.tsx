@@ -4,16 +4,17 @@
  * 数据源：现有 workflow API 事件流 fetchProjectTransitionEvents
  * （GET /controller/api/v1/projects/{id}/events）→ ProjectTransitionEvent。
  * 状态映射（task-transitions.json 契约词汇）：
- * - to=assigned  → 🚀 spawn（已派遣）
- * - to=completed → ✅ complete（完成，耗时=该任务首事件→本事件）
- * - to=cancelled → ❌ fail（失败，摘要取 note）
- * - to=blocked   → ⏱ timeout（受阻/超时，摘要取 note）
+ * - to=assigned  → spawn（已派遣，SendIcon）
+ * - to=completed → complete（完成，CheckIcon；耗时=该任务首事件→本事件）
+ * - to=cancelled → fail（失败，CloseIcon；摘要取 note）
+ * - to=blocked   → timeout（受阻/超时，ClockIcon；摘要取 note）
  * 未知状态不产卡（新状态上线不误报）。
  *
  * 事件在渲染序列里按 ts 与 turn 交错「插入」（不替换任何消息）。
  * 紧凑单行；点击展开详情（task_id / from→to / actor / note 全文）。
  */
 import type { ProjectTransitionEvent, TaskDetail } from "../api";
+import { CheckIcon, ClockIcon, CloseIcon, SendIcon } from "../components/icons";
 import { useThemeColors } from "../theme";
 import { useT } from "../i18n";
 import { useWbViewport } from "../WbViewportContext";
@@ -94,11 +95,17 @@ export function normalizeTaskEvents(
   return out;
 }
 
-const KIND_ICON: Record<TaskEventKind, string> = {
-  spawn: "🚀",
-  complete: "✅",
-  fail: "❌",
-  timeout: "⏱",
+/** 事件类型 → 语义 SVG 图标 + 颜色（9.536 TASK-C §4：原 🚀/✅/❌/⏱
+ * emoji 字形替换；颜色保留 emoji 原有的扫视区分——完成绿/失败红/超时橙，
+ * spawn 中性文字色）。图标全部来自 components/icons.tsx 既有库（无新依赖）。 */
+const KIND_ICON: Record<
+  TaskEventKind,
+  { Icon: typeof SendIcon; color?: string }
+> = {
+  spawn: { Icon: SendIcon },
+  complete: { Icon: CheckIcon, color: "#52c41a" },
+  fail: { Icon: CloseIcon, color: "#ff4d4f" },
+  timeout: { Icon: ClockIcon, color: "#fa8c16" },
 };
 
 export function TaskEventCard({ ev }: { ev: TaskEvent }) {
@@ -114,6 +121,9 @@ export function TaskEventCard({ ev }: { ev: TaskEvent }) {
     ?.replace(/^#+\s*/, "")
     .slice(0, narrow ? 34 : 60);
   const detailTitle = title || summary || (ev.taskId ? ev.taskId.slice(0, 10) : "");
+
+  const kindMeta = KIND_ICON[ev.kind];
+  const KindIcon = kindMeta.Icon;
 
   let label: string;
   if (ev.kind === "spawn") {
@@ -149,7 +159,9 @@ export function TaskEventCard({ ev }: { ev: TaskEvent }) {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <span style={{ fontSize: 12, flexShrink: 0 }}>{KIND_ICON[ev.kind]}</span>
+          <span aria-hidden style={{ flexShrink: 0, color: kindMeta.color }}>
+            <KindIcon size={12} />
+          </span>
           <span
             style={{
               overflow: "hidden",

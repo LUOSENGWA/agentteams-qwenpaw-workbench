@@ -32,6 +32,7 @@ import CommandPalette, {
   useCommandPaletteHotkey,
 } from "./components/CommandPalette";
 import ProjectFiles from "./components/ProjectFiles";
+import { PackageIcon } from "./components/icons";
 import NotificationCenter from "./components/NotificationCenter";
 import WorkerChats from "./components/WorkerChats";
 import ManagePage from "./manage/ManagePage";
@@ -1338,7 +1339,7 @@ export default function WorkbenchPage() {
         gap: 10,
       }}
     >
-      <div style={{ fontSize: 26, opacity: 0.45 }}>📦</div>
+      <PackageIcon size={26} style={{ color: t.textSecondary, opacity: 0.45 }} />
       <antd.Typography.Text style={{ fontSize: 12.5, color: t.textSecondary }}>
         {tr("选中左侧项目后，这里显示该项目的产物")}
       </antd.Typography.Text>

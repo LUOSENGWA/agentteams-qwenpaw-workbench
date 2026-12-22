@@ -21,13 +21,23 @@
  *
  * 16.31 图标：卡图标 = QwenPaw 同款 lucide（toolIcons.tsx 内联节点 +
  * 按运行时分层表 toolIconFor(runtime, name)）；未收录运行时/工具名
- * → 回退后端 tool.icon（emoji）→ 组兜底 emoji。
+ * → 回退后端 tool.icon（emoji）→ 组兜底 SVG 图标（9.536 TASK-C §4，
+ * 原 ▤/◉/◫/◈/⚙/⇅/⚒ 文本字形弃用）。
  */
 import type * as ReactNS from "react";
 
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
 import { toolToggleMessage } from "../util";
+import {
+  BotIcon,
+  LinkIcon,
+  PageIcon,
+  PictureIcon,
+  RefreshIcon,
+  SettingsIcon,
+  WrenchIcon,
+} from "./icons";
 import { toolIconFor, ToolTypeIcon } from "./toolIcons";
 import {
   type WorkerInfo,
@@ -67,15 +77,24 @@ const TOOL_GROUP_ZH: Record<ToolGroup, string> = {
   other: "其他",
 };
 
-/** 组兜底图标（后端未返回 tool.icon 时用）；other = 🔧。 */
-const TOOL_GROUP_ICON: Record<ToolGroup, string> = {
-  files: "▤",
-  web: "◉",
-  media: "◫",
-  agents: "◈",
-  runtime: "⚙",
-  migration: "⇅",
-  other: "⚒",
+/** 组兜底图标（后端未返回 tool.icon 时用）——components/icons.tsx
+ * 既有语义 SVG（files=文件页 / web=链接 / media=图片 / agents=机器人 /
+ * runtime=齿轮 / migration=刷新 / other=扳手）。签名口径取 icons.tsx
+ * 的 IconProps（工厂件带 displayName、手写件不带，故不用 typeof 某图标）。 */
+type GroupIconCmp = (p: {
+  size?: number;
+  style?: ReactNS.CSSProperties;
+  className?: string;
+}) => ReactNS.ReactElement;
+
+const TOOL_GROUP_ICON: Record<ToolGroup, GroupIconCmp> = {
+  files: PageIcon,
+  web: LinkIcon,
+  media: PictureIcon,
+  agents: BotIcon,
+  runtime: SettingsIcon,
+  migration: RefreshIcon,
+  other: WrenchIcon,
 };
 
 /** name → group 映射（照抄 toolPresentation.ts 的 TOOL_PRESENTATION；
@@ -137,6 +156,7 @@ function ToolCard({
 }) {
   const tr = useT();
   const t = useThemeColors();
+  const GroupIcon = TOOL_GROUP_ICON[group];
   const desc = tool.description?.trim();
   // 16.31 图标优先级：运行时图标表（lucide，QwenPaw 同款）→
   // 后端 tool.icon（emoji）→ 组兜底 emoji。
@@ -154,7 +174,7 @@ function ToolCard({
         background: t.cardBg,
       }}
     >
-      {/* 上：logo（运行时图标表 lucide 优先，回退后端 emoji → 组兜底）
+      {/* 上：logo（运行时图标表 lucide 优先，回退后端 emoji → 组兜底 SVG）
       + 工具名（monospace，窄屏可换行）+ 需配置徽章。 */}
       <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
         {iconName ? (
@@ -165,8 +185,12 @@ function ToolCard({
             <ToolTypeIcon iconName={iconName} size={16} />
           </span>
         ) : (
-          <span aria-hidden style={{ fontSize: 15, lineHeight: 1, flexShrink: 0 }}>
-            {tool.icon || TOOL_GROUP_ICON[group]}
+          <span aria-hidden style={{ display: "inline-flex", flexShrink: 0 }}>
+            {tool.icon ? (
+              <span style={{ fontSize: 15, lineHeight: 1 }}>{tool.icon}</span>
+            ) : (
+              <GroupIcon size={15} style={{ color: t.textSecondary }} />
+            )}
           </span>
         )}
         <span
