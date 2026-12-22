@@ -5,6 +5,7 @@
 import type { TeamRoom, WorkerTreeTeam } from "./api";
 import { usePoller } from "./usePoller";
 import {
+  TICK_MS,
   workerSessionState,
   type WorkerHeartbeatInfo,
   type WorkerSessionState,

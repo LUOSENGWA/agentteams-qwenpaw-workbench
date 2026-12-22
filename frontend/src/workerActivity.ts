@@ -16,7 +16,7 @@ export const INACTIVE_PHASES = new Set<string>(["Stopped", "Failed", "Sleeping",
 const DONE_WINDOW_MS = 10 * 60 * 1000;
 /** 老化 tick：15s 重派生一次（done→idle 边界翻转不依赖新消息；
  * beta.13.2 从 60s 收紧，对齐 dashboard useSessionTick 方向，纯派生零成本）。 */
-const TICK_MS = 15 * 1000;
+export const TICK_MS = 15 * 1000;
 
 /** 派生所需的最小房间形状（TeamRoom 满足；测试可传瘦对象）。 */
 interface SessionRoomLike {
@@ -29,7 +29,7 @@ interface SessionRoomLike {
 }
 
 /** Worker 心跳 agent 状态子集（WorkerInfo 同形状；测试可传瘦对象）。 */
-interface WorkerHeartbeatInfo {
+export interface WorkerHeartbeatInfo {
   agentStatus?: string;
   runningTaskCount?: number;
   lastRunAt?: string;
