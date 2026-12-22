@@ -3,11 +3,11 @@
 AgentTeams Workbench（`agentteams-qwenpaw-workbench`，中文名 **AT工作台**）是 AgentTeams（HiClaw）集群在 QwenPaw 里的**一站式团队协作工作台**：团队管理、工作流跟踪、项目产物、团队知识库与知识图谱、团队聊天、审批与通知、技能与 MCP 管理，全部在一个控制台页面（或独立桌面窗口）里完成——不改宿主一行代码。
 
 - 英文文档：[README-en.md](./README-en.md)
-- 版本：v0.5.2-beta9.536（支持 QwenPaw 2.0 – 2.x (<3.0.0)）
+- 版本：v0.5.2-beta9.537（支持 QwenPaw 2.0 – 2.x (<3.0.0)）
 
 ## 快速开始（3 步）
 
-1. **安装**：`qwenpaw plugin install agentteams-qwenpaw-workbench-v0.5.2-beta9.536.zip`（详见 [安装与升级](./01-install.md)）
+1. **安装**：`qwenpaw plugin install agentteams-qwenpaw-workbench-v0.5.2-beta9.537.zip`（详见 [安装与升级](./01-install.md)）
 2. **配置**：打开插件页 → 配置 tab → 默认 Matrix 登录模式（L2，无需 token）；需要全量管理权再填管理员 token（L1）（详见 [5 分钟上手](./02-quickstart.md)）
 3. **开工**：首页看全局概览、发起任务、处理审批；「项目」tab 内进团队群聊、跟踪当前项目工作流与产物
 

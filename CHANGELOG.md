@@ -1,3 +1,13 @@
+# 0.5.2-beta9.537（2026-12-22）：话题面板空白的根因修复——m.replace 生效内容与 progress_only 过程帧
+
+- **现象**：聊天「话题 / Thread」面板打开后只剩标题「话题 · N 条回复」和一行 turn header，正文与回复整片空白（QP002 实测 Manager 房间 3 replies / 2 replies 两个话题面板均如此）。
+- **根因（三处，都在前端共享管线）**：
+  1. `fetchRoomMessages` 的 `m.replace` 编辑聚合只把 `m.new_content` 用于 `body/msgtype/formatted`；`org.agentteams.progress_only`、`org.agentteams.run`（运行块）、`execution` 等 content 派生字段仍取**原事件** content。协议约定编辑生效内容 = `m.new_content`（qwenpaw channel `_edit_matrix_event`：最终编辑显式把 `progress_only` 清为 false、`msgtype` 改 `m.text`；native 进度协议 `progress.py`：`tool_call` 的 running→succeeded/failed 状态更新写进 `m.new_content.org.agentteams.run`）。结果占位根「处理中...」最终编辑成结论后仍带 `progressOnly: true`，工具调用也永远停在 running。
+  2. `splitTurn` 把 `progressOnly` 消息在读取 `runBlocks` 前整条跳过。进度协议里思考/工具/结束哨兵帧都带 `progress_only: true`，于是话题面板（正文与过程条都由 `splitTurn` 产出）没有任何可渲染内容 → 空白。
+  3. `refreshMessages` 合并用 `mergeForward(base, page.messages)`——同 event_id 一律保留缓存旧对象，新解析被丢弃；poll 增量又只收新 id。插件后端 SQLite chat 缓存跨会话持久，旧解析（`progressOnly:true`/旧 `runBlocks`）会一直压住新结果（`putCachedMessages` 只在有新事件时落库），既有消息的编辑永远刷不进来。
+- **修复**：① `m.replace` 聚合以 `m.new_content` 合并后的有效内容为准（`progressOnly`/`runBlocks`/`execution`/mentions/审批/workflow 等），线程与引用关系仍取原事件 `m.relates_to`；② `splitTurn` 对 `progressOnly` 帧仍解析结构化 `runBlocks`（thinking → 过程折叠条、tool_call → 工具调用），仅 `text` 块不产出正文答案；无块占位根（「处理中...」）仍进 answers（面板渲染紧凑「运行过程」状态行），其余进度状态帧不渲染正文；③ 新增 `mergeRefresh`：同 event_id 以本次服务器解析为准（仅当解析结果变化才换对象，未变保持身份、无变化返回原引用），`refreshMessages`/`pollMessages`/SSE 批量合并改用它；poll 增量同时纳入既有消息的更新，最新已读用页面最新一条。
+- **验证**：node tests 419/419；vitest 门 10 文件 127/127（新增 `chat-progress-edit` 8 例：最终编辑清 progress_only、tool_call 状态取 new_content、progressOnly 结构化块进过程条、占位根仍进 answers、非 progressOnly text 块照常、mergeRefresh 新解析胜出/身份稳定/无变化同引用/空 prev）；i18n DICT=4574 缺 0 重 0；tsc 0；vite build；QP002 热加载 .537 后 Manager 房两个话题面板均渲染最终正文 + 过程折叠条（思考 3 次 / 2 次），不再空白。
+
 # 0.5.2-beta9.536（2026-12-22）：TASK-C §4 图标替换——UI emoji/字形图标改语义 SVG
 
 - **任务事件卡**（TaskEventCard）：事件类型前导字形（🚀/✅/❌/⏱）换成 components/icons.tsx 既有语义 SVG（SendIcon 派遣 / CheckIcon 完成 / CloseIcon 失败 / ClockIcon 超时），并补上 emoji 原有的扫视区分语义色（完成绿 #52c41a / 失败红 #ff4d4f / 超时橙 #fa8c16，派遣中性文字色）。
