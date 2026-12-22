@@ -1,131 +1,17 @@
-// Worker session 运行指示——纯前端派生。
-// 派生升级为
-// 心跳优先（agentStatus/runningTaskCount = 任务级真相，无时间上限），
-// typing 降为实时回退，lastFinishAt/最近消息 10min 衰减。
-// // done 回退从「房间级 last_ts」改为「per-sender」——只认该 Worker 自己
-// 发的最后一条消息（teams/sync 的 last_sender）。此前用户自己发消息也
-// 会点绿房间里所有 Worker（房间 last_ts 刷新）→「灯一直绿」。
-// 心跳字段在场时（controller ≥#1247）done 只由 lastFinishAt 驱动，
-// per-sender 回退根本不触发；缺字段时（旧 controller/worker 未报心跳）
-// 回退=「该 Worker 刚发过言」（≤10min），不再被人类消息误触。
-//
-// 数据源（全部既有通道，零新增请求）：
-// WorkerInfo 心跳字段 —— GET /workers（fetchAdminData 已拉）agent 状态
-// TeamRoom.typing —— m.typing 事件（25s 续期，2min 硬上限——仅回退位）
-// TeamRoom.last_sender —— 房间最后一条消息的发送者 MXID（beta.13.2 新增）
-// TeamRoom.last_ts —— 该条消息的时间戳（sync timeline limit=1）
-// TeamRoom.members —— 房间成员 MXID 表
-//
-// 状态机（定稿 + 心跳升级 + 13.2 per-sender，色板：蓝=运行中（呼吸）/绿=运行完成/灰=无任务）：
-// running = agentStatus "running" / runningTaskCount>0（任务级，无上限）
-// 或该 Worker 的 MXID 在任一房间 typing[] 内（实时回退）
-// done = lastFinishAt 距今 ≤ 10min（任务级）
-// 或（无心跳字段时）该 Worker 自己最后一条消息距今 ≤ 10min
-// idle = 其余
-//
-// 团队房间语义自动收敛：per-sender 后，人类消息只更新人类自己的
-// last_sender → 不会点绿任何 Worker；Worker A 发言只点绿 A。
+// Worker session 运行指示（A17）——hook 层：把 rooms / worker 树 / 心跳 / chat 状态
+// 喂给 workerActivity.ts 的纯派生，并做 15s 老化 tick 与引用稳定化。
+// 派生契约（心跳优先、phase 覆盖、per-sender 回退）见 ./workerActivity.ts。
 
 import type { TeamRoom, WorkerTreeTeam } from "./api";
 import { usePoller } from "./usePoller";
+import {
+  workerSessionState,
+  type WorkerHeartbeatInfo,
+  type WorkerSessionState,
+} from "./workerActivity";
 
-export type WorkerSessionState = "running" | "done" | "idle";
-
-/** done 窗口：最后活动距今 ≤10min 视为「刚完成」。 */
-const DONE_WINDOW_MS = 10 * 60 * 1000;
-/** 老化 tick：15s 重派生一次（done→idle 边界翻转不依赖新消息；
- * beta.13.2 从 60s 收紧，对齐 dashboard useSessionTick 方向，纯派生零成本）。 */
-const TICK_MS = 15 * 1000;
-
-/** 派生所需的最小房间形状（TeamRoom 满足；测试可传瘦对象）。 */
-interface SessionRoomLike {
-  typing?: string[];
-  last_ts?: number;
-  /** 最后一条消息的发送者 MXID（teams/sync 线格式
- * snake_case，与 last_ts 同族；TeamRoom 同名字段）。 */
-  last_sender?: string;
-  members?: Record<string, unknown>;
-}
-
-/** Worker 心跳 agent 状态子集（WorkerInfo 同形状；测试可传瘦对象）。 */
-interface WorkerHeartbeatInfo {
-  agentStatus?: string;
-  runningTaskCount?: number;
-  lastRunAt?: string;
-  lastFinishAt?: string;
-}
-
-/**
- * Per-Worker 三态派生（v2 心跳优先，与 dashboard worker-session-state.ts
- * 逐句同源——单一事实源语义，两端独立维护但逻辑锁定一致）：
- * 1) 任务级真相（心跳，无时间上限）
- * 2) 实时 typing（回退）
- * 3) 最近完成（lastFinishAt 或最后活动，10min 衰减）
- */
-function deriveWorkerSessionState(opts: {
-  heartbeat?: WorkerHeartbeatInfo | null;
-  isTyping: boolean;
-  /** session 级正源（chats 任一 session status=running，
- * qwenpaw app 自维护）——优先级：心跳（若有）> chat.running > typing。
- * 任务执行中但 Worker 未发言时（无 typing/消息）也正确显示蓝。 */
-  chatRunning?: boolean;
-  /** 该 Worker 自己最后一条消息的 epoch ms（0/undefined = 无）。
- * 房间级活动（他人消息）不得传入——那是 roomWorkerState 的语义。 */
-  lastActivityTs?: number;
-  now?: number;
-}): WorkerSessionState {
-  const { heartbeat, isTyping, chatRunning, lastActivityTs, now = Date.now() } =
-    opts;
-  if (
-    heartbeat?.agentStatus === "running" ||
-    (heartbeat?.runningTaskCount ?? 0) > 0
-  ) {
-    return "running";
-  }
-  if (chatRunning) return "running";
-  if (isTyping) return "running";
-  const finishTs = heartbeat?.lastFinishAt
-    ? Date.parse(heartbeat.lastFinishAt)
-    : Number.NaN;
-  const recentTs =
-    Number.isFinite(finishTs) && finishTs > 0
-      ? finishTs
-      : (lastActivityTs ?? 0);
-  if (recentTs > 0 && now - recentTs <= DONE_WINDOW_MS) return "done";
-  return "idle";
-}
-
-/** Per-Worker 三态：按 Worker MXID 跨全部房间派生（心跳优先，v2；
- * 加 session 级 chatRunning 正源）。 */
-function workerSessionState(
-  mxid: string | undefined,
-  rooms: readonly SessionRoomLike[],
-  heartbeat?: WorkerHeartbeatInfo | null,
-  now: number = Date.now(),
-  chatRunning?: boolean,
-): WorkerSessionState {
-  if (!mxid) return "idle";
-  let isTyping = false;
-  let lastOwnTs = 0;
-  for (const r of rooms) {
-    if ((r.typing || []).includes(mxid)) isTyping = true;
-    // per-sender 门：只认该 Worker 自己发的最后一条消息。
-    // 旧逻辑（房间级 last_ts + 成员门）下，用户自己在房间里发消息就会点绿
-    // 房间所有 Worker——「灯一直绿」根因，已废。
-    if (r.last_sender === mxid && r.last_ts && r.last_ts > lastOwnTs) {
-      lastOwnTs = r.last_ts;
-    }
-  }
-  return deriveWorkerSessionState({
-    heartbeat,
-    isTyping,
-    chatRunning,
-    lastActivityTs: lastOwnTs,
-    now,
-  });
-}
-
-
+export type { WorkerSessionState } from "./workerActivity";
+export { INACTIVE_PHASES, workerMxidSetRunning } from "./workerActivity";
 
 /** 从团队树收集全部 Worker MXID（L2 / 未配 token 的 room-fallback 源同款）。 */
 function collectWorkerMxids(
@@ -187,6 +73,7 @@ export function useWorkerSessionStates(
         runningTaskCount?: number;
         lastRunAt?: string;
         lastFinishAt?: string;
+        phase?: string;
       }[]
     | null,
   /** worker_name → session 级聚合（useWorkerChatStatuses；
@@ -218,6 +105,7 @@ export function useWorkerSessionStates(
         runningTaskCount: w.runningTaskCount,
         lastRunAt: w.lastRunAt,
         lastFinishAt: w.lastFinishAt,
+        phase: w.phase,
       };
       if (w.name) hbByName.set(w.name, hb);
       if (w.matrixUserID) hbByMxid.set(w.matrixUserID, hb);
@@ -231,7 +119,7 @@ export function useWorkerSessionStates(
         // session 级正源（chats 任一 running）进 running
         // 判定，优先级 心跳 > chat.running > typing（见 derive）。
         const chatRunning = chatStatuses?.[w.worker_name]?.running;
-        const st = workerSessionState(w.mxid, rs, hb, now, chatRunning);
+        const st = workerSessionState(w.mxid, rs, hb, now, chatRunning, hb?.phase);
         byName[w.worker_name] = st;
         if (w.mxid) byMxid[w.mxid] = st;
         if (w.room_id) byRoom[w.room_id] = st;

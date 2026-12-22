@@ -7,7 +7,7 @@ import {
 } from "./icons";
 import WorkerSessionDot from "./WorkerSessionDot";
 import MemberStrip from "./MemberStrip";
-import { type WorkerSessionState } from "../workerSessionState";
+import { type WorkerSessionState, workerMxidSetRunning } from "../workerSessionState";
 import {PRIMARY } from "./RoomChatShared";
 import { useWbViewport } from "../WbViewportContext";
 import { resolveAttentionRoom } from "../api";
@@ -89,12 +89,11 @@ export function RoomChatHeader(props: { p: RoomChatProps; c: RoomChatCoreState }
         {/* 房间 ID 已收口到「房间详情」Drawer（标题栏不再展示）。 */}
         {/* Worker session 运行指示。
  1:1 Worker 房间 = sessionState 三态（蓝呼吸/绿/灰）；
- 团队房间无 sessionState → 仅当任一 Worker 正在输入时显蓝点。 */}
+ 团队房间无 sessionState → 任一 Worker 派生 running（心跳/session/typing 同源）显蓝点。 */}
         {(() => {
           const eff: WorkerSessionState | undefined =
             sessionState ??
-            (workerMxids &&
-            (room.typing || []).some((m) => workerMxids.has(m))
+            (workerMxidSetRunning(workerMxids, workerSessionByMxid, room.typing)
               ? "running"
               : undefined);
           return eff ? <WorkerSessionDot state={eff} /> : null;

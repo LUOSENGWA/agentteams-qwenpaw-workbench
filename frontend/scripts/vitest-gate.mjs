@@ -65,6 +65,7 @@ const DEFAULT_FILES = [
   "tests/chat-think-fold.vitest.test.ts",
   "tests/chat-thread-panel.vitest.test.ts",
   "tests/chat-progress-edit.vitest.test.ts",
+  "tests/worker-activity.vitest.test.ts",
   "tests/task-handoff-retry.vitest.test.ts",
   // process-bar-ux.vitest.test.ts 需要 jsdom（@vitest-environment jsdom +
   // react-dom/client createRoot）——容器无 jsdom/happy-dom，本地 shim
