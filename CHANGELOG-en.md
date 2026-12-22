@@ -1,3 +1,11 @@
+## 0.5.2-beta9.536 (2026-12-22): TASK-C §4 icon replacement — UI emoji/dingbat icons become semantic SVGs
+
+- **Task event cards** (TaskEventCard): the leading kind glyphs (rocket / check / cross / stopwatch) are replaced by the existing semantic SVGs from components/icons.tsx (SendIcon dispatch / CheckIcon complete / CloseIcon fail / ClockIcon timeout), with semantic colors preserving the at-a-glance distinction the emoji provided (complete green #52c41a / fail red #ff4d4f / timeout orange #fa8c16, dispatch in neutral text color).
+- **Worker built-in tool cards** (WorkerTools): the last-resort group fallback glyphs shown when the backend returns no tool.icon are replaced with the same library's semantic SVGs (files = page / web = link / media = picture / agents = bot / runtime = gear / migration = refresh / other = wrench); the primary lucide icons and the middle-tier backend-emoji fallback are unchanged.
+- **Artifacts empty state** (WorkbenchPage): the box glyph in the right-rail Artifacts tab's honest empty state (no project selected) becomes PackageIcon (theme secondary text color, opacity 0.45, visually the same size).
+- **Scope line**: only "UI icons" are replaced; emoji inside protocol parsing (tool/approval markers and severity color dots matched in message bodies), outgoing message content (acceptance/rework prompt texts), chat quick reactions, and warning strings are content/protocol semantics, not icons, and stay untouched.
+- **Verification**: node tests 419/419 (incl. legacy), i18n DICT=4574 with no missing/duplicate entries, tsc clean, vite build, backend pytest 1080/1080.
+
 ## 0.5.2-beta9.535 (2026-12-21): immediate topology clicks and task-drawer layout
 
 - **Immediate click**: single-click selection/expansion is applied immediately; removed the click/double-click waiting timer. When the browser recognizes a double-click, the second click/dblclick rolls back the first click's selection/expansion before opening the project page, task inspection or node drawer, so double-clicking no longer expands then collapses the graph.

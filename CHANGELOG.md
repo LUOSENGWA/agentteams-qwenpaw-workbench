@@ -1,3 +1,11 @@
+# 0.5.2-beta9.536（2026-12-22）：TASK-C §4 图标替换——UI emoji/字形图标改语义 SVG
+
+- **任务事件卡**（TaskEventCard）：事件类型前导字形（🚀/✅/❌/⏱）换成 components/icons.tsx 既有语义 SVG（SendIcon 派遣 / CheckIcon 完成 / CloseIcon 失败 / ClockIcon 超时），并补上 emoji 原有的扫视区分语义色（完成绿 #52c41a / 失败红 #ff4d4f / 超时橙 #fa8c16，派遣中性文字色）。
+- **Worker 内置工具卡**（WorkerTools）：工具图标的末级兜底字形（后端未返回 tool.icon 时显示）▤/◉/◫/◈/⚙/⇅/⚒ 改同库语义 SVG（files=文件页 / web=链接 / media=图片 / agents=机器人 / runtime=齿轮 / migration=刷新 / other=扳手）；lucide 主图标与中间级后端 emoji 回退不变。
+- **产物空态**（WorkbenchPage）：右栏「产物」tab 未选项目时的空态字形 📦 改 PackageIcon（主题次级文字色、opacity 0.45，尺寸与原一致）。
+- **口径**：只换「UI 图标」。协议解析里的 emoji（消息体识别的 🔧/🛡️/✅/❌ 标记与 Severity 色点）、发出的消息内容（验收/返工提示文案）、聊天快捷反应（QUICK_REACTIONS）、⚠ 警示文案属内容/协议语义，非图标目标，一律不动。
+- **验证**：node tests 419/419（含 legacy）、i18n DICT=4574 缺 0 重 0、tsc 0、vite build、后端 pytest 1080/1080。
+
 ## 0.5.2-beta9.535（2026-12-21）：拓扑点击即时反馈与任务抽屉布局增强
 
 - **即时点击**：单击立即选中/展开，不再使用点击/双击判定等待。浏览器判定为双击时，第二击或 dblclick 回滚第一击的选中/展开，再打开项目页、任务巡检或节点抽屉，避免双击把拓扑展开又收起。
