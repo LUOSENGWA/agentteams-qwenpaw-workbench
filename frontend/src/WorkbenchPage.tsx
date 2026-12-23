@@ -1153,8 +1153,8 @@ export default function WorkbenchPage() {
   // beta9.28：未选中项目时 col2 = 团队级房间（TeamRoomsPanel）——按团队
   // 归属过滤 + 群/DM 分类，不再把 agentteams-matrix 全量房间直接摊开
   //（用户：不选择项目就看到所有房间 = 归属关系错）。
-  // 项目存在时，未选项目不再渲染团队级房间/全局邀请：项目页必须先选项目。
-  // 只有在完全没有项目的工作区才保留团队级房间作为入口。
+  // beta9.542 起：无论是否已有项目，未选项目时都保留团队级房间作为入口
+  //（团队级群/DM 无项目归属，若只靠「选中项目」的 col2 就无处可见）。
   // 邀请归属（用户硬规则：未归属邀请不得出现）：可见 = 已归属项目房间
   // 或初始团队群（team.room_id）；其余隐藏并只上报计数。索引与
   // TeamRoomsPanel / 房间列表同一套写入端权威源，不做名称推断。
@@ -1189,7 +1189,11 @@ export default function WorkbenchPage() {
     const tidx = buildTeamRoomIndex(workerTree);
     return splitInvites(invites, pidx, tidx);
   }, [invites, workflowEvents, workerTree, roomsByProject]);
-  const teamRoomsEl = workflowEvents.length === 0 ? (
+  // beta9.542：未选项目时始终给出「团队级房间」面板（按团队分组 + 群/DM 分类），
+  // 不再因「已有项目」退回占位文案——否则新拉的团队级群/DM 无项目归属就无处可见
+  // （用户：顶层改为项目后，新拉的群和 DM 找不到了）。面板本身只渲染能归属到
+  // 团队的房间（来源未知仍过滤），不回到「全量房间摊开」。
+  const teamRoomsEl = (
     <TeamRoomsPanel
       rooms={rooms}
       projects={workflowEvents}
@@ -1201,10 +1205,6 @@ export default function WorkbenchPage() {
       onInviteSettled={handleInviteSettled}
       onRefresh={handleRoomsRefresh}
     />
-  ) : (
-    <div style={{ padding: 24, fontSize: 13, color: t.textSecondary }}>
-      {tr("未选择项目——先选择左侧项目查看该项目房间（项目群 / 任务房 / 源房 / DM）")}
-    </div>
   );
   // P0-5 / beta1.5：项目页窗口壳——左=两列（col1 项目列表 / col2 选中项目的
   // 群列表；未选中项目时 col2 = 团队级房间——beta9.28 起不复用全量会话
