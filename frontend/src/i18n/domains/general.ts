@@ -9,6 +9,13 @@ export const generalDict: Record<string, { en: string }> = {
   "群聊": { en: "Group" },
   "项目 / 聊天": { en: "Projects / Chat" },
   "搜索会话": { en: "Search conversations" },
+  "选择左侧团队或 Worker 查看房间": {
+    en: "Pick a team or Worker on the left to see its rooms",
+  },
+  "该团队暂无房间": { en: "No rooms for this team yet" },
+  "该 Worker 暂无房间": { en: "No rooms for this Worker yet" },
+  "暂无 Worker": { en: "No Worker yet" },
+  "我": { en: "Me" },
   "没有匹配的会话": { en: "No matching conversations" },
   "暂无会话——团队群 / DM 出现后显示": {
     en: "No conversations yet — team groups / DMs will appear here",

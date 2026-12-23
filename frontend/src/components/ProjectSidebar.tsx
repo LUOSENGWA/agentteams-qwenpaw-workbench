@@ -41,7 +41,8 @@ import { mergeRegistryProjects } from "../lib/projectRegistry.ts";
 import { TASK_STATUS_LABEL } from "../kanban/types";
 import { useThemeColors } from "../theme";
 import { MessageIcon, RobotIcon, SearchIcon } from "./icons";
-import { ChatConversationList } from "./ChatConversationList";
+import { ChatTeamNav, type ChatScope } from "./ChatTeamNav";
+import { ChatScopeRooms } from "./ChatScopeRooms";
 import { ProjectRoomsColumn } from "./ProjectRoomsColumn";
 import { ProjectOrgSyncNotice } from "./ProjectOrgSyncNotice";
 import {
@@ -488,6 +489,8 @@ export function ProjectSidebar({
   // beta9.544：col1 顶部连排 tab——「项目」/「聊天」（聊天 = dashboard 风格
   // 会话列表；原「团队 / DM」作用域列表从项目列表上方移入聊天 tab）。
   const [railTab, setRailTab] = React.useState<"projects" | "chat">("projects");
+  // 聊天 tab 的层级作用域：团队（col2 = 该团队相关群）或 Worker（col2 = 其房间）。
+  const [chatScope, setChatScope] = React.useState<ChatScope | null>(null);
   // 项目来源索引（固定来源分组 = project meta source 分类；快照已有字段，
   // 零新增请求）。分组桶 id 一把尺 = projectGroupBucketId（手动/固定/未分组同源）。
   const sourceByProject = React.useMemo(() => {
@@ -1389,23 +1392,47 @@ export function ProjectSidebar({
         </>
         </>
       ) : (
-        <ChatConversationList
+        <ChatTeamNav
           rooms={rooms}
           projects={projects}
           teams={teams || []}
-          onOpenRoom={onOpenRoom}
+          scope={chatScope}
+          onSelect={setChatScope}
         />
       )}
     </div>
   );
 
-  if (narrow) return col1;
+  if (narrow) {
+    // 窄屏单窗：聊天 tab 选中团队/Worker 后直接显示房间列表（返回键回团队列表）。
+    if (railTab === "chat" && chatScope) {
+      return (
+        <ChatScopeRooms
+          scope={chatScope}
+          teams={teams || []}
+          rooms={rooms}
+          projects={projects}
+          onOpenRoom={onOpenRoom}
+          onBack={() => setChatScope(null)}
+        />
+      );
+    }
+    return col1;
+  }
 
   return (
     <div style={{ display: "flex", height: "100%", minHeight: 0, overflow: "hidden" }}>
       {col1}
       <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
-        {selectedEv ? (
+        {railTab === "chat" ? (
+          <ChatScopeRooms
+            scope={chatScope}
+            teams={teams || []}
+            rooms={rooms}
+            projects={projects}
+            onOpenRoom={onOpenRoom}
+          />
+        ) : selectedEv ? (
           <ProjectRoomsColumn
             project={selectedEv}
             rooms={rooms}
