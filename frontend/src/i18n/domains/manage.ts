@@ -134,6 +134,7 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "团队设置": { en: "Team Settings" },
   "更换团队头像": { en: "Change team avatar" },
   "更换 Worker 头像": { en: "Change worker avatar" },
+  "更换 Manager 头像": { en: "Change manager avatar" },
   "恢复默认": { en: "Reset to default" },
   "已恢复默认头像": { en: "Avatar reset to default" },
   "头像删除失败": { en: "Failed to delete avatar" },

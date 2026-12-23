@@ -5,6 +5,7 @@ import type * as ReactNS from "react";
 
 import { putWorkerAvatar, type WorkerAvatarSaveResult } from "../api";
 import { deleteWorkerAvatar, fetchWorkerAvatarBlob } from "../api/domains/workerAvatar";
+import { deleteManagerAvatar, fetchManagerAvatarBlob, putManagerAvatar, type ManagerAvatarSaveResult } from "../api/domains/managerAvatar";
 import { deleteTeamAvatar, fetchTeamAvatarBlob, putTeamAvatar, type TeamAvatarSaveResult } from "../api/domains/teamAvatar";
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
@@ -24,6 +25,7 @@ const AVATAR_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 export default function WorkerAvatarEditor({
   workerName = "",
   teamName,
+  managerName,
   displayName,
   onClose,
   onSaved,
@@ -31,13 +33,16 @@ export default function WorkerAvatarEditor({
   workerName?: string;
   /** When set, the editor targets the Team avatar instead of a Worker avatar. */
   teamName?: string;
+  /** When set, the editor targets the Manager avatar instead. */
+  managerName?: string;
   displayName?: string;
   onClose: () => void;
-  onSaved?: (result?: WorkerAvatarSaveResult | TeamAvatarSaveResult) => void;
+  onSaved?: (result?: WorkerAvatarSaveResult | TeamAvatarSaveResult | ManagerAvatarSaveResult) => void;
 }) {
   const t = useThemeColors();
   const isTeam = !!teamName;
-  const targetName = teamName || workerName;
+  const isManager = !!managerName;
+  const targetName = teamName || managerName || workerName;
   const tr = useT();
   const [series, setSeries] = React.useState<string>(
     AGENT_AVATAR_SERIES[0]?.id || "animal",
@@ -58,7 +63,11 @@ export default function WorkerAvatarEditor({
   React.useEffect(() => {
     let alive = true;
     let url = "";
-    (isTeam ? fetchTeamAvatarBlob(targetName) : fetchWorkerAvatarBlob(targetName))
+    (isTeam
+        ? fetchTeamAvatarBlob(targetName)
+        : isManager
+          ? fetchManagerAvatarBlob(targetName)
+          : fetchWorkerAvatarBlob(targetName))
       .then((blob) => {
         if (!alive || !blob) return;
         url = URL.createObjectURL(blob);
@@ -116,6 +125,8 @@ export default function WorkerAvatarEditor({
     try {
       if (isTeam) {
         await deleteTeamAvatar(targetName);
+      } else if (isManager) {
+        await deleteManagerAvatar(targetName);
       } else {
         await deleteWorkerAvatar(targetName);
       }
@@ -145,7 +156,9 @@ export default function WorkerAvatarEditor({
       if (!image) throw new Error(tr("请选择头像图片"));
       const result = isTeam
         ? await putTeamAvatar(targetName, image)
-        : await putWorkerAvatar(targetName, image);
+        : isManager
+          ? await putManagerAvatar(targetName, image)
+          : await putWorkerAvatar(targetName, image);
       onSaved?.(result);
       // Team avatars are not mirrored to Matrix yet; only a Worker avatar
       // reports a Matrix profile sync result.

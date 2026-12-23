@@ -40,8 +40,10 @@ import {
 import { mergeRegistryProjects } from "../lib/projectRegistry.ts";
 import { TASK_STATUS_LABEL } from "../kanban/types";
 import { useThemeColors } from "../theme";
-import { MessageIcon, RobotIcon, SearchIcon } from "./icons";
+import { MessageIcon, RobotIcon, SearchIcon, PictureIcon } from "./icons";
 import { ChatTeamNav, type ChatScope } from "./ChatTeamNav";
+import WorkerAvatarEditor from "../manage/WorkerAvatarEditor";
+import { notifyManagerAvatarChanged, useSharedManagerAvatar } from "../useWorkerAvatar";
 import { ChatScopeRooms } from "./ChatScopeRooms";
 import { ProjectRoomsColumn } from "./ProjectRoomsColumn";
 import { ProjectOrgSyncNotice } from "./ProjectOrgSyncNotice";
@@ -359,6 +361,42 @@ export interface ProjectSidebarProps {
   teams?: WorkerTreeTeam[];
   /** L1 admin 或 L2 human：Chat 团队分组头显示「更换团队头像」入口（写权限仍由 Controller 按团队归属校验）。 */
   canEditTeamAvatars?: boolean;
+  /** L1 admin：助手（Manager）行显示「更换 Manager 头像」入口（写权限由 Controller 校验为仅 admin）。 */
+  canEditManagerAvatars?: boolean;
+}
+
+function ManagerAvatar({ name }: { name: string }) {
+  const t = useThemeColors();
+  const shared = useSharedManagerAvatar(name);
+  return (
+    <span
+      aria-hidden="true"
+      style={{
+        width: 26,
+        height: 26,
+        borderRadius: 13,
+        background: t.accentBg,
+        color: t.text,
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        fontSize: 11,
+        fontWeight: 600,
+        flexShrink: 0,
+        overflow: "hidden",
+      }}
+    >
+      {shared ? (
+        <img
+          src={shared}
+          alt=""
+          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+        />
+      ) : (
+        <RobotIcon size={14} style={{ color: t.textSecondary, flexShrink: 0 }} />
+      )}
+    </span>
+  );
 }
 
 export function ProjectSidebar({
@@ -383,9 +421,11 @@ export function ProjectSidebar({
   teams,
   onRailTabChange,
   canEditTeamAvatars,
+  canEditManagerAvatars,
 }: ProjectSidebarProps) {
   const t = useThemeColors();
   const tr = useT();
+  const [avatarManager, setAvatarManager] = React.useState<string | null>(null);
   // The registry is authoritative for "which projects exist"; the workflow
   // snapshot only covers projects that already have DAG data. Merge the
   // registry so a newly created (still empty) project appears in the sidebar.
@@ -988,29 +1028,59 @@ export function ProjectSidebar({
               {managers.map((mgr) => (
                 <div
                   key={"assistant:" + mgr.name}
-                  data-testid={"project-assistant-" + mgr.name}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => {
-                    void onDm?.(mgr.matrixUserID || mgr.name, mgr.roomID, mgr.name);
-                  }}
-                  onKeyDown={activateOnKey}
-                  title={mgr.name + " · " + tr("与助手私聊")}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 6,
-                    padding: "6px 8px",
-                    borderRadius: 6,
-                    cursor: "pointer",
-                    fontSize: 12,
-                    color: t.text,
-                  }}
+                  style={{ display: "flex", alignItems: "center", gap: 2 }}
                 >
-                  <RobotIcon size={14} style={{ color: t.textSecondary, flexShrink: 0 }} />
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {managers.length > 1 ? `${tr("AT 助手")} · ${mgr.name}` : tr("AT 助手")}
-                  </span>
+                  <div
+                    data-testid={"project-assistant-" + mgr.name}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      void onDm?.(mgr.matrixUserID || mgr.name, mgr.roomID, mgr.name);
+                    }}
+                    onKeyDown={activateOnKey}
+                    title={mgr.name + " · " + tr("与助手私聊")}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6,
+                      flex: 1,
+                      minWidth: 0,
+                      padding: "6px 8px",
+                      borderRadius: 6,
+                      cursor: "pointer",
+                      fontSize: 12,
+                      color: t.text,
+                    }}
+                  >
+                    <ManagerAvatar name={mgr.name} />
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {managers.length > 1 ? `${tr("AT 助手")} · ${mgr.name}` : tr("AT 助手")}
+                    </span>
+                  </div>
+                  {canEditManagerAvatars ? (
+                    <button
+                      type="button"
+                      title={tr("更换 Manager 头像")}
+                      aria-label={tr("更换 Manager 头像")}
+                      data-testid={"project-assistant-avatar-edit-" + mgr.name}
+                      onClick={() => setAvatarManager(mgr.name)}
+                      style={{
+                        width: 24,
+                        height: 24,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        border: "none",
+                        background: "transparent",
+                        color: t.textSecondary,
+                        borderRadius: 6,
+                        cursor: "pointer",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <PictureIcon size={12} />
+                    </button>
+                  ) : null}
                 </div>
               ))}
             </div>
@@ -1410,6 +1480,15 @@ export function ProjectSidebar({
           canEditAvatars={canEditTeamAvatars}
         />
       )}
+      {avatarManager ? (
+        <WorkerAvatarEditor
+          key={avatarManager}
+          managerName={avatarManager}
+          displayName={avatarManager}
+          onClose={() => setAvatarManager(null)}
+          onSaved={() => notifyManagerAvatarChanged(avatarManager)}
+        />
+      ) : null}
     </div>
   );
 

@@ -5,10 +5,11 @@
 // room refresh completed.
 import type * as ReactNS from "react";
 
+import { fetchManagerAvatarBlob } from "./api/domains/managerAvatar";
 import { fetchTeamAvatarBlob } from "./api/domains/teamAvatar";
 import { fetchWorkerAvatarBlob } from "./api/domains/workerAvatar";
 
-export type SharedAvatarKind = "worker" | "team";
+export type SharedAvatarKind = "worker" | "team" | "manager";
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
@@ -44,7 +45,9 @@ async function fetchShared(
     const blob =
       kind === "team"
         ? await fetchTeamAvatarBlob(name)
-        : await fetchWorkerAvatarBlob(name);
+        : kind === "manager"
+          ? await fetchManagerAvatarBlob(name)
+          : await fetchWorkerAvatarBlob(name);
     if (!blob) {
       if (generationOf(key) === at) remember(key, null);
       return null;
@@ -88,6 +91,10 @@ export function notifyWorkerAvatarChanged(name: string): void {
 
 export function notifyTeamAvatarChanged(name: string): void {
   notifyAvatarChanged("team", name);
+}
+
+export function notifyManagerAvatarChanged(name: string): void {
+  notifyAvatarChanged("manager", name);
 }
 
 /** Shared avatar object URL; undefined while loading or unset. */
@@ -149,4 +156,8 @@ export function useSharedWorkerAvatar(name?: string): string | undefined {
 
 export function useSharedTeamAvatar(name?: string): string | undefined {
   return useSharedAvatar("team", name);
+}
+
+export function useSharedManagerAvatar(name?: string): string | undefined {
+  return useSharedAvatar("manager", name);
 }
