@@ -1,3 +1,9 @@
+## 0.5.2-beta9.553 (2026-12-23): avatar editor "Reset to default" (delete the shared avatar)
+
+- **Context**: a set avatar could only be overwritten, never revoked (the documented delete/reset gap); test-set avatars on `dsh-lab` and `deepworker` could not be cleanly reverted.
+- **Changes**: the Controller now exposes `DELETE /api/v1/workers/{name}/avatar` and `DELETE /api/v1/teams/{name}/avatar` (idempotent; same write policy as PUT — L1 admin or L2 team owner, out-of-scope hidden as 404; the Matrix profile avatar is not cleared). `WorkerAvatarEditor` gains a "Reset to default" button; deleting refreshes the shared avatar cache and falls back to the Leader-avatar/letter fallback. New `deleteWorkerAvatar` / `deleteTeamAvatar` helpers.
+- **Verification**: `npx tsc --noEmit` clean; Controller handler tests 12/12 (2 new DELETE cases); browser check on QP002/QP003: resetting `dsh-lab` (Team) and `deepworker` (Worker) returns GET 404 and the rail falls back.
+
 ## 0.5.2-beta9.552 (2026-12-23): change a Worker avatar straight from the Chat worker card
 
 - **Context**: 9.551 added a Team avatar edit entry to the Chat team header; Worker avatar editing previously lived only under Manage → Worker detail.

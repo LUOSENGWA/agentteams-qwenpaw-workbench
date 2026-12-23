@@ -1,3 +1,9 @@
+# 0.5.2-beta9.553（2026-12-23）：头像编辑器「恢复默认」（删除共享头像）
+
+- **背景**：头像一旦设置只能覆盖，不能撤销（设计中的「删除/重置」缺口）；此前测试中设置的 `dsh-lab` 团队头像与 `deepworker` Worker 头像无法干净复原。
+- **改动**：Controller 新增 `DELETE /api/v1/workers/{name}/avatar` 与 `DELETE /api/v1/teams/{name}/avatar`（幂等；写权限与 PUT 一致：L1 admin / L2 团队所有者，越权 404 隐藏；Matrix profile 头像不清）；头像编辑器页脚新增「恢复默认」按钮（`WorkerAvatarEditor`），删除后 `notify*AvatarChanged` 刷新共享缓存，回到 Leader 回退/字母回退。前端新增 `deleteWorkerAvatar` / `deleteTeamAvatar`。
+- **验证**：`npx tsc --noEmit` 0 错；Controller handler 测试 12/12（新增 DELETE 2 例）；QP002/QP003 浏览器验证：`dsh-lab`（团队）与 `deepworker`（Worker）「恢复默认」后 GET 404、左栏回退。
+
 # 0.5.2-beta9.552（2026-12-23）：Chat Worker 卡片可直接更换 Worker 头像
 
 - **背景**：9.551 给团队分组头加了头像编辑入口；Worker 头像的编辑入口此前只在「管理 → Worker 详情」。

@@ -4,7 +4,8 @@
 import type * as ReactNS from "react";
 
 import { putWorkerAvatar, type WorkerAvatarSaveResult } from "../api";
-import { putTeamAvatar, type TeamAvatarSaveResult } from "../api/domains/teamAvatar";
+import { deleteWorkerAvatar } from "../api/domains/workerAvatar";
+import { deleteTeamAvatar, putTeamAvatar, type TeamAvatarSaveResult } from "../api/domains/teamAvatar";
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
 import {
@@ -32,7 +33,7 @@ export default function WorkerAvatarEditor({
   teamName?: string;
   displayName?: string;
   onClose: () => void;
-  onSaved?: (result: WorkerAvatarSaveResult | TeamAvatarSaveResult) => void;
+  onSaved?: (result?: WorkerAvatarSaveResult | TeamAvatarSaveResult) => void;
 }) {
   const t = useThemeColors();
   const isTeam = !!teamName;
@@ -44,6 +45,7 @@ export default function WorkerAvatarEditor({
   const [preset, setPreset] = React.useState<string | null>(null);
   const [file, setFile] = React.useState<File | null>(null);
   const [saving, setSaving] = React.useState(false);
+  const [removing, setRemoving] = React.useState(false);
   const [error, setError] = React.useState("");
   const inputRef = React.useRef<HTMLInputElement | null>(null);
   const choices = agentAvatarPresetsForSeries(series);
@@ -84,6 +86,26 @@ export default function WorkerAvatarEditor({
     setFile(next);
     setPreset(null);
     clearMessages();
+  };
+
+  const remove = async () => {
+    if (saving || removing) return;
+    setRemoving(true);
+    clearMessages();
+    try {
+      if (isTeam) {
+        await deleteTeamAvatar(targetName);
+      } else {
+        await deleteWorkerAvatar(targetName);
+      }
+      antd.message.success(tr("已恢复默认头像"));
+      onSaved?.();
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : tr("头像删除失败"));
+    } finally {
+      setRemoving(false);
+    }
   };
 
   const save = async () => {
@@ -135,6 +157,15 @@ export default function WorkerAvatarEditor({
       }}
       width={620}
       footer={[
+        <antd.Button
+          key="remove"
+          danger
+          loading={removing}
+          disabled={saving}
+          onClick={() => void remove()}
+        >
+          {tr("恢复默认")}
+        </antd.Button>,
         <antd.Button
           key="cancel"
           disabled={saving}

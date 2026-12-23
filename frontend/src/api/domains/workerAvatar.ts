@@ -38,3 +38,10 @@ export async function putWorkerAvatar(
     body: image,
   })) as WorkerAvatarSaveResult;
 }
+
+/** 删除共享 Worker 头像（DELETE，幂等：未设置也返回成功）。 */
+export async function deleteWorkerAvatar(name: string): Promise<void> {
+  await requestJson(workerAvatarPath(name), {
+    method: "DELETE",
+  });
+}
