@@ -1,3 +1,9 @@
+## 0.5.2-beta9.544 (2026-12-23): left-rail "Projects | Chat" segmented tabs — the Chat tab is a dashboard-style conversation list
+
+- **Need** (user): do not put the "Teams / DM" grouping above the project list; add a segmented tab switch next to Projects and show a traditional dashboard-style conversation list under "Chat".
+- **Implementation**: (1) the top of `ProjectSidebar` col1 now has a joined **Projects | Chat** tab switch (`data-testid="col1-tabs"` / `"col1-tab-projects"` / `"col1-tab-chat"`) instead of the Teams / DM grouping; the Projects tab keeps the project list, sorting, filters, groups and drag-sort; (2) new `ChatConversationList` (col1 Chat tab): dashboard-style conversation list grouped by team — initial avatar, conversation name, kind (group/DM), last message preview, time/unread badge; clicking a row opens that room (`onOpenRoom`); includes a conversation search box; data reuses `rooms` + authoritative `roomAttribution` (unattributed rooms stay hidden); (3) the `roomScope` mechanism is removed (`ProjectSidebar` / `TeamRoomsPanel` / `WorkbenchPage` scope props and the "range" chip) so col2 shows all attributable team-level rooms again.
+- **Verification**: `npm run build` (vite) passes; live UI check after deploying to QP002/003 (see below).
+
 ## 0.5.2-beta9.543 (2026-12-23): left-rail "Teams / DM" grouping — filter the team-level rooms column by team / worker
 
 - **Need**: with Projects as the top-level tab, team-level groups/DMs could only be shown as one flat list in the second column (restored in beta9.542); the user proposed adding Team / DM grouping in the left rail so the second column shows the rooms of the selected team and its workers.

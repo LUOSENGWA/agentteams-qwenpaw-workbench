@@ -1,3 +1,9 @@
+# 0.5.2-beta9.544（2026-12-23）：左栏「项目 | 聊天」连排 tab——「聊天」tab 为 dashboard 风格会话列表
+
+- **需求**（用户）：不应把「团队 / DM」分组列表塞在项目列表上方；应在「项目」旁加连排切换 tab，切到「聊天」后显示传统 dashboard 式会话列表。
+- **实现**：① `ProjectSidebar` col1 顶部「团队 / DM」分组改为**「项目 | 聊天」连排 tab**（`data-testid="col1-tabs"` / `"col1-tab-projects"` / `"col1-tab-chat"`）；「项目」tab 保留原项目列表、排序、筛选、分组、拖拽；② 新增 `ChatConversationList`（col1「聊天」tab）：dashboard 风格会话列表——按团队分组，行 = 首字头像 + 会话名 + 类型（群/DM）+ 最近消息摘要 + 时间/未读徽标，点行直接打开该房间（`onOpenRoom`）；支持「搜索会话」；数据沿用 `rooms` + `roomAttribution` 权威归属（来源未知不展示）；③ 移除 `roomScope` 作用域机制（`ProjectSidebar` / `TeamRoomsPanel` / `WorkbenchPage` 的 scope props 与「范围」chip），col2 团队级房间恢复展示全部可归属的团队级房间。
+- **验证**：`npm run build`（vite）通过；QP002/003 部署后 live UI 实测（见下）。
+
 # 0.5.2-beta9.543（2026-12-23）：左栏「团队 / DM」分组——按团队 / Worker 过滤第二栏团队级房间
 
 - **需求**：顶层改为「项目」后，团队级群/DM 只能整列摊在第二栏（beta9.542 恢复）；用户提议左栏加「团队」「DM」分组，第二栏展示对应团队与 Worker 的群。
