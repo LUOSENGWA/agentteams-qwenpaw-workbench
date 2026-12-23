@@ -2,7 +2,7 @@
 
 - **根因**：9.538 把纯派生拆进 `frontend/src/workerActivity.ts` 时，`TICK_MS`（15s 老化 tick）既未 export 也未在 `workerSessionState.ts` import；hook 里 `usePoller({ intervalMs: TICK_MS })` 运行时报 `ReferenceError: TICK_MS is not defined`（整页渲染错误）。`WorkerHeartbeatInfo` 同样未 export（真 tsc 报 TS2459）。
 - **修复**：`workerActivity.ts` 导出 `TICK_MS` 与 `WorkerHeartbeatInfo`；`workerSessionState.ts` 从 `./workerActivity` 导入 `TICK_MS`。
-- **验证**：真 tsc（`node node_modules/typescript/bin/tsc --noEmit`，TypeScript 5.9.3）**0 错**（此前 `.bin/tsc` 是坏软链，'tsc 0' 并非真跑——9.538 因此漏过）；`node scripts/vitest-gate.mjs` 全通；真 vitest 859 passed / 9 failed（4 文件，与 .537 干净基线同集合）；vite build；QP002/QP003 热加载 9.539 后浏览器无 `TICK_MS` 报错。
+- **验证**：真 tsc（`node node_modules/typescript/bin/tsc --noEmit`，TypeScript 5.9.3）**0 错**（此前 `.bin/tsc` 是坏软链，'tsc 0' 并非真跑——9.538 因此漏过）；`node scripts/vitest-gate.mjs` 全通；真 vitest 859 passed/9 failed（4 文件，与 .537 干净基线同集合）；vite build；L1/L2 instances 热加载 9.539 后浏览器无 `TICK_MS` 报错。
 
 # 0.5.2-beta9.538（2026-12-22）：A17 呼吸灯——worker 容器 phase 覆盖 + 团队房心跳 running 与 per-worker 同源
 
@@ -13,13 +13,13 @@
 
 # 0.5.2-beta9.537（2026-12-22）：话题面板空白的根因修复——m.replace 生效内容与 progress_only 过程帧
 
-- **现象**：聊天「话题 / Thread」面板打开后只剩标题「话题 · N 条回复」和一行 turn header，正文与回复整片空白（QP002 实测 Manager 房间 3 replies / 2 replies 两个话题面板均如此）。
+- **现象**：聊天「话题/Thread」面板打开后只剩标题「话题 · N 条回复」和一行 turn header，正文与回复整片空白（L1 instance 实测 Manager 房间 3 replies/2 replies 两个话题面板均如此）。
 - **根因（三处，都在前端共享管线）**：
   1. `fetchRoomMessages` 的 `m.replace` 编辑聚合只把 `m.new_content` 用于 `body/msgtype/formatted`；`org.agentteams.progress_only`、`org.agentteams.run`（运行块）、`execution` 等 content 派生字段仍取**原事件** content。协议约定编辑生效内容 = `m.new_content`（qwenpaw channel `_edit_matrix_event`：最终编辑显式把 `progress_only` 清为 false、`msgtype` 改 `m.text`；native 进度协议 `progress.py`：`tool_call` 的 running→succeeded/failed 状态更新写进 `m.new_content.org.agentteams.run`）。结果占位根「处理中...」最终编辑成结论后仍带 `progressOnly: true`，工具调用也永远停在 running。
   2. `splitTurn` 把 `progressOnly` 消息在读取 `runBlocks` 前整条跳过。进度协议里思考/工具/结束哨兵帧都带 `progress_only: true`，于是话题面板（正文与过程条都由 `splitTurn` 产出）没有任何可渲染内容 → 空白。
   3. `refreshMessages` 合并用 `mergeForward(base, page.messages)`——同 event_id 一律保留缓存旧对象，新解析被丢弃；poll 增量又只收新 id。插件后端 SQLite chat 缓存跨会话持久，旧解析（`progressOnly:true`/旧 `runBlocks`）会一直压住新结果（`putCachedMessages` 只在有新事件时落库），既有消息的编辑永远刷不进来。
 - **修复**：① `m.replace` 聚合以 `m.new_content` 合并后的有效内容为准（`progressOnly`/`runBlocks`/`execution`/mentions/审批/workflow 等），线程与引用关系仍取原事件 `m.relates_to`；② `splitTurn` 对 `progressOnly` 帧仍解析结构化 `runBlocks`（thinking → 过程折叠条、tool_call → 工具调用），仅 `text` 块不产出正文答案；无块占位根（「处理中...」）仍进 answers（面板渲染紧凑「运行过程」状态行），其余进度状态帧不渲染正文；③ 新增 `mergeRefresh`：同 event_id 以本次服务器解析为准（仅当解析结果变化才换对象，未变保持身份、无变化返回原引用），`refreshMessages`/`pollMessages`/SSE 批量合并改用它；poll 增量同时纳入既有消息的更新，最新已读用页面最新一条。
-- **验证**：node tests 419/419；vitest 门 10 文件 127/127（新增 `chat-progress-edit` 8 例：最终编辑清 progress_only、tool_call 状态取 new_content、progressOnly 结构化块进过程条、占位根仍进 answers、非 progressOnly text 块照常、mergeRefresh 新解析胜出/身份稳定/无变化同引用/空 prev）；i18n DICT=4574 缺 0 重 0；tsc 0；vite build；QP002 热加载 .537 后 Manager 房两个话题面板均渲染最终正文 + 过程折叠条（思考 3 次 / 2 次），不再空白。
+- **验证**：node tests 419/419；vitest 门 10 文件 127/127（新增 `chat-progress-edit` 8 例：最终编辑清 progress_only、tool_call 状态取 new_content、progressOnly 结构化块进过程条、占位根仍进 answers、非 progressOnly text 块照常、mergeRefresh 新解析胜出/身份稳定/无变化同引用/空 prev）；i18n DICT=4574 缺 0 重 0；tsc 0；vite build；L1 instance 热加载 .537 后 Manager 房两个话题面板均渲染最终正文 + 过程折叠条（思考 3 次/2 次），不再空白。
 
 # 0.5.2-beta9.536（2026-12-22）：TASK-C §4 图标替换——UI emoji/字形图标改语义 SVG
 
@@ -34,7 +34,7 @@
 - **即时点击**：单击立即选中/展开，不再使用点击/双击判定等待。浏览器判定为双击时，第二击或 dblclick 回滚第一击的选中/展开，再打开项目页、任务巡检或节点抽屉，避免双击把拓扑展开又收起。
 - **任务抽屉**：宽度 `min(480px, 100vw)`；根网格 `minmax(0, 1fr)` + 任意断行，长房间链接、标题和摘要不再造成横向滚动。新增“概览”（依赖任务、交付物、状态历史）、任务 ID 复制、创建者（有则显示）和“执行者”标注。
 - **节点抽屉**：同样加入最小宽度/换行约束，长标题不再撑宽。
-- **验证**：node 419/419、legacy 63/63、i18n DICT=4574 缺 0 重 0、tsc、build；QP002/QP003 热加载 .535 后单击立即选中/展开，双击后选中与节点数不变并正常打开抽屉，任务抽屉 480px 无横向溢出，键盘与触屏兜底通过，0 pageerror。
+- **验证**：node 419/419、legacy 63/63、i18n DICT=4574 缺 0 重 0、tsc、build；L1/L2 instances 热加载 .535 后单击立即选中/展开，双击后选中与节点数不变并正常打开抽屉，任务抽屉 480px 无横向溢出，键盘与触屏兜底通过，0 pageerror。
 
 ## 0.5.2-beta9.534（2026-12-21）：工作流拓扑悬停收敛与节点抽屉信息增强
 
@@ -42,7 +42,7 @@
 - **减少重复**：移除节点原生 `title` 提示，避免浏览器 tooltip 与自定义悬停卡重复；悬停卡补齐下级数、任务数、依赖数和按节点类型区分的双击提示，已选节点也仍可悬停查看。
 - **双击抽屉**：任务组/房间/项目节点的信息抽屉按层展示：类型/状态标签、祖先路径、摘要、任务数/直接下级/依赖数概览、任务状态分布、依赖任务、可点击的直接下级、技术信息（项目/团队/房间/任务/节点 ID）；动作区提供打开项目、打开房间、任务巡检、展开/收起子拓扑。
 - **任务巡检**：补充所属项目上下文；原有摘要/任务说明、执行恢复、产物、验收、状态历史、文件/trace 区域保持不变。
-- **验证**：node tests 417/417、legacy 63/63、i18n DICT=4573 缺 0 重 0、tsc、vite build；QP002/QP003 hot-reload 后悬停卡出现、鼠标单击无点击弹层、信息抽屉字段齐全、0 pageerror。
+- **验证**：node tests 417/417、legacy 63/63、i18n DICT=4573 缺 0 重 0、tsc、vite build；L1/L2 instances hot-reload 后悬停卡出现、鼠标单击无点击弹层、信息抽屉字段齐全、0 pageerror。
 
 ## 0.5.2-beta9.533（2026-12-21）：AgentTeams 任务房人工验收卡
 
@@ -108,7 +108,7 @@
 - **复现与根因**：headed Chromium（经典 15px 滚动条）、1920×1200、项目右栏宽 640 时，右栏拓扑以约 16ms 周期无限震荡：`compactChrome` 由实测 `canvasBox.w < 620` 决定；显示说明/图例行使滚动区内容增高 → 出现滚动条，把可用宽度从 624 压到 609 → 触发 compact 隐藏说明行 → 滚动条消失、宽度回到 624 …… 形成 ResizeObserver↔滚动条反馈环。6s 内 ResizeObserver 回调 375 次、拓扑子树 DOM mutation 5444 次，用户看到“一直无限刷新/闪卡/CPU 爆”。headless Chromium 默认 overlay 滚动条（宽 0），所以 9.525 的 idle 探测看不到。
 - **修复**：项目页右栏工作流滚动容器常驻 `scrollbar-gutter: stable`（滚动条显隐不再改变画布宽度）；`AggregateTopology` 的 `orgGroups`/`projectOrder` 默认改为模块级空数组（原解构里的 `= []` 每次父级 render 都新建数组，使 nodes/layout 全部 memo 失效）；`useGraphViewport` 返回 memo 化 viewport、稳定 `hasUserMoved`/`resetUserMoved`，`applyViewport` 对相同 zoom/pan 直接 no-op，fit layout effect 不再依赖每轮新建的 viewport 对象；ResizeObserver 的 `setCanvasBox` 尺寸不变复用旧对象；团队 scope 的 teamEvents/topologyOrder 用 useMemo 钉住。
 - **顺带**：service task 拉取失败清空内容签名，下一次相同成功响应不再被误吞；流光动画只在悬停边下声明（静止图 0 个 topo-edge-flow Animation），`html[data-wb-fx="off"]` 下卡片过渡/入场动画/流光全停。
-- **验证**：tsc/build；node 377/377（含新增 `topology-stability` 5 测试）；topology 9/9；default 8/8；merge 13+12+2；a11y 36/36；i18n DICT 4565/缺0/重0。live QP002/QP003 均 `0.5.2-beta9.526`：QP002 15 根→展开 59 节点（15 房间/29 任务/14 依赖），QP003 13→52；headed Chromium 1920×1200 + rail 638/640：修复前 canvas 609↔624 每 ~16ms 振荡、6s 375 RO/5444 拓扑 DOM mutation，修复后 canvas 稳定 607/609、0 RO；60s idle 拓扑子树 0 DOM mutation、raf=0、ro=0、0 流光 Animation；仅悬停边 1 条流光，移开即停；collapse/expand 59↔56↔59、QP003 房间跳转 200 并返回，0 pageerror。证据 `state/r1-2/evidence/workbench-9526-flash-repro-20261220/`。
+- **验证**：tsc/build；node 377/377（含新增 `topology-stability` 5 测试）；topology 9/9；default 8/8；merge 13+12+2；a11y 36/36；i18n DICT 4565/缺0/重0。live L1/L2 instances 均 `0.5.2-beta9.526`：L1 instance 15 根→展开 59 节点（15 房间/29 任务/14 依赖），L2 instance 13→52；headed Chromium 1920×1200 + rail 638/640：修复前 canvas 609↔624 每 ~16ms 振荡、6s 375 RO/5444 拓扑 DOM mutation，修复后 canvas 稳定 607/609、0 RO；60s idle 拓扑子树 0 DOM mutation、raf=0、ro=0、0 流光 Animation；仅悬停边 1 条流光，移开即停；collapse/expand 59↔56↔59、L2 instance 房间跳转 200 并返回，0 pageerror。证据 `internal notes`。
 
 ## 0.5.2-beta9.525（2026-12-20）：项目页恢复房间层 + 真实任务依赖边 + 修右栏持续流光刷新
 
@@ -116,14 +116,14 @@
 - **真实任务依赖边**：Aggregate 数据模型读取 `main_task_id`（执行→主任务）与 `depends_on`，在任务卡可见时画任务→任务依赖；任务被折叠时映射到最近可见的任务组/房间并按两端去重，跨组依赖不会消失。依赖为蓝色虚线箭头（与灰色包含线区分），图例/说明/选中卡“依赖: n”同步；这是叠加在包含链路上的真实边，现在图同时显示任务状态、房间/任务结构、任务依赖。
 - **右栏“无限刷新/卡爆”根因与修复**：9.522 (e642404) 移除了 `TopologyFlow` 的暂停墙，改成所有 running 边一直动画；鼠标停在画布/房间层上时右栏持续重绘，CPU 飙升。现恢复“默认 paused、仅悬停那条边才播流光”，单 glint（10/90）并降低重绘；不再有整张图持续流光。另对 36s workflow 轮询返回的相同 service task 行做内容签名去重，避免同数据重建/重 fit 右栏图；本机 40s 空跑无请求回环、无 DOM mutation。
 - **房间名称**：group room label 优先用 `projectRooms` 权威 title / room cache 名称并去 `TASK:/PROJECT:/任务：/项目：` 前缀；不再把 source room_name 当成 group room 标签。
-- 验证：tsc/build；node 372/372；topology 9/9；default 8/8；merge 13+12+2；a11y 36/36；i18n DICT 4565/缺0/重0；QP002 T11 展开：18 节点、1 room、2 tasks、1 dep arrow（main→exec）、flow animation paused；QP003 9.525 smoke。
+- 验证：tsc/build；node 372/372；topology 9/9；default 8/8；merge 13+12+2；a11y 36/36；i18n DICT 4565/缺0/重0；L1 instance T11 展开：18 节点、1 room、2 tasks、1 dep arrow（main→exec）、flow animation paused；L2 instance 9.525 smoke。
 
 ## 0.5.2-beta9.524（2026-12-20）：左栏展开 DB 子项目/任务名 + 任务房去 TASK 前缀/自动换行
 
 - 左栏项目箭头：现在展开 `work.project_nodes`（**DB 子项目**，`GET /projects/{id}/nodes`）+ 任务；任务按 `main_task_id` 分组缩进，主/子任务都显示人类标题。不再显示 `task-xxx` / 长 ULID；无标题回退“未命名任务”。箭头对所有项目可见；DB 子项目空时仍显示任务/空态。子项目节点行只显示名称（tooltip 也用名称）。
 - 第二栏任务群 / 项目概览房间区：任务房优先显示任务标题，去掉 `TASK:`/`任务：`、`PROJECT:`/`项目：` 和尾部短任务 id；任务名**自动换行**（不再单行省略）。归属行只显示项目标题，不再显示 team ULID；任务巡检 Drawer 的 Room 名同口径清理。`ProjectRoomsColumn`、`ProjectOverview`、`TaskInspectionDrawer` 共用 `lib/projectRooms.ts` 的 `roomDisplayName`。
 - 显式记录（未实现）：**项目分组/归档/置顶/组内顺序仍是 localStorage**，AgentTeams DB 没有 project_groups 表/API。已写入 `TODO.md` 与 `方案与设计/AgentTeams/1.2.6-1.2.9+/17-产品线/工作台-项目分组DB化缺口-20261220.md`；本轮不改 service/controller。左侧自定义分组 UI 暂保留，但不能声称 DB 级/跨设备。
-- 测试：新增 `roomDisplayName`（task 标题优先、TASK/全角前缀、短 id 清理、PROJECT 前缀）与 `taskDisplayTitle`（标题=ID 不显示）单测；node 370。QP002 live：可创建临时 DB 子项目→左栏展开显示名称→删除后恢复 nodes=[]；项目页无可见 `TASK:` 前缀；任务名在 160px/422px 宽度下分别换行（54px/36px 高）；无 pageerror。QP003 smoke 9.524。
+- 测试：新增 `roomDisplayName`（task 标题优先、TASK/全角前缀、短 id 清理、PROJECT 前缀）与 `taskDisplayTitle`（标题=ID 不显示）单测；node 370。L1 instance live：可创建临时 DB 子项目→左栏展开显示名称→删除后恢复 nodes=[]；项目页无可见 `TASK:` 前缀；任务名在 160px/422px 宽度下分别换行（54px/36px 高）；无 pageerror。L2 instance smoke 9.524。
 
 ## 0.5.2-beta9.523（2026-12-20）：共享卡片/共享详情重构 + 多尺寸/触屏密度 + 任务阅读层
 
@@ -133,7 +133,7 @@
 - 任务详情：项目页任务“任务巡检”及双击任务卡统一打开全站 `TaskInspectionDrawer`（460px，小屏 100vw）；删除项目页内联 NodeDetailPanel。标题改为任务标题，状态/类型/执行者/房间/上级任务人类可读；摘要与规格用 Markdown 渲染并去重；任务历史翻译状态/动作/执行者；依赖显示任务标题；任务 ID、房间 ID、项目 ID、tracing 过滤提示移入“技术信息”折叠区；保留“在产物中打开”、任务文件、任务 trace、运行时/评审/取消等能力。
 - Aggregate 双击节点概览不再抓取/铺陈原始项目/任务事件与 projectId/roomId；保留摘要、子节点、打开项目/群/任务巡检入口。项目页转换事件折叠并翻译状态与动作。
 - 参考核对：React Flow（自定义节点/键盘/工具栏）、AntV G6（CollapseExpand/AutoAdaptLabel）、n8n（节点详情与键盘）、Langflow/Figma（渐进披露、移动端手势）、Sandglass（阶段全景）、SC Dashboard/RepositoryGraph；UI/UX 使用 Anthropic frontend-design + UI/UX Pro Max 检查口径。
-- 验证：tsc/build；node 367/367；topology 9/9；default 8/8；service merge 13/13；room attribution 12/12；project workflow merge 2/2；a11y 36/36；i18n DICT 4554 缺0重0。QP002 304 右栏：15 个任务组根、0 项目节点、100% 两列、卡片 124×56；触屏（DPR2）粗指针、44px 控件、单指平移与双指捏合验证；QP003 smoke 9.523。证据 `state/r1-2/evidence/workbench-9523-card-detail-20261220/`。
+- 验证：tsc/build；node 367/367；topology 9/9；default 8/8；service merge 13/13；room attribution 12/12；project workflow merge 2/2；a11y 36/36；i18n DICT 4554 缺0重0。L1 instance 304 右栏：15 个任务组根、0 项目节点、100% 两列、卡片 124×56；触屏（DPR2）粗指针、44px 控件、单指平移与双指捏合验证；L2 instance smoke 9.523。证据 `internal notes`。
 
 ## 0.5.2-beta9.522（2026-12-20）：项目页复用首页拓扑（去项目根）+ 左栏纯列表 + 流/边修复
 
@@ -142,7 +142,7 @@
 - 左栏只做项目列表：移除 List/Graph 切换、Graph 缩略图与全屏项目关系图；恢复组头、可见排序（Recent/Name/Custom）、Filters、＋新建分组；拖拽常开并在开始拖动时自动切到自定义排序，保留拖拽抓手、落点线、`aria-expanded` 与空搜索文案。
 - 窄栏 compact 根节点间距 12（304px 可放两列任务组卡）；首页/团队/项目三处共用 AggregateTopology 的 flow、zoom、`layoutAggTree`。流光恢复多段连续虚线、取消 hover 暂停；halo/边宽按屏幕恒定，hover/离开立即更新。
 - 参考核对：SC `dashboard-modules` 的 ProjectDagSvg/RepositoryGraph、**Sandglass**（阶段全景：项目作为外框、顶层是阶段卡、展开/折叠与 zoom/fit；项目关系图另做追查）、UI/UX Pro Max 与 Anthropic frontend-design 检查口径。用户明确选择“首页拓扑去掉顶层”，不再采用自绘簇状 DAG。
-- 验证：tsc/build；node 361/361、topology 22/22、default 8/8、a11y 36/36、i18n DICT 4533/缺0/重0；QP002（L1）1440：15 张任务组根卡、无 project 节点、两列，点组后 16 节点，Task inspection 打开详情；Expand 大窗保持同图；QP003（L2）页面 9.522、13 张任务组根卡、无 project 节点；两机 pageerror 0。左栏无 Graph，组头/排序/筛选/新建分组/拖拽可用。证据 `state/r1-2/evidence/workbench-9522-rootless-project-20261220/`。
+- 验证：tsc/build；node 361/361、topology 22/22、default 8/8、a11y 36/36、i18n DICT 4533/缺0/重0；L1 instance（L1）1440：15 张任务组根卡、无 project 节点、两列，点组后 16 节点，Task inspection 打开详情；Expand 大窗保持同图；L2 instance（L2）页面 9.522、13 张任务组根卡、无 project 节点；两机 pageerror 0。左栏无 Graph，组头/排序/筛选/新建分组/拖拽可用。证据 `internal notes`。
 
 ## 0.5.2-beta9.521（2026-12-20）：窄栏焦点卡片 + 去全屏抽屉 + 动效性能
 
@@ -150,7 +150,7 @@
 - 删除 Task DAG 的 Full screen 按钮/第二层 Drawer（Expand 已是工作流派生的大窗口）；展开后不再有嵌套抽屉。全屏项目关系图（左侧项目 Graph 视图）保留。
 - 动效性能：去掉节点 pulse 的无限 box-shadow 动画，改静态 accent 光晕；连线流光改为单条 glint，仅 canvas hover/focus 时播放，`console_effects=off`/减少动态时停播。项目页 4s 主线程 TaskDuration 采样 0.578s→0.124s（约 -79%，含宿主 RunningGlow），不再每帧重绘大范围阴影。
 - a11y：Manage→Worker 的 RuntimeHandoff Select、工作流总图的 org/status/sort Segmented 与分组 Select 补可访问名称；a11y 静态门 36/36。
-- 验证：tsc/build、a11y 36/36、node 371/371、topology 21/21、default 8/8、i18n 缺0重0；QP002 1440/1024/390 与 QP003 1440 回归 pageerror 0；Expand 后 full-screen 按钮 0；焦点卡片存在时其余节点仍为 dots。
+- 验证：tsc/build、a11y 36/36、node 371/371、topology 21/21、default 8/8、i18n 缺0重0；L1 instance 1440/1024/390 与 L2 instance 1440 回归 pageerror 0；Expand 后 full-screen 按钮 0；焦点卡片存在时其余节点仍为 dots。
 ## 0.5.2-beta9.520（2026-12-20）：窄栏不再卡片重排 + 卡片布局防退化
 
 - 复现：304px 右栏放大到 187% 后进入全量卡片布局，29 个节点 `x` 全为 1083、`y` 一路到 1263——就是一列卡片。根因是 `layoutGraph` 用容器宽度算卡片 wrap，304px 只够 1 张 172px 卡，所有层都退化成单列。
@@ -705,13 +705,13 @@
 - 图片、视频、文件卡的回复正文在 `content.filename` 存在且 `body` 不同时作为 Markdown caption 显示在附件前；原有图片灯箱/缩放、文件查看与下载保留，图片灯箱入口改为可键盘聚焦的按钮。
 - 视频：`info.thumbnail_url`（mxc）或首帧显示封面，封面显示播放按钮和时长，开始内联播放后才显示原生 controls；hover/键盘焦点显示文件名；右上「文件操作」菜单保留大小/类型详情与下载。工作台聊天内没有既有个人/团队保存动作，本次未新增保存入口。
 - 新增 `RoomMessage.thumbnail_url` 映射、`formatMediaDuration` 及媒体 caption/封面/映射测试。
-- 门禁：tsc 0；默认 vitest 9/9 文件全绿（chat-render2 24/24、chat-messages-shape 3/3）；media-gallery 21/21；node --test 332/332；a11y 13/13；i18n `DICT=4434` 缺0/重0；build 880 modules。本地临时 harness Playwright 功能断言 18/18 通过（console 断言仅捕获既有 icon 属性警告与 harness 桩 404）。未跑 QP002 live。
+- 门禁：tsc 0；默认 vitest 9/9 文件全绿（chat-render2 24/24、chat-messages-shape 3/3）；media-gallery 21/21；node --test 332/332；a11y 13/13；i18n `DICT=4434` 缺0/重0；build 880 modules。本地临时 harness Playwright 功能断言 18/18 通过（console 断言仅捕获既有 icon 属性警告与 harness 桩 404）。未跑 L1 instance live。
 - 边界：不改发送/steer/审批/Markdown/媒体灯箱实现；未移植 Dashboard 的 Matrix Range 代理（工作台媒体走 blob objectURL）和跨事件 attachment 组装；未改 state 与方案文档。
 
 ## 0.5.2-beta9.420（2026-12-19）：项目侧栏长项目名被挤压
 
 - 修复「项目」侧栏项目行：项目名不再与群数/时间/状态/操作菜单挤在同一 flex 行；改为标题独占上行、元信息（群数/时间/状态）下移第二行，操作菜单仍在右上。长项目名按词/字正常换行，不被压成逐字换行。
-- live QP002 实测（227px 行宽）：修复前标题宽 93px / 高 61px；修复后标题宽 173px / 高 36px（2 行），元信息在标题下方；1280/1600/1800 视口一致；0 pageerror。
+- live L1 instance 实测（227px 行宽）：修复前标题宽 93px/高 61px；修复后标题宽 173px/高 36px（2 行），元信息在标题下方；1280/1600/1800 视口一致；0 pageerror。
 - 门禁：tsc 0；默认 vitest 8/8；a11y 13/13；project-workflow 2/2；i18n `DICT=4432` 缺0/重0；build 880 modules。
 - 边界：只调整项目行排版，不改项目排序、分组、展开子任务与操作菜单行为。
 
@@ -719,7 +719,7 @@
 
 - 新增可复用 `McpCatalogPicker`：读取 Controller MCP 目录，过滤当前已有 name；选中后把 `name/url/transport` 预填到编辑草稿；404/403 隐藏；不自动保存、不替代注册表 CRUD。
 - 接入 Manager「MCP Servers」弹窗与 Skill Center 单 Worker MCP 抽屉（`McpEditDrawer`）。
-- 新增 3 条 i18n；node **332/332**；tsc 0；默认 vitest 8/8；chat-run-blocks 26/26；i18n `DICT=4432`；build **880 modules**。QP002 live：Manager → MCP Servers 弹窗从目录选择 `reme` 后草稿出现该行，0 pageerror；QP002/QP003 `.419` version-ok。
+- 新增 3 条 i18n；node **332/332**；tsc 0；默认 vitest 8/8；chat-run-blocks 26/26；i18n `DICT=4432`；build **880 modules**。L1 instance live：Manager → MCP Servers 弹窗从目录选择 `reme` 后草稿出现该行，0 pageerror；L1/L2 instances `.419` version-ok。
 - 边界：只做部署目录到草稿的预填；MinIO 注册表 CRUD、受管 MCP 资产动作仍未移植；选择器不会自动保存。
 
 ## 0.5.2-beta9.418（2026-12-19）：MCP 部署目录只读视图
@@ -727,7 +727,7 @@
 - 新增 `frontend/src/api/domains/mcp.ts` 的 `fetchMcpCatalog()`：消费 Controller `GET /api/v1/mcp-servers`（服务、来源、传输、受信任、接线 Worker）。
 - Skill Center 新增「MCP 部署目录（只读）」卡：显示服务/受信任/来源/transport/URL/接线 Worker；404/403 隐藏，其余读取失败显示警告。
 - 新增 6 条 i18n；未改后端/connector。
-- 验证：node **332/332**；tsc 0；默认 vitest 8/8；chat-run-blocks 26/26；i18n `DICT=4429`；build **879 modules**。QP002 live：Manage → Skill Center 显示 MCP deployment catalog、`reme`、Trusted、`pi-lab-w1 · dsh-lab`；0 pageerror；QP002/QP003 `.418` version-ok。
+- 验证：node **332/332**；tsc 0；默认 vitest 8/8；chat-run-blocks 26/26；i18n `DICT=4429`；build **879 modules**。L1 instance live：Manage → Skill Center 显示 MCP deployment catalog、`reme`、Trusted、`pi-lab-w1 · dsh-lab`；0 pageerror；L1/L2 instances `.418` version-ok。
 - 边界：仅只读部署目录；MinIO 注册表 CRUD/受管 MCP 资产动作仍未移植；MCP 接线改动仍通过 Worker/Manager 配置进行。
 
 ## 0.5.2-beta9.417（2026-12-19）：DSH 原生模型高级条目
@@ -735,14 +735,14 @@
 - DSH「插件与功能」新增「DSH 原生模型（高级）」组：`llm-deepseek`（Base URL、模型表、最大输出、推理强度、重试策略、默认上下文窗口、流空闲超时）与 `llm-pi-ai`（providers）。
 - Worker 统一模型选择器保持不变；`agent-default-model`/`session-title-llm` 未进入该组；API key/账号条目继续只由网关/环境注入，不渲染凭据表单；动态 catalog 仍过滤模型类条目。
 - 新增 DSH 模型条目元数据测试；更新「插件与功能」说明与 `模型/Provider` 文案；补 21 条 i18n。
-- 验证：node **332/332**；tsc 0；默认 vitest 8/8；chat-run-blocks 26/26；i18n `DICT=4423`；build **877 modules**。QP002 live 打开 dsh-lab-lead → Runtime config → Plugins & features，显示 `DSH native models (advanced)`、DeepSeek model backend、Pi AI provider table、Base URL/Model table/Retry policy；0 pageerror；QP002/QP003 `.417` version-ok。
+- 验证：node **332/332**；tsc 0；默认 vitest 8/8；chat-run-blocks 26/26；i18n `DICT=4423`；build **877 modules**。L1 instance live 打开 dsh-lab-lead → Runtime config → Plugins & features，显示 `DSH native models (advanced)`、DeepSeek model backend、Pi AI provider table、Base URL/Model table/Retry policy；0 pageerror；L1/L2 instances `.417` version-ok。
 - 边界：未新建 DSH Models 独立页；API key/账号仍 env/网关只读；`agent-default-model`/`session-title-llm` 仍由统一运行时模型配置管理。
 
 ## 0.5.2-beta9.416（2026-12-19）：ModelAccess 授权目录元数据
 
 - 将 ModelPicker 的模型目录 hook 抽到共享 `lib/useModelCatalogMeta.ts`（5 分钟缓存、失败静默、`catalogMetaBits`），ModelPicker 行为不变。
 - ModelAccessEditor：Main model 选中 provider/model 后显示 `provider / model: 上下文 · 工具调用 · 推理 · 输入`；只读授权行也显示目录元数据（无匹配则隐藏）。
-- 验证：node **331/331**；tsc 0；默认 vitest 8/8；chat-run-blocks 26/26；i18n 4402；build **877 modules**；connector 全量 **1079 passed**。QP002 live（route mock 目录）Manager 模型配置与 People → admin → Model access → 添加 scope 选择 `openai-compat / qwen3.6-27b-fp8` 均显示元数据；0 pageerror；QP002/QP003 `.416` version-ok。
+- 验证：node **331/331**；tsc 0；默认 vitest 8/8；chat-run-blocks 26/26；i18n 4402；build **877 modules**；connector 全量 **1079 passed**。L1 instance live（route mock 目录）Manager 模型配置与 People → admin → Model access → 添加 scope 选择 `openai-compat/qwen3.6-27b-fp8` 均显示元数据；0 pageerror；L1/L2 instances `.416` version-ok。
 - 边界：真实目录 197 templates/0 entries、现有 live 授权均为空，元数据正路径使用 route mock 目录验证；无目录/无权限仍静默降级。
 
 ## 0.5.2-beta9.415（2026-12-19）：ModelPicker 平台模型目录元数据
@@ -750,20 +750,20 @@
 - 新增 `frontend/src/lib/modelCatalogMeta.ts`：从 `/model-catalog` 的 entries/templates 构建查找表；`(provider, model)` 精确项优先，模板名称/alias/带前缀模型名兜底；输出上下文窗口、最大输出、工具调用、推理、输入类型、计费信息。
 - ModelPicker 通过 5 分钟共享缓存的 hook（失败静默）读取目录；选中模型后在非 inline 模式下方展示 `上下文 · 工具调用 · 推理 · 输入` 元数据；无需目录权限的 L2/旧 controller 行为不变。
 - 新增 2 项 node 测试覆盖 entry 优先、alias/模板兜底、空选择与未知模型。
-- 验证：node **331/331**；tsc 0；i18n 4402；build **876 modules**；QP002 live 使用 route mock 目录（qwen3.6-27b-fp8 模板）打开 Manager 模型配置弹窗，显示 `Context: 262,144 · Tool call: ✓ · Reasoning: ✓ · Input: text/image`，0 pageerror；QP002/QP003 `.415` version-ok。真实目录当前 197 templates/0 entries，现有模型无模板匹配。
+- 验证：node **331/331**；tsc 0；i18n 4402；build **876 modules**；L1 instance live 使用 route mock 目录（qwen3.6-27b-fp8 模板）打开 Manager 模型配置弹窗，显示 `Context: 262,144 · Tool call: ✓ · Reasoning: ✓ · Input: text/image`，0 pageerror；L1/L2 instances `.415` version-ok。真实目录当前 197 templates/0 entries，现有模型无模板匹配。
 
 ## 0.5.2-beta9.414（2026-12-19）：inbox 服务端增量游标
 
 - Connector 新增 `GET /agentteams-proxy/inbox/events?since=<秒>`：读取宿主 `inbox_store`，只返回 `created_at >= since` 的事件并带回 `total/unread_count`；`since` 非法返回 400；宿主不可用返回 `available:false`。
 - 前端 NotificationCenter 的 30s 轮询改走增量端点：首次、过滤切换、增量不可用/失败回退全量 `load`；SSE 刷新与手动刷新仍走全量以保证读状态/删除状态收敛。
-- 验证：connector 新增 2 项测试；全量 `pytest -q` **1079 passed**；node **329/329**；tsc 0；i18n 4402；build 875。QP002 live：写入 `source_id=workbench-incremental-test-414` 的测试通知，`/inbox/events?since=now-10` 能查到该通知并返回 total/unread；随后测试通知清理为 0；Playwright 实测 Inbox 轮询发出 `/agentteams-proxy/inbox/events?since=…`；0 pageerror；QP002/QP003 `.414` version-ok。
+- 验证：connector 新增 2 项测试；全量 `pytest -q` **1079 passed**；node **329/329**；tsc 0；i18n 4402；build 875。L1 instance live：写入 `source_id=workbench-incremental-test-414` 的测试通知，`/inbox/events?since=now-10` 能查到该通知并返回 total/unread；随后测试通知清理为 0；Playwright 实测 Inbox 轮询发出 `/agentteams-proxy/inbox/events?since=…`；0 pageerror；L1/L2 instances `.414` version-ok。
 - 边界：游标为时间戳而非 opaque cursor，同一秒的边界事件会重拉但前端按 id 去重；SSE/手动刷新仍用全量；宿主不可用走全量回退。
 
 ## 0.5.2-beta9.413（2026-12-19）：inbox 服务端批量清理
 
 - Connector 新增 `/agentteams-proxy/inbox/cleanup`：服务端扫描宿主收件箱，按 `before` cutoff（可选 `source_id` 精确匹配）批量删除，返回 `deleted/failed`；宿主无 `inbox_store` 或失败返回 `available:false`。
 - 前端 NotificationCenter 的「清理陈旧（3 天）」优先调用服务端批量端点；旧 connector/不可用时回退原逐条 DELETE。
-- 验证：connector 新增 2 项测试；全量 `pytest -q` **1077 passed**；node **329/329**；tsc 0；i18n 4402；build 875。QP002 live：写入带 `source_id=workbench-cleanup-test-413` 的测试宿主通知，调用 `/inbox/cleanup`（before=now+30）返回 `available:true, deleted:1`，该通知随后不在列表；未影响其他通知；QP002/QP003 `.413` version-ok；0 pageerror。
+- 验证：connector 新增 2 项测试；全量 `pytest -q` **1077 passed**；node **329/329**；tsc 0；i18n 4402；build 875。L1 instance live：写入带 `source_id=workbench-cleanup-test-413` 的测试宿主通知，调用 `/inbox/cleanup`（before=now+30）返回 `available:true, deleted:1`，该通知随后不在列表；未影响其他通知；L1/L2 instances `.413` version-ok；0 pageerror。
 - 边界：服务端增量游标仍未实现；批量端点只清理命中 cutoff/source_id 的宿主收件箱事件。
 
 ## 0.5.2-beta9.412（2026-12-19）：开发小队 Launcher/Dialog（#398）
@@ -771,28 +771,28 @@
 - Connector 新增 `/agentteams-proxy/development-squad`：服务端抓取 `agentteams.cloud/skills/squads.json` 与官方 manifest，过滤官方 id；失败返回 `available:false`（UI 隐藏）。
 - 前端新增 `developmentSquadModel.ts`（官方 manifest 校验、名称/仓库 slug、Dashboard 对齐的 Manager 部署 prompt）与 `developmentSquad.ts`（加载/部署：仅 default Manager Running、账号已加入 Manager 会话，使用带 @mention 的 Manager 私聊发送）。
 - Manage → Team Management 顶部新增 Launcher（官方清单按钮），Dialog 支持小队标识/负责仓库/统一模型、角色技能预览、GitHub 授权说明、部署结果/错误提示；部署成功后打开 Manager 会话。
-- 验证：connector 新增 2 项测试；全量 `pytest -q` **1075 passed**；node **329/329**；tsc 0；i18n `DICT=4402`；build **875 modules**。QP002 live：官方清单接口返回 development-squad 1.3.0 / debate-squad 1.0.1；Manage→Team Management 显示 Launcher；Dialog 填入 owner/repo 后，send 端点 route mock 捕获 Manager prompt（开发小队/四角色技能/仓库/request id/@manager），未真实发送；0 pageerror。
+- 验证：connector 新增 2 项测试；全量 `pytest -q` **1075 passed**；node **329/329**；tsc 0；i18n `DICT=4402`；build **875 modules**。L1 instance live：官方清单接口返回 development-squad 1.3.0/debate-squad 1.0.1；Manage→Team Management 显示 Launcher；Dialog 填入 owner/repo 后，send 端点 route mock 捕获 Manager prompt（开发小队/四角色技能/仓库/request id/@manager），未真实发送；0 pageerror。
 - 边界：未真实部署小队（send mock）；官方清单依赖外网；Dialog 支持官方全部清单（开发/辩论）；不存在本地硬编码 manifest。
 
 ## 0.5.2-beta9.411（2026-12-19）：子运行折叠（#393）
 
 - 运行块 `tool_call` 解析保留 `subagents[]`（id/name/task/status）；ChatIR ToolCall/AggregatedCall 透传，且对旧消息从 `result.agents` 兜底。`ProcessCollapseBar` 按 child id/name 聚合子智能体：同一子智能体的多次工具调用合并为一行，显示任务与最新状态（工作中/已完成/失败等），展开后可看所属工具调用；没有 child 的工具保持原行。
 - 过程头新增 `N 个子智能体` / `N 个子智能体工作中` 段；新增 `subagentRows` 纯函数与测试、`chat-run-blocks` 的 subagents/result.agents 断言。
-- 验证：node **326/326**；tsc 0；i18n `DICT=4390`；build **872 modules**。QP002 live：向 `DSH Lab助手` 注入含 `subagents[]` 的 `org.agentteams.run` 消息，展开过程条后可见 Hubble/Bacon 两行、任务与状态，过程头显示 `2 subagent(s)`；0 pageerror。
+- 验证：node **326/326**；tsc 0；i18n `DICT=4390`；build **872 modules**。L1 instance live：向 `DSH Lab助手` 注入含 `subagents[]` 的 `org.agentteams.run` 消息，展开过程条后可见 Hubble/Bacon 两行、任务与状态，过程头显示 `2 subagent(s)`；0 pageerror。
 - 边界：旧消息仅有 `subagent_target` 时以 target 生成单行（“ · ”拆分名称/任务）；无 subagent 的工具行不变；Dashboard 头像图片未移植，使用统一 Robot 图标。
 
 ## 0.5.2-beta9.410（2026-12-19）：任务房隐式单执行 steer（#374）
 
 - `WorkbenchPage` 用权威数据计算当前房间是否任务房：`workflowEvents[].taskDetails[].room_id` 或已加载 `/projects/{id}/rooms` 中 `kind=task`；通过 `RoomChat.taskRoom` 传入。
 - `RoomChatCore` 新增 `singleExecutionRoom = taskRoom || workerMxids.size === 1`；新增 `implicitGroupSteerTargets`：无 @mention、房间为任务房或单 Worker、且仅有一个活跃 group execution 时，才将该 execution 作为隐式 steer 目标。文本与附件无 reply 路径均改用该判定；多 execution/有 @mentions 不隐式 steer。
-- 验证：node **324/324**；tsc 0；i18n `DICT=4384`；build **871 modules**。QP002 live：任务房 `!NnTOflYcHH065s0vKu…` 注入一条 running `com.agentteams.execution`（group_steer）后发送无 @ 消息，路由 mock 捕获 `com.agentteams.group_control`（action=steer、target run-410-probe）；非任务房 `DSH Lab助手` 注入同一 execution 后发送，未产生 group_control；未真实发送；0 pageerror。
+- 验证：node **324/324**；tsc 0；i18n `DICT=4384`；build **871 modules**。L1 instance live：任务房 `!NnTOflYcHH065s0vKu…` 注入一条 running `com.agentteams.execution`（group_steer）后发送无 @ 消息，路由 mock 捕获 `com.agentteams.group_control`（action=steer、target run-410-probe）；非任务房 `DSH Lab助手` 注入同一 execution 后发送，未产生 group_control；未真实发送；0 pageerror。
 - 边界：任务房标记依赖 workflow 任务房数据或已加载的 `/rooms` `kind=task`；未加载/无法归属任务房的房间不隐式 steer；多个活跃 group execution 时仍要求显式 @。
 
 ## 0.5.2-beta9.409（2026-12-19）：Manager credential 卡限定 Manager 私聊
 
 - 新增 `lib/secureInputRoom.ts`：`managerCredentialSender`/`isManagerCredentialRoom` 校验房间 ID 与唯一 Manager.roomID 一致、成员恰好 2 人、当前用户与 Manager 都在成员内；WorkbenchPage 的 `secureInputEnabled` 由 `matrix_l1` 改为 `matrix_l1 && isManagerCredentialRoom(activeRoom, adminData.managers, matrix.user_id)`。
 - 修复 #393 安全尾项：此前任意 L1 房间出现 marker 都会渲染安全输入卡；现在只允许 Manager 私聊（2 人、当前用户 + 唯一 Manager）渲染。
-- 验证：node **323/323**；tsc 0；i18n `DICT=4384`；build **871 modules**。QP002 live：`Manager: default`（2 成员）显示既有安全输入过期卡；另一房间 `DSH Lab助手` 注入 Manager 发送的 `[secure_input:…]` marker 后只显示原文、无安全卡；QP002/QP003 `.409` version-ok；0 pageerror。
+- 验证：node **323/323**；tsc 0；i18n `DICT=4384`；build **871 modules**。L1 instance live：`Manager: default`（2 成员）显示既有安全输入过期卡；另一房间 `DSH Lab助手` 注入 Manager 发送的 `[secure_input:…]` marker 后只显示原文、无安全卡；L1/L2 instances `.409` version-ok；0 pageerror。
 - 边界：Manager 发送者由「2 人房间 + 唯一 Manager 成员」等价约束，不新增逐消息 sender prop；Manager 不在管理员列表/重名/房间人数不符时不渲染。
 
 ## 0.5.2-beta9.408（2026-12-19）：本地 HITL audit 观测记录 + AuditLog 双源合并
@@ -800,14 +800,14 @@
 - Connector 新增 `hitl_audit.py` 与 `/agentteams-proxy/hitl/audit` GET/POST：本地 JSONL 按当前 Matrix 账号隔离，actor 从 `config.matrix.user_id` 派生；只接受 action/request_key/confirmation_id/room_id/agent_id/runtime/tool_name/answer/elapsed_ms 白名单字段；按 `actor|action|request_key` 幂等；不存 parameters/原始消息；GET 支持 from/to/kind/limit，坏行跳过。
 - 前端：pending store 对 approval 项记录 `request`，`resolve(expired)` 记录 `expire`；legacy `sendApprovalCommand` 成功后记录 `answer`（approve/deny）；`RuntimeApprovalCard` 成功后记录 `answer`（approved/rejected，roomId 由调用方传入）。
 - AuditLog 改为 controller 事件 + 本地 HITL 事件双源合并：本地行带 `Local HITL` 标识，kind 增加 HITL，controller 404/403 时仍显示本地事件；新增 i18n 键。
-- 验证：connector 新增 7 项测试；全量 `pytest -q` **1073 passed**；tsc 0；node **321/321**；默认 vitest 8/8；i18n `DICT=4384 缺=0 重=0`；build **870 modules**。QP002 live：打开工作台后 pending 审批自动写入 `hitl.request`，Audit 表显示 `hitl` + Local HITL；为 controller audit 注入 404 时本地行仍显示；入口 Approve 用 send/audit 双端点 route mock，验证 `hitl.answer` 请求（legacy key/approve），未真实发送；0 pageerror。
+- 验证：connector 新增 7 项测试；全量 `pytest -q` **1073 passed**；tsc 0；node **321/321**；默认 vitest 8/8；i18n `DICT=4384 缺=0 重=0`；build **870 modules**。L1 instance live：打开工作台后 pending 审批自动写入 `hitl.request`，Audit 表显示 `hitl` + Local HITL；为 controller audit 注入 404 时本地行仍显示；入口 Approve 用 send/audit 双端点 route mock，验证 `hitl.answer` 请求（legacy key/approve），未真实发送；0 pageerror。
 - 边界：本地 audit 是当前账号的本机观测轨迹，不进入 Controller/Dashboard 治理审计；legacy 无原生过期信号，`expire` 只覆盖显式 expired 终态；runtime answer 的 live 验证未单独做（builder 测试覆盖），审批发送用 mock。
 
 ## 0.5.2-beta9.407（2026-12-19）：助理提醒通知入队 + 通知跳转提醒事件
 
 - Connector `sync_watcher`：新增 `assistant_reminder_from_content`/`_notify_reminder`；对发给当前用户的 `org.agentteams.assistant_reminder` 写入宿主收件箱（payload 含 `room_id`/`event_id`/sender/recipient/title/request_id/kind），SSE 广播 `assistant_reminder`；同 event_id 去重；基线轮、编辑事件、静音房间跳过；`_append_inbox` 增加可选 payload。
 - 前端：SSE 收到 `assistant_reminder` 刷新通知中心；NotificationCenter 的「Open room」把 `payload.event_id` 传给 `onGotoRoom`，可直接跳到提醒原事件。
-- 验证：connector 新增 6 项测试；全量 `pytest -q` **1066 passed**；tsc 0；node 319/319；i18n `DICT=4379`；build 869 modules。QP002 live：通过宿主收件箱写入带 payload 的测试通知，通知中心显示“DSH Lab助手 发来一条提醒”；点击「Open room」切 Projects 并跳到 DSH Lab助手提醒（3 选项卡片可见）；测试通知已删除；0 pageerror。
+- 验证：connector 新增 6 项测试；全量 `pytest -q` **1066 passed**；tsc 0；node 319/319；i18n `DICT=4379`；build 869 modules。L1 instance live：通过宿主收件箱写入带 payload 的测试通知，通知中心显示“DSH Lab助手 发来一条提醒”；点击「Open room」切 Projects 并跳到 DSH Lab助手提醒（3 选项卡片可见）；测试通知已删除；0 pageerror。
 - 边界：connector 的“新提醒事件 → 收件箱”实时路径仅单测覆盖（未构造真实提醒发送）；本次 live 验证覆盖宿主收件箱通知→前端跳转→提醒卡。
 
 ## 0.5.2-beta9.406（2026-12-19）：助理提醒选择卡 + 全局搜索跳转修复
@@ -815,14 +815,14 @@
 - 新增 `lib/assistantReminder.ts` 解析 `org.agentteams.assistant_reminder`（kind/recipient/requestId/title）；`RoomMessage` 映射保留 marker。
 - `AssistantReminderCard`：对 recipient 匹配当前用户的助理提醒，解析正文选项（复用 `pending/parse.parseOptions`），点击选项作为带 @sender 的普通消息回复到提醒根事件（`m.in_reply_to`），不伪造 `com.agentteams.answer`；长选项显示紧凑标签+完整 title，发送后显示已提交。
 - 修复全局消息搜索结果 `handleGlobalSearchOpenRoom` 未切到 Projects tab（点击结果只打开 activeRoom 但停在首页）的问题。
-- 验证：tsc 0；node 319/319；默认 vitest 8/8；i18n `DICT=4379 缺=0 重=0`；build 869 modules。QP002 live：搜索 `QA fixture Task` 打开 DSH Lab助手提醒，显示 3 个选项；拦截 send 端点后点击首项，PUT body 带 `@dsh-lab-lead`、选项正文与 `m.in_reply_to` 原事件 `$3mt4mmo...`，UI 显示已提交；0 pageerror。
+- 验证：tsc 0；node 319/319；默认 vitest 8/8；i18n `DICT=4379 缺=0 重=0`；build 869 modules。L1 instance live：搜索 `QA fixture Task` 打开 DSH Lab助手提醒，显示 3 个选项；拦截 send 端点后点击首项，PUT body 带 `@dsh-lab-lead`、选项正文与 `m.in_reply_to` 原事件 `$3mt4mmo...`，UI 显示已提交；0 pageerror。
 - 边界：#395 的助理提醒通知入队/OS toast 仍未移植；卡片只读显示与回复已覆盖；提醒编号/选项解析沿用工作台 `parseOptions`。
 
 ## 0.5.2-beta9.405（2026-12-19）：ProjectWorkflowPanel 服务行合并回归锁
 
 - 审计 gapscan 次级项“ProjectWorkflowPanel 服务行覆盖 workflow 行”：`.391` 已修 serviceRows 陈旧/刷新，`.393` 已把合并基底从仅 taskDetails 改为统一 `tasksForEvent`（nodes+taskDetails）；本轮补回归测试确认该缺口已闭合，无生产逻辑改动。
 - 新增 `frontend/tests/project-workflow-merge.vitest.test.ts` 2 项：node-only workflow 任务在部分服务行下保留；匹配服务行时 workflow 独有字段（result_status/deliverables）保留。
-- 验证：tsc 0；node 316/316；默认 vitest 8/8；project-workflow-merge 2/2；i18n `DICT=4378 缺=0 重=0`；build 867 modules；QP002/QP003 `.405` version-ok。
+- 验证：tsc 0；node 316/316；默认 vitest 8/8；project-workflow-merge 2/2；i18n `DICT=4378 缺=0 重=0`；build 867 modules；L1/L2 instances `.405` version-ok。
 - 台账：从 Y-18 残余与 gapscan 移除 ProjectWorkflowPanel 服务行次级一致性；仍保留 HITL audit、#393/#398/#395/#374、META cutover 等。
 
 ## 0.5.2-beta9.404（2026-12-19）：入口 LAN HTTPS 地址二维码（#378 对齐完成）
@@ -830,36 +830,36 @@
 - Settings 的入口 LAN HTTPS 证书区在证书有效期内显示 `https://<ip>:<port>` 二维码与“App 扫码填入地址”说明，IPv6 自动加方括号、443 省略端口。
 - 二维码使用 `qrcode-generator`（纯 JS，无 React import）在组件内生成 SVG path；避免宿主 blob-URL 执行环境的 `import` 限制（最初尝试 qrcode.react 被 `no-module-imports-guard` 拦截，已移除）。
 - `lib/entryTls.ts` 新增 `entryTlsUrl` / `entryTlsQrUrl`；`tests/entry-tls.test.mts` 扩为 8 项（含 IPv4/IPv6/443、过期/缺 expires 不显示、二维码几何确定性）。
-- 验证：tsc 0；node 316/316；默认 vitest 8/8；i18n `DICT=4378 缺=0 重=0`；build 867 modules。QP002 live（route mock entry-tls）：QR SVG 渲染、aria-label `Scan to open https://192.168.1.20:8443`、0 pageerror。
-- 边界：QP002 未启用 LAN HTTPS，二维码用 route mock 验证；证书申请/上传写路径未改.
+- 验证：tsc 0；node 316/316；默认 vitest 8/8；i18n `DICT=4378 缺=0 重=0`；build 867 modules。L1 instance live（route mock entry-tls）：QR SVG 渲染、aria-label `Scan to open https://the LAN address:8443`、0 pageerror。
+- 边界：L1 instance 未启用 LAN HTTPS，二维码用 route mock 验证；证书申请/上传写路径未改.
 
 ## 0.5.2-beta9.403（2026-12-19）：入口证书区网络配置指南链接（#378 对齐补充）
 
 - Settings 的入口 LAN HTTPS 证书区新增“网络配置指南”行，提供 Dashboard 同款三个文档入口：局域网 / 公网访问 / Kubernetes（`agentteams.cloud/docs/network/#lan|tunnel|kubernetes`）。
 - 链接统一 `target=_blank` + `rel=noopener noreferrer`，不引入新依赖；i18n 新增 3 个键。
-- 验证：tsc 0；node 313/313；默认 vitest 8/8；i18n `DICT=4376 缺=0 重=0`；build 865 modules。QP002 live（entry-tls route mock）：Settings 渲染三条链接，href/target/rel 正确，0 pageerror。
-- 边界：#378 仍未完成 QR 码（App 扫码填入地址）；证书申请/上传写路径未改；QP002 未启用 LAN HTTPS，证书区仍用 mock 验证。
+- 验证：tsc 0；node 313/313；默认 vitest 8/8；i18n `DICT=4376 缺=0 重=0`；build 865 modules。L1 instance live（entry-tls route mock）：Settings 渲染三条链接，href/target/rel 正确，0 pageerror。
+- 边界：#378 仍未完成 QR 码（App 扫码填入地址）；证书申请/上传写路径未改；L1 instance 未启用 LAN HTTPS，证书区仍用 mock 验证。
 
 ## 0.5.2-beta9.402（2026-12-19）：入口 LAN HTTPS 覆盖检查（#378 对齐部分）
 
 - `lib/entryTls.ts` 新增纯函数 `literalIP` / `entryTlsCovered`：解析 IPv4/IPv6 字面量，并检查当前入口证书的 `ips`（兼容旧单值 `ip`）是否覆盖目标 IP。
 - 设置页加载 `entry-tls` 时，目标 IP 默认优先当前 LAN 访问 IP（跳过 127.0.0.1/::1），否则回退当前证书 IP。
 - 证书区域新增覆盖告警：目标 IP 未被当前证书覆盖时，自动生成证书提示“重新自签”，上传证书提示“上传包含该 IP 的证书”。
-- 验证：tsc 0；node 313/313（entry-tls 由 3 项扩为 5 项）；默认 vitest 8/8；i18n `DICT=4373 缺=0 重=0`；build 865 modules。QP002 live（route mock entry-tls）：设置页显示证书并输入 192.168.1.21 后出现 “The current certificate does not cover 192.168.1.21. Re-generate it.”，0 pageerror。
-- 边界：QP002 当前未启用 LAN HTTPS，覆盖告警用 mock 验证；未移植 QR 码/网络指南；证书申请/上传写路径未在本轮改写。
+- 验证：tsc 0；node 313/313（entry-tls 由 3 项扩为 5 项）；默认 vitest 8/8；i18n `DICT=4373 缺=0 重=0`；build 865 modules。L1 instance live（route mock entry-tls）：设置页显示证书并输入 the LAN address 后出现 “The current certificate does not cover the LAN address. Re-generate it.”，0 pageerror。
+- 边界：L1 instance 当前未启用 LAN HTTPS，覆盖告警用 mock 验证；未移植 QR 码/网络指南；证书申请/上传写路径未在本轮改写。
 
 ## 0.5.2-beta9.401（2026-12-19）：L2 只读平台模型目录入口
 
 - 完整 Models 管理域仍保持 L1-only（网关配置/写入不动）；在 Manage 页头对 L2（`isAdmin === false`）增加“平台模型目录”按钮，打开 90vw Drawer 渲染现有只读 `ModelCatalogPanel`。
 - L2 复用同一 `/api/v1/model-catalog` 数据与 404/403/加载失败降级，不新增后端端点、不暴露 gateway 写路径。
-- 验证：tsc 0；node 311/311；默认 vitest 8/8；i18n `DICT=4371 缺=0 重=0`；build 865 modules。QP003 L2 live：Manage 页头出现“平台模型目录”，点击后目录显示版本 2026.12.16.1、模板数 197，0 pageerror。
+- 验证：tsc 0；node 311/311；默认 vitest 8/8；i18n `DICT=4371 缺=0 重=0`；build 865 modules。L2 instance L2 live：Manage 页头出现“平台模型目录”，点击后目录显示版本 2026.12.16.1、模板数 197，0 pageerror。
 - 边界：L2 的 Models 管理域仍不可见（工具/路由写操作仍 L1）；ModelPicker 的目录元数据映射仍未做；entries live 仍为 0。
 
 ## 0.5.2-beta9.400（2026-12-19）：@mention 全 MXID 识别 + /board 台账纠偏
 
 - 发送侧 `detectMentions` 抽到 `lib/mentions.ts`（纯函数，node 可测），在 localpart/displayname 基础上补齐完整 Matrix ID（含带端口域名）匹配；保留词边界，`@sys` 不会误中 `@sys-dev`。
 - 修复 gapscan 次级项“detectMentions 仍 localpart 匹配”；新增 `tests/mentions.test.mts` 3 项。
-- 台账审计：`/board` 第二套 Kanban 的 `parentTaskId` 已在 `.393` 恢复（`kanban-task-source.vitest` 覆盖）；本轮 QP002 深链 live 验证 `/plugin/agentteams-qwenpaw-workbench/board` HTTP 200，140 个 task room 卡、0 pageerror；从 YELLOW/Y-18、gapscan 与地图残余项移除该陈旧缺口。无新增 /board 代码改动。
+- 台账审计：`/board` 第二套 Kanban 的 `parentTaskId` 已在 `.393` 恢复（`kanban-task-source.vitest` 覆盖）；本轮 L1 instance 深链 live 验证 `/plugin/agentteams-qwenpaw-workbench/board` HTTP 200，140 个 task room 卡、0 pageerror；从 YELLOW/Y-18、gapscan 与地图残余项移除该陈旧缺口。无新增 /board 代码改动。
 - 验证：tsc 0；node 311/311；默认 vitest 8/8；i18n `DICT=4371 缺=0 重=0`；build 865 modules；board live 通过。
 - 边界：仍未做 HITL audit 后端写面、`/board` 其他 Dashboard 对齐项、ModelPicker/L2 目录入口；detectMentions 只覆盖发送侧，服务端仍以 `m.mentions` 为权威。
 
@@ -870,7 +870,7 @@
   - runtime 结构化审批复用 `RuntimeApprovalCard`（`org.agentteams.approval`，保留完整 request/context/answer 协议）；legacy 文本审批复用规范 `/approval approve|deny` / `/approve|拒绝` 命令，发带 @ 与 reply-to 的消息。
   - 发送成功后保持“已提交，等待 Agent 确认”，不把 sent 当成已处理；由现有 `approval_resolved`/runtime 终态事件关闭项。缺 sender/event/room 时 fail-closed。
   - 新增 `fetchRoomEventSnapshot`（含 `m.replace` 载体重归一到根事件 id + `m.new_content`）和 `lib/approvalEvent.ts`；`RoomChatShared.parseApproval` 改为复用同一命令解析。
-- 验证：tsc 0；node 308/308（approval-event 3 项）；默认 vitest 8/8；i18n `DICT=4371 缺=0 重=0`；build 864 modules。QP002 live：现有 legacy 审批展开后显示正文与 Approve/Deny 按钮，无识别/读取错误、0 pageerror；另在 Playwright 拦截 send 端点下点击 Approve，验证发出 PUT 命令（@ + m.in_reply_to 根事件）、UI 显示已提交；真实后端未收到发送请求。pending store 展开前后长度一致且不含 `org.agentteams.approval`。
+- 验证：tsc 0；node 308/308（approval-event 3 项）；默认 vitest 8/8；i18n `DICT=4371 缺=0 重=0`；build 864 modules。L1 instance live：现有 legacy 审批展开后显示正文与 Approve/Deny 按钮，无识别/读取错误、0 pageerror；另在 Playwright 拦截 send 端点下点击 Approve，验证发出 PUT 命令（@ + m.in_reply_to 根事件）、UI 显示已提交；真实后端未收到发送请求。pending store 展开前后长度一致且不含 `org.agentteams.approval`。
 - 边界：未做 HITL audit 后端写路径（现无 BFF 端点）；未在 live 上发真实审批命令；runtime 结构化审批尚未在 live 有实项，协议复用现有已测卡片。
 
 ## 0.5.2-beta9.398（2026-12-19）：通知中心 inbox 分页与本地计数同步
@@ -879,7 +879,7 @@
 - 30s/SSE/手动刷新保留已加载尾页：刷新第一页与已加载尾部合并（首屏/筛选切换时 reset），避免轮询把用户翻出的历史冲掉；筛选切换重置列表。
 - 本地计数同步：标记单条已读时 `unread` 递减，`unreadOnly` 过滤下同时移除该项并递减 `total`；删除时 `total` 递减，未读项同时递减 `unread`，并同步 `onUnreadCount`。API 侧 total/unread 仍为权威后续轮询源。
 - 新增纯 helpers `frontend/src/lib/inboxPaging.ts`（首屏合并/追加去重/已读与删除计数）与 `tests/inbox-paging.test.mts` 4 项。
-- 验证：tsc 0；node 305/305；默认 vitest 8/8；i18n `DICT=4368 缺=0 重=0`；build 862 modules；QP002 live：Inbox 全部 914，初始 `Loaded 50 / 914`，点击 Load more 后 `Loaded 100 / 914`、0 pageerror。
+- 验证：tsc 0；node 305/305；默认 vitest 8/8；i18n `DICT=4368 缺=0 重=0`；build 862 modules；L1 instance live：Inbox 全部 914，初始 `Loaded 50/914`，点击 Load more 后 `Loaded 100/914`、0 pageerror。
 - 边界：宿主无批量删除端点，“清理陈旧”仍只能扫描当前已加载页；未做真正的服务端增量同步游标。
 
 ## 0.5.2-beta9.397（2026-12-19）：registry-only 项目主区回退
@@ -888,7 +888,7 @@
 - WorkbenchPage 共享拉取 `/api/v1/projects` 注册表（30s 缓存、60s 周期），ProjectSidebar 通过 `registryProjects` prop 使用；不再由侧栏独立拉取。
 - `selectedProjectEv` 改为从 workflowEvents + registry 合并结果查找：仅注册表存在、尚无 workflow/DAG 的空项目选中后主区正常显示项目概览/0 任务/空房间，不再“左侧能选、主区空白”。
 - 测试：新增 `project-registry.test.mts` 2 项；node 301/301；默认 vitest 8/8；tsc 0；i18n `DICT=4367 缺=0 重=0`；build 861 modules。
-- QP002 live mock：注入仅注册表项目 `Registry Only Test`（Projects 45），侧栏出现并可选中；主区显示项目头、`0 task(s)`、空房间，无“Select a project”空白、0 pageerror（`state/r1-2/evidence/workbench-397-registry-only-20261219/`）。
+- L1 instance live mock：注入仅注册表项目 `Registry Only Test`（Projects 45），侧栏出现并可选中；主区显示项目头、`0 task(s)`、空房间，无“Select a project”空白、0 pageerror（`internal notes`）。
 - 边界：registry-only 项目进入工作流/任务总图仍取决于后端 workflow 真实数据；不伪造任务/DAG；下次继续 inbox 分页/HITL/其他 gap。
 
 ## 0.5.2-beta9.396（2026-12-19）：DSH 插件 enable/disable UI 补齐
@@ -899,7 +899,7 @@
   - 每行新增 启用/禁用 按钮及二次确认；核心适配器（`agentteams-teamharness*`）禁止从 UI 禁用，但若已被外部禁用仍可启用。
   - 操作结果仍由既有任务轮询刷新插件库存/entry surface，不新增写路径。
 - 新增 `lib/dshPluginPatch.ts` 与 `tests/dsh-plugin-toggle.vitest.test.ts`（helper 禁用检测 + enable 请求 action/plugin body）。
-- 验证：tsc 0；node 299/299；默认 vitest 8/8；dsh-plugin-toggle 2/2；model-catalog 2/2；paging 2/2；topology 19/19；kanban 2/2；a11y 13/13；i18n `DICT=4367 缺=0 重=0`；build 860 modules；QP002/QP003 `.396` 热更新。
+- 验证：tsc 0；node 299/299；默认 vitest 8/8；dsh-plugin-toggle 2/2；model-catalog 2/2；paging 2/2；topology 19/19；kanban 2/2；a11y 13/13；i18n `DICT=4367 缺=0 重=0`；build 860 modules；L1/L2 instances `.396` 热更新。
 - 边界：未在 live worker 上实际执行插件启停（避免改动正在测试的 DSH worker）；Controller 现役 image 代码已含 enable/disable，待安全窗口做写入验证。
 
 ## 0.5.2-beta9.395（2026-12-19）：任务列表 >200 分页收口（service/controller/connector/前端）
@@ -909,15 +909,15 @@
 - Connector：新增 `task_paging.fetch_all_tasks`；`projects_workflow` 全局/逐项目任务枚举与 `attention_api` 全链路翻页；移除 attention 的 200 条硬切；旧 service/controller 无 `has_more` 时保持单页兼容。
 - 前端：`fetchProjectServiceTasks` / `fetchProjectWorkflow` 的 task/v1 回落统一走 `fetchAllTaskRows`（`limit=200&offset=0` 起页，按服务端有效 limit 推进、按 id 去重、500 页保护）；旧 Controller 静默丢 offset 时仍按单页工作。
 - 测试：service task 分页 handler + service 全量 `go test ./...`；controller gateway 白名单 + client 分页 + controller 全量 `go test ./...`；connector 新增 `test_task_paging.py` 3 项、`projects_workflow` 分页整合 1 项，全量 **1060 passed**；前端新增 `workflow-task-paging.vitest.test.ts` 2/2；node 299/299、默认 vitest 8/8、model-catalog 2/2、topology 19/19、kanban 2/2、a11y 13/13、i18n 4361、build 859 modules。
-- 镜像：`agentteams-service:task-pagination-20261219`、`agentteams-controller:task-pagination-20261219`、`agentteams-embedded:task-pagination-20261219` 本地构建完成（不 push）；尚未替换 r182 live 容器（避免打断当前测试会话），部署顺序 service → controller/embedded → workbench。
-- 边界：未提供跨 ACL 的精确 `total`；`main_task_id`/`task_kind` 请求过滤未新增；`ListTeamTasks` 当前无调用方未改分页；live r182 尚未切新镜像。
+- 镜像：`agentteams-service:task-pagination-20261219`、`agentteams-controller:task-pagination-20261219`、`agentteams-embedded:task-pagination-20261219` 本地构建完成（不 push）；尚未替换 live 容器（避免打断当前测试会话），部署顺序 service → controller/embedded → workbench。
+- 边界：未提供跨 ACL 的精确 `total`；`main_task_id`/`task_kind` 请求过滤未新增；`ListTeamTasks` 当前无调用方未改分页；live 尚未切新镜像。
 
 ## 0.5.2-beta9.394（2026-12-19）：平台模型目录（Model Catalog）只读接入
 
 - 新增 `api/domains/modelCatalog.ts`：`fetchModelCatalog` / 类型，消费 Controller `GET /api/v1/model-catalog`（模板库 + entries），支持 provider/model/templateId 查询；空参数不发送。
 - Models 页新增“平台模型目录”入口 + 90vw Drawer：显示目录版本、模板数、只读标记、搜索、刷新；模板表展示模型/提供方/上下文窗口/最大输出/输入模态/工具调用/推理/计费/过期，展开行显示 provenance/source/unknownFields；有 entries 时显示条目表（provider/model/template/能力/计费/provenance）。
 - 降级：404 显示“模型目录端点未部署”、403 显示“当前身份无权读取模型目录”、其他显示加载失败并可刷新，不阻塞原网关配置页；旧 Controller 无端点时安全退化。
-- 测试：新增 `model-catalog.vitest.test.ts` 2/2（路径/查询编码/空参数）；tsc 0；node 299/299；默认 vitest 8/8；topology/service-merge 19/19；kanban 2/2；a11y 13/13；i18n `DICT=4361 缺=0 重=0`；build **859 modules**；QP002 live 目录 197 模板/版本 2026.12.16.1、搜索 qwen3.8 命中 2 行、0 pageerror；mock 404 降级文案通过；QP003 端点 200。
+- 测试：新增 `model-catalog.vitest.test.ts` 2/2（路径/查询编码/空参数）；tsc 0；node 299/299；默认 vitest 8/8；topology/service-merge 19/19；kanban 2/2；a11y 13/13；i18n `DICT=4361 缺=0 重=0`；build **859 modules**；L1 instance live 目录 197 模板/版本 2026.12.16.1、搜索 qwen3.8 命中 2 行、0 pageerror；mock 404 降级文案通过；L2 instance 端点 200。
 - 边界：ModelPicker/ModelAccess 的目录元数据映射未做；L2 的管理导航仍不暴露 Models 域；模板/条目写入不在本只读切片；entries 当前 live 为 0。
 
 ## 0.5.2-beta9.393（2026-12-19）：任务源统一——nodes/taskDetails 共用单一派生器
@@ -932,7 +932,7 @@
 - 身份切换：`handleIdentityReset` 在 `onLoginSuccess` 之外清掉 activeRoom、messages/messagesEnd/hasMore、selectedProject/selectedTeam、expandedProjects、roomsByProject、任务看板开合、全局搜索、pending jump 等旧账号视图状态；`onLoginSuccess` 本身也清 activeRoom/selectedRunId；导入配置成功后走同一路径（不再只 refreshConfig）。
 - 外部 Agent：创建表单新增归属人（Owner Human，默认当前 controller-auth.name，可选 L1 Human 列表）与委托团队（可选多选）；请求体带 `ownerHuman` 与 `delegatedTeams`，详情显示归属人/委托团队。后端 assistant/worker 的 ownerHuman 必填约束现可由工作台满足；ManagePage 传当前 Human 与 L1 humans 列表。
 - 英文修正：通用按钮 `tr("创建")` 英文从 `Created` 改为 `Create`。
-- 测试：tsc 0；node 294/294；默认 vitest 8/8 + account-identity-cache 1/1；a11y 13/13；i18n `DICT=4348 缺=0 重=0`；build 856 modules；QP002 mock 外部 Agent 创建请求实测 `ownerHuman=admin`、`delegatedTeams=["deepteam"]`、`role=assistant`，UI 创建成功且无 pageerror；账号切换 mock 重新验证 pending 清空/rooms 重取；QP003 `.392` version-ok。
+- 测试：tsc 0；node 294/294；默认 vitest 8/8 + account-identity-cache 1/1；a11y 13/13；i18n `DICT=4348 缺=0 重=0`；build 856 modules；L1 instance mock 外部 Agent 创建请求实测 `ownerHuman=admin`、`delegatedTeams=["deepteam"]`、`role=assistant`，UI 创建成功且无 pageerror；账号切换 mock 重新验证 pending 清空/rooms 重取；L2 instance `.392` version-ok。
 - 边界：任务列表 >200 分页、registry-only 项目、`/board` 第二套 Kanban、任务源一致性、META cutover/workflow DAG/traces/provenance、HITL 行内审批/审计、Model Catalog 接入、DSH 插件 enable/disable、通知 inbox 分页仍未做。
 
 ## 0.5.2-beta9.391（2026-12-19）：多账号切换状态/缓存收口 + 项目工作流面板刷新
@@ -941,27 +941,27 @@
 - Matrix 登录：新增 `loginWorkbenchAccount`，登录成功后统一 `clearAll()` + `lruClear()` + `invalidateTags(["auth-status"])` + profile 事件，避免 `onLoginSuccess` 清 React state 后又被前端 TTL 缓存顶回旧账号数据；profile 事件补 `dispatchEvent` 能力判断（Node shim 安全）。
 - 项目工作流面板：service 任务行不再只在 project id 变化时取一次；workflow 快照更新、TaskInspectionDrawer `onDone`、MetaEditorModal `onSaved` 都会触发重新取数（保持同项目时不闪空态），修复服务行覆盖新状态/巡检与备注回写后本地仍陈旧。
 - 统一入口：已核对入口双槽（LAN/WAN）+ `address_mode`（auto/lan/wan）+ 每槽服务认证/basic/bearer 设置面仍在；多账号页现有 Switch/Rename/Remove 与切换验证由 mock accounts + mock activate Playwright 走通，确认切换后旧 pending 被清并重新拉 rooms。
-- 测试：tsc 0；node **294/294**；默认 vitest 8/8 + new `account-identity-cache` 1/1；a11y 13/13；i18n `DICT=4342 缺=0 重=0`；vite build **856 modules**；QP002/QP003 `.391` 热更新；Projects 面板选中项目 smoke、账号切换 mock、SSE 缓存穿透等 Playwright 验证通过。
+- 测试：tsc 0；node **294/294**；默认 vitest 8/8 + new `account-identity-cache` 1/1；a11y 13/13；i18n `DICT=4342 缺=0 重=0`；vite build **856 modules**；L1/L2 instances `.391` 热更新；Projects 面板选中项目 smoke、账号切换 mock、SSE 缓存穿透等 Playwright 验证通过。
 - 边界：registry-only 项目选中后主内容、`/board` 第二套 Kanban、Board/项目头/侧栏/拓扑任务源一致性、task List >200 分页、META cutover/workflow DAG/traces/provenance、统一 pending 中 legacy approval 的行动按钮仍未修。
 
 ## 0.5.2-beta9.390（2026-12-19）：统一审批源与 @我 房间级待办——legacy /room-approvals 进池、同 event 去重、通知中心 SSE 绕缓存
 
 - 审批源收口：`/room-approvals`（Worker Tool Guard 文本审批）现在 bootstrap 并 30s 对账进入统一 pending；`approval_request` SSE 立即 upsert，`approval_resolved` 带 `event_id` 精确 resolve。runtime 结构化审批与 legacy 文本审批按同一 Matrix event 去重（runtime 为规范源）；runtime 终态同时封掉 legacy companion id，防止滞后列表复活旧待办。
-- 顶栏口径：QP002 从 `0 approvals` / 首页 `Pending Approvals 1` 变为顶栏 `1 approvals`、pending 列表实际 1 条 approval；`/room-approvals` 列表被截断（`count > 返回页`）时不做缺失移除，完整页才清 legacy 影子（用 remove 而非永久 expire）。
-- @我 收口：pending mention 改为按 `rooms.unread_highlight` 全局生成、一房一条（包含未打开房间），移除 RoomChatCore 按活动房间逐消息写入；QP002 顶栏 `4 rooms @you` + 1 approval = `Pending (5)`，列表显示 4 条 @你 + 1 条审批，与顶栏一致。
+- 顶栏口径：L1 instance 从 `0 approvals`/首页 `Pending Approvals 1` 变为顶栏 `1 approvals`、pending 列表实际 1 条 approval；`/room-approvals` 列表被截断（`count > 返回页`）时不做缺失移除，完整页才清 legacy 影子（用 remove 而非永久 expire）。
+- @我 收口：pending mention 改为按 `rooms.unread_highlight` 全局生成、一房一条（包含未打开房间），移除 RoomChatCore 按活动房间逐消息写入；L1 instance 顶栏 `4 rooms @you` + 1 approval = `Pending (5)`，列表显示 4 条 @你 + 1 条审批，与顶栏一致。
 - 通知中心刷新：SSE / 手动刷新 / tab 激活统一先失效 `inbox` + `room-approvals` 缓存再加载；inbox 30s、mentions 30s、approvals 15s 缓存不再吞掉事件驱动刷新。
 - Connector：`approval_request` SSE 增 `event_id`；`approval_resolved` 增被移除项的 `event_id`（空项为空串），保持旧字段；新增 4 条测试。connector 全量 **1056 passed**。
-- 测试：tsc 0；node **294/294**（新增 legacy approval / event 去重 / room mention 用例）；默认 vitest 8/8；a11y 13/13；i18n `DICT=4342 缺=0 重=0`；vite build **856 modules**；QP002 Playwright：Pending(5) 列表与顶栏一致、mock `approval_request`→`approval_resolved` 精确清除、runtime/legacy 同 event 去重；QP003 .390 页面 0 pageerror。
+- 测试：tsc 0；node **294/294**（新增 legacy approval/event 去重/room mention 用例）；默认 vitest 8/8；a11y 13/13；i18n `DICT=4342 缺=0 重=0`；vite build **856 modules**；L1 instance Playwright：Pending(5) 列表与顶栏一致、mock `approval_request`→`approval_resolved` 精确清除、runtime/legacy 同 event 去重；L2 instance .390 页面 0 pageerror。
 - 边界：账号切换/登录缓存、ProjectWorkflowPanel 本地 serviceRows 陈旧、registry-only 项目主内容、`/board` 第二套 Kanban、Board/项目头/侧栏/拓扑任务源不一致、task List >200 分页、META cutover/workflow DAG/traces/provenance，以及热重载首屏竞态仍未修。
 
 ## 0.5.2-beta9.389（2026-12-19）：任务/待处理数据流补齐——50 条静默截断、L2 attention 枚举与局部失败误删
 
-- 任务枚举截断根治：`projects-workflow` 与 `/attention` 的 task/v1 列表调用显式带 `limit=200`（service `List` 默认 50 / 上限 200）；前端项目任务回落同样显式带 `limit=200`。QP002 全局任务从 **50** 变为 **123**，任务看板 `123/123`；此前 123 里有 43 条 main 任务在页面不可见。
-- L2 attention：全局 `/api/v1/tasks` 403 时改为枚举可见项目 + 逐项目 `/api/v1/tasks?project_uid=...&limit=200`，复用项目列表供 legacy pass；QP003 L2 `/attention` 不再整域报 403 / `items=[]`（现 `errors=[]`、真实数据可用）。项目任务列表回落也显式取满 200。
+- 任务枚举截断根治：`projects-workflow` 与 `/attention` 的 task/v1 列表调用显式带 `limit=200`（service `List` 默认 50/上限 200）；前端项目任务回落同样显式带 `limit=200`。L1 instance 全局任务从 **50** 变为 **123**，任务看板 `123/123`；此前 123 里有 43 条 main 任务在页面不可见。
+- L2 attention：全局 `/api/v1/tasks` 403 时改为枚举可见项目 + 逐项目 `/api/v1/tasks?project_uid=...&limit=200`，复用项目列表供 legacy pass；L2 instance L2 `/attention` 不再整域报 403/`items=[]`（现 `errors=[]`、真实数据可用）。项目任务列表回落也显式取满 200。
 - 待处理防误删：workflow 降级到 Matrix 投影时不再拿缺少 `interrupts` 的集合做整表 expire；`/attention` 携带 `errors[]`（局部/逐项目失败）时只 upsert、不清空旧 attention/room 影子，避免一次瞬时 403/500 永久丢失待办。
 - 工作流刷新链路：SSE `task_status`、手动刷新、tab 切换/看板入口均改为强制穿透前端 30s 缓存；补一条 36s 慢对账，覆盖 task/v1 状态没有 SSE 生产者的空白（>30s 前端缓存 TTL，仍受可见性门控）。
-- 首页任务进展：`active` 按进行中统计、`paused/failed/error` 归阻塞、`completed/done/success` 归已完成；QP002 由 `0 Running / 44 workflows` 变为 `40 Running / 4 Completed / 44 workflows`。
-- 测试：tsc 0；node **290/290**（新增 workflow-stats 纯函数测试）；默认 vitest 8/8；a11y 13/13；i18n `DICT=4342 缺=0 重=0`；connector 定向 **46 passed**（新增 L2 `/tasks` 403 → 项目任务回落）；vite build **853 modules**；QP002/QP003 Playwright 实测（任务板 123/123、L2 attention errors=[]、pending 局部失败/降级后仍保留）。
+- 首页任务进展：`active` 按进行中统计、`paused/failed/error` 归阻塞、`completed/done/success` 归已完成；L1 instance 由 `0 Running/44 workflows` 变为 `40 Running/4 Completed/44 workflows`。
+- 测试：tsc 0；node **290/290**（新增 workflow-stats 纯函数测试）；默认 vitest 8/8；a11y 13/13；i18n `DICT=4342 缺=0 重=0`；connector 定向 **46 passed**（新增 L2 `/tasks` 403 → 项目任务回落）；vite build **853 modules**；L1/L2 instances Playwright 实测（任务板 123/123、L2 attention errors=[]、pending 局部失败/降级后仍保留）。
 - 边界：task List 仍无 cursor/offset/total，服务端超过 200 条会再次截断，后续需后端分页；legacy room approvals 仍未合并进统一 pending 计数/列表，@mention 房间级计数与列表仍不同源，账号切换只清半边链路，`TASKFORGE_META_CUTOVER` 的 meta 读写契约仍待修。
 
 ## 0.5.2-beta9.388（2026-12-19）：结构化运行时工具审批并入统一待处理池 + qwen3.8-flash alias
@@ -975,10 +975,10 @@
 ## 0.5.2-beta9.387（2026-12-19）：工作流拓扑手势/光标锚点与展示优化（Figma/OpenPencil 画布约定）
 
 - 共享拓扑视口层：滚轮/触控板双指滑动平移，Shift+滚轮横向平移，Ctrl/⌘+滚轮或捏合以光标为锚缩放；不引入显式模式开关；拖动空白/触屏单指平移、触屏双指捏合、中间键拖拽；节点点击与拖拽互相不误触，手势结束后抑制 trailing click。
-- 真实 Fit：按可见节点实际包围盒居中适配，移除 0.7 的假 fit 下限与固定 3 层宽度；保留 100% 重置；项目根子树按包围盒多列打包（QP002 的 43 个项目由单列变为 5×9），初始仅在用户未交互时自动 fit。
+- 真实 Fit：按可见节点实际包围盒居中适配，移除 0.7 的假 fit 下限与固定 3 层宽度；保留 100% 重置；项目根子树按包围盒多列打包（L1 instance 的 43 个项目由单列变为 5×9），初始仅在用户未交互时自动 fit。
 - 打包/切换修正：换行宽度按画布宽度自适应（窄屏不再强制 1160 造成横向裁切）；分组标签锚定到该组第一个项目；自动 fit 在数据 identity 变化、未交互的 resize/orientation 变化时重算，展开子拓扑不抢视口。
 - 键盘/可访问性：+/-、0、F、方向键、Shift+方向键；节点改为原生 button 并补 aria-label/aria-expanded/aria-pressed；键盘聚焦自动平移到可视区；工具栏 aria-label；reduced-motion 下关闭 SVG 流光 animate；TopologyView 复用同一视口层并补 fit/焦点。
-- 测试：tsc 0；`node --test tests/*.test.mts` **284/284**（新增 `topology-viewport` 6 项 + `aggregate-layout` 4 项）；默认 vitest 门 8/8；a11y 13/13；i18n `DICT=4342 缺=0 重=0`；vite build（851 modules）；QP002/QP003 Playwright 实测（滚轮平移、Ctrl/⌘+滚轮锚点、Shift+滚轮、触屏平移/双指捏合、fit/100%、节点点击）。
+- 测试：tsc 0；`node --test tests/*.test.mts` **284/284**（新增 `topology-viewport` 6 项 + `aggregate-layout` 4 项）；默认 vitest 门 8/8；a11y 13/13；i18n `DICT=4342 缺=0 重=0`；vite build（851 modules）；L1/L2 instances Playwright 实测（滚轮平移、Ctrl/⌘+滚轮锚点、Shift+滚轮、触屏平移/双指捏合、fit/100%、节点点击）。
 
 ## 0.5.2-beta9.386（2026-12-19）：聊天草稿附件预览与活动执行媒体 steer（Dashboard #355 对齐）
 
@@ -1027,16 +1027,16 @@
 
 ## 0.5.2-beta9.379（2026-12-18）：首页身份行按真实 Controller 认证级别显示
 
-- 首页身份行改为使用已解析的 Controller 权限级别（L1 全量 / L2 授权范围），不再只根据是否配置 `controller_token` 推断；Matrix L1 管理员（如 QP002）显示「Controller L1 全量」，L2 保持「Controller L2 授权范围」。
+- 首页身份行改为使用已解析的 Controller 权限级别（L1 全量/L2 授权范围），不再只根据是否配置 `controller_token` 推断；Matrix L1 管理员（如 L1 instance）显示「Controller L1 全量」，L2 保持「Controller L2 授权范围」。
 - `/controller-auth` 未返回时保留 `controller_token` 回退，兼容旧控制器和首次加载；登录、凭据选择与任务 ACL 行为不变。
-- 测试：tsc；node 260/260；相关 vitest 门；vite build（851 modules）；QP002（L1）/QP003（L2）首页身份行实测。
+- 测试：tsc；node 260/260；相关 vitest 门；vite build（851 modules）；L1 instance（L1）/L2 instance（L2）首页身份行实测。
 
 ## 0.5.2-beta9.378（2026-12-18）：Worker/团队列表统一使用共享头像
 
 - 新增共享 Worker 头像读取 hook：优先 Controller 共享存储，未设置时回退 Matrix profile；Manage 团队列表（团队图标=Leader 头像）、成员行与 Worker 详情头部同源，避免头像更新后 Matrix 同步/房间刷新前出现两个不同头像。
 - Worker 头像保存时广播失效事件，列表与详情立即重读同一共享头像；按 Worker 名缓存并去重请求，读取失败保持 Matrix/首字母回退。
 - 说明：团队目前没有独立头像字段；团队行头像表示 Leader 的 Worker 头像，设置 Leader 头像即可更新团队图标。
-- 测试：tsc；i18n 缺 0 重 0；node 260/260；vitest 门（task-handoff-retry 8/8、a11y 13/13）；build；QP002 浏览器 mock 验证团队行、成员行与详情头像字节一致（共享头像 fixture）、0 pageerror。
+- 测试：tsc；i18n 缺 0 重 0；node 260/260；vitest 门（task-handoff-retry 8/8、a11y 13/13）；build；L1 instance 浏览器 mock 验证团队行、成员行与详情头像字节一致（共享头像 fixture）、0 pageerror。
 
 ## 0.5.2-beta9.377（2026-12-18）：失败首轮任务派发的恢复入口（AgentTeams #1958 / Dashboard #402）
 
@@ -1050,7 +1050,7 @@
 - `org.agentteams.run` confirmation 扩展：questions/options/multi_select/requested_of/reply_format/status/severity/risk_details；Ask User 选项+自由输入 → `com.agentteams.answer`（kind=ask_user，lossless responses）；独立答复提交、终态回执、requested_of 门控；legacy 卡仍保留 Matrix 回复提示；带结构化 confirmation 的 attention 不再生成旧启发式 pending/决策卡，避免双卡。
 - secure-input：精确单行 `[secure_input:<32hex>]` 卡片（仅 Matrix L1 会话），浏览器 WebCrypto AES-256-GCM + RSA-OAEP-SHA256 加密，BFF `GET/POST /agentteams-proxy/secure-inputs/{id}[/submit|cancel]` 始终使用用户 Matrix token、32hex/无 query/no-store/65s/12KiB、不跟随 3xx、状态原样透传；聊天只发非敏感回执，凭据不进消息/日志。
 - 修状态恢复：重开插件恢复上次房间时先预置 displayed-room 守卫再取消息，恢复的房间不再先显示“暂无消息”。
-- 测试：BFF pytest 7 项；全量后端 1043 passed；node 260/260；vitest chat-run-blocks 18/18、hitl-protocol 3/3、a11y 13/13；Playwright mock（QP002）验证 secure-input 信封可解密、聊天发送中无明文、tool_approval/ask_user 载荷字段正确、0 pageerror。
+- 测试：BFF pytest 7 项；全量后端 1043 passed；node 260/260；vitest chat-run-blocks 18/18、hitl-protocol 3/3、a11y 13/13；Playwright mock（L1 instance）验证 secure-input 信封可解密、聊天发送中无明文、tool_approval/ask_user 载荷字段正确、0 pageerror。
 ## 0.5.2-beta9.375（2026-12-18）：附件 PDF/PPT/PPTX 预览
 
 - FilePreview 新增 PDF / PPT / PPTX 分支（50MB 上限）：PDF 沿用 QwenPaw 宿主同款浏览器原生 `<embed type="application/pdf">`；PPT/PPTX 使用纯前端 `@web-ppt/core`（0.8.0，MIT）解析并以 SVG 渲染，支持 .ppt 与 .pptx，不依赖 LibreOffice / 服务端转换。
@@ -1110,7 +1110,7 @@
 - 动作：压缩…（二次确认，提示摘要可能遗漏细节、Matrix 聊天历史保留）；队列中「取消排队」；排队/压缩中/繁忙时面板可见时每 3 秒刷新，空闲不轮询；进房、回复完成、手动刷新也会刷新。
 - 身份发现：Worker 列表 + Manager 列表（L2 无 Manager 权限时忽略），与房间成员求交；`GET/POST /api/v1/chat/context[/compact|/cancel]` 经 Controller 代理。
 - 测试：前端 node 239/239（+6：比例/阈值/轮询相位/状态映射/成员求交/manager 解析）；a11y 13/13；tsc rc0；i18n DICT=4264 缺0 重0；build OK。
-- 备注：live r182 QwenPaw 运行时当前返回 `{status:"unsupported"}`（Context 能力未启用），面板如实显示「不支持」。
+- 备注：live QwenPaw 运行时当前返回 `{status:"unsupported"}`（Context 能力未启用），面板如实显示「不支持」。
 
 ## 0.5.2-beta9.365（插件更名：AgentTeams Workbench / 中文 AT工作台；宿主显示名 AgentTeams）
 
@@ -1127,7 +1127,7 @@
 ## 0.5.2-beta9.363（2026-12-18）：修复任务文件/Trace 查询误带 team_id（404）
 
 - 任务文件/Trace 读接口的 `?team=` 是**团队 CR 名**（如 `deepteam`），不是工作流事件的 `team_id`（ULID）；此前 UI 带 ULID → 404 `task not found`（现役巡检 Drawer 显示「不可用」）。
-- `fetchTaskFiles`/`fetchTaskTraces` 改为不带 team（任务 id 唯一即可；跨团队重名才会 409）；`TaskFileTraceSections` 只接收 taskId。实测（QP003 看板巡检 Drawer）：任务文件正常显示「暂无任务文件」，Trace 显示「不可用」（exec 任务 400 main task required）。
+- `fetchTaskFiles`/`fetchTaskTraces` 改为不带 team（任务 id 唯一即可；跨团队重名才会 409）；`TaskFileTraceSections` 只接收 taskId。实测（L2 instance 看板巡检 Drawer）：任务文件正常显示「暂无任务文件」，Trace 显示「不可用」（exec 任务 400 main task required）。
 - 测试：前端 node 233/233；a11y 13/13；tsc rc0；i18n 门；build。
 
 ## 0.5.2-beta9.362（2026-12-18）：任务文件 / Trace 接入现役看板巡检 Drawer
@@ -1146,7 +1146,7 @@
 ## 0.5.2-beta9.360（2026-12-18）：切换账号后配置页跟随预填（账号 + 服务器 + 每槽认证 + 地址模式）
 
 - 设置页回填键从「仅 `matrix.user_id`」扩为「`user_id` + `entry_url` + `entry_url_wan` + `address_mode` + `admin_username` + `config_schema` + 每槽认证方式/用户名」（`lib/settingsBackfill.ts`，纯函数 + 2 例 node 测试）——切换账号（含同用户名跨服务器）或换入口/认证方式后，配置页重新预填当前账号与服务器信息（入口双槽、地址模式、每槽认证、Matrix 账号、密码占位符）。
-- 实测（QP003 单页会话内切换）：`l2-tester` → `admin@qp002` → Matrix 账号变 `admin`、当前身份 `@admin`（L1）；切回 `l2-tester` 恢复；0 page errors。
+- 实测（L2 instance 单页会话内切换）：`l2-tester` → `admin@qp002` → Matrix 账号变 `admin`、当前身份 `@admin`（L1）；切回 `l2-tester` 恢复；0 page errors。
 - 测试：前端 node 233/233（新增 2 例）；a11y 13/13；tsc rc0；i18n 门通过；build OK。
 
 ## 0.5.2-beta9.359（2026-12-18）：健康报告零值时间显示为 «—»
@@ -1216,7 +1216,7 @@
 - 登录链路核对：统一入口后登录 = 入口地址（±外网槽/每槽鉴权）+ 一个 Matrix 账号/密码 → `POST {entry}/_matrix/client/v3/login` 换 token → `GET {entry}/api/v1/me` 得 `permissionLevel`（1=L1 管理，2/3 只读）；该 token 同时用于 Controller 管理面（Bearer）与 Matrix 数据面。网关/模型管理走 Controller `/api/v1/gateway/ai/*`（同一 L1 Matrix token）；Higress Console 地址/账号/会话仅为旧版 Controller（无 `/api/v1/gateway`，回退 404/405/501）保留。
 - 设置页：统一入口模式下隐藏「Higress Console 地址」「② Higress Console 认证」与凭据总览里的两条 Higress 行；高级折叠标题/说明改为单入口口径（入口 + Matrix 账号即可；Controller token 仅旧版回退）。
 - 后端：单入口模式下 `/config/verify-admin` 的「账号+密码」Higress Console 验证路径直接拒绝（提示用入口 Matrix 登录），避免该路径把 `admin_username`/`admin_password`（即入口登录账号）覆写成 Console 账号；controller token 路径与旧多地址模式不变。
-- 验证：QP002（L1 admin）`/gateway/ai-providers` 返回 `available:true`（走 Controller），且 `console_session` 空、`gateway_admin_urls` 空；`/controller-auth` = `matrix_l1` / `credentialSource=matrix`；QP003（L2）gateway 403（预期）；页面不再出现 Higress Console 认证段。
+- 验证：L1 instance（L1 admin）`/gateway/ai-providers` 返回 `available:true`（走 Controller），且 `console_session` 空、`gateway_admin_urls` 空；`/controller-auth` = `matrix_l1`/`credentialSource=matrix`；L2 instance（L2）gateway 403（预期）；页面不再出现 Higress Console 认证段。
 
 ## 0.5.2-beta9.348（2026-12-18）：多账号保存与一键切换（对齐鸿蒙 App A2）
 
@@ -1258,12 +1258,12 @@
 ## 0.5.2-beta9.342（2026-12-18）：秘书任务工具登记产物
 
 - `agentteams_qwenpaw_workbench_tasks` 新增 `action=artifact_register`（task_id 必填）：把产物引用（artifact_name/artifact_key/artifact_sha256，可带 artifact_size）POST 到 `/api/v1/tasks/{id}/artifacts` 登记；客户端校验相对安全 object key 与 64-hex sha256。
-- QP003 L2 live：Agent 写文件 → sha256sum → 登记（artifact `01MA3C0NG12G2E5E6V685N1F34`）→ artifacts 确认 3 产物。外部绑定 create/reassign 仍 403（设计边界）。
+- L2 instance L2 live：Agent 写文件 → sha256sum → 登记（artifact `01MA3C0NG12G2E5E6V685N1F34`）→ artifacts 确认 3 产物。外部绑定 create/reassign 仍 403（设计边界）。
 
 ## 0.5.2-beta9.341（2026-12-18）：秘书任务工具支持时间线
 
 - `agentteams_qwenpaw_workbench_tasks` 新增 `action=timeline`（task_id 必填，只读）：读取 controller `GET /api/v1/tasks/{id}/timeline`，格式化最近任务事件（seq/kind/actor/状态迁移/时间），默认 10 条、上限 50。
-- QP003 L2 live：exec-64b46908… 返回 10 条事件（created → … → completed）。
+- L2 instance L2 live：exec-64b46908… 返回 10 条事件（created → … → completed）。
 
 ## 0.5.2-beta9.340（2026-12-18）：任务产物 sha256 不再截断
 
@@ -1273,7 +1273,7 @@
 ## 0.5.2-beta9.339（2026-12-18）：任务工具支持产物列表
 
 - `agentteams_qwenpaw_workbench_tasks` 新增 `action=artifacts`（task_id 必填，只读列出任务产物名称/大小/sha256/object_key）；仍不提供产物写入或文件上传。
-- 复用本地 external binding token 与 controller external task API；QP003 L2 对 `exec-64b46908…` 的 artifact `e2e-l2-secretary-result.txt` 可读。
+- 复用本地 external binding token 与 controller external task API；L2 instance L2 对 `exec-64b46908…` 的 artifact `e2e-l2-secretary-result.txt` 可读。
 - 补任务产物格式化测试；默认工具开关不变。
 
 ## 0.5.2-beta9.338（2026-12-18）：首页「AgentTeams 会话」快捷入口
@@ -1292,7 +1292,7 @@
 
 - `agentteams_qwenpaw_workbench_knowledge` 新增 `action=search`（需 `scope` + `query`，可选 `mode=keyword|hybrid`）与 `action=content`（需 `scope` + `path`）；返回命中片段/分数/降级标记，或单节点内容（2000 字符内，超长标注截断）。
 - 复用本地 external assistant binding token 与 controller knowledge 只读接口；权限仍由 controller 判定；默认工具开关不变。
-- 补 knowledge search/content formatter 测试；QP002 实测 `team:deepteam` 搜索 W4 与读取 atomic-memory 节点成功。
+- 补 knowledge search/content formatter 测试；L1 instance 实测 `team:deepteam` 搜索 W4 与读取 atomic-memory 节点成功。
 
 ## 0.5.2-beta9.335（2026-12-18）：工具审查 Low 项修正
 
@@ -1310,7 +1310,7 @@
 
 - 新增 agent 工具 `agentteams_qwenpaw_workbench_tasks`：支持 `action=list|get|claim|progress|submit`，按当前外部绑定身份查询/推进分配给自己的 AgentTeams 任务；task_id 必填（除 list），progress 可带 notes，submit 可带 summary/result_status。
 - 复用本地 external binding token 和 controller failover client；不暴露 token；任务权限仍由 controller 的 external task API 裁定（不提供 create/approve/accept/cancel）。
-- 默认关闭；QP002/QP003 启用后可自然语言查询任务。补任务格式化/边界测试。
+- 默认关闭；L1/L2 instances 启用后可自然语言查询任务。补任务格式化/边界测试。
 
 ## 0.5.2-beta9.332（2026-12-18）：QwenPaw 秘书记忆/KB 工具（Phase 1 owner 锚点）
 
@@ -1530,7 +1530,7 @@
 
 ## 0.5.2-beta9.301（2026-12-15）：L2 全局产物页信任项目 ACL
 
-- 全局 Manage→产物管理不再叠加 accessibleTeams 的 `team_id` 预过滤；QA 多人项目（直接 reviewer + 团队）和 R182 Test Project（human/no-team + 直接 reader）在 QP003 的 L2 视图可见。项目范围仍由 controller/service 项目 ACL 返回的清单决定。
+- 全局 Manage→产物管理不再叠加 accessibleTeams 的 `team_id` 预过滤；QA 多人项目（直接 reviewer + 团队）和 R182 Test Project（human/no-team + 直接 reader）在 L2 instance 的 L2 视图可见。项目范围仍由 controller/service 项目 ACL 返回的清单决定。
 - 保留项目右栏产物与既有宽/窄屏行为；不改变 L1 全量视图。
 - **Verification**：tsc / i18n / node `.mts` / vitest-gate / vite build；QP live 待验证。
 - **Version**：plugin.json + frontend/package.json → 0.5.2-beta9.301；dist rebuilt。
@@ -1605,7 +1605,7 @@
 
 - **工作台内**：顶栏、首页标题等使用新的 AgentTeams 绿色 A 标识；资产为 128×128 方形画布内的透明 mark（沿用 `frontend/src/assets/agentteams-logo.svg` 路径，现有 28/24/18px 展示不拉伸）。
 - **QwenPaw App Center**：`plugin.json meta.pawapp.icon_url` 更换为新品牌黑色 app icon（1024 PNG 内嵌 data URI）；保留 `icon` emoji 作为加载失败回退。
-- **验证**：tsc / i18n / node `.mts` 144 / vitest-gate 8 / vite build（851 modules）；QP002/QP003 health 版本 `.292`。
+- **验证**：tsc/i18n/node `.mts` 144/vitest-gate 8/vite build（851 modules）；L1/L2 instances health 版本 `.292`。
 - **版本**：plugin.json + frontend/package.json → 0.5.2-beta9.292；dist 重建。
 
 ## 0.5.2-beta9.291（2026-12-15）：Controller 路由能力探测——旧 Controller 隐藏新功能
@@ -1632,8 +1632,8 @@
 - **统一渲染器/校验器**：新增 `frontend/src/lib/dshFieldSchema.ts`（field_meta 归一、控件决策、嵌套枚举/说明提示、与服务端同形的校验）与 `components/DshSchemaFieldEditor.tsx`。`DshEntryFieldEditor.tsx` 与 `DshPluginConfigForm.tsx` 收敛为同一渲染器的薄适配器（插件 configSchema 归一为同一字段形状），删除插件表单里重复的 enum/boolean/number 控件逻辑。enum/const→Select、boolean→Switch、integer/number→InputNumber（min/max/exclusive 边界与 step）、union（如 integer|"provider-managed"）→取值形式选择+数值控件、object/array→JSON 编辑器（嵌套 enum/description 提示）、required 标记、description/pattern/取值范围/default/nullable（可设/取消 null）；旧 controller 无 field_meta 时按 `types` 回退到文本/开关/数字/JSON。表单与 JSON 模式保存前都跑本地校验，格式为 `field <path>: <reason>`，服务端 422 message 原样展示。
 - **生效语义**：DSH entry 与插件配置写响应按 `applies` 展示「下一轮生效」（新 controller ok；旧 controller 的硬编码 restartRequired=true 不再误导，DSH profile patch 在下一 DSH 进程读取）；`lifecycle.ts` 按 runtime 表返回模型保存文案——qwenpaw 立即生效、deepseek-harness 下一轮生效、Pi 重启后生效并给出「立即重启」动作。DSH entry 编辑器逐字段显示入口 applies 徽标；运行配置面继续消费 surface `applies`/pendingRestart 的逐字段 next-turn/restart 提示（maxTokens/wire/turnTimeout 等真实需重启项保持重启提示）。
 - **测试**：新增 `frontend/tests/dshFieldSchema.test.mts`（10 用例：enum/union/数值边界/required/nullable/嵌套/插件 schema/无 field_meta 回退/apply 语义/源码接线）与 `frontend/tests/dshFieldRenderer.test.mts`（SSR：enum/union/数字/必填/下一轮标签、不同 metadata 回退、插件表单共用渲染器）；扩展 `frontend/tests/dshEntryDraft.test.mts`（enum/union/nullable 往返、required 默认值落盘、显式 null）；`frontend/tests/r2-restart.test.ts` 更新 DSH next-turn 与 per-runtime apply 表。tsc 0 / i18n 门 DICT=3829 缺0重0 / vitest-gate 8/8 / node tests 127/127 / vite build OK（804 modules）。
-- **验证**：新增 `ui-dsh-field-meta-probe.py`：live surface 111 entries、field_meta=0/applies=0（controller 镜像待重建）时验证 legacy 回退可打开 entry 编辑器；路由 mock field_meta 下 Select×2、InputNumber×1、Switch×2、JSON 编辑器×1、必填/下一轮生效/description/pattern/nullable/嵌套提示全部 PASS。既有探针 `ui-runtime-config-surface` / `ui-dsh-entries` / `ui-a10-topology-rooms` / `ui-project-sort-group-sync` / `ui-kb-service-cutover`（QP002、QP003）均 PASS。双端部署 .289（备份 `.bak-beta9.288`），health 与 `/api/plugins` manifest 均为 0.5.2-beta9.289 active/enabled/loaded。
-- **已知边界**：live r182 controller 镜像尚未包含新 field_meta/applies；重建部署后同一渲染器自动切换到动态 Select/union/边界控件。controller PR #1780 的 body 仍是旧版本（由 lead 处理）。
+- **验证**：新增 `ui-dsh-field-meta-probe.py`：live surface 111 entries、field_meta=0/applies=0（controller 镜像待重建）时验证 legacy 回退可打开 entry 编辑器；路由 mock field_meta 下 Select×2、InputNumber×1、Switch×2、JSON 编辑器×1、必填/下一轮生效/description/pattern/nullable/嵌套提示全部 PASS。既有探针 `ui-runtime-config-surface`/`ui-dsh-entries`/`ui-a10-topology-rooms`/`ui-project-sort-group-sync`/`ui-kb-service-cutover`（L1 instance、L2 instance）均 PASS。双端部署 .289（备份 `.bak-beta9.288`），health 与 `/api/plugins` manifest 均为 0.5.2-beta9.289 active/enabled/loaded。
+- **已知边界**：live controller 镜像尚未包含新 field_meta/applies；重建部署后同一渲染器自动切换到动态 Select/union/边界控件。controller PR #1780 的 body 仍是旧版本（由 lead 处理）。
 - **版本**：plugin.json + frontend/package.json → 0.5.2-beta9.289；dist 重建。
 
 ## 0.5.2-beta9.288（2026-12-14）：知识库页切到统一 service Knowledge API（按 scope），移除 QwenPaw 运行时与 L2 客户端门控。
@@ -1643,8 +1643,8 @@
 - **权限/运行时**：删除 `if (!isAdmin)` L2 拦截与“L2 团队只读视图待接入”提示；页面只按 service 返回的 scopes 渲染，L1/L2 由 service authz 决定，不再按 runtime 拦截。KB 页移除 RuntimeNotice / `isQwenpawOnlyDisabled` 与 KB 专用“知识文件视图仅支持 QwenPaw 运行时”文案；通用 RuntimeNotice 继续用于真正 QwenPaw-only 的功能。
 - **退役**：删除旧 `kb/RemoteKbView.tsx`、`kb/parts.tsx`、`kb/persist.ts` 与旧 KB API 类型/函数；`kb/types.ts` 仅保留 GraphCard 节点类型；清理旧 KB i18n key 并补充新 scope 视图文案（DICT=3817 缺0重0）。
 - **测试**：新增 `frontend/tests/knowledge-service-cutover.test.mts`（6 用例：响应映射/分组/图卡视图/失败分类/无旧通道与无 runtime、L2 门控源码断言）；tsc 0 / i18n 门 DICT=3817 缺0重0 / vitest-gate 8/8 / node tests 113/113 / vite build OK。
-- **验证**：新增 `ui-kb-service-cutover-probe.py`（QP002 L1：scopes 200 + 空态 PASS；QP003 L2：不再客户端拦截、调用 scopes 收到 controller 403 并显示权限提示、无旧 `/kb/` 调用、无页面错误）；`ui-kb-service-nonempty-mock-probe.py` 以路由 mock 验证 scope/tree/graph/content/search 全链路 PASS；原有四探针（runtime-config-surface、dsh-entries、a10-topology-rooms、project-sort-group-sync）均 PASS；双端部署 .288 并核对 health/manifest。
-- **已知边界**：service Knowledge API 已支持 L2/leader/worker 的 scope 级读鉴权，但 controller `internal/auth/authorizer.go` 当前未注册 `knowledge` 资源 kind，knowledge 路由对 L2 返回 403（本轮按协调规则未改 controller）；controller 放行读动作后 L2 才会拿到服务端 scoped scopes。r182 知识投影为空（scopes=[]），页面显示“服务端尚未建立知识投影”，需配置 PC/ReMe 并 reindex（P0-2）后才有数据。
+- **验证**：新增 `ui-kb-service-cutover-probe.py`（L1 instance L1：scopes 200 + 空态 PASS；L2 instance L2：不再客户端拦截、调用 scopes 收到 controller 403 并显示权限提示、无旧 `/kb/` 调用、无页面错误）；`ui-kb-service-nonempty-mock-probe.py` 以路由 mock 验证 scope/tree/graph/content/search 全链路 PASS；原有四探针（runtime-config-surface、dsh-entries、a10-topology-rooms、project-sort-group-sync）均 PASS；双端部署 .288 并核对 health/manifest。
+- **已知边界**：service Knowledge API 已支持 L2/leader/worker 的 scope 级读鉴权，但 controller `internal/auth/authorizer.go` 当前未注册 `knowledge` 资源 kind，knowledge 路由对 L2 返回 403（本轮按协调规则未改 controller）；controller 放行读动作后 L2 才会拿到服务端 scoped scopes。知识投影为空（scopes=[]），页面显示“服务端尚未建立知识投影”，需配置 PC/ReMe 并 reindex（P0-2）后才有数据。
 - **版本**：plugin.json + frontend/package.json → 0.5.2-beta9.288；dist 重建。
 
 ## 0.5.2-beta9.287（2026-12-14）：外部纳管 Agent 的 `/join` 将 Matrix 频道配置接入本地 Agent，聊天回复不再输出密码。
@@ -1706,7 +1706,7 @@
 - **版本**：plugin.json + frontend/package.json → 0.5.2-beta9.279；dist 重建。
 ## 0.5.2-beta9.278（1.2.9+ 统一线 · 批次 9 子批 278：工作流拓扑卡片改版（名字让位、机读 ID 移至 hover）+ zoom 下限 0.55→0.70 · 2026-12-14）
 
-> 背景（Round 46 / item 1616 三面议评估 P1/P2）：纵向拓扑 @55% 缩放时卡片 98px 宽 → 名字被截到 ~11-12 字符；第二行「Kind · 机读 ID」占半卡（hover 弹层已显示 sub）；根因 = 状态标签挤在名字行右侧 + 卡片高 50 + zoomToFit 下限 0.55。
+> 背景（三面议评估 P1/P2）：纵向拓扑 @55% 缩放时卡片 98px 宽 → 名字被截到 ~11-12 字符；第二行「Kind · 机读 ID」占半卡（hover 弹层已显示 sub）；根因 = 状态标签挤在名字行右侧 + 卡片高 50 + zoomToFit 下限 0.55。
 
 - **AggregateTopology.tsx 卡片改版**：name 行去掉状态标签（全宽给名字）；第二行改为「状态（状态色）· 节点种类」，机读 ID 不再上卡面（hover 弹层仍显示 sub）；`CARD_H` 50→40（层距不变，行更紧凑）。
 - **zoomToFit**：自适应缩放下限 0.55→**0.70**（信息太多时改滚动/平移，不再缩到难读的 55%）。
@@ -1722,18 +1722,18 @@
 
 ## 0.5.2-beta9.276（1.2.9+ 统一线 · 批次 9 子批 276：DSH 原生配置项动态表单（dsh-config-surface 消费；插件即配置面第一步 UI）· 2026-12-14）
 
-> 背景（用户「Pi/DSH 配置面还没做好」+ item 1621 controller 动态 entry-config surface）：DSH headless profile 的配置面由 loader entries 构成（live dump 111 entries / 77 schemaful），此前工作台只能查看 Profile schema 只读折叠区，无法配置原生设置（Agent loop / Subagent / Shell / Web search 等）。本批把 controller 的 dsh-config-surface 接到工作台：Worker 插件（DSH）面板新增「原生配置项（entries）」折叠区，按 allowlist 列出可写 entry（agent-loop / subagent / bash-sandbox / web / web-fetch-http / compaction-basic / system-prompt），字段/默认值/类型来自 worker 自己的 dump schema。
+> 背景（用户「Pi/DSH 配置面还没做好」+ controller 动态 entry-config surface）：DSH headless profile 的配置面由 loader entries 构成（live dump 111 entries/77 schemaful），此前工作台只能查看 Profile schema 只读折叠区，无法配置原生设置（Agent loop/Subagent/Shell/Web search 等）。本批把 controller 的 dsh-config-surface 接到工作台：Worker 插件（DSH）面板新增「原生配置项（entries）」折叠区，按 allowlist 列出可写 entry（agent-loop/subagent/bash-sandbox/web/web-fetch-http/compaction-basic/system-prompt），字段/默认值/类型来自 worker 自己的 dump schema。
 
 - **API 域 `worker.ts`**：新增 `fetchWorkerDshEntrySurface`（GET `/agentteams-proxy/workers/{w}/dsh-config-surface`，30s 缓存）+ `updateWorkerDshEntryConfig`（PUT `{id, config}`，写成功后失效 worker-dsh-entry-surface / worker-dsh-plugins / worker-dsh-schema 标签）。
 - **后端代理 `worker_dsh_plugins_api.py`**：新增 GET/PUT `/workers/{worker}/dsh-config-surface`（Controller 代理；GET 404 → `available=false, reason=controller_too_old` 诚实降级；worker 名/entry id 正则门控）。
 - **`WorkerDshPluginsPanel.tsx`**：新增「原生配置项（entries）」折叠区（inventory hash + 可写计数 + 每个可写 entry 的字段摘要与「配置」按钮）；编辑器 Modal 按字段类型出控件（boolean → Switch / integer,number → InputNumber / string → Input / 其它 → JSON TextArea），初始值取 loader patch 现值否则取默认值，保存调 PUT；写后提示「已保存（重启 worker 后生效）」。allowlist/字段/凭据校验由 controller 裁决（400/422 原样透传展示）。
 - **i18n**：新增 7 个键（`missing.ts` 补齐），i18n 门 DICT=3729 缺=0 重=0。
-- **验证**：tsc 0 / i18n 门绿 / vitest-gate 8/8 / vite build OK；live UI（QP002 L1）：DSH worker 详情 → Worker Plugins →「原生配置项（entries）」列出 7 个可写 entry 并可打开字段编辑器；GET 返回 111 entries / 77 schemaful / inventory_hash 18c56e5c…。
+- **验证**：tsc 0/i18n 门绿/vitest-gate 8/8/vite build OK；live UI（L1 instance L1）：DSH worker 详情 → Worker Plugins →「原生配置项（entries）」列出 7 个可写 entry 并可打开字段编辑器；GET 返回 111 entries/77 schemaful/inventory_hash 18c56e5c…。
 - **版本**：plugin.json + frontend/package.json → 0.5.2-beta9.276；dist 重建。
 
 ## 0.5.2-beta9.275（1.2.9+ 统一线 · 批次 9 子批 275：Inbox 审批卡正文人性化（审批消息模板 → 紧凑单行，用户不再见字面 `**` 星号与 ``` 围栏）· 2026-12-14）
 
-> 背景（item 1593 视图深度回归发现 + 定性）：Inbox 审批卡此前裸渲染 `{a.body}`（NotificationCenter L517），而 Worker tool-guard 审批消息本身是固定模板结构化 markdown（`🛡️ **Approval Required**` + `• **Tool**: \`Bash\`` + Severity/Findings + Risk Details + Parameters ```json``` 块，/room-approvals 活体 4 条全同形态）⇒ 用户可见字面 `**` 星号与代码围栏。全 workbench = 产品级 plain-text 渲染决策（chat 消息流同样裸显），本批按 D8（beta9.13）`humanizeInboxBody` 渲染层修复先例扩第④分支（审批模板紧凑化），不改写入侧。
+> 背景（视图深度回归发现 + 定性）：Inbox 审批卡此前裸渲染 `{a.body}`（NotificationCenter L517），而 Worker tool-guard 审批消息本身是固定模板结构化 markdown（`🛡️ **Approval Required**` + `• **Tool**: \`Bash\`` + Severity/Findings + Risk Details + Parameters ```json``` 块，/room-approvals 活体 4 条全同形态）⇒ 用户可见字面 `**` 星号与代码围栏。全 workbench = 产品级 plain-text 渲染决策（chat 消息流同样裸显），本批按 D8（beta9.13）`humanizeInboxBody` 渲染层修复先例扩第④分支（审批模板紧凑化），不改写入侧。
 
 - **util.ts `humanizeInboxBody` 扩④分支**：gate = 含 `🛡️` 标记 + 含 `Approval Required`（旧版「⏳ Waiting for approval」形态不命中 = 原样保留；宿主通知事件 body 带「sender：」前缀——「manager：🛡️ **Approval Required**…」——故 gate 用 `includes` 非 `startsWith`，活体 Notification Center 宿主事件取证）→ 提取 Tool/Severity/首条风险发现 → 紧凑单行「🛡️ 审批请求：Bash · 🔴 HIGH — Shell command contains 'rm' which may cause data loss」；模板残缺 → 降级行不崩。
 - **NotificationCenter.tsx L517**：审批卡正文 `{a.body}` → `{humanizeInboxBody(a.body)}`（mentions/events 早已走该函数，审批卡 = 唯一裸渲染调用点）。
@@ -1745,7 +1745,7 @@
 
 > 背景（.273 代际 UI 深度回归电池发现的缺陷）：英文 changelog 自 2026-12-11 的 beta9.217 条目后冻结——.218~.273 共 56 个批次（含 .253「版本线补齐」桥接条目与 .254~.273 完整条目）从未写入英文文件，而 CHANGELOG.md（zh）一直维持到 .273。Changelog modal 按 locale 选文档（zh = CHANGELOG.md / en = CHANGELOG-en.md，beta9.85 机制），英文 locale 用户看到的是落后数十代际的更新日志。本批把缺失的英文条目补齐（镜像中文文件）并重建嵌入内容。
 
-- **CHANGELOG-en.md 补齐**：.253~.273 完整条目（拓扑修复 .258~.260 / runtime config pending-restart .257 / intake 任务注册 .256 / 项目侧栏注册表合并 .255 / 新项目房间绑定 .254 / 新项目走项目房接口 .261 / i18n 门回绿 .262 / DSH profile schema 只读面 .263~.264 / 房间消息链路 .265~.271 / sync task deque.pop 修复 .272 / 跨房间异步守卫 .273）+ 镜像中文 .253「版本线补齐」惯例的桥接指针条目（.218~.252 逐批记录见 AgentTeamGuide/state/r1-2/PROGRESS items 946-1221）。
+- **CHANGELOG-en.md 补齐**：.253~.273 完整条目（拓扑修复 .258~.260/runtime config pending-restart .257/intake 任务注册 .256/项目侧栏注册表合并 .255/新项目房间绑定 .254/新项目走项目房接口 .261/i18n 门回绿 .262/DSH profile schema 只读面 .263~.264/房间消息链路 .265~.271/sync task deque.pop 修复 .272/跨房间异步守卫 .273）+ 镜像中文 .253「版本线补齐」惯例的桥接指针条目（.218~.252 逐批记录见 internal notes notes items 946-1221）。
 - **版本**：plugin.json + frontend/package.json → 0.5.2-beta9.274；dist 重建 = 首个内嵌英文 changelog 与中文文件一致的完整 bundle。
 - **验证**：真实浏览器 UI 电池——英文 locale Changelog modal 打开且顶部 = .274/.273 条目（A3 = PASS）；zh locale 内容不变；UI↔API 项目计数交叉核 = 39/39。
 
@@ -1760,14 +1760,14 @@
 
 ## 0.5.2-beta9.272（1.2.9+ 统一线 · 批次 9 子批 272：sync task 猝死根因修复（deque.pop 索引误用）· 2026-12-14）
 
-> 背景：.271 部署后 OPT-2 live 突发验证失败——QP002 连发 6+ 条消息（PUT 均返回 event_id），SSE 监听窗口完整覆盖发送时刻却 **0 个 data 帧**。排障（03:43-04:04Z，探针实证链）：
+> 背景：.271 部署后 OPT-2 live 突发验证失败——L1 instance 连发 6+ 条消息（PUT 均返回 event_id），SSE 监听窗口完整覆盖发送时刻却 **0 个 data 帧**。排障（03:43-04:04Z，探针实证链）：
 
 - `/debug/dial-stats`：`/_matrix/client/v3/sync` count **停在 1**（仅重启后首轮全量 2.2MB，此后 10min+ 零请求）；
-- 容器内 `ss -tnp`：到 homeserver（172.21.0.3:8080）**零 TCP 连接**（两次采样）；
+- 容器内 `ss -tnp`：到 homeserver（the homeserver）**零 TCP 连接**（两次采样）；
 - 临时探针（仅容器侧，事后还原）：loop-top 探针仅打 1 次；细粒度探针打到 P4（「processing 118 rooms」）后无 P5；task done-callback 抓到 **`TypeError('deque.pop() takes no arguments (1 given)')`**；
 - 对照实验：容器外用插件同款 filter+token 直打 homeserver `/sync` = 7 条突发事件全可见 → homeserver/filter/网络均正常，**唯一病灶在进程内 sync task**。
 
-**根因（既有 bug，自 v0.5.0-beta.12.3 首个版本携带，git blame 实证）**：`_approval_buffer` 是 `collections.deque(maxlen=50)`，`_resolve_approval` 移除匹配项时写 `_approval_buffer.pop(i)`——`deque.pop()` 不接受索引参数，一到该分支必抛 TypeError。事故链：容器重启 → 首轮 baseline payload（118 房 × 最新 10 条）含**历史审批请求**（他人 worker，`_approval_buffer` 被填充）+ 后续出现**同房间 /approval 命令消息** → `_resolve_approval` 命中 `pop(i)` → sync task 死亡 → 此后 /sync 归零、room_message/mention/approval/room_list_update 广播**全灭**（前端靠切房拉取/60s 兜底/手动刷新维持「看起来在更新」）。触发条件 = payload 内「先有他人审批请求进缓冲、后有同房间审批命令」——QP002 这类长存容器每次重启必中。
+**根因（既有 bug，自 v0.5.0-beta.12.3 首个版本携带，git blame 实证）**：`_approval_buffer` 是 `collections.deque(maxlen=50)`，`_resolve_approval` 移除匹配项时写 `_approval_buffer.pop(i)`——`deque.pop()` 不接受索引参数，一到该分支必抛 TypeError。事故链：容器重启 → 首轮 baseline payload（118 房 × 最新 10 条）含**历史审批请求**（他人 worker，`_approval_buffer` 被填充）+ 后续出现**同房间 /approval 命令消息** → `_resolve_approval` 命中 `pop(i)` → sync task 死亡 → 此后 /sync 归零、room_message/mention/approval/room_list_update 广播**全灭**（前端靠切房拉取/60s 兜底/手动刷新维持「看起来在更新」）。触发条件 = payload 内「先有他人审批请求进缓冲、后有同房间审批命令」——L1 instance 这类长存容器每次重启必中。
 
 - **修复①（本体）**：`_resolve_approval` 两处 `pop(i)` → `removed = _approval_buffer[i]; del _approval_buffer[i]`（deque 支持索引读与索引删除，语义不变：精确匹配优先、房间兜底移除最早一条）。
 - **修复②（护栏）**：sync 事件循环 body（117 行）包入 try/except——单条事件处理抛异常只记 warning（room+event_id）不再拖死整个 sync task。本次排障耗时 ~1h 的教训制度化：外部 homeserver payload 属不可信数据面，任何单事件故障不得升级为链路全灭。
@@ -1777,7 +1777,7 @@
 
 ## 0.5.2-beta9.271（1.2.9+ 统一线 · 批次 9 子批 271：房间消息链路 OPT-1~4 · 2026-12-14）
 
-> 背景：房间消息链路全链路审计（获取/更新/渲染/存储/刷新/交互；目标文档 `state/r1-2/ROOM-MESSAGE-OPT-GOALS-20261214.md`）确认四个实存缺陷，本批全部修掉。
+> 背景：房间消息链路全链路审计（获取/更新/渲染/存储/刷新/交互；目标文档 `internal notes`）确认四个实存缺陷，本批全部修掉。
 
 - **OPT-1（P1，用户可见 bug）发送成功后 pending 双渲染泄漏**：旧路径 `handleSend` 成功后只调 `refreshMessages`，而 `mergeForward` 按 `event_id` 去重——乐观副本的假 id（`pending-*`）永不命中正式 id → 「发送中…」spinner 永久保留 + 正式事件双渲染；假 id 还随 `setCachedMessages` 进模块级 messagesCache（切房切回仍在）。修 = 新增纯函数 `roomHistory.stripInflightPending`（只剥 `pending===true` 且 id `pending-` 前缀的在飞副本；failed 态保留）+ `handleSend` 成功路径立即移除乐观副本（正式事件经 SSE 主路补上，16.23 起自己的消息也广播）+ `refreshMessages`/`loadMore` 合并基底先剥在飞副本。
 - **OPT-2 突发丢帧**：Matrix `/sync` timeline `limit=2` 的语义 = 每个 30s 窗口内每房只回**最新 2 条**——窗口内某房新事件 >2 条时被裁事件不进 `room_message` 广播/mention 检测/审批解析（活跃房无拉取触发，中间段不可见，直到切 tab/可见性变化/断连 60s 兜底）。`limit` 2→10 覆盖 agent 突发输出绝大多数；>10 条/30s/房的极端情形由前端既有 catchup 触发器收口。代价 = 初始 sync 体积回升（仅启动一次，非稳态每轮）。
@@ -1808,7 +1808,7 @@
 > 背景：前端 `fetchTeamsSync` 已按 ETag 发条件请求，但 connector `/teams/sync` 从未返回 ETag → 每次 15s 再验证都回 200 全量房间树。
 
 - **后端**：`/teams/sync` 返回稳定 ETag（排除 cached/elapsed 的 payload sha256）+ `Cache-Control: no-cache`；`If-None-Match` 命中 → **304 空体**；`force=true` 仍 200 全量。
-- **效果**：稳态房间列表再验证从全量 JSON 降为 304；live QP002 `ETag → 304`、force 200。
+- **效果**：稳态房间列表再验证从全量 JSON 降为 304；live L1 instance `ETag → 304`、force 200。
 - **版本**：0.5.2-beta9.268；dist 重建。
 
 ## 0.5.2-beta9.267（1.2.9+ 统一线 · 批次 9 子批 267：房间消息翻页/追平游标 · 2026-12-14）
@@ -1871,7 +1871,7 @@
 - **新项目向导**：改为插件后端 `POST /api/agentteams-proxy/projects/create`：先建项目房（邀请所选 Leader/Manager）→ 再调控制器项目创建接口带 `project_room_id`；不再调用 `bindProjectRoom(DM)`。DM/注册 Leader DM 只作为 `source_room_id`（provenance），intake 发进项目房。
 - **项目房列表**：服务端 `rooms` 只返回权威 `project_rooms` 绑定；legacy meta/origin/task origin 移入独立 `provenance` 字段，UI 不再把 DM 显示成项目房。
 - **版本**：plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.261。
-- **验证**：`tsc --noEmit` / wizard 23 项纯函数测试 / 插件后端 2 项新路由测试 / vite build 通过；待 live 部署后补 QP002/003 UI 截图。
+- **验证**：`tsc --noEmit`/wizard 23 项纯函数测试/插件后端 2 项新路由测试/vite build 通过；待 live 部署后补 L1 instance/003 UI 截图。
 
 ## 0.5.2-beta9.260（1.2.9+ 统一线 · 批次 9 子批 260：拓扑纵向行距放宽，箭头脱离分支线 · 2026-12-14）
 
@@ -1900,7 +1900,7 @@
 
 - **load() 回填 pendingRestart**：GET /api/members/{name}/config 成功后 `setPendingKeys(config.pendingRestart)`；重开卡片仍显示待生效键与「立即重启」。
 - **版本**：plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.257。
-- **部署**：QP002（L1）/ QP003（L2）热部署 .257；用 DSH worker 的 pending 状态验证重开卡片仍有重启入口。
+- **部署**：L1 instance（L1）/ L2 instance（L2）热部署 .257；用 DSH worker 的 pending 状态验证重开卡片仍有重启入口。
 
 ## 0.5.2-beta9.256（1.2.9+ 统一线 · 批次 9 子批 256：intake 显式注册 public task · 2026-12-14）
 
@@ -1908,7 +1908,7 @@
 
 - **intake 增加注册要求行**：新建项目模式在【项目ID】后追加【注册要求】先执行 agt task create --title "..." --leader <leader> --project-id <uid> --spec "见本群原始需求" 注册任务，再开始执行；完成后回复 task id。标签走 tr("注册要求")，i18n 可覆盖。
 - **版本**：plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.256。
-- **部署**：QP002（L1）/ QP003（L2）热部署 .256；E2E 观察 leader 是否注册 task 并带 project_uid。
+- **部署**：L1 instance（L1）/ L2 instance（L2）热部署 .256；E2E 观察 leader 是否注册 task 并带 project_uid。
 
 ## 0.5.2-beta9.255（1.2.9+ 统一线 · 批次 9 子批 255：项目侧栏合并项目注册表 · 2026-12-14）
 
@@ -1917,23 +1917,23 @@
 - **项目侧栏合并 registry**：ProjectSidebar 以 fetchProjectSummaries（GET /api/v1/projects，30s 缓存）拉项目注册表，与 workflowEvents 按 project_id 去重合并；workflow 行优先（有实时 DAG/状态），registry 行补空项目（runId=project_id、title=name、status/team_id 透传）。60s 轮询刷新。
 - **验证**：新建 E2E 项目在 Projects 侧栏出现并可选中；无 workflow 事件的空项目可进入项目页看房间（GET /rooms 已返回 kind=project）。
 - **版本**：plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.255。
-- **部署**：QP002（L1）/ QP003（L2）热部署 .255，UI/API 冒烟随发布执行。
+- **部署**：L1 instance（L1）/ L2 instance（L2）热部署 .255，UI/API 冒烟随发布执行。
 
 ## 0.5.2-beta9.254（1.2.9+ 统一线 · 批次 9 子批 254：新项目向导房间绑定 + controller rooms 契约收口 · 2026-12-14）
 
 > 背景：project_rooms 是项目→房间的事实源，但新任务向导创建项目时只写 projects.origin_room_id（provenance），从未写 project_rooms → 项目页空、任务归属反查不到项目。be.253 之前 workbench 侧只有 GET /projects/{id}/rooms 读面，没有绑定写面。
 
 - **新项目向导绑定 intake 房间**：HomePageNewTask 在 POST /projects 成功后调用新增的 bindProjectRoom(project_uid, dm.room_id, role=project, is_primary=true)（PUT /api/v1/projects/{id}/rooms）；失败仅告警不阻塞（项目/房间已就绪，可手动补绑）。绑定后项目页 rail 立即有房间，任务 intake 可从 project_rooms 反查项目。
-- **controller rooms 契约**：service 修 putProjectRoom/deleteProjectRoom 的 ref 解析顺序（先 GetProjectByRef 再按 UID 授权），project_key 寻址不再 404；by-UID/by-key 均 201/200（r182 实测）。
+- **controller rooms 契约**：service 修 putProjectRoom/deleteProjectRoom 的 ref 解析顺序（先 GetProjectByRef 再按 UID 授权），project_key 寻址不再 404；by-UID/by-key 均 201/200（实测）。
 - **版本**：plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.254。
-- **部署**：QP002（L1）/ QP003（L2）双实例部署 .254，health/UI 冒烟与前后端回归随发布执行。
+- **部署**：L1 instance（L1）/ L2 instance（L2）双实例部署 .254，health/UI 冒烟与前后端回归随发布执行。
 
 ## 0.5.2-beta9.253（1.2.9+ 统一线 · 版本线补齐 · 2026-12-14）
 
-> 说明：.218-.252 的逐项变更记录见 AgentTeamGuide/state/r1-2/PROGRESS（items 946-1221）；本条补当前版本线顶值，避免 CHANGELOG 停在 .217 与活体版本脱节。
+> 说明：.218-.252 的逐项变更记录见 internal notes notes（items 946-1221）；本条补当前版本线顶值，避免 CHANGELOG 停在 .217 与活体版本脱节。
 
 - **版本**：plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.253；无新增功能改动（承接已交付的 DSH 会话面/子代理会话/会话删除、MCP 与 Skills 能力卡、Runtime config 动态面等）。
-- **部署**：QP002（L1）/QP003（L2）双实例已部署 .253；health 双端 .253、UI 冒烟双端通过、回归电池 L1 20/20 + DSH 13/13 EXIT 0。
+- **部署**：L1 instance（L1）/L2 instance（L2）双实例已部署 .253；health 双端 .253、UI 冒烟双端通过、回归电池 L1 20/20 + DSH 13/13 EXIT 0。
 
 ## 0.5.2-beta9.217（1.2.9+ 统一线 · 批次 9 子批 217：非 QwenPaw 运行时「会话」崩溃修复 + 入口卡禁用 · 2026-12-11）
 
@@ -1947,12 +1947,12 @@
 
 ## 0.5.2-beta9.216（1.2.9+ 统一线 · 批次 9 子批 216：正源收口发布 · 2026-12-11）
 
-> **背景（版本线审计结论）**：guide repo（git 正源）止于 beta9.213；用户实例（QP002/QP003）活体跑 beta9.215——.214/.215 两轮 bump 从未提交进 git，源码真相漂移。本子批 = 收口发布：把活体 .215 的唯一真实代码变更（useMediaObjectUrl ref-count 泄漏修复）+ .214 拍板但从未执行的死代码删除（GAP-23）一并落进正源并重建 dist。
+> **背景（版本线审计结论）**：guide repo（git 正源）止于 beta9.213；用户实例（L1/L2 instances）活体跑 beta9.215——.214/.215 两轮 bump 从未提交进 git，源码真相漂移。本子批 = 收口发布：把活体 .215 的唯一真实代码变更（useMediaObjectUrl ref-count 泄漏修复）+ .214 拍板但从未执行的死代码删除（GAP-23）一并落进正源并重建 dist。
 
 - **GAP-23 死代码删除执行**（.214 拍板「删死代码」，当时因「dist 重建待依赖安装」未落地）：`chat.ts` m.reaction 聚合块整体移除（proxy 对房间 /messages 默认注入 `filter={types:[m.room.message]}`，m.reaction 事件永远到不了前端 = 死代码）。`Message.reactions` 类型字段 + `ReactionChips` 显示组件保留（无数据时渲染空）；`sendReaction` 快捷表情发送面 = 独立产品面，不动。
 - **useMediaObjectUrl ref-count 泄漏修复**（活体 .215 的唯一真实代码变更，经 bundle 反汇编定位）：非缓存媒体 objectURL 的引用计数自增移进 `alive` 守卫。旧版（= .213/.214 bundle 语义）在 `.then` 回调里先无条件自增、后判 alive——组件在 in-flight 期间卸载时 cleanup 已跑（计数未动），回调随后仍自增 → `nonCachedOwners` 计数永不归零 → objectURL 永不 revoke（媒体 blob 长驻，长会话单调爬坡）。现卸载后到达的回调整体 no-op。
 - **版本与文档收口**：.214/.215 补记条目（见下）；`plugin.json` + `frontend/package.json` → 0.5.2-beta9.216（版本真相源 = plugin.json，connector /health 动态读取）；dist 重建 = 本条目首个被完整重建的收口 bundle。
-- **部署**：QP002（L1）+ QP003（L2）双实例更新（旧 dist 备份 `index.js.bak-beta9.215`）；前后端联合回归（post-switch RustFS 栈）随发布执行。
+- **部署**：L1 instance（L1）+ L2 instance（L2）双实例更新（旧 dist 备份 `index.js.bak-beta9.215`）；前后端联合回归（post-switch RustFS 栈）随发布执行。
 
 ## 0.5.2-beta9.215（1.2.9+ 统一线 · 批次 9 子批 215：媒体 objectURL ref-count 泄漏修复 · 2026-12-10，补记）
 
@@ -1970,11 +1970,11 @@
 
 ## 0.5.2-beta9.213（1.2.9+ 统一线 · 批次 9 子批 213：前后端契约回归修复 ×3 · 2026-12-09）
 
-- **团队 Attention 数据恢复**（round-118 F-1）：`fetchTeamAttention` 旧版只认 `rows` 信封，controller 现役契约 = `{team_id, items, count, truncated}` ⇒ NotificationCenter 团队视图恒渲染 0 行（静默数据丢失）。现 `items` 优先 + `rows`/裸数组回退。
-- **Checkpoint 不支持识别**（round-118 F-3）：旧 controller 部署对未知 /api/v1 路径返回 200 + text/html 时，现明确归类为 route-not-supported（走现有 notSupported 占位面）而非静默空对象；content-type 检测先于 shape 回退。
-- **房间改名功能恢复**（round-119 F2-1）：CS-API state-event 端点按 Matrix 规范直接返回 power-level 内容（顶层平铺 users/events/... 键），旧版按事件信封读恒得 null ⇒ 任何房间改名保存按钮恒禁用 + 误导告警。现双形态兼容；同时更正旧注释「Tuwunel 落库异常 = 平台侧已知问题」误判（实为前端 shape 误读）。
+- **团队 Attention 数据恢复**（F-1）：`fetchTeamAttention` 旧版只认 `rows` 信封，controller 现役契约 = `{team_id, items, count, truncated}` ⇒ NotificationCenter 团队视图恒渲染 0 行（静默数据丢失）。现 `items` 优先 + `rows`/裸数组回退。
+- **Checkpoint 不支持识别**（F-3）：旧 controller 部署对未知 /api/v1 路径返回 200 + text/html 时，现明确归类为 route-not-supported（走现有 notSupported 占位面）而非静默空对象；content-type 检测先于 shape 回退。
+- **房间改名功能恢复**（F2-1）：CS-API state-event 端点按 Matrix 规范直接返回 power-level 内容（顶层平铺 users/events/... 键），旧版按事件信封读恒得 null ⇒ 任何房间改名保存按钮恒禁用 + 误导告警。现双形态兼容；同时更正旧注释「Tuwunel 落库异常 = 平台侧已知问题」误判（实为前端 shape 误读）。
 - 门禁：tsc --noEmit exit 0 ×3；三世界逻辑仿真（d41 实形 / 信封形 / 空形）；controller items 信封活体复验（d41 team-attention top-keys = [count, items, team_id, truncated]）。
-- 契约审计 wave-1 + wave-2 = 20 读面全 PASS（state/r1-2/tmp/CONTRACT-AUDIT-R118.md + CONTRACT-AUDIT2-R119.md）。
+- 契约审计 wave-1 + wave-2 = 20 读面全 PASS（internal notes + CONTRACT-AUDIT2-R119.md）。
 
 ## 0.5.2-beta9.210（1.2.9+ 统一线 · 批次 6 子批 210：项目历史双源面板 · 2026-12-08）
 

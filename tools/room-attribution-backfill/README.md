@@ -4,7 +4,7 @@
 `res.project_rooms` 绑定，修复旧版本用户升级后 `GET /projects/{id}/rooms`
 为空、项目房间列空白的问题。只读演练默认开启，落库必须显式 `--apply`。
 
-设计/决策/风险见 `state/r1-2/ROOM-ATTRIBUTION-INVITE-BACKFILL-20261207.md`。
+设计/决策/风险见 `internal notes`。
 
 ## 证据来源（全部写入端字段，绝不按房间名/标题猜）
 

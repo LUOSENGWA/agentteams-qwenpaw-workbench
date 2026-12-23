@@ -28,7 +28,7 @@
 
 ## v1.2.5–v1.2.8 系列端点（0.5.2 适配线，2026-11-19 对上游 v1.2.8 源码核实）
 
-上表覆盖 v1.2.3→v1.2.4 期。工作台 0.5.2 系列适配的是**v1.2.5–v1.2.8 系列**端点（逐条对上游核心 v1.2.8 源码 `dc3c3545` 核实，见 `state/r1-2/WB-1.2.8-GAPSCAN.md`）。**v1.2.8 是历史里程碑；当前适配线已推进到 v1.2.9+/1.3.0**（见下方 v1.2.9+ 小节，2026-12-21 对上游 main `17f9571c6` 复核）。工作台不设版本门——旧 Controller 上这些新功能只是不可见。另注意：适配线已延伸到 **task/v1 代际**（下表，与版本号正交——代际取决于栈是否开 TaskForge 网关切流，而非某个 v1.2.x tag）。
+上表覆盖 v1.2.3→v1.2.4 期。工作台 0.5.2 系列适配的是**v1.2.5–v1.2.8 系列**端点（逐条对上游核心 v1.2.8 源码 `dc3c3545` 核实，见 `internal notes`）。**v1.2.8 是历史里程碑；当前适配线已推进到 v1.2.9+/1.3.0**（见下方 v1.2.9+ 小节，2026-12-21 对上游 main `17f9571c6` 复核）。工作台不设版本门——旧 Controller 上这些新功能只是不可见。另注意：适配线已延伸到 **task/v1 代际**（下表，与版本号正交——代际取决于栈是否开 TaskForge 网关切流，而非某个 v1.2.x tag）。
 
 ### v1.2.5+ 已消费（0.5.2 既有）
 
@@ -86,7 +86,7 @@
 
 ## task/v1 代际（TaskForge cutover 栈）
 
-> 上表（v1.2.3→v1.2.8）= **legacy 代际**的端点线。task/v1 代际的端点取决于栈是否启用 TaskForge 网关与切流开关，与具体 v1.2.x tag 正交。工作台 0.5.2-beta9.x 系列**实际消费**以下 task/v1 代际端点（三形态 = main 线 / night-legacy 线 / night+cutover 网关切流线；明细以三层审计 `state/r1-2/WB-API-AUDIT-20261123.md` §1/§2 总表为准）：
+> 上表（v1.2.3→v1.2.8）= **legacy 代际**的端点线。task/v1 代际的端点取决于栈是否启用 TaskForge 网关与切流开关，与具体 v1.2.x tag 正交。工作台 0.5.2-beta9.x 系列**实际消费**以下 task/v1 代际端点（三形态 = main 线/night-legacy 线/night+cutover 网关切流线；明细以三层审计 `internal notes` §1/§2 总表为准）：
 >
 > - **legacy 代际**：项目按名称寻址，spawn/OSS `meta.json` 正源；
 > - **task/v1 代际**：TaskForge 服务正源，项目/任务按 uid 寻址（`project_uid` / 任务 id）。
@@ -112,7 +112,7 @@
 |------|------|------|
 | `GET /api/v1/model-access?worker=` | 单 Worker 模型授权信息 | 404 → 降级为「无授权信息」（`unsupported=true`），UI 不炸 |
 
-**2026-12-18 实测（live r182 `extperm-20261227`，均经工作台代理）**：`knowledge/scopes` L1/admin 200（4,520 B）、外部 L2 200（331 B，scope = `human:l2-tester`）；`model-access?worker=deepworker` 200（709 B / 754 B）。`origin/main`（`bc66b6bd5`）已注册 `model-access`、未注册 `knowledge/scopes` → main 线知识库入口仍按 404 隐藏（设计如此，端点实现后自动点亮）。
+**2026-12-18 实测（live `extperm-20261227`，均经工作台代理）**：`knowledge/scopes` L1/admin 200（4,520 B）、外部 L2 200（331 B，scope = `human:l2-tester`）；`model-access?worker=deepworker` 200（709 B/754 B）。`origin/main`（`bc66b6bd5`）已注册 `model-access`、未注册 `knowledge/scopes` → main 线知识库入口仍按 404 隐藏（设计如此，端点实现后自动点亮）。
 
 这类探测属「诚实降级」设计：**端点缺失不算错误**；上游实现后对应 UI 自动点亮。
 

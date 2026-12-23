@@ -28,7 +28,7 @@ The workbench gets its data from the AgentTeams Controller. Some features depend
 
 ## v1.2.5–v1.2.8 endpoint family (0.5.2 adaptation line, verified against upstream v1.2.8 source 2026-11-19)
 
-The table above covers the v1.2.3→v1.2.4 period. The 0.5.2 workbench series adapts the **v1.2.5–v1.2.8 family** of controller endpoints (verified line-by-line against the upstream v1.2.8 source `dc3c3545`; see `state/r1-2/WB-1.2.8-GAPSCAN.md`). **v1.2.8 is a historical milestone; the current adaptation line has advanced to v1.2.9+/1.3.0** (see the v1.2.9+ section below, rechecked against upstream main `17f9571c6` on 2026-12-21). The workbench sets no version gate — on an older controller these features are simply invisible. Note also: the adaptation line now extends to the **task/v1 generation** (table below — orthogonal to version numbers: the generation depends on whether the stack has the TaskForge gateway cutover enabled, not on any specific v1.2.x tag).
+The table above covers the v1.2.3→v1.2.4 period. The 0.5.2 workbench series adapts the **v1.2.5–v1.2.8 family** of controller endpoints (verified line-by-line against the upstream v1.2.8 source `dc3c3545`; see `internal notes`). **v1.2.8 is a historical milestone; the current adaptation line has advanced to v1.2.9+/1.3.0** (see the v1.2.9+ section below, rechecked against upstream main `17f9571c6` on 2026-12-21). The workbench sets no version gate — on an older controller these features are simply invisible. Note also: the adaptation line now extends to the **task/v1 generation** (table below — orthogonal to version numbers: the generation depends on whether the stack has the TaskForge gateway cutover enabled, not on any specific v1.2.x tag).
 
 ### v1.2.5+ already consumed (shipped in 0.5.2)
 
@@ -86,7 +86,7 @@ Starting with 0.5.2-beta9.288 (Knowledge) and beta9.290 (Join/Onboarding + exter
 
 ## task/v1 generation (TaskForge cutover stacks)
 
-> The table above (v1.2.3→v1.2.8) is the **legacy-generation** endpoint line. task/v1-generation endpoints depend on whether the stack has the TaskForge gateway + cutover switch enabled, orthogonal to any specific v1.2.x tag. The 0.5.2-beta9.x workbench series **actually consumes** the following task/v1-generation endpoints (three forms = main line / night-legacy line / night+cutover gateway-cutover line; details follow the three-layer audit `state/r1-2/WB-API-AUDIT-20261123.md` §1/§2 master tables):
+> The table above (v1.2.3→v1.2.8) is the **legacy-generation** endpoint line. task/v1-generation endpoints depend on whether the stack has the TaskForge gateway + cutover switch enabled, orthogonal to any specific v1.2.x tag. The 0.5.2-beta9.x workbench series **actually consumes** the following task/v1-generation endpoints (three forms = main line/night-legacy line/night+cutover gateway-cutover line; details follow the three-layer audit `internal notes` §1/§2 master tables):
 >
 > - **legacy generation**: projects addressed by name, spawn/OSS `meta.json` as the source of truth;
 > - **task/v1 generation**: the TaskForge service is the source of truth, projects/tasks addressed by uid (`project_uid` / task id).

@@ -2,7 +2,7 @@
 
 - **Root cause**: when 9.538 extracted the pure derivation into `frontend/src/workerActivity.ts`, `TICK_MS` (the 15s aging tick) was neither exported nor imported in `workerSessionState.ts`; the hook's `usePoller({ intervalMs: TICK_MS })` threw `ReferenceError: TICK_MS is not defined` at runtime (full render error). `WorkerHeartbeatInfo` was left unexported too (real tsc: TS2459).
 - **Fix**: `workerActivity.ts` exports `TICK_MS` and `WorkerHeartbeatInfo`; `workerSessionState.ts` imports `TICK_MS` from `./workerActivity`.
-- **Verification**: real typecheck (`node node_modules/typescript/bin/tsc --noEmit`, TypeScript 5.9.3) **0 errors** (previously `.bin/tsc` was a broken symlink, so the earlier "tsc 0" was not a real run — that is how 9.538 slipped through); `node scripts/vitest-gate.mjs` all pass; real vitest 859 passed / 9 failed (4 files, same set as the clean .537 baseline); vite build; after hot-reloading 9.539 on QP002/QP003 the browser reports no `TICK_MS` error.
+- **Verification**: real typecheck (`node node_modules/typescript/bin/tsc --noEmit`, TypeScript 5.9.3) **0 errors** (previously `.bin/tsc` was a broken symlink, so the earlier "tsc 0" was not a real run — that is how 9.538 slipped through); `node scripts/vitest-gate.mjs` all pass; real vitest 859 passed/9 failed (4 files, same set as the clean .537 baseline); vite build; after hot-reloading 9.539 on L1/L2 instances the browser reports no `TICK_MS` error.
 
 ## 0.5.2-beta9.538 (2026-12-22): A17 session indicator — worker container phase override and team-room heartbeat running
 
@@ -13,13 +13,13 @@
 
 ## 0.5.2-beta9.537 (2026-12-22): root-cause fix for the blank thread panel — effective m.replace content and progress_only process frames
 
-- **Symptom**: opening the chat Thread panel showed only the header ("Thread · N replies") plus one turn header; the root body and replies were completely blank (observed on QP002 in the Manager room for the 3-replies and 2-replies threads).
+- **Symptom**: opening the chat Thread panel showed only the header ("Thread · N replies") plus one turn header; the root body and replies were completely blank (observed on L1 instance in the Manager room for the 3-replies and 2-replies threads).
 - **Root cause (three places in the shared frontend pipeline)**:
   1. The `m.replace` aggregation in `fetchRoomMessages` used `m.new_content` only for `body/msgtype/formatted`; content-derived fields (`org.agentteams.progress_only`, `org.agentteams.run` run blocks, `execution`, …) still came from the original event's content. The protocol treats `m.new_content` as the effective content (qwenpaw channel `_edit_matrix_event` explicitly clears `progress_only` to false and sets `msgtype` to `m.text` on the final edit; the native progress protocol `progress.py` writes `tool_call` status updates running→succeeded/failed into `m.new_content.org.agentteams.run`). So an edited placeholder root kept `progressOnly: true` and tool calls stayed on running forever.
   2. `splitTurn` skipped `progressOnly` messages before reading their `runBlocks`. The progress protocol marks thinking / tool / end frames with `progress_only: true`, so the thread panel (whose body and process bar are both produced by `splitTurn`) had nothing to render → blank.
   3. `refreshMessages` merged with `mergeForward(base, page.messages)` — same event_id always kept the cached old object, discarding the fresh parse; poll increments only collected new ids. The plugin backend's SQLite chat cache persists across sessions, so stale parses (`progressOnly:true` / old `runBlocks`) kept overriding the new result (`putCachedMessages` only runs when new events exist), leaving edits of existing messages permanently unrefreshed.
 - **Fix**: ① `m.replace` aggregation now uses the effective content merged from `m.new_content` (`progressOnly`/`runBlocks`/`execution`/mentions/approval/workflow etc.), while thread/reply relations still come from the original event's `m.relates_to`; ② `splitTurn` now parses structured `runBlocks` for `progressOnly` frames too (thinking → process collapse bar, tool_call → tool calls) and only suppresses `text` blocks from becoming answers; block-less placeholder roots ("处理中...") still enter answers (so the panel renders the compact "运行过程" status row), while other progress status frames stay out of chat body; ③ new `mergeRefresh`: fresh server parse wins for the same event_id (object replaced only when the parse changed; identity kept when unchanged, original array returned when nothing changed), used by `refreshMessages`/`pollMessages`/SSE batch merges; poll increments also include updates to existing messages, and the latest read receipt uses the newest message of the page.
-- **Verification**: node tests 419/419; the vitest gate 10 files 127/127 (new `chat-progress-edit` 8 cases: final edit clears progress_only, tool_call status from new_content, progressOnly structured blocks feed the process bar, placeholder root still enters answers, non-progressOnly text blocks render as answers, mergeRefresh fresh-wins/identity-stability/same-reference/empty-prev); i18n DICT=4574 missing 0 duplicate 0; tsc 0; vite build; after hot-loading .537 into QP002, both Manager-room thread panels render the final body plus the process collapse bar (3 thoughts / 2 thoughts) instead of blank.
+- **Verification**: node tests 419/419; the vitest gate 10 files 127/127 (new `chat-progress-edit` 8 cases: final edit clears progress_only, tool_call status from new_content, progressOnly structured blocks feed the process bar, placeholder root still enters answers, non-progressOnly text blocks render as answers, mergeRefresh fresh-wins/identity-stability/same-reference/empty-prev); i18n DICT=4574 missing 0 duplicate 0; tsc 0; vite build; after hot-loading .537 into L1 instance, both Manager-room thread panels render the final body plus the process collapse bar (3 thoughts/2 thoughts) instead of blank.
 
 ## 0.5.2-beta9.536 (2026-12-22): TASK-C §4 icon replacement — UI emoji/dingbat icons become semantic SVGs
 
@@ -34,7 +34,7 @@
 - **Immediate click**: single-click selection/expansion is applied immediately; removed the click/double-click waiting timer. When the browser recognizes a double-click, the second click/dblclick rolls back the first click's selection/expansion before opening the project page, task inspection or node drawer, so double-clicking no longer expands then collapses the graph.
 - **Task drawer**: width `min(480px, 100vw)`; the root grid uses `minmax(0, 1fr)` plus anywhere wrapping so long room links, titles and summaries no longer create horizontal scrolling. Added an Overview (dependencies, deliverables, status history), copyable Task ID, creator when present, and an Executor label.
 - **Node drawer**: also hardened with min-width/wrapping so long titles do not widen it.
-- **Verification**: node 419/419, legacy 63/63, i18n DICT=4574 with no missing/duplicate entries, tsc and build; live QP002/QP003 .535: click applies immediately, double-click leaves selection and node count unchanged and opens drawers, task drawer fits 480px without horizontal overflow, keyboard and touch fallbacks pass, zero page errors.
+- **Verification**: node 419/419, legacy 63/63, i18n DICT=4574 with no missing/duplicate entries, tsc and build; live L1/L2 instances .535: click applies immediately, double-click leaves selection and node count unchanged and opens drawers, task drawer fits 480px without horizontal overflow, keyboard and touch fallbacks pass, zero page errors.
 
 ## 0.5.2-beta9.534 (2026-12-21): topology hover consolidation and richer node details
 
@@ -42,7 +42,7 @@
 - **Less duplication**: removed the node's native `title` tooltip so it cannot duplicate the custom hover card; the hover card now shows child count, task count, dependency count and a per-kind double-click hint, including while the node is selected.
 - **Double-click drawer**: task-group, room and project nodes use a sectioned drawer with kind/status tags, ancestor path, summary, task/direct-child/dependency stats, task status distribution, dependencies, clickable direct children, and technical IDs. Actions open the project or room, inspect a task, or expand/collapse the subgraph.
 - **Task inspection**: adds the owning project context; the existing summary/spec, execution recovery, artifacts, review, history and files/trace sections are unchanged.
-- **Verification**: node tests 417/417, legacy 63/63, i18n DICT=4573 with no missing/duplicate entries, tsc and vite build; live QP002/QP003 hot-reload shows the hover card, no mouse click popover, the richer drawer fields, and zero page errors.
+- **Verification**: node tests 417/417, legacy 63/63, i18n DICT=4573 with no missing/duplicate entries, tsc and vite build; live L1/L2 instances hot-reload shows the hover card, no mouse click popover, the richer drawer fields, and zero page errors.
 
 ## 0.5.2-beta9.533 (2026-12-21): task-room human approval cards
 
@@ -102,7 +102,7 @@
 - **Reproduced / root cause**: headed Chromium (classic 15px scrollbars), 1920x1200, project rail width 640: the project-page topology oscillated about every 16ms. `compactChrome` is derived from the measured `canvasBox.w < 620`; showing the instruction/legend rows made the scroll area overflow, the scrollbar narrowed the available width from 624 to 609, compact mode hid the rows again, the scrollbar disappeared, and the width went back to 624 — a ResizeObserver ↔ scrollbar feedback loop. In 6s: 375 ResizeObserver callbacks and 5444 DOM mutations inside the topology subtree. Headless Chromium uses overlay scrollbars (width 0), which is why the 9.525 idle probes missed it.
 - **Fix**: the project-rail workflow scroll container reserves `scrollbar-gutter: stable`, so scrollbar visibility can no longer change the canvas width. `AggregateTopology` now uses module-level empty arrays for the `orgGroups`/`projectOrder` defaults (the inline `= []` defaults allocated fresh arrays on every parent render and invalidated every node/layout memo). `useGraphViewport` returns a memoized viewport and stable `hasUserMoved`/`resetUserMoved` callbacks; `applyViewport` is a no-op when zoom/pan are unchanged; the fit layout effect no longer depends on a fresh viewport object; ResizeObserver's `setCanvasBox` reuses the previous object when the size is unchanged; team-scope teamEvents/topologyOrder are memoized.
 - **Also**: a failed service-task fetch now clears the content signature so the next identical successful response is not dropped; the edge flow animation is declared only while an edge is hovered (zero topo-edge-flow Animation objects at rest) and `html[data-wb-fx="off"]` stops card transitions/entrance animations/flow.
-- **Verification**: tsc/build; node 377/377 (includes 5 new `topology-stability` tests); topology 9/9; default 8/8; merge 13+12+2; a11y 36/36; i18n DICT 4565/missing 0/duplicates 0. Live QP002/QP003 both `0.5.2-beta9.526`: QP002 15 roots → 59 expanded nodes (15 rooms / 29 tasks / 14 deps), QP003 13 → 52. Headed Chromium 1920x1200 + rail 638/640: before the fix the canvas oscillated 609↔624 every ~16ms, with 375 RO callbacks and 5444 topology DOM mutations in 6s; after the fix the canvas is stable at 607/609 with 0 RO. 60s idle: 0 topology DOM mutations, raf=0, ro=0, 0 flow animations; only one hovered edge animates and stops on leave. Collapse/expand 59↔56↔59, QP003 room navigation 200 and back, 0 pageerror. Evidence `state/r1-2/evidence/workbench-9526-flash-repro-20261220/`.
+- **Verification**: tsc/build; node 377/377 (includes 5 new `topology-stability` tests); topology 9/9; default 8/8; merge 13+12+2; a11y 36/36; i18n DICT 4565/missing 0/duplicates 0. Live L1/L2 instances both `0.5.2-beta9.526`: L1 instance 15 roots → 59 expanded nodes (15 rooms/29 tasks/14 deps), L2 instance 13 → 52. Headed Chromium 1920x1200 + rail 638/640: before the fix the canvas oscillated 609↔624 every ~16ms, with 375 RO callbacks and 5444 topology DOM mutations in 6s; after the fix the canvas is stable at 607/609 with 0 RO. 60s idle: 0 topology DOM mutations, raf=0, ro=0, 0 flow animations; only one hovered edge animates and stops on leave. Collapse/expand 59↔56↔59, L2 instance room navigation 200 and back, 0 pageerror. Evidence `internal notes`.
 
 ## 0.5.2-beta9.525 (2026-12-20): project page room layer restored, real task dependency edges, right-rail continuous flow fixed
 
@@ -110,14 +110,14 @@
 - **Real task dependency edges**: the aggregate model now reads `main_task_id` (execution → main task) and `depends_on`, drawing task→task edges when task cards are visible. Collapsed tasks map to their nearest visible task-group/room ancestor and dedupe per pair, so cross-group dependencies remain visible. Dependencies are blue dashed arrows (distinct from grey containment), with legend/instruction and selected-card `Dependencies: n`; the graph now shows task status, room/task structure and real task dependencies in one full chain.
 - **Right-rail "endless refresh / CPU spike" root cause and fix**: 9.522 (e642404) removed the `TopologyFlow` pause gate, so every running edge animated forever; resting the pointer on the canvas/rooms kept the rail repainting. Restored paused-by-default and animate only the hovered edge, with a single glint (10/90). Also dedupe identical service-task rows from the 36s workflow poll by content signature so unchanged data does not rebuild/re-fit the rail graph; a 40s idle run showed no request loop or DOM mutations.
 - Group-room labels prefer authoritative `/rooms` titles (falling back to the room cache) and strip kind prefixes; they no longer label a group room with the source room name.
-- Verification: tsc/build; node 372/372; topology 9/9; default 8/8; merge 13+12+2; a11y 36/36; i18n DICT 4565/missing 0/duplicates 0; QP002 T11 expanded: 18 nodes, 1 room, 2 tasks, 1 dependency arrow (main→exec), flow animation paused; QP003 9.525 smoke.
+- Verification: tsc/build; node 372/372; topology 9/9; default 8/8; merge 13+12+2; a11y 36/36; i18n DICT 4565/missing 0/duplicates 0; L1 instance T11 expanded: 18 nodes, 1 room, 2 tasks, 1 dependency arrow (main→exec), flow animation paused; L2 instance 9.525 smoke.
 
 ## 0.5.2-beta9.524 (2026-12-20): left expansion uses DB subprojects + task titles; task rooms drop TASK prefix and wrap
 
 - Left project chevron now expands `work.project_nodes` (**DB subprojects**, `GET /projects/{id}/nodes`) and tasks; tasks are nested by `main_task_id` and all rows use human titles. Raw `task-xxx`/long ULIDs are gone; missing titles fall back to "Unnamed task". The chevron is available for every project, with empty state when both lists are empty. Subproject rows use only names (tooltip too).
 - Second-column task rooms and ProjectOverview rooms: task rooms prefer the task title, strip `TASK:`/`任务：`, `PROJECT:`/`项目：` prefixes and trailing short task ids, and **wrap automatically** instead of single-line ellipsis. The ownership line shows the project title only (no team ULID); TaskInspector Room uses the same normalization. `ProjectRoomsColumn`, `ProjectOverview` and `TaskInspectionDrawer` share `roomDisplayName` in `lib/projectRooms.ts`.
 - Explicitly recorded (not implemented): **project groups/archive/pin/group order remain localStorage**; AgentTeams DB has no project_groups table/API. Added to `TODO.md` and `方案与设计/AgentTeams/1.2.6-1.2.9+/17-产品线/工作台-项目分组DB化缺口-20261220.md`; no service/controller change in this round. The left grouping UI remains local and must not be described as DB-backed/cross-device.
-- Tests: added `roomDisplayName` (task title priority, TASK/full-width prefix, short id, PROJECT prefix) and `taskDisplayTitle` (title==id hidden) unit tests; node 370. QP002 live: created a temporary DB subproject → expanded left row showed its name → deletion restored nodes=[]; no visible `TASK:` prefix on the project page; task names wrapped at 160px/422px widths (54px/36px high); no pageerror. QP003 smoke 9.524.
+- Tests: added `roomDisplayName` (task title priority, TASK/full-width prefix, short id, PROJECT prefix) and `taskDisplayTitle` (title==id hidden) unit tests; node 370. L1 instance live: created a temporary DB subproject → expanded left row showed its name → deletion restored nodes=[]; no visible `TASK:` prefix on the project page; task names wrapped at 160px/422px widths (54px/36px high); no pageerror. L2 instance smoke 9.524.
 
 ## 0.5.2-beta9.523 (2026-12-20): shared cards + shared inspection refactor; responsive/touch density; readable task details
 
@@ -127,7 +127,7 @@
 - Task details: project-page Task inspection and double-clicking a task now open the shared `TaskInspectionDrawer` (460px; 100vw on small screens); the inline project-page NodeDetailPanel is gone. The drawer header uses the task title, with readable status/kind/assignee/room/parent task; summary and spec render Markdown and avoid duplicates; history translates states, actions and actors; dependencies show task titles; task ID/room ID/project ID/tracing hints move into a collapsed Technical details section. “Open in artifacts”, task files, task trace, runtime/review/cancel actions remain.
 - Aggregate node overview no longer fetches or shows raw project/task events or project/room IDs; it keeps summary, children and open-project/room/task-inspection actions. Project-page transition events are collapsed and translated.
 - References checked: React Flow (custom nodes/keyboard/toolbar), AntV G6 (CollapseExpand/AutoAdaptLabel), n8n (node details/keyboard), Langflow/Figma (progressive disclosure/mobile gestures), Sandglass (stage panorama), SC Dashboard/RepositoryGraph; UI/UX checked with Anthropic frontend-design + UI/UX Pro Max.
-- Gates: tsc/build; node 367/367; topology 9/9; default 8/8; service merge 13/13; room attribution 12/12; project workflow merge 2/2; a11y 36/36; i18n DICT 4554 missing 0 duplicates 0. QP002 304 rail: 15 task-group roots, 0 project nodes, 100% two columns, 124×56 cards; touch (DPR2) coarse pointer, 44px controls, one-finger pan and two-finger pinch verified; QP003 smoke 9.523. Evidence `state/r1-2/evidence/workbench-9523-card-detail-20261220/`.
+- Gates: tsc/build; node 367/367; topology 9/9; default 8/8; service merge 13/13; room attribution 12/12; project workflow merge 2/2; a11y 36/36; i18n DICT 4554 missing 0 duplicates 0. L1 instance 304 rail: 15 task-group roots, 0 project nodes, 100% two columns, 124×56 cards; touch (DPR2) coarse pointer, 44px controls, one-finger pan and two-finger pinch verified; L2 instance smoke 9.523. Evidence `internal notes`.
 
 ## 0.5.2-beta9.522 (2026-12-20): project page reuses home topology (no project root) + list-only sidebar + edge/flow fixes
 
@@ -136,7 +136,7 @@
 - The left project column is list-only again: removed the List/Graph switch, graph thumbnail and full-screen project graph; restored group headers, visible sort (Recent/Name/Custom), Filters and + New group; drag is always available and switches to custom sort on drag start; drag grip, drop indicator, `aria-expanded` and an empty-search message are kept.
 - Compact root packing gap is 12, so the 304px project rail fits two task-group columns; Home, team scope and the project page share AggregateTopology flow/zoom/`layoutAggTree`. Flow uses multiple continuous dashes and no hover pause; halo/edge widths are screen-constant and hover/leave updates immediately.
 - References checked: SC `dashboard-modules` ProjectDagSvg/RepositoryGraph, **Sandglass** (stage panorama: project as an outer frame, phase cards as roots, expand/collapse + zoom/fit; relation graph for wait tracing), UI/UX Pro Max and Anthropic frontend-design checks. User chose “home topology minus the top layer”; the self-drawn cluster DAG is no longer used.
-- Gates: tsc/build; node 361/361, topology 22/22, default 8/8, a11y 36/36, i18n DICT 4533/missing 0/duplicates 0. QP002 (L1) 1440: 15 task-group root cards, no project node, two columns; expanding a group gives 16 nodes; Task inspection opens details; Expand keeps the same graph. QP003 (L2): 9.522, 13 task-group roots, no project node; 0 pageerror. Evidence `state/r1-2/evidence/workbench-9522-rootless-project-20261220/`.
+- Gates: tsc/build; node 361/361, topology 22/22, default 8/8, a11y 36/36, i18n DICT 4533/missing 0/duplicates 0. L1 instance (L1) 1440: 15 task-group root cards, no project node, two columns; expanding a group gives 16 nodes; Task inspection opens details; Expand keeps the same graph. L2 instance (L2): 9.522, 13 task-group roots, no project node; 0 pageerror. Evidence `internal notes`.
 
 ## 0.5.2-beta9.521 (2026-12-20): narrow-rail focus card + no nested fullscreen + animation cost
 
@@ -144,7 +144,7 @@
 - Removed the task DAG Full screen button and second Drawer (Expand already opens the wide workflow window), so expanded workflows no longer stack a nested drawer. The left project-list Graph full-screen remains.
 - Animation cost: removed the infinite box-shadow node pulse (static accent halo remains) and reduced edge flow to a single glint that runs only while the canvas is hovered/focused; stops with console_effects=off or reduced motion. Project-page 4s TaskDuration sample: 0.578s → 0.124s (~-79%, including the host RunningGlow animations).
 - a11y: accessible names for the Manage→Worker RuntimeHandoff Select and the workflow-overview status/sort Segmented and group Select; a11y static gate 36/36.
-- Gates: tsc/build, a11y 36/36, node 371/371, topology 21/21, default 8/8, i18n missing 0 duplicates 0; QP002 1440/1024/390 and QP003 1440 pageerror 0; full-screen buttons after Expand = 0; other nodes stay dots while the focus card is open.
+- Gates: tsc/build, a11y 36/36, node 371/371, topology 21/21, default 8/8, i18n missing 0 duplicates 0; L1 instance 1440/1024/390 and L2 instance 1440 pageerror 0; full-screen buttons after Expand = 0; other nodes stay dots while the focus card is open.
 ## 0.5.2-beta9.520 (2026-12-20): no card reflow in the narrow rail + card layout anti-degeneration
 
 - Reproduction: in the 304px rail at 187% all 29 nodes had `x=1083` with `y` running to 1263 — an obvious single column. `layoutGraph` computed card wrapping from container width; 304px fits only one 172px card, so every layer collapsed to one node per row.
@@ -697,13 +697,13 @@
 - Render the reply body as a Markdown caption before images, videos and file cards when `content.filename` exists and differs from `body`; keep image lightbox/zoom and file preview/download, and make the image lightbox trigger a keyboard-focusable button.
 - Video: show `info.thumbnail_url` (mxc) or the first frame as the cover with duration, reveal native controls only after playback starts, show the filename on hover/keyboard focus, and keep size/type details plus download in the top-right "File actions" menu. The workbench chat has no existing personal/team save action, so no save entry was added.
 - Map `RoomMessage.thumbnail_url`, add `formatMediaDuration`, and add media caption/cover/mapping tests.
-- Gates: tsc 0; default vitest 9/9 files; chat-render2 24/24; chat-messages-shape 3/3; media-gallery 21/21; node --test 332/332; a11y 13/13; i18n `DICT=4434` missing 0/dup 0; build 880 modules. Local temporary harness Playwright functional assertions 18/18 (the console assertion only saw pre-existing icon property warnings and harness stub 404s). QP002 live was not run.
+- Gates: tsc 0; default vitest 9/9 files; chat-render2 24/24; chat-messages-shape 3/3; media-gallery 21/21; node --test 332/332; a11y 13/13; i18n `DICT=4434` missing 0/dup 0; build 880 modules. Local temporary harness Playwright functional assertions 18/18 (the console assertion only saw pre-existing icon property warnings and harness stub 404s). L1 instance live was not run.
 - Boundary: send/steer/approval/Markdown/lightbox implementations unchanged; Dashboard's Matrix Range proxy (workbench media uses blob object URLs) and cross-event attachment assembly were not ported; state and plan docs untouched.
 
 ## 0.5.2-beta9.420 (2026-12-19): Project sidebar long-name squeeze
 
 - Fixes project rows in the Projects sidebar: the project name no longer shares one flex row with room count / time / status / action menu. The title gets its own line and metadata moves below; the action menu stays top-right. Long names wrap normally instead of one character per line.
-- Live QP002 (227px row): before title 93px wide / 61px tall; after 173px wide / 36px tall (2 lines), metadata below the title; consistent at 1280/1600/1800 viewports; 0 page errors.
+- Live L1 instance (227px row): before title 93px wide/61px tall; after 173px wide/36px tall (2 lines), metadata below the title; consistent at 1280/1600/1800 viewports; 0 page errors.
 - Gates: tsc 0; default vitest 8/8; a11y 13/13; project-workflow 2/2; i18n `DICT=4432` missing 0/dup 0; build 880 modules.
 - Boundary: layout only; project sorting, grouping, task expansion and action menu behavior unchanged.
 
@@ -711,7 +711,7 @@
 
 - Adds reusable `McpCatalogPicker`: reads the Controller MCP catalog, filters names already present, and prefills `name/url/transport` into the edit draft; 404/403 hides it; no auto-save and no registry CRUD.
 - Wired into the Manager "MCP Servers" modal and the Skill Center single-worker MCP drawer (`McpEditDrawer`).
-- Adds 3 i18n entries; node **332/332**; tsc 0; default vitest 8/8; chat-run-blocks 26/26; i18n `DICT=4432`; build **880 modules**. QP002 live: Manager → MCP Servers modal picked `reme` from the catalog and the draft row appeared; 0 page errors; QP002/QP003 `.419` version-ok.
+- Adds 3 i18n entries; node **332/332**; tsc 0; default vitest 8/8; chat-run-blocks 26/26; i18n `DICT=4432`; build **880 modules**. L1 instance live: Manager → MCP Servers modal picked `reme` from the catalog and the draft row appeared; 0 page errors; L1/L2 instances `.419` version-ok.
 - Boundary: prefill only; MinIO registry CRUD and managed MCP asset actions remain unported; the picker does not save.
 
 ## 0.5.2-beta9.418 (2026-12-19): read-only MCP deployment catalog
@@ -719,7 +719,7 @@
 - Adds `fetchMcpCatalog()` in `frontend/src/api/domains/mcp.ts` consuming Controller `GET /api/v1/mcp-servers` (servers, source, transport, trusted, wired workers).
 - Skill Center adds a "MCP deployment catalog (read-only)" card showing servers/trusted/source/transport/URL/wired workers; 404/403 hides it and other fetch errors show a warning.
 - Adds 6 i18n entries; no backend/connector changes.
-- Verification: node **332/332**; tsc 0; default vitest 8/8; chat-run-blocks 26/26; i18n `DICT=4429`; build **879 modules**. QP002 live: Manage → Skill Center rendered the MCP deployment catalog with `reme`, Trusted, `pi-lab-w1 · dsh-lab`; 0 page errors; QP002/QP003 `.418` version-ok.
+- Verification: node **332/332**; tsc 0; default vitest 8/8; chat-run-blocks 26/26; i18n `DICT=4429`; build **879 modules**. L1 instance live: Manage → Skill Center rendered the MCP deployment catalog with `reme`, Trusted, `pi-lab-w1 · dsh-lab`; 0 page errors; L1/L2 instances `.418` version-ok.
 - Boundary: read-only deployment catalog only; MinIO registry CRUD and managed MCP asset actions are not ported; MCP wiring still changes through Worker/Manager config.
 
 ## 0.5.2-beta9.417 (2026-12-19): DSH native model advanced entries
@@ -727,14 +727,14 @@
 - Adds a "DSH native models (advanced)" group under DSH "Plugins & features": `llm-deepseek` (Base URL, model table, max output, reasoning effort, retry policy, default context window, stream idle timeout) and `llm-pi-ai` (providers).
 - The unified Worker model selector is unchanged; `agent-default-model`/`session-title-llm` stay out of this group; API-key/account entries remain injected only by the gateway/environment and render no credential form; the dynamic catalog still filters model entries.
 - Adds a DSH model-entry metadata test; updates the "Plugins & features" note and model/provider copy; adds 21 i18n entries.
-- Verification: node **332/332**; tsc 0; default vitest 8/8; chat-run-blocks 26/26; i18n `DICT=4423`; build **877 modules**. QP002 live opened dsh-lab-lead → Runtime config → Plugins & features and rendered `DSH native models (advanced)`, DeepSeek model backend, Pi AI provider table, Base URL/Model table/Retry policy; 0 page errors; QP002/QP003 `.417` version-ok.
+- Verification: node **332/332**; tsc 0; default vitest 8/8; chat-run-blocks 26/26; i18n `DICT=4423`; build **877 modules**. L1 instance live opened dsh-lab-lead → Runtime config → Plugins & features and rendered `DSH native models (advanced)`, DeepSeek model backend, Pi AI provider table, Base URL/Model table/Retry policy; 0 page errors; L1/L2 instances `.417` version-ok.
 - Boundary: no separate DSH Models page; API keys/accounts remain env/gateway-only; `agent-default-model`/`session-title-llm` remain managed by the unified runtime model configuration.
 
 ## 0.5.2-beta9.416 (2026-12-19): ModelAccess grant catalog metadata
 
 - Extracts the ModelPicker catalog metadata hook into shared `lib/useModelCatalogMeta.ts` (5-minute cache, silent failures, `catalogMetaBits`); ModelPicker behavior is unchanged.
 - ModelAccessEditor: after selecting a main provider/model it shows `provider / model: Context · Tool call · Reasoning · Input`; read-only grant rows also show catalog metadata when a match exists.
-- Verification: node **331/331**; tsc 0; default vitest 8/8; chat-run-blocks 26/26; i18n 4402; build **877 modules**; connector full **1079 passed**. QP002 live (route-mocked catalog): both the Manager model-config modal and People → admin → Model access → Add scope selecting `openai-compat / qwen3.6-27b-fp8` rendered metadata; 0 page errors; QP002/QP003 `.416` version-ok.
+- Verification: node **331/331**; tsc 0; default vitest 8/8; chat-run-blocks 26/26; i18n 4402; build **877 modules**; connector full **1079 passed**. L1 instance live (route-mocked catalog): both the Manager model-config modal and People → admin → Model access → Add scope selecting `openai-compat/qwen3.6-27b-fp8` rendered metadata; 0 page errors; L1/L2 instances `.416` version-ok.
 - Boundary: the real catalog has 197 templates/0 entries and live grants are empty; the positive metadata path used a route-mocked catalog; missing catalog/permission still degrades silently.
 
 ## 0.5.2-beta9.415 (2026-12-19): ModelPicker platform model-catalog metadata
@@ -742,20 +742,20 @@
 - Adds `frontend/src/lib/modelCatalogMeta.ts`: builds a lookup from `/model-catalog` entries/templates; exact `(provider, model)` wins, template name/alias/prefixed model name is the fallback; exposes context window, max output, tool calling, reasoning, input modalities, and billing.
 - ModelPicker reads the catalog through a shared 5-minute cached hook (failures silent); a selected model shows `Context · Tool call · Reasoning · Input` metadata below the picker in non-inline mode; L2/old-controller behavior is unchanged when the catalog is unavailable.
 - Adds 2 node tests covering entry precedence, alias/template fallback, empty selection, and unknown models.
-- Verification: node **331/331**; tsc 0; i18n 4402; build **876 modules**; QP002 live with a route-mocked catalog (qwen3.6-27b-fp8 template) opened the Manager model-config modal and rendered `Context: 262,144 · Tool call: ✓ · Reasoning: ✓ · Input: text/image`; 0 page errors; QP002/QP003 `.415` version-ok. The real catalog currently has 197 templates/0 entries; current models have no template match.
+- Verification: node **331/331**; tsc 0; i18n 4402; build **876 modules**; L1 instance live with a route-mocked catalog (qwen3.6-27b-fp8 template) opened the Manager model-config modal and rendered `Context: 262,144 · Tool call: ✓ · Reasoning: ✓ · Input: text/image`; 0 page errors; L1/L2 instances `.415` version-ok. The real catalog currently has 197 templates/0 entries; current models have no template match.
 
 ## 0.5.2-beta9.414 (2026-12-19): inbox incremental cursor
 
 - Connector adds `GET /agentteams-proxy/inbox/events?since=<seconds>`: reads the host `inbox_store` and returns only events with `created_at >= since` plus `total/unread_count`; invalid `since` is 400; unavailable host returns `available:false`.
 - NotificationCenter's 30s poll uses the incremental endpoint; first load, filter changes, and incremental failures fall back to the full `load`; SSE and manual refresh stay full so read/delete state converges.
-- Verification: 2 new connector tests; full `pytest -q` **1079 passed**; node **329/329**; tsc 0; i18n 4402; build 875. QP002 live: appended a test notification with `source_id=workbench-incremental-test-414`, `/inbox/events?since=now-10` returned it with total/unread, then cleaned it up; Playwright observed the Inbox poll hitting `/agentteams-proxy/inbox/events?since=…`; 0 page errors; QP002/QP003 `.414` version-ok.
+- Verification: 2 new connector tests; full `pytest -q` **1079 passed**; node **329/329**; tsc 0; i18n 4402; build 875. L1 instance live: appended a test notification with `source_id=workbench-incremental-test-414`, `/inbox/events?since=now-10` returned it with total/unread, then cleaned it up; Playwright observed the Inbox poll hitting `/agentteams-proxy/inbox/events?since=…`; 0 page errors; L1/L2 instances `.414` version-ok.
 - Boundary: the cursor is a timestamp, not an opaque token; same-second boundary events may be re-fetched and are deduped by id; SSE/manual refresh remain full; unavailable host falls back to full.
 
 ## 0.5.2-beta9.413 (2026-12-19): server-side inbox batch cleanup
 
 - Connector adds `/agentteams-proxy/inbox/cleanup`: server-side scan of the host inbox and batch delete by `before` cutoff (optional exact `source_id` match), returning `deleted/failed`; when the host has no `inbox_store` or the operation fails it returns `available:false`.
 - Frontend NotificationCenter "Clean up stale (3 days)" now uses the server batch endpoint first and falls back to the legacy per-event DELETE for old connectors/unavailable hosts.
-- Verification: 2 new connector tests; full `pytest -q` **1077 passed**; node **329/329**; tsc 0; i18n 4402; build 875. QP002 live: appended a test host notification with `source_id=workbench-cleanup-test-413`; `/inbox/cleanup` (before=now+30) returned `available:true, deleted:1`; the notification was gone from the list; other notifications untouched; QP002/QP003 `.413` version-ok; 0 page errors.
+- Verification: 2 new connector tests; full `pytest -q` **1077 passed**; node **329/329**; tsc 0; i18n 4402; build 875. L1 instance live: appended a test host notification with `source_id=workbench-cleanup-test-413`; `/inbox/cleanup` (before=now+30) returned `available:true, deleted:1`; the notification was gone from the list; other notifications untouched; L1/L2 instances `.413` version-ok; 0 page errors.
 - Boundary: the server-side incremental cursor is still unimplemented; the batch endpoint only deletes host-inbox events matching cutoff/source_id.
 
 ## 0.5.2-beta9.412 (2026-12-19): development squad launcher/dialog (#398)
@@ -763,28 +763,28 @@
 - Connector adds `/agentteams-proxy/development-squad`: server-side fetch of the official `agentteams.cloud/skills/squads.json` and manifests with official id filtering; failure returns `available:false` (launcher hidden).
 - Frontend adds `developmentSquadModel.ts` (official manifest validation, name/repository validators, Manager deployment prompt aligned with Dashboard) and `developmentSquad.ts` (load/deploy: default Manager must be Running, account must have joined the Manager room, send via Manager private chat with @mention).
 - Manage → Team Management top gets a launcher for official manifests; the dialog handles squad name/repository/unified model, role skill preview, GitHub authorization notes, result/error states, and opens the Manager chat after a successful request.
-- Verification: 2 new connector tests; full `pytest -q` **1075 passed**; node **329/329**; tsc 0; i18n `DICT=4402`; build **875 modules**. QP002 live: official catalog returned development-squad 1.3.0 / debate-squad 1.0.1; Manage → Team Management showed the launcher; after filling owner/repo, the route-mocked send endpoint captured the Manager prompt (development squad/role skills/repository/request id/@manager); no real send; 0 page errors.
+- Verification: 2 new connector tests; full `pytest -q` **1075 passed**; node **329/329**; tsc 0; i18n `DICT=4402`; build **875 modules**. L1 instance live: official catalog returned development-squad 1.3.0/debate-squad 1.0.1; Manage → Team Management showed the launcher; after filling owner/repo, the route-mocked send endpoint captured the Manager prompt (development squad/role skills/repository/request id/@manager); no real send; 0 page errors.
 - Boundary: no real squad was deployed (send mocked); the official catalog depends on public internet; the dialog supports all official manifests (development/debate); no local hard-coded manifest.
 
 ## 0.5.2-beta9.411 (2026-12-19): child-run folding (#393)
 
 - Run-block `tool_call` now preserves `subagents[]` (id/name/task/status); ChatIR ToolCall/AggregatedCall carries it, with a `result.agents` fallback for older messages. `ProcessCollapseBar` groups child runs by child id/name: multiple tool calls for the same child become one row showing task and latest status (working/completed/failed/etc.), expanding to its tool calls; tools without children remain individual rows.
 - Process header adds `N subagent(s)` / `N subagent(s) working`; added pure `subagentRows` tests and subagents/result.agents assertions in `chat-run-blocks`.
-- Verification: node **326/326**; tsc 0; i18n `DICT=4390`; build **872 modules**. QP002 live: injected an `org.agentteams.run` message with `subagents[]` into `DSH Lab助手`; after expanding the process bar, Hubble/Bacon rows, tasks and statuses were visible, header showed `2 subagent(s)`; 0 page errors.
+- Verification: node **326/326**; tsc 0; i18n `DICT=4390`; build **872 modules**. L1 instance live: injected an `org.agentteams.run` message with `subagents[]` into `DSH Lab助手`; after expanding the process bar, Hubble/Bacon rows, tasks and statuses were visible, header showed `2 subagent(s)`; 0 page errors.
 - Boundary: old messages with only `subagent_target` produce a single row (name/task split on “ · ”); tools without children are unchanged; Dashboard avatar images were not ported (a shared Robot icon is used).
 
 ## 0.5.2-beta9.410 (2026-12-19): implicit single-execution steer in task rooms (#374)
 
 - `WorkbenchPage` derives whether the active room is a task room from authoritative data (`workflowEvents[].taskDetails[].room_id` or loaded `/projects/{id}/rooms` entries with `kind=task`) and passes `RoomChat.taskRoom`.
 - `RoomChatCore` adds `singleExecutionRoom = taskRoom || workerMxids.size === 1`; new `implicitGroupSteerTargets` only returns a target when there is no @mention, the room is a task room or has a single worker, and exactly one active group execution exists. The text and unreplied-attachment paths use this helper; multiple executions or explicit @mentions do not implicitly steer.
-- Verification: node **324/324**; tsc 0; i18n `DICT=4384`; build **871 modules**. QP002 live: in task room `!NnTOflYcHH065s0vKu…`, after injecting a running `com.agentteams.execution` (group_steer), a message without @mention produced a route-mocked `com.agentteams.group_control` payload (action=steer, target run-410-probe); in non-task room `DSH Lab助手`, the same injected execution produced no group_control; no real send; 0 page errors.
+- Verification: node **324/324**; tsc 0; i18n `DICT=4384`; build **871 modules**. L1 instance live: in task room `!NnTOflYcHH065s0vKu…`, after injecting a running `com.agentteams.execution` (group_steer), a message without @mention produced a route-mocked `com.agentteams.group_control` payload (action=steer, target run-410-probe); in non-task room `DSH Lab助手`, the same injected execution produced no group_control; no real send; 0 page errors.
 - Boundary: the task-room flag depends on workflow task-room data or a loaded `/rooms` entry with `kind=task`; unloaded/unattributed rooms do not implicitly steer; multiple active group executions still require an explicit @mention.
 
 ## 0.5.2-beta9.409 (2026-12-19): restrict Manager credential cards to the private Manager room
 
 - Added `lib/secureInputRoom.ts` (`managerCredentialSender`/`isManagerCredentialRoom`): the room must match the unique Manager.roomID, have exactly two members, and include both the current user and that Manager. WorkbenchPage `secureInputEnabled` is now `matrix_l1 && isManagerCredentialRoom(activeRoom, adminData.managers, matrix.user_id)` instead of `matrix_l1` alone.
 - Fixes the #393 security tail: any L1 room with a marker previously rendered a secure input card; now only the private Manager room qualifies.
-- Verification: node **323/323**; tsc 0; i18n `DICT=4384`; build **871 modules**. QP002 live: `Manager: default` (2 members) showed the existing expired secure-input card; in `DSH Lab助手`, a Manager-sent `[secure_input:…]` marker injected into messages rendered as plain text with no card; QP002/QP003 `.409` version-ok; 0 page errors.
+- Verification: node **323/323**; tsc 0; i18n `DICT=4384`; build **871 modules**. L1 instance live: `Manager: default` (2 members) showed the existing expired secure-input card; in `DSH Lab助手`, a Manager-sent `[secure_input:…]` marker injected into messages rendered as plain text with no card; L1/L2 instances `.409` version-ok; 0 page errors.
 - Boundary: Manager sender is constrained equivalently by the 2-person room + unique Manager member; no per-message sender prop was added. Cards are not rendered when the Manager is not in the manager list, the room match is ambiguous, or the member count differs.
 
 ## 0.5.2-beta9.408 (2026-12-19): local HITL audit trail + dual-source Audit Log
@@ -792,14 +792,14 @@
 - Connector adds `hitl_audit.py` and `/agentteams-proxy/hitl/audit` GET/POST: local per-Matrix-account JSONL; actor is derived from `config.matrix.user_id`; only whitelisted fields (action/request_key/confirmation_id/room_id/agent_id/runtime/tool_name/answer/elapsed_ms); idempotent by `actor|action|request_key`; no parameters or raw message bodies; GET supports from/to/kind/limit and skips malformed lines.
 - Frontend: pending store records `request` for approval items and `expire` on `resolve(expired)`; legacy `sendApprovalCommand` records `answer` (approve/deny) after success; `RuntimeApprovalCard` records `answer` (approved/rejected) after success with roomId from callers.
 - AuditLog now merges controller events with local HITL events; local rows show a `Local HITL` marker, kind includes HITL, and controller 404/403 keeps local events visible; new i18n keys.
-- Verification: 7 new connector tests; full `pytest -q` **1073 passed**; tsc 0; node **321/321**; default vitest 8/8; i18n `DICT=4384 missing=0 duplicate=0`; build **870 modules**. QP002 live: opening the workbench auto-recorded `hitl.request` for the pending approval and Audit showed `hitl` + Local HITL; with controller audit route-mocked to 404, the local row remained visible; clicking Approve with both send and audit endpoints route-mocked produced a legacy `hitl.answer` payload (approve) without a real send; 0 page errors.
+- Verification: 7 new connector tests; full `pytest -q` **1073 passed**; tsc 0; node **321/321**; default vitest 8/8; i18n `DICT=4384 missing=0 duplicate=0`; build **870 modules**. L1 instance live: opening the workbench auto-recorded `hitl.request` for the pending approval and Audit showed `hitl` + Local HITL; with controller audit route-mocked to 404, the local row remained visible; clicking Approve with both send and audit endpoints route-mocked produced a legacy `hitl.answer` payload (approve) without a real send; 0 page errors.
 - Boundary: local audit is an observational trail for the current account on this host, not Controller/Dashboard governance audit; legacy approvals have no native expiry signal, so `expire` only covers explicit expired terminal states; runtime-answer live verification was not run separately (builder tests cover it); approval sending was mocked.
 
 ## 0.5.2-beta9.407 (2026-12-19): assistant reminder notifications + jump to reminder event
 
 - Connector `sync_watcher`: added `assistant_reminder_from_content`/`_notify_reminder`; reminders addressed to the current user are written to the host inbox with a payload (`room_id`/`event_id`/sender/recipient/title/request_id/kind) and broadcast as `assistant_reminder`; same event_id is deduped; baseline rounds, edit events and muted rooms are skipped; `_append_inbox` accepts optional payload.
 - Frontend: SSE `assistant_reminder` refreshes the notification center; NotificationCenter `Open room` now passes `payload.event_id` to `onGotoRoom`, jumping to the reminder event.
-- Verification: 6 new connector tests; full `pytest -q` **1066 passed**; tsc 0; node 319/319; i18n `DICT=4379`; build 869 modules. QP002 live: wrote a test host-inbox notification with payload; Notification Center showed `DSH Lab助手 发来一条提醒`; `Open room` switched to Projects and jumped to the DSH Lab reminder with its 3-choice card; the test notification was deleted; 0 page errors.
+- Verification: 6 new connector tests; full `pytest -q` **1066 passed**; tsc 0; node 319/319; i18n `DICT=4379`; build 869 modules. L1 instance live: wrote a test host-inbox notification with payload; Notification Center showed `DSH Lab助手 发来一条提醒`; `Open room` switched to Projects and jumped to the DSH Lab reminder with its 3-choice card; the test notification was deleted; 0 page errors.
 - Boundary: the live connector path from a new reminder event to inbox is covered by unit tests only (no real reminder was emitted); the live check covered host inbox → frontend jump → reminder card.
 
 ## 0.5.2-beta9.406 (2026-12-19): assistant reminder choice card + global search navigation fix
@@ -807,14 +807,14 @@
 - Added `lib/assistantReminder.ts` to parse `org.agentteams.assistant_reminder` (kind/recipient/requestId/title); RoomMessage mapping now retains the marker.
 - `AssistantReminderCard`: for reminders addressed to the current user, parses choices from the body (reusing `pending/parse.parseOptions`) and sends the selected option as a normal @sender reply to the reminder root event (`m.in_reply_to`), without inventing `com.agentteams.answer`; long options show a compact label with the full text in `title`; sent state is shown.
 - Fixed global message search result clicks: `handleGlobalSearchOpenRoom` now switches to the Projects tab (previously it opened activeRoom but stayed on Home).
-- Verification: tsc 0; node 319/319; default vitest 8/8; i18n `DICT=4379 missing=0 duplicate=0`; build 869 modules. QP002 live: searching `QA fixture Task` opened the DSH Lab助 reminder with 3 choices; with the send endpoint intercepted, clicking the first choice produced a PUT body with `@dsh-lab-lead`, the option text and `m.in_reply_to` the original event `$3mt4mmo...`; UI showed submitted; 0 page errors.
+- Verification: tsc 0; node 319/319; default vitest 8/8; i18n `DICT=4379 missing=0 duplicate=0`; build 869 modules. L1 instance live: searching `QA fixture Task` opened the DSH Lab助 reminder with 3 choices; with the send endpoint intercepted, clicking the first choice produced a PUT body with `@dsh-lab-lead`, the option text and `m.in_reply_to` the original event `$3mt4mmo...`; UI showed submitted; 0 page errors.
 - Boundary: #395 notification ingestion/OS toast remains unimplemented; the card/read/reply path is covered; option parsing reuses workbench `parseOptions`.
 
 ## 0.5.2-beta9.405 (2026-12-19): ProjectWorkflowPanel service-row merge regression lock
 
 - Audited gapscan secondary item "ProjectWorkflowPanel service rows override workflow rows": `.391` fixed stale/refresh behavior and `.393` changed the merge base from taskDetails-only to unified `tasksForEvent` (nodes+taskDetails). Added regression tests confirming the gap is closed; no production logic change.
 - New `frontend/tests/project-workflow-merge.vitest.test.ts` 2 cases: node-only workflow tasks are preserved under partial service rows; workflow-only fields (result_status/deliverables) survive a matching service row.
-- Verification: tsc 0; node 316/316; default vitest 8/8; project-workflow-merge 2/2; i18n `DICT=4378 missing=0 duplicate=0`; build 867 modules; QP002/QP003 `.405` version-ok.
+- Verification: tsc 0; node 316/316; default vitest 8/8; project-workflow-merge 2/2; i18n `DICT=4378 missing=0 duplicate=0`; build 867 modules; L1/L2 instances `.405` version-ok.
 - Ledger: removed the ProjectWorkflowPanel secondary-consistency item from Y-18 remaining and gapscan; HITL audit, #393/#398/#395/#374, META cutover, etc. remain.
 
 ## 0.5.2-beta9.404 (2026-12-19): LAN HTTPS entry QR code (#378 alignment complete)
@@ -822,36 +822,36 @@
 - The Settings entry LAN HTTPS certificate section now shows a QR code for `https://<ip>:<port>` while the certificate is valid, with an "Scan in the App to fill the address" caption; IPv6 is bracketed and port 443 is omitted.
 - The QR is generated with `qrcode-generator` (pure JS, no React import) into an SVG path inside the component. This avoids the host blob-URL execution `import` restriction (the initial `qrcode.react` attempt was rejected by `no-module-imports-guard` and removed).
 - Added `entryTlsUrl` / `entryTlsQrUrl` in `lib/entryTls.ts`; `tests/entry-tls.test.mts` now has 8 cases (IPv4/IPv6/443, expired/missing-expiry hidden, deterministic QR geometry).
-- Verification: tsc 0; node 316/316; default vitest 8/8; i18n `DICT=4378 missing=0 duplicate=0`; build 867 modules. QP002 live (entry-tls route mocked): QR SVG renders with aria-label `Scan to open https://192.168.1.20:8443`, 0 page errors.
-- Boundary: LAN HTTPS is not enabled on QP002, so the QR is mock-verified; certificate apply/upload write paths unchanged.
+- Verification: tsc 0; node 316/316; default vitest 8/8; i18n `DICT=4378 missing=0 duplicate=0`; build 867 modules. L1 instance live (entry-tls route mocked): QR SVG renders with aria-label `Scan to open https://the LAN address:8443`, 0 page errors.
+- Boundary: LAN HTTPS is not enabled on L1 instance, so the QR is mock-verified; certificate apply/upload write paths unchanged.
 
 ## 0.5.2-beta9.403 (2026-12-19): network guide links in entry certificate settings (#378 alignment)
 
 - The entry LAN HTTPS certificate section in Settings now has a "Network guide" row with the same three docs links as Dashboard: LAN / public access / Kubernetes (`agentteams.cloud/docs/network/#lan|tunnel|kubernetes`).
 - Links use `target=_blank` + `rel=noopener noreferrer`; no new dependency; 3 i18n keys added.
-- Verification: tsc 0; node 313/313; default vitest 8/8; i18n `DICT=4376 missing=0 duplicate=0`; build 865 modules. QP002 live (entry-tls route mocked): Settings renders the three links with correct href/target/rel and 0 page errors.
-- Boundary: #378 still lacks the QR code (App scans to fill the address); certificate apply/upload write paths unchanged; LAN HTTPS is not enabled on QP002 so the certificate area remains mock-verified.
+- Verification: tsc 0; node 313/313; default vitest 8/8; i18n `DICT=4376 missing=0 duplicate=0`; build 865 modules. L1 instance live (entry-tls route mocked): Settings renders the three links with correct href/target/rel and 0 page errors.
+- Boundary: #378 still lacks the QR code (App scans to fill the address); certificate apply/upload write paths unchanged; LAN HTTPS is not enabled on L1 instance so the certificate area remains mock-verified.
 
 ## 0.5.2-beta9.402 (2026-12-19): entry LAN HTTPS coverage check (#378 alignment, partial)
 
 - Added pure helpers `literalIP` / `entryTlsCovered` in `lib/entryTls.ts`: parse literal IPv4/IPv6 and check whether the current entry certificate's `ips` (with legacy single `ip`) covers a target IP.
 - When loading `entry-tls`, the target IP now defaults to the current LAN access IP (skipping 127.0.0.1/::1), falling back to the certificate IP.
 - The certificate section now warns when the target IP is not covered: generated certificates ask to re-generate, uploaded certificates ask to upload a cert containing the IP.
-- Verification: tsc 0; node 313/313 (entry-tls grows from 3 to 5 cases); default vitest 8/8; i18n `DICT=4373 missing=0 duplicate=0`; build 865 modules. QP002 live (entry-tls route mocked): settings shows the certificate and, after entering 192.168.1.21, displays "The current certificate does not cover 192.168.1.21. Re-generate it." with 0 page errors.
-- Boundary: LAN HTTPS is not enabled on QP002 live, so coverage was verified with a mock; QR codes/network guides were not ported; certificate apply/upload write paths were not changed.
+- Verification: tsc 0; node 313/313 (entry-tls grows from 3 to 5 cases); default vitest 8/8; i18n `DICT=4373 missing=0 duplicate=0`; build 865 modules. L1 instance live (entry-tls route mocked): settings shows the certificate and, after entering the LAN address, displays "The current certificate does not cover the LAN address. Re-generate it." with 0 page errors.
+- Boundary: LAN HTTPS is not enabled on L1 instance live, so coverage was verified with a mock; QR codes/network guides were not ported; certificate apply/upload write paths were not changed.
 
 ## 0.5.2-beta9.401 (2026-12-19): L2 read-only platform model catalog entry
 
 - The full Models management domain remains L1-only (gateway configuration/writes unchanged); the Manage header now shows a "Platform model catalog" button for L2 (`isAdmin === false`) that opens the existing read-only `ModelCatalogPanel` in a 90vw Drawer.
 - L2 reuses the same `/api/v1/model-catalog` data and 404/403/load-failure degradation, with no new backend endpoint and no exposure of gateway write paths.
-- Verification: tsc 0; node 311/311; default vitest 8/8; i18n `DICT=4371 missing=0 duplicate=0`; build 865 modules. QP003 L2 live: Manage header shows "平台模型目录"; opening it displays catalog version 2026.12.16.1 and 197 templates with 0 page errors.
+- Verification: tsc 0; node 311/311; default vitest 8/8; i18n `DICT=4371 missing=0 duplicate=0`; build 865 modules. L2 instance L2 live: Manage header shows "平台模型目录"; opening it displays catalog version 2026.12.16.1 and 197 templates with 0 page errors.
 - Boundary: L2 still cannot access the Models management domain (tool/route writes remain L1); ModelPicker catalog-metadata mapping is still open; live entries remain 0.
 
 ## 0.5.2-beta9.400 (2026-12-19): full-MXID @mention detection + /board ledger correction
 
 - Extracted outbound `detectMentions` into `lib/mentions.ts` (pure, node-testable) and added full Matrix ID matching (including domains with ports) alongside localpart/display-name matching; word boundaries still keep `@sys` from matching `@sys-dev`.
 - Fixes the gapscan secondary item "detectMentions only matches localpart"; added 3 cases in `tests/mentions.test.mts`.
-- Ledger audit: the `/board` second Kanban's `parentTaskId` was already restored in `.393` (covered by `kanban-task-source.vitest`); this round verified the QP002 deep link `/plugin/agentteams-qwenpaw-workbench/board` live with HTTP 200, 140 task-room cards and 0 page errors; removed the stale gap from YELLOW/Y-18, the gapscan report and the map. No `/board` code change was needed.
+- Ledger audit: the `/board` second Kanban's `parentTaskId` was already restored in `.393` (covered by `kanban-task-source.vitest`); this round verified the L1 instance deep link `/plugin/agentteams-qwenpaw-workbench/board` live with HTTP 200, 140 task-room cards and 0 page errors; removed the stale gap from YELLOW/Y-18, the gapscan report and the map. No `/board` code change was needed.
 - Verification: tsc 0; node 311/311; default vitest 8/8; i18n `DICT=4371 missing=0 duplicate=0`; build 865 modules; board live verified.
 - Boundary: HITL audit backend write path, other `/board` Dashboard alignment items, and ModelPicker/L2 catalog entry remain open; detectMentions covers the send side only (server still treats `m.mentions` as authoritative).
 
@@ -862,7 +862,7 @@
   - Structured runtime approvals reuse `RuntimeApprovalCard` (`org.agentteams.approval`, keeping the full request/context/answer protocol); legacy text approvals reuse canonical `/approval approve|deny` / `/approve|拒绝` commands sent as @-addressed replies.
   - After a successful send the row stays "submitted, waiting for Agent confirmation"; sent is not treated as answered. Existing `approval_resolved` / runtime terminal events close it. Missing sender/event/room metadata fails closed.
   - Added `fetchRoomEventSnapshot` (normalizes `m.replace` carriers to the root event id and `m.new_content`) and `lib/approvalEvent.ts`; `RoomChatShared.parseApproval` now reuses the same command parser.
-- Verification: tsc 0; node 308/308 (3 approval-event cases); default vitest 8/8; i18n `DICT=4371 missing=0 duplicate=0`; build 864 modules. QP002 live: the existing legacy approval expands to show its body and Approve/Deny buttons with no recognition/read error and 0 page error; additionally, with the send endpoint intercepted in Playwright, clicking Approve verified the PUT command (@ + m.in_reply_to root event) and submitted UI state; the real backend received no send request. The pending store was unchanged by expansion and contains no `org.agentteams.approval`.
+- Verification: tsc 0; node 308/308 (3 approval-event cases); default vitest 8/8; i18n `DICT=4371 missing=0 duplicate=0`; build 864 modules. L1 instance live: the existing legacy approval expands to show its body and Approve/Deny buttons with no recognition/read error and 0 page error; additionally, with the send endpoint intercepted in Playwright, clicking Approve verified the PUT command (@ + m.in_reply_to root event) and submitted UI state; the real backend received no send request. The pending store was unchanged by expansion and contains no `org.agentteams.approval`.
 - Boundary: no HITL audit backend write path yet (no BFF endpoint); no live approval command sent; structured runtime approval was not present live, its protocol reuses the already-tested card.
 
 ## 0.5.2-beta9.398 (2026-12-19): Inbox event pagination and local count sync
@@ -871,7 +871,7 @@
 - 30s/SSE/manual refreshes preserve pages already loaded: the fresh first page is merged with the loaded tail (reset on first load or filter change), so polling no longer discards history the user paged in.
 - Local count sync: marking one event read decrements unread and, under the unread-only filter, also removes it and decrements total; deleting decrements total always and unread for unread rows, and keeps `onUnreadCount` in sync. API total/unread remain authoritative on subsequent polls.
 - Added pure helpers `frontend/src/lib/inboxPaging.ts` (first-page merge/append dedupe/mark-read and delete counters) and `tests/inbox-paging.test.mts` with 4 cases.
-- Verification: tsc 0; node 305/305; default vitest 8/8; i18n `DICT=4368 missing=0 duplicate=0`; build 862 modules; QP002 live: Inbox All 914, initial `Loaded 50 / 914`, after Load more `Loaded 100 / 914`, 0 page errors.
+- Verification: tsc 0; node 305/305; default vitest 8/8; i18n `DICT=4368 missing=0 duplicate=0`; build 862 modules; L1 instance live: Inbox All 914, initial `Loaded 50/914`, after Load more `Loaded 100/914`, 0 page errors.
 - Boundary: the host has no bulk-delete endpoint, so "clean stale" still only scans the currently loaded pages; no server-side incremental sync cursor yet.
 
 ## 0.5.2-beta9.397 (2026-12-19): registry-only project main-pane fallback
@@ -880,7 +880,7 @@
 - WorkbenchPage now owns the `/api/v1/projects` registry fetch (30s cache, 60s refresh) and passes `registryProjects` to ProjectSidebar; the sidebar no longer fetches independently.
 - `selectedProjectEv` resolves from workflowEvents + registry: selecting a registry-only/empty project now shows the project overview with 0 tasks and honest empty rooms instead of a blank main pane.
 - Verification: new `project-registry.test.mts` 2 cases; node **301/301**; default vitest 8/8; tsc 0; i18n `DICT=4367 missing=0 duplicate=0`; build 861 modules.
-- QP002 live mock: injected registry-only project `Registry Only Test` (Projects 45); the sidebar shows it and selecting it renders the project header, `0 task(s)`, and empty rooms with no "Select a project" blank state and 0 page errors.
+- L1 instance live mock: injected registry-only project `Registry Only Test` (Projects 45); the sidebar shows it and selecting it renders the project header, `0 task(s)`, and empty rooms with no "Select a project" blank state and 0 page errors.
 - Boundary: registry-only projects still appear in workflow/task graph views only when the backend has real workflow data; no task/DAG is fabricated. Next: inbox pagination/HITL/other gaps.
 
 ## 0.5.2-beta9.396 (2026-12-19): DSH plugin enable/disable UI
@@ -891,7 +891,7 @@
   - Adds per-row Enable/Disable buttons with confirmation; the core adapter (`agentteams-teamharness*`) cannot be disabled from the UI, but can still be enabled if it was disabled externally.
   - Completion still refreshes the plugin inventory and entry surface through the existing task polling; no new write path.
 - Added `lib/dshPluginPatch.ts` and `tests/dsh-plugin-toggle.vitest.test.ts` (disable override detection + enable request action/plugin body).
-- Verification: tsc 0; node 299/299; default vitest 8/8; dsh-plugin-toggle 2/2; model-catalog 2/2; paging 2/2; topology 19/19; kanban 2/2; a11y 13/13; i18n `DICT=4367 missing=0 duplicate=0`; build 860 modules; QP002/QP003 `.396` hot reload.
+- Verification: tsc 0; node 299/299; default vitest 8/8; dsh-plugin-toggle 2/2; model-catalog 2/2; paging 2/2; topology 19/19; kanban 2/2; a11y 13/13; i18n `DICT=4367 missing=0 duplicate=0`; build 860 modules; L1/L2 instances `.396` hot reload.
 - Boundary: no live worker plugin was actually toggled (to avoid mutating the DSH worker under test); the active Controller image code already supports enable/disable, pending a safe-window write verification.
 
 ## 0.5.2-beta9.395 (2026-12-19): task-list >200 pagination (service/controller/connector/frontend)
@@ -901,15 +901,15 @@
 - Connector: new `task_paging.fetch_all_tasks`; `projects_workflow` global/per-project task enumeration and `attention_api` follow pages; the attention 200-row hard cap is removed; old service/controller responses without `has_more` stay single-page compatible.
 - Frontend: `fetchProjectServiceTasks` and the task/v1 fallback in `fetchProjectWorkflow` share `fetchAllTaskRows` (start at `limit=200&offset=0`, advance by the server's effective limit, dedupe by id, 500-page guard); old Controllers that drop offset still work as one page.
 - Verification: service task pagination handler + full service `go test ./...`; controller gateway whitelist + client pagination + full controller `go test ./...`; connector new `test_task_paging.py` 3 cases + `projects_workflow` paging integration 1, full suite **1060 passed**; frontend new `workflow-task-paging.vitest.test.ts` 2/2; node 299/299, default vitest 8/8, model-catalog 2/2, topology 19/19, kanban 2/2, a11y 13/13, i18n 4361, build 859 modules.
-- Images: `agentteams-service:task-pagination-20261219`, `agentteams-controller:task-pagination-20261219`, `agentteams-embedded:task-pagination-20261219` built locally (not pushed); r182 live containers are not replaced yet (to avoid interrupting the current test session); deploy order service → controller/embedded → workbench.
-- Boundaries: no ACL-exact `total`; no `main_task_id`/`task_kind` request filters; `ListTeamTasks` has no callers and is not paged; the live r182 stack is not switched yet.
+- Images: `agentteams-service:task-pagination-20261219`, `agentteams-controller:task-pagination-20261219`, `agentteams-embedded:task-pagination-20261219` built locally (not pushed); live containers are not replaced yet (to avoid interrupting the current test session); deploy order service → controller/embedded → workbench.
+- Boundaries: no ACL-exact `total`; no `main_task_id`/`task_kind` request filters; `ListTeamTasks` has no callers and is not paged; the live stack is not switched yet.
 
 ## 0.5.2-beta9.394 (2026-12-19): read-only Model Catalog integration
 
 - New `api/domains/modelCatalog.ts`: `fetchModelCatalog` and response types consume Controller `GET /api/v1/model-catalog` (template library + entries), with optional provider/model/templateId queries; empty parameters are omitted.
 - Models page adds a "Platform model catalog" entry and a 90vw Drawer: version, template count, read-only marker, search, refresh; the template table shows model/provider/context window/max output/input modalities/tool calling/reasoning/billing/stale, with provenance/source/unknownFields in expandable rows; when entries exist, a second entries table shows provider/model/template/capabilities/billing/provenance.
 - Degradation: 404 shows "Model catalog endpoint is not deployed", 403 shows "Current identity cannot read the model catalog", and other failures show a retryable load error; the existing gateway page is never blocked, and old Controllers degrade safely.
-- Verification: new `model-catalog.vitest.test.ts` 2/2 (path/query encoding/empty params); tsc 0; node 299/299; default vitest 8/8; topology/service-merge 19/19; kanban 2/2; a11y 13/13; i18n `DICT=4361 missing=0 duplicate=0`; build **859 modules**; QP002 live catalog 197 templates/version 2026.12.16.1, searching qwen3.8 matched 2 rows, 0 page errors; mocked 404 fallback passed; QP003 endpoint 200.
+- Verification: new `model-catalog.vitest.test.ts` 2/2 (path/query encoding/empty params); tsc 0; node 299/299; default vitest 8/8; topology/service-merge 19/19; kanban 2/2; a11y 13/13; i18n `DICT=4361 missing=0 duplicate=0`; build **859 modules**; L1 instance live catalog 197 templates/version 2026.12.16.1, searching qwen3.8 matched 2 rows, 0 page errors; mocked 404 fallback passed; L2 instance endpoint 200.
 - Boundaries: ModelPicker/ModelAccess metadata mapping is not done; L2 Manage navigation still does not expose the Models domain; template/entry writes are outside this read-only slice; live entries are currently 0.
 
 ## 0.5.2-beta9.393 (2026-12-19): unified task source — one derivation for nodes and taskDetails
@@ -924,7 +924,7 @@
 - Identity switching: `handleIdentityReset` now clears activeRoom, messages/end/hasMore, selectedProject/selectedTeam, expandedProjects, roomsByProject, task-board overlay, global search, pending-jump state, etc. in addition to `onLoginSuccess`; `onLoginSuccess` also clears activeRoom/selectedRunId; importing config after login goes through the same path (no longer only refreshConfig).
 - External Agents: the create form adds an Owner Human (defaults to current controller-auth.name; selectable from the L1 Humans list) and optional Delegated Teams; the request carries `ownerHuman` and `delegatedTeams`, and the detail view shows them. This satisfies the Controller requirement that assistant/worker external Agents have an owner; ManagePage passes the current Human and L1 Humans list.
 - English fix: the generic `tr("创建")` button label was `Created`; corrected to `Create`.
-- Verification: tsc 0; node 294/294; default vitest 8/8 + account-identity-cache 1/1; a11y 13/13; i18n `DICT=4348 missing=0 duplicate=0`; build 856 modules; QP002 mocked external-Agent create request showed `ownerHuman=admin`, `delegatedTeams=["deepteam"]`, `role=assistant`, UI success and 0 page errors; mocked account switch re-verified pending clearing/rooms refetch; QP003 `.392` version-ok.
+- Verification: tsc 0; node 294/294; default vitest 8/8 + account-identity-cache 1/1; a11y 13/13; i18n `DICT=4348 missing=0 duplicate=0`; build 856 modules; L1 instance mocked external-Agent create request showed `ownerHuman=admin`, `delegatedTeams=["deepteam"]`, `role=assistant`, UI success and 0 page errors; mocked account switch re-verified pending clearing/rooms refetch; L2 instance `.392` version-ok.
 - Remaining: task List >200 pagination, registry-only project center, second Kanban on `/board`, task source consistency, META cutover/workflow DAG/traces/provenance, inline HITL approvals/audit, Model Catalog integration, DSH plugin enable/disable, inbox pagination.
 
 ## 0.5.2-beta9.391 (2026-12-19): account-switch state/cache reset + project workflow panel refresh
@@ -933,27 +933,27 @@
 - Matrix login: new `loginWorkbenchAccount` performs `clearAll()` + `lruClear()` + `invalidateTags(["auth-status"])` + the profile event after login, so React state resets are not immediately repopulated from the previous account's frontend TTL cache; the profile event now guards on `dispatchEvent` for Node shims.
 - Project workflow panel: service task rows are no longer fetched once per project id only; workflow snapshots, TaskInspectionDrawer `onDone`, and MetaEditorModal `onSaved` now trigger a refetch (without flashing an empty state while staying on the same project), fixing stale overwrite/history after inspection/notes.
 - Unified entry: confirmed LAN/WAN dual slots, `address_mode` (auto/lan/wan), and per-slot service/basic/bearer auth remain exposed; the multi-account Switch/Rename/Remove UI was exercised with mocked accounts + a mocked activate endpoint, confirming old pending is cleared and rooms are refetched after switching.
-- Verification: tsc 0; node **294/294**; default vitest 8/8 + new `account-identity-cache` 1/1; a11y 13/13; i18n `DICT=4342 missing=0 duplicate=0`; vite build **856 modules**; QP002/QP003 `.391` hot reload; Projects panel selection smoke, mocked account switch, and SSE cache-penetration Playwright checks passed.
+- Verification: tsc 0; node **294/294**; default vitest 8/8 + new `account-identity-cache` 1/1; a11y 13/13; i18n `DICT=4342 missing=0 duplicate=0`; vite build **856 modules**; L1/L2 instances `.391` hot reload; Projects panel selection smoke, mocked account switch, and SSE cache-penetration Playwright checks passed.
 - Remaining: registry-only project center, the second Kanban on `/board`, inconsistent task sources, task List >200 pagination, META cutover/workflow DAG/traces/provenance, and action buttons for legacy approvals in the unified pending list.
 
 ## 0.5.2-beta9.390 (2026-12-19): unified approval sources and room-level @mention pending — legacy /room-approvals ingestion, same-event dedupe, NotificationCenter SSE cache bypass
 
 - Approval sources reconciled: `/room-approvals` (Worker Tool Guard text approvals) now bootstrap and reconcile into the unified pending store; `approval_request` SSE upserts immediately and `approval_resolved` carries `event_id` for exact resolution. Runtime structured approvals and legacy text approvals dedupe by Matrix event (runtime is canonical); runtime terminal events also close the legacy companion id so stale room-approval lists cannot revive it.
-- QP002 count is consistent: top bar `1 approvals` and the pending list actually contains one approval item (previously top bar said `0 approvals` while Home showed `Pending Approvals 1`). Truncated `/room-approvals` pages (`count > returned`) do not remove missing items; complete pages remove legacy shadows by `remove` rather than permanent `expire`.
-- @mention pending: generated globally from `rooms.unread_highlight`, one item per room (including unopened rooms); the old per-message active-room insertion in RoomChatCore was removed. QP002 top bar `4 rooms @you` + 1 approval = `Pending (5)`, with four @you rows and one approval row in the list.
+- L1 instance count is consistent: top bar `1 approvals` and the pending list actually contains one approval item (previously top bar said `0 approvals` while Home showed `Pending Approvals 1`). Truncated `/room-approvals` pages (`count > returned`) do not remove missing items; complete pages remove legacy shadows by `remove` rather than permanent `expire`.
+- @mention pending: generated globally from `rooms.unread_highlight`, one item per room (including unopened rooms); the old per-message active-room insertion in RoomChatCore was removed. L1 instance top bar `4 rooms @you` + 1 approval = `Pending (5)`, with four @you rows and one approval row in the list.
 - NotificationCenter: SSE / manual refresh / tab activation now invalidate `inbox` + `room-approvals` caches before loading, so the 30s inbox/mentions and 15s approvals caches no longer swallow event-driven refreshes.
 - Connector: `approval_request` SSE includes `event_id`; `approval_resolved` includes the removed item's `event_id` (empty string when none), preserving existing fields; four new tests. Connector full suite **1056 passed**.
-- Verification: tsc 0; node **294/294** (new legacy-approval, event-dedupe, room-mention tests); default vitest 8/8; a11y 13/13; i18n `DICT=4342 missing=0 duplicate=0`; vite build **856 modules**; QP002 Playwright: Pending(5) list matches top bar, mocked `approval_request`→`approval_resolved` resolves exactly, runtime/legacy same-event dedupe holds; QP003 .390 loads with 0 page errors.
+- Verification: tsc 0; node **294/294** (new legacy-approval, event-dedupe, room-mention tests); default vitest 8/8; a11y 13/13; i18n `DICT=4342 missing=0 duplicate=0`; vite build **856 modules**; L1 instance Playwright: Pending(5) list matches top bar, mocked `approval_request`→`approval_resolved` resolves exactly, runtime/legacy same-event dedupe holds; L2 instance .390 loads with 0 page errors.
 - Remaining: account-switch/login cache reset, stale ProjectWorkflowPanel service rows, registry-only project center, second Kanban on `/board`, inconsistent task sources, task List >200 pagination, META cutover/workflow DAG/traces/provenance, and the connector cold-start race.
 
 ## 0.5.2-beta9.389 (2026-12-19): task / pending data-flow completeness — silent 50-row truncation, L2 attention enumeration, partial-read deletion guard
 
-- Root-caused silent task truncation: the task/v1 list calls in `projects-workflow` and `/attention` now pass `limit=200` (service `List` defaults to 50, max 200); frontend project-task fallbacks also pass `limit=200`. QP002 global tasks went from **50** to **123** and Task Board is `123/123`; 43 of those were main tasks that were previously hidden.
-- L2 attention: when the unfiltered `/api/v1/tasks` returns 403, enumerate accessible projects and fetch `/api/v1/tasks?project_uid=...&limit=200`, reusing the project list for the legacy pass. QP003 L2 `/attention` no longer fails the whole domain with 403 / empty items (now `errors=[]` with real data available).
+- Root-caused silent task truncation: the task/v1 list calls in `projects-workflow` and `/attention` now pass `limit=200` (service `List` defaults to 50, max 200); frontend project-task fallbacks also pass `limit=200`. L1 instance global tasks went from **50** to **123** and Task Board is `123/123`; 43 of those were main tasks that were previously hidden.
+- L2 attention: when the unfiltered `/api/v1/tasks` returns 403, enumerate accessible projects and fetch `/api/v1/tasks?project_uid=...&limit=200`, reusing the project list for the legacy pass. L2 instance L2 `/attention` no longer fails the whole domain with 403/empty items (now `errors=[]` with real data available).
 - Pending guard: the Matrix-fallback workflow path no longer expires every interrupt from a projection that has no `interrupts`; partial `/attention` responses with `errors[]` only upsert and no longer expire missing attention/room-shadow items. A transient 403/500 can no longer permanently delete a live pending item.
 - Workflow freshness: SSE `task_status`, manual refresh, tab switch and board entry now force through the frontend 30s cache; a 36s slow reconciliation was restored for task/v1 changes that have no SSE producer (above the cache TTL, still visibility-gated).
-- Home task progress: `active` counts as running, `paused/failed/error` as blocked, `completed/done/success` as done; QP002 goes from `0 Running / 44 workflows` to `40 Running / 4 Completed / 44 workflows`.
-- Verification: tsc 0; node **290/290** (new workflow-stats pure helper test); default vitest 8/8; a11y 13/13; i18n `DICT=4342 missing=0 duplicate=0`; connector targeted **46 passed** (new L2 `/tasks` 403 → project-task fallback); vite build **853 modules**; QP002/QP003 Playwright checks (Task Board 123/123, L2 attention errors=[], pending guards retained on partial/fallback reads).
+- Home task progress: `active` counts as running, `paused/failed/error` as blocked, `completed/done/success` as done; L1 instance goes from `0 Running/44 workflows` to `40 Running/4 Completed/44 workflows`.
+- Verification: tsc 0; node **290/290** (new workflow-stats pure helper test); default vitest 8/8; a11y 13/13; i18n `DICT=4342 missing=0 duplicate=0`; connector targeted **46 passed** (new L2 `/tasks` 403 → project-task fallback); vite build **853 modules**; L1/L2 instances Playwright checks (Task Board 123/123, L2 attention errors=[], pending guards retained on partial/fallback reads).
 - Remaining: the task List still has no cursor/offset/total, so >200 tasks will truncate again until backend pagination lands; legacy room approvals are still not merged into the unified pending count/list, room-level @mention counts and list rows still have different sources, account switching resets only half the pipeline, and the `TASKFORGE_META_CUTOVER` meta read/write contract is still open.
 
 ## 0.5.2-beta9.388 (2026-12-19): structured runtime tool approvals in the unified pending inbox + qwen3.8-flash alias
@@ -967,10 +967,10 @@
 ## 0.5.2-beta9.387 (2026-12-19): Workflow topology gestures, pointer anchoring, and display improvements (Figma/OpenPencil canvas convention)
 
 - Shared topology viewport layer: wheel or two-finger trackpad scroll pans, Shift+wheel pans horizontally, Ctrl/⌘ + wheel or pinch zooms around the pointer; no explicit mode toggle; drag blank space or one-finger touch pans, two-finger touch pinch zooms, middle-button drag works; node clicks and drags no longer misfire and a trailing click is suppressed after a gesture.
-- Real fit: fits the actual visible node bounds centered, removing the 0.7 pseudo-fit floor and fixed 3-depth width; keeps 100% reset; packs project-root subtrees by bounding box into columns (QP002's 43 projects now form a 5×9 grid instead of one long column); initial auto-fit only before the user moves the view.
+- Real fit: fits the actual visible node bounds centered, removing the 0.7 pseudo-fit floor and fixed 3-depth width; keeps 100% reset; packs project-root subtrees by bounding box into columns (L1 instance's 43 projects now form a 5×9 grid instead of one long column); initial auto-fit only before the user moves the view.
 - Packing/switch fixes: wrap width follows the canvas width (narrow canvases no longer force 1160 and clip); group labels anchor to the first project in their group; auto-fit recomputes on data-identity changes and non-interacted resize/orientation changes while expanding a subtree does not steal the viewport.
 - Keyboard and accessibility: +/-, 0, F, arrows, Shift+arrows; nodes are native buttons with aria-label/aria-expanded/aria-pressed; keyboard focus auto-pans into view; toolbar aria-labels; SVG flow animation respects reduced motion; TopologyView shares the same viewport layer with fit and focus handling.
-- Tests: tsc; `node --test tests/*.test.mts` **284/284** (six new `topology-viewport` math cases plus four `aggregate-layout` cases); default vitest gate 8/8; a11y 13/13; i18n `DICT=4342 missing=0 duplicate=0`; vite build (851 modules); QP002/QP003 Playwright checks (wheel pan, Ctrl/⌘+wheel anchor, Shift+wheel, touch pan/pinch, fit/100%, node click).
+- Tests: tsc; `node --test tests/*.test.mts` **284/284** (six new `topology-viewport` math cases plus four `aggregate-layout` cases); default vitest gate 8/8; a11y 13/13; i18n `DICT=4342 missing=0 duplicate=0`; vite build (851 modules); L1/L2 instances Playwright checks (wheel pan, Ctrl/⌘+wheel anchor, Shift+wheel, touch pan/pinch, fit/100%, node click).
 
 ## 0.5.2-beta9.386 (2026-12-19): Draft attachment preview and active-run media steer (Dashboard #355 alignment)
 
@@ -1019,16 +1019,16 @@
 
 ## 0.5.2-beta9.379 (2026-12-18): Home identity line follows the resolved Controller permission level
 
-- The home identity line now follows the resolved Controller level (L1 full / L2 authorized scope) instead of inferring it solely from whether `controller_token` is configured. A Matrix L1 admin (e.g. QP002) now shows "Controller L1 full"; L2 keeps "Controller L2 (authorized scope)".
+- The home identity line now follows the resolved Controller level (L1 full/L2 authorized scope) instead of inferring it solely from whether `controller_token` is configured. A Matrix L1 admin (e.g. L1 instance) now shows "Controller L1 full"; L2 keeps "Controller L2 (authorized scope)".
 - When `/controller-auth` is unavailable, the existing `controller_token` fallback is retained for legacy controllers and first paint; login, credential selection and task ACL behavior are unchanged.
-- Tests: tsc; node 260/260; relevant vitest gates; vite build; live QP002 (L1) / QP003 (L2) home header checks.
+- Tests: tsc; node 260/260; relevant vitest gates; vite build; live L1 instance (L1)/L2 instance (L2) home header checks.
 
 ## 0.5.2-beta9.378 (2026-12-18): Unified Worker/team avatars from the shared source
 
 - Added a shared Worker avatar hook that prefers the Controller shared store and falls back to the Matrix profile. Manage team rows (team icon = Leader avatar), member rows, and the Worker detail header now read the same source, removing the two-different-avatars window while Matrix profile sync / room refresh catches up.
 - Saving a Worker avatar broadcasts an invalidation event so lists and detail immediately re-read the same shared image; per-Worker caching and request de-duplication avoid duplicate loads, with Matrix/initial fallback on failure.
 - Note: teams have no separate avatar field today; the team row shows the Leader's Worker avatar, so updating the Leader's avatar updates the team icon.
-- Tests: tsc; i18n 0 missing / 0 duplicate; node 260/260; vitest gates (task-handoff-retry 8/8, a11y 13/13); build; a QP002 browser mock confirmed the team row, member row and detail header render identical shared-avatar bytes and produced 0 page errors.
+- Tests: tsc; i18n 0 missing/0 duplicate; node 260/260; vitest gates (task-handoff-retry 8/8, a11y 13/13); build; a L1 instance browser mock confirmed the team row, member row and detail header render identical shared-avatar bytes and produced 0 page errors.
 
 ## 0.5.2-beta9.377 (2026-12-18): Failed first task handoff recovery (AgentTeams #1958 / Dashboard #402)
 
@@ -1042,7 +1042,7 @@
 - `org.agentteams.run` confirmation extensions: questions/options/multi_select/requested_of/reply_format/status/severity/risk_details; Ask User option + free-text input → `com.agentteams.answer` (kind=ask_user, lossless responses); local submitted state, terminal receipts, requested_of gate; legacy cards keep the Matrix-reply hint; structured attention no longer creates a duplicate legacy pending item / decision card.
 - secure-input: exact single-line `[secure_input:<32hex>]` card (Matrix L1 only), browser WebCrypto AES-256-GCM + RSA-OAEP-SHA256, BFF `GET/POST /agentteams-proxy/secure-inputs/{id}[/submit|cancel]` always uses the user's Matrix token, 32hex/no query/no-store/65s/12KiB, blocks 3xx, passes upstream statuses through; chat receives only a non-sensitive receipt and credentials never enter message content or logs.
 - Fix state restore: when reopening the plugin, preset the displayed-room guard before fetching messages for the restored room, so restored rooms no longer briefly show “no messages”.
-- Tests: BFF pytest 7; backend 1043 passed; node 260/260; vitest chat-run-blocks 18/18, hitl-protocol 3/3, a11y 13/13; Playwright mock (QP002) verifies the secure-input envelope decrypts, no plaintext secret is sent to chat, tool_approval/ask_user payload fields are exact, and 0 page errors.
+- Tests: BFF pytest 7; backend 1043 passed; node 260/260; vitest chat-run-blocks 18/18, hitl-protocol 3/3, a11y 13/13; Playwright mock (L1 instance) verifies the secure-input envelope decrypts, no plaintext secret is sent to chat, tool_approval/ask_user payload fields are exact, and 0 page errors.
 ## 0.5.2-beta9.375 (2026-12-18): attachment PDF/PPT/PPTX preview
 
 - FilePreview gains PDF/PPT/PPTX branches (50MB cap): PDF uses the same native browser `<embed type="application/pdf">` as the QwenPaw host; PPT/PPTX use client-side `@web-ppt/core` 0.8.0 (MIT) parsing + SVG rendering, supporting both .ppt and .pptx without LibreOffice/server conversion.
@@ -1102,7 +1102,7 @@
 - Actions: Compact… (confirmation noting a summary may omit details while Matrix chat history is kept); Cancel queued work; while queued/compacting/busy the panel refreshes every 3s when visible, never while idle; also refreshes on room entry, reply completion and manual refresh.
 - Agent discovery: worker list + manager list (L2 without manager permission ignores it), intersected with room members; `GET/POST /api/v1/chat/context[/compact|/cancel]` through the Controller proxy.
 - Tests: frontend node 239/239 (+6); a11y 13/13; tsc rc0; i18n DICT=4264 missing=0 dup=0; build OK.
-- Note: live r182 QwenPaw runtimes currently answer `{status:"unsupported"}` (context capability not enabled); the panel honestly shows "unsupported".
+- Note: live QwenPaw runtimes currently answer `{status:"unsupported"}` (context capability not enabled); the panel honestly shows "unsupported".
 
 ## 0.5.2-beta9.365 (plugin rename: AgentTeams Workbench / Chinese AT工作台; host display name AgentTeams)
 
@@ -1119,7 +1119,7 @@
 ## 0.5.2-beta9.363 (2026-12-18): fix task files/trace queries passing team_id (404)
 
 - The `?team=` query of the task files/trace read endpoints is the **team CR name** (e.g. `deepteam`), not the workflow event `team_id` (ULID). The UI passed the ULID, which returned 404 `task not found` (the active inspection drawer showed "unavailable").
-- `fetchTaskFiles` / `fetchTaskTraces` no longer send team (unique task ids resolve without it; cross-team duplicates return 409). `TaskFileTraceSections` now takes only taskId. Verified on QP003's board inspection drawer: files shows "No task files"; trace shows "unavailable" (exec tasks return 400 main task required).
+- `fetchTaskFiles`/`fetchTaskTraces` no longer send team (unique task ids resolve without it; cross-team duplicates return 409). `TaskFileTraceSections` now takes only taskId. Verified on L2 instance's board inspection drawer: files shows "No task files"; trace shows "unavailable" (exec tasks return 400 main task required).
 - Tests: frontend node 233/233; a11y 13/13; tsc rc0; i18n gate; build.
 
 ## 0.5.2-beta9.362 (2026-12-18): task files / trace in the active task-inspection drawer
@@ -1138,7 +1138,7 @@
 ## 0.5.2-beta9.360 (2026-12-18): settings page re-prefills after account switch (account + server + per-slot auth + address mode)
 
 - The settings backfill key is now `user_id + entry_url + entry_url_wan + address_mode + admin_username + config_schema + per-slot auth type/username` (pure helper `lib/settingsBackfill.ts` plus 2 node tests) instead of `matrix.user_id` alone — after switching accounts (including same username on another server) or changing entry/auth, the settings page re-prefills the current account and server info (entry slots, address mode, per-slot auth, Matrix account, password placeholder).
-- Verified in-session on QP003: `l2-tester` → `admin@qp002` → Matrix account becomes `admin`, identity shows `@admin` (L1); switching back restores `l2-tester`; 0 page errors.
+- Verified in-session on L2 instance: `l2-tester` → `admin@qp002` → Matrix account becomes `admin`, identity shows `@admin` (L1); switching back restores `l2-tester`; 0 page errors.
 - Tests: frontend node 233/233 (2 new); a11y 13/13; tsc rc0; i18n gate; build OK.
 
 ## 0.5.2-beta9.359 (2026-12-18): show "—" for zero-value health report timestamps
@@ -1208,7 +1208,7 @@
 - Login chain: with the unified entry, signing in = entry URL (± WAN slot / per-slot auth) + one Matrix account/password → `POST {entry}/_matrix/client/v3/login` → `GET {entry}/api/v1/me` yields `permissionLevel` (1 = L1 admin, 2/3 read-only); the same token serves the Controller admin API (Bearer) and the Matrix data plane. Gateway/model management uses Controller `/api/v1/gateway/ai/*` with that L1 Matrix token; Higress Console URL/account/session are kept only as a fallback for old Controllers (no `/api/v1/gateway`, 404/405/501).
 - Settings: in unified-entry mode hide "Higress Console URL", the "② Higress Console auth" section and the two Higress rows in the credential overview; the advanced-section title/notes switch to unified-entry wording (entry + Matrix account suffice; Controller token only for old-Controller fallback).
 - Backend: in unified-entry mode the username+password Higress Console path of `/config/verify-admin` is rejected (pointing to entry Matrix login), so it can no longer overwrite `admin_username`/`admin_password` (= the entry login account) with Console credentials; the controller-token path and legacy multi-address mode are unchanged.
-- Verified: QP002 (L1 admin) `/gateway/ai-providers` returns `available:true` via Controller with empty `console_session` and `gateway_admin_urls`; `/controller-auth` = `matrix_l1` / `credentialSource=matrix`; QP003 (L2) gateway 403 as expected; the settings page no longer shows the Higress Console auth section.
+- Verified: L1 instance (L1 admin) `/gateway/ai-providers` returns `available:true` via Controller with empty `console_session` and `gateway_admin_urls`; `/controller-auth` = `matrix_l1`/`credentialSource=matrix`; L2 instance (L2) gateway 403 as expected; the settings page no longer shows the Higress Console auth section.
 
 ## 0.5.2-beta9.348 (2026-12-18): saved accounts with one-click switching (aligned with Harmony App A2)
 
@@ -1250,12 +1250,12 @@
 ## 0.5.2-beta9.342 (2026-12-18): artifact registration in the secretary task tool
 
 - `agentteams_qwenpaw_workbench_tasks` adds `action=artifact_register` (requires task_id): POSTs artifact references (artifact_name/artifact_key/artifact_sha256, optional artifact_size) to `/api/v1/tasks/{id}/artifacts`; the client validates the relative safe object key and the 64-hex sha256.
-- QP003 L2 live: the Agent wrote a file, hashed it, registered artifact `01MA3C0NG12G2E5E6V685N1F34` and confirmed three artifacts. External binding create/reassign remain 403 (by design).
+- L2 instance L2 live: the Agent wrote a file, hashed it, registered artifact `01MA3C0NG12G2E5E6V685N1F34` and confirmed three artifacts. External binding create/reassign remain 403 (by design).
 
 ## 0.5.2-beta9.341 (2026-12-18): task timeline support in the secretary task tool
 
 - `agentteams_qwenpaw_workbench_tasks` adds `action=timeline` (requires task_id, read-only): reads controller `GET /api/v1/tasks/{id}/timeline` and renders recent task events (seq/kind/actor/status transition/time), default 10, max 50.
-- QP003 L2 live: exec-64b46908... returned 10 events (created -> ... -> completed).
+- L2 instance L2 live: exec-64b46908... returned 10 events (created -> ... -> completed).
 
 ## 0.5.2-beta9.340 (2026-12-18): full artifact sha256
 
@@ -1265,7 +1265,7 @@
 ## 0.5.2-beta9.339 (2026-12-18): task tool artifact listing
 
 - `agentteams_qwenpaw_workbench_tasks` adds `action=artifacts` (requires task_id; read-only list of artifact name/size/sha256/object_key); no artifact write or file upload is offered.
-- Reuses the local external binding token and controller external task API; QP003 L2 can read the `e2e-l2-secretary-result.txt` artifact for `exec-64b46908…`.
+- Reuses the local external binding token and controller external task API; L2 instance L2 can read the `e2e-l2-secretary-result.txt` artifact for `exec-64b46908…`.
 - Adds artifact formatter tests; default tool toggles are unchanged.
 
 ## 0.5.2-beta9.338 (2026-12-18): Home "AgentTeams chat" quick action
@@ -1284,7 +1284,7 @@
 
 - `agentteams_qwenpaw_workbench_knowledge` adds `action=search` (requires `scope` + `query`; optional `mode=keyword|hybrid`) and `action=content` (requires `scope` + `path`); returns hit snippets/scores/degraded flag or one node's content (within 2000 chars, with truncation note).
 - Reuses the local external assistant binding token and controller knowledge read APIs; authorization remains on the controller; default tool enablement is unchanged.
-- Adds knowledge search/content formatter tests; live QP002 check of `team:deepteam` search W4 and atomic-memory content read succeeded.
+- Adds knowledge search/content formatter tests; live L1 instance check of `team:deepteam` search W4 and atomic-memory content read succeeded.
 
 ## 0.5.2-beta9.335 (2026-12-18): follow-up fixes from tool review
 
@@ -1302,7 +1302,7 @@
 
 - Adds agent tool `agentteams_qwenpaw_workbench_tasks` with `action=list|get|claim|progress|submit` for tasks assigned to the bound external agent; `task_id` is required except for list, progress accepts notes, submit accepts summary/result_status.
 - Reuses the local external binding token and controller failover client; the token is never exposed. Task permissions remain enforced by the controller's external task API (no create/approve/accept/cancel actions are offered).
-- Disabled by default; live QP002/QP003 verification after enabling. Adds task-format/boundary tests.
+- Disabled by default; live L1/L2 instances verification after enabling. Adds task-format/boundary tests.
 
 ## 0.5.2-beta9.332 (2026-12-18): QwenPaw secretary memory/KB tools (Phase 1 owner anchors)
 
@@ -1522,7 +1522,7 @@
 
 ## 0.5.2-beta9.301 (2026-12-15): L2 global artifacts trusts project ACL
 
-- Manage → Artifact Management no longer applies the old accessibleTeams `team_id` pre-filter; QA multi (direct reviewer + team) and R182 Test Project (human/no-team direct reader) are visible to L2 on QP003. Backend project ACL remains authoritative for the project list.
+- Manage → Artifact Management no longer applies the old accessibleTeams `team_id` pre-filter; QA multi (direct reviewer + team) and R182 Test Project (human/no-team direct reader) are visible to L2 on L2 instance. Backend project ACL remains authoritative for the project list.
 - Project rail artifacts and wide/narrow behavior remain; L1 full view unchanged.
 - **Verification**: tsc / i18n / node `.mts` / vitest-gate / vite build; QP live pending.
 - **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.301; dist rebuilt.
@@ -1597,7 +1597,7 @@
 
 - **In-app**: the top bar and Home title now use the new AgentTeams green-A mark; the asset is a transparent mark centered on a 128×128 square canvas (same `frontend/src/assets/agentteams-logo.svg` path; existing 28/24/18px slots keep the aspect ratio).
 - **QwenPaw App Center**: `plugin.json meta.pawapp.icon_url` now embeds the new black app icon (1024 PNG data URI); the `icon` emoji remains the load-failure fallback.
-- **Verification**: tsc / i18n / node `.mts` 144 / vitest-gate 8 / vite build (851 modules); QP002/QP003 health reports `.292`.
+- **Verification**: tsc/i18n/node `.mts` 144/vitest-gate 8/vite build (851 modules); L1/L2 instances health reports `.292`.
 - **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.292; dist rebuilt.
 
 ## 0.5.2-beta9.291 (2026-12-15): controller route-capability probes — old controllers hide new features
@@ -1624,8 +1624,8 @@
 - **One renderer/validator**: new `frontend/src/lib/dshFieldSchema.ts` (field_meta normalization, control choice, nested enum/description hints, validation mirroring the server) and `components/DshSchemaFieldEditor.tsx`. `DshEntryFieldEditor.tsx` and `DshPluginConfigForm.tsx` become thin adapters over that renderer (plugin configSchema normalizes to the same field shape); the duplicate enum/boolean/number widget logic in the plugin form is removed. enum/const→Select, boolean→Switch, integer/number→InputNumber (min/max/exclusive bounds and step), union (e.g. integer|"provider-managed")→value-form selector + number control, object/array→JSON editor (nested enum/description hints), required marker, description/pattern/range/default/nullable (set/clear null); old controllers without field_meta fall back to `types`-driven text/switch/number/JSON controls. Both form and JSON modes validate before saving with `field <path>: <reason>` messages; server 422 messages are shown as-is.
 - **Apply semantics**: DSH entry and plugin-config write responses use `applies` to show "applies on the next turn" (new controller ok; the old controller's hardcoded restartRequired=true no longer misleads because the DSH profile patch is read by the next DSH process). `lifecycle.ts` now maps model-save copy per runtime: qwenpaw immediately, deepseek-harness next turn, Pi after a Worker restart with an immediate "Restart now" action. The DSH entry editor shows the entry's applies badge per field; runtime config surfaces keep consuming per-field next-turn/restart badges and pendingRestart (maxTokens/wire/turnTimeout and other genuinely-restart fields keep their restart prompt).
 - **Tests**: new `frontend/tests/dshFieldSchema.test.mts` (10 cases: enum/union/numeric bounds/required/nullable/nested/plugin schema/no-field_meta fallback/apply contract/source wiring) and `frontend/tests/dshFieldRenderer.test.mts` (SSR: enum/union/number/required/next-turn labels, legacy fallback, shared plugin form renderer); extended `frontend/tests/dshEntryDraft.test.mts` (enum/union/nullable round-trip, required defaults written, explicit null); `frontend/tests/r2-restart.test.ts` updated for DSH next-turn and the per-runtime apply table. tsc 0 / i18n gate DICT=3829 missing=0 dup=0 / vitest-gate 8/8 / node tests 127/127 / vite build OK (804 modules).
-- **Verification**: new `ui-dsh-field-meta-probe.py`: live surface has 111 entries with field_meta=0/applies=0 (controller image rebuild pending) and the legacy fallback entry editor opens; with a route-mocked field_meta entry the renderer shows Select×2, InputNumber×1, Switch×2, JSON editor×1 plus required/next-turn/description/pattern/nullable/nested hints — all PASS. Existing probes `ui-runtime-config-surface` / `ui-dsh-entries` / `ui-a10-topology-rooms` / `ui-project-sort-group-sync` / `ui-kb-service-cutover` (QP002 and QP003) all PASS. Deployed .289 to both instances (backup `.bak-beta9.288`); health and `/api/plugins` manifest both report 0.5.2-beta9.289 active/enabled/loaded.
-- **Known boundary**: the live r182 controller image does not include the new field_meta/applies yet; after rebuild/redeploy the same renderer switches to dynamic Select/union/bounds controls. The controller PR #1780 body is still stale (handled by lead).
+- **Verification**: new `ui-dsh-field-meta-probe.py`: live surface has 111 entries with field_meta=0/applies=0 (controller image rebuild pending) and the legacy fallback entry editor opens; with a route-mocked field_meta entry the renderer shows Select×2, InputNumber×1, Switch×2, JSON editor×1 plus required/next-turn/description/pattern/nullable/nested hints — all PASS. Existing probes `ui-runtime-config-surface`/`ui-dsh-entries`/`ui-a10-topology-rooms`/`ui-project-sort-group-sync`/`ui-kb-service-cutover` (L1 instance and L2 instance) all PASS. Deployed .289 to both instances (backup `.bak-beta9.288`); health and `/api/plugins` manifest both report 0.5.2-beta9.289 active/enabled/loaded.
+- **Known boundary**: the live controller image does not include the new field_meta/applies yet; after rebuild/redeploy the same renderer switches to dynamic Select/union/bounds controls. The controller PR #1780 body is still stale (handled by lead).
 - **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.289; dist rebuilt.
 
 ## 0.5.2-beta9.288 (2026-12-14): the Knowledge page moves to the unified service Knowledge API (scoped), removing the QwenPaw runtime and L2 client-side gates.
@@ -1635,8 +1635,8 @@
 - **Permissions/runtime**: removed the `if (!isAdmin)` L2 gate and the "L2 team knowledge view pending" notice. The page renders whatever scopes the service returns; scope visibility is decided by the service authz, and nothing is blocked by runtime. The KB page no longer imports RuntimeNotice / `isQwenpawOnlyDisabled` or the KB-only "knowledge file view only supports QwenPaw agents" wording; the generic RuntimeNotice remains for genuinely QwenPaw-only features.
 - **Retirement**: deleted the old `kb/RemoteKbView.tsx`, `kb/parts.tsx`, `kb/persist.ts` and the old KB API types/functions; `kb/types.ts` keeps only the GraphCard node shape. Removed obsolete KB i18n keys and added the new scope-view strings (DICT=3817 missing=0 dup=0).
 - **Tests**: new `frontend/tests/knowledge-service-cutover.test.mts` (6 cases: response mapping, grouping, graph-card view, failure classification, source assertions for no old channel and no runtime/L2 gates); tsc 0 / i18n gate DICT=3817 missing=0 dup=0 / vitest-gate 8/8 / node tests 113/113 / vite build OK.
-- **Verification**: new `ui-kb-service-cutover-probe.py` (QP002 L1: scopes 200 + empty state PASS; QP003 L2: no client-side block, calls scopes, receives controller 403, shows permission alert, no old `/kb/` calls, no page errors); `ui-kb-service-nonempty-mock-probe.py` uses route mocking to verify the complete scope/tree/graph/content/search flow PASS; the four existing probes (runtime-config-surface, dsh-entries, a10-topology-rooms, project-sort-group-sync) all PASS; .288 deployed to both instances with health/manifest verified.
-- **Known boundary**: the service Knowledge API supports L2/leader/worker scoped read authz, but the controller's `internal/auth/authorizer.go` currently has no `knowledge` resource kind, so controller knowledge routes answer 403 for L2 (the controller was not modified per the coordination rule); L2 will receive the server-side scoped scopes once the controller allows the read actions. The r182 knowledge projection is empty (scopes=[]), so the page shows the "no knowledge projection yet" state until PC/ReMe is configured and reindexed (P0-2).
+- **Verification**: new `ui-kb-service-cutover-probe.py` (L1 instance L1: scopes 200 + empty state PASS; L2 instance L2: no client-side block, calls scopes, receives controller 403, shows permission alert, no old `/kb/` calls, no page errors); `ui-kb-service-nonempty-mock-probe.py` uses route mocking to verify the complete scope/tree/graph/content/search flow PASS; the four existing probes (runtime-config-surface, dsh-entries, a10-topology-rooms, project-sort-group-sync) all PASS; .288 deployed to both instances with health/manifest verified.
+- **Known boundary**: the service Knowledge API supports L2/leader/worker scoped read authz, but the controller's `internal/auth/authorizer.go` currently has no `knowledge` resource kind, so controller knowledge routes answer 403 for L2 (the controller was not modified per the coordination rule); L2 will receive the server-side scoped scopes once the controller allows the read actions. The knowledge projection is empty (scopes=[]), so the page shows the "no knowledge projection yet" state until PC/ReMe is configured and reindexed (P0-2).
 - **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.288; dist rebuilt.
 
 ## 0.5.2-beta9.287 (2026-12-14): external-agent join wires the Matrix channel into the local agent and the chat reply no longer exposes the password.
@@ -1698,7 +1698,7 @@
 - **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.279; dist rebuilt.
 ## 0.5.2-beta9.278 (1.2.9+ unified line · batch 9.278: workflow topology card redesign (name gets the row; machine ID moved to hover) + zoom floor 0.55→0.70 · 2026-12-14)
 
-> **Background** (Round 46 / item 1616 three-face assessment, P1/P2): at the 55% auto-zoom the vertical topology cards were 98px wide and names truncated to ~11-12 chars; the second line "Kind · machine ID" took half the card (the hover popup already shows sub). Root cause = status label sharing the name row + CARD_H 50 + zoomToFit floor 0.55.
+> **Background** (three-face assessment, P1/P2): at the 55% auto-zoom the vertical topology cards were 98px wide and names truncated to ~11-12 chars; the second line "Kind · machine ID" took half the card (the hover popup already shows sub). Root cause = status label sharing the name row + CARD_H 50 + zoomToFit floor 0.55.
 
 - **AggregateTopology.tsx card**: the name row drops the status label (full width for the name); line two is now "status (status colour) · kind", no machine ID on the card (hover popup still shows sub); `CARD_H` 50→40 (rowStep unchanged, cards more compact).
 - **zoomToFit**: auto-fit floor 0.55→**0.70** (pan/scroll instead of shrinking to an unreadable 55%).
@@ -1715,18 +1715,18 @@
 
 ## 0.5.2-beta9.276 (1.2.9+ unified line · batch 9.276: DSH native entry-config dynamic form (dsh-config-surface consumer; first UI slice of plugin-is-everything) · 2026-12-14)
 
-> **Background** (user: "Pi/DSH config surface is not done yet" + item 1621 controller dynamic entry-config surface): the DSH headless profile config surface is composed of loader entries (live dump: 111 entries / 77 schemaful). The workbench previously only exposed a read-only "Profile schema" collapse, so native settings (Agent loop / Subagent / Shell / Web search …) could not be configured. This batch wires the controller's dsh-config-surface into the workbench: the Worker Plugins (DSH) panel gains a "Native entries" collapse that lists the allowlisted writable entries (agent-loop / subagent / bash-sandbox / web / web-fetch-http / compaction-basic / system-prompt) with field names, defaults and JSON types taken from the worker's own dump schema.
+> **Background** (user: "Pi/DSH config surface is not done yet" + controller dynamic entry-config surface): the DSH headless profile config surface is composed of loader entries (live dump: 111 entries/77 schemaful). The workbench previously only exposed a read-only "Profile schema" collapse, so native settings (Agent loop/Subagent/Shell/Web search …) could not be configured. This batch wires the controller's dsh-config-surface into the workbench: the Worker Plugins (DSH) panel gains a "Native entries" collapse that lists the allowlisted writable entries (agent-loop/subagent/bash-sandbox/web/web-fetch-http/compaction-basic/system-prompt) with field names, defaults and JSON types taken from the worker's own dump schema.
 
 - **API domain `worker.ts`**: new `fetchWorkerDshEntrySurface` (GET `/agentteams-proxy/workers/{w}/dsh-config-surface`, 30s cache) and `updateWorkerDshEntryConfig` (PUT `{id, config}`; invalidates worker-dsh-entry-surface / worker-dsh-plugins / worker-dsh-schema tags after a successful write).
 - **Backend proxy `worker_dsh_plugins_api.py`**: new GET/PUT `/workers/{worker}/dsh-config-surface` (controller proxy; GET 404 → `available=false, reason=controller_too_old` honest degrade; worker name / entry id regex-gated).
 - **`WorkerDshPluginsPanel.tsx`**: new "Native entries" collapse (inventory hash + writable count + per-entry field summary and a Configure button); editor modal renders controls by field type (boolean → Switch / integer,number → InputNumber / string → Input / other → JSON TextArea), prefills from the loader patch or schema defaults, saves via PUT and reports "saved (restart the worker to apply)". Allowlist/field/credential validation is decided by the controller (400/422 passed through).
 - **i18n**: 7 new keys (added to `missing.ts`); i18n gate DICT=3729 missing=0 dup=0.
-- **Verification**: tsc 0 / i18n gate green / vitest-gate 8/8 / vite build OK; live UI (QP002 L1): DSH worker detail → Worker Plugins → "Native entries" lists the 7 writable entries and opens the field editor; GET returns 111 entries / 77 schemaful / inventory_hash 18c56e5c…
+- **Verification**: tsc 0/i18n gate green/vitest-gate 8/8/vite build OK; live UI (L1 instance L1): DSH worker detail → Worker Plugins → "Native entries" lists the 7 writable entries and opens the field editor; GET returns 111 entries/77 schemaful/inventory_hash 18c56e5c…
 - **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.276; dist rebuilt.
 
 ## 0.5.2-beta9.275 (1.2.9+ unified line · batch 9.275: Inbox approval-card body humanization (approval message template → compact one-liner) · 2026-12-14)
 
-> **Background (found + classified by the item 1593 view deep-regression)**: the Inbox approval card previously rendered `{a.body}` raw (NotificationCenter L517), while Worker tool-guard approval messages are themselves a fixed-template structured markdown (`🛡️ **Approval Required**` + `• **Tool**: \`Bash\`` + Severity/Findings + Risk Details + Parameters ```json``` block — all 4 live /room-approvals entries share the shape) ⇒ users saw literal `**` asterisks and code fences. The whole workbench is a product-level plain-text rendering decision (the chat stream shows the same raw `**`), so this batch extends `humanizeInboxBody` with a 4th branch (approval-template compaction) following the D8 (beta9.13) render-layer fix precedent — no write-side changes.
+> **Background (found + classified by the view deep-regression)**: the Inbox approval card previously rendered `{a.body}` raw (NotificationCenter L517), while Worker tool-guard approval messages are themselves a fixed-template structured markdown (`🛡️ **Approval Required**` + `• **Tool**: \`Bash\`` + Severity/Findings + Risk Details + Parameters ```json``` block — all 4 live /room-approvals entries share the shape) ⇒ users saw literal `**` asterisks and code fences. The whole workbench is a product-level plain-text rendering decision (the chat stream shows the same raw `**`), so this batch extends `humanizeInboxBody` with a 4th branch (approval-template compaction) following the D8 (beta9.13) render-layer fix precedent — no write-side changes.
 
 - **util.ts `humanizeInboxBody` gains branch ④**: gate = contains `🛡️` marker + contains "Approval Required" (legacy "⏳ Waiting for approval" shape is not matched = kept as-is; host notification event bodies carry a "sender：" prefix — e.g. "manager：🛡️ **Approval Required**…" — so the gate uses `includes`, not `startsWith`, per live Notification Center host-event evidence) → extracts Tool/Severity/first risk finding → compact one-liner "🛡️ 审批请求：Bash · 🔴 HIGH — Shell command contains 'rm' which may cause data loss"; degraded template → graceful one-liner without crashing.
 - **NotificationCenter.tsx L517**: approval card body `{a.body}` → `{humanizeInboxBody(a.body)}` (mentions/events already used the function; the approval card was the only raw-render call site).
@@ -1738,7 +1738,7 @@
 
 > **Background (defect found by the .273-generation UI deep-regression battery)**: the English changelog had been frozen at the beta9.217 entry (2026-12-11) — the 56 batches of .218–.273 (incl. the .253 "version-line completion" bridge entry and the full entries of .254–.273) were never written into the English file, while CHANGELOG.md (zh) stayed current through .273. The Changelog modal selects its document by locale (zh = CHANGELOG.md / en = CHANGELOG-en.md, mechanism since beta9.85), so English-locale users saw a changelog dozens of generations behind the live version. This batch backfills the missing English entries (mirroring the Chinese file) and rebuilds the embedded content.
 
-- **CHANGELOG-en.md backfill**: full entries for .253–.273 (project topology fixes .258–.260, runtime-config pending-restart .257, intake task registration .256, project sidebar registry merge .255, new-project room binding .254, new-project wizard via project-room API .261, i18n gate re-green .262, DSH profile schema read-only face .263/.264, room-message pipeline .265–.271, sync-task deque.pop fix .272, cross-room async guard .273) + a bridge pointer entry mirroring the Chinese .253 "版本线补齐" convention (per-batch records of .218–.252 refer to AgentTeamGuide/state/r1-2/PROGRESS items 946–1221).
+- **CHANGELOG-en.md backfill**: full entries for .253–.273 (project topology fixes .258–.260, runtime-config pending-restart .257, intake task registration .256, project sidebar registry merge .255, new-project room binding .254, new-project wizard via project-room API .261, i18n gate re-green .262, DSH profile schema read-only face .263/.264, room-message pipeline .265–.271, sync-task deque.pop fix .272, cross-room async guard .273) + a bridge pointer entry mirroring the Chinese .253 "版本线补齐" convention (per-batch records of .218–.252 refer to internal notes notes items 946–1221).
 - **Version**: plugin.json + frontend/package.json → 0.5.2-beta9.274; dist rebuilt = first complete bundle whose embedded English changelog matches the Chinese file.
 - **Verification**: real-browser UI battery — en-locale Changelog modal opens and shows the .274/.273 entries at the top (A3 = PASS); zh locale content unchanged; UI↔API project-count cross-check = 39/39.
 
@@ -1753,14 +1753,14 @@
 
 ## 0.5.2-beta9.272 (1.2.9+ unified line · batch 9.272: sync task sudden-death root-cause fix (deque.pop index misuse) · 2026-12-14)
 
-> Background: after the .271 deployment, the OPT-2 live burst test failed — QP002 sent 6+ messages in a row (every PUT returned an event_id), yet the SSE listen window fully covering the send times showed **0 data frames**. Troubleshooting (03:43–04:04Z, probe-evidence chain):
+> Background: after the .271 deployment, the OPT-2 live burst test failed — L1 instance sent 6+ messages in a row (every PUT returned an event_id), yet the SSE listen window fully covering the send times showed **0 data frames**. Troubleshooting (03:43–04:04Z, probe-evidence chain):
 
 - `/debug/dial-stats`: `/_matrix/client/v3/sync` count **stuck at 1** (only the first full 2.2MB after restart, then zero requests for 10+ min);
-- in-container `ss -tnp`: **zero TCP connections** to the homeserver (172.21.0.3:8080) (two samples);
+- in-container `ss -tnp`: **zero TCP connections** to the homeserver (the homeserver) (two samples);
 - temporary probe (container side only, restored afterwards): the loop-top probe fired once; the fine-grained probe reached P4 ("processing 118 rooms") but never P5; the task done-callback caught **`TypeError('deque.pop() takes no arguments (1 given)')`**;
 - control experiment: hitting the homeserver `/sync` from outside the container with the plugin's own filter+token = all 7 burst events visible → homeserver/filter/network all healthy; **the only lesion was the in-process sync task**.
 
-**Root cause (pre-existing bug, carried since v0.5.0-beta.12.3's first version, git-blame-proven)**: `_approval_buffer` is a `collections.deque(maxlen=50)`; `_resolve_approval` removed its match with `_approval_buffer.pop(i)` — `deque.pop()` does not accept an index argument, so that branch always threw a TypeError. Accident chain: container restart → first baseline payload (118 rooms × latest 10 messages) containing **historical approval requests** (other workers', filling `_approval_buffer`) + later an **/approval command message in the same room** → `_resolve_approval` hits `pop(i)` → sync task dies → /sync then stays at zero and the room_message/mention/approval/room_list_update broadcasts are **all dead** (the frontend kept "looking updated" via room-switch fetches / the 60s fallback / manual refresh). Trigger = "another worker's approval request enters the buffer first, then an approval command in the same room" — long-lived containers like QP002 hit this on every restart.
+**Root cause (pre-existing bug, carried since v0.5.0-beta.12.3's first version, git-blame-proven)**: `_approval_buffer` is a `collections.deque(maxlen=50)`; `_resolve_approval` removed its match with `_approval_buffer.pop(i)` — `deque.pop()` does not accept an index argument, so that branch always threw a TypeError. Accident chain: container restart → first baseline payload (118 rooms × latest 10 messages) containing **historical approval requests** (other workers', filling `_approval_buffer`) + later an **/approval command message in the same room** → `_resolve_approval` hits `pop(i)` → sync task dies → /sync then stays at zero and the room_message/mention/approval/room_list_update broadcasts are **all dead** (the frontend kept "looking updated" via room-switch fetches/the 60s fallback/manual refresh). Trigger = "another worker's approval request enters the buffer first, then an approval command in the same room" — long-lived containers like L1 instance hit this on every restart.
 
 - **Fix 1 (core)**: the two `pop(i)` calls in `_resolve_approval` → `removed = _approval_buffer[i]; del _approval_buffer[i]` (deques support index reads and index deletes; semantics unchanged: exact-match priority, room-fallback removes the oldest entry).
 - **Fix 2 (guardrail)**: the 117-line sync event-loop body is wrapped in try/except — a single event handler raising now only logs a warning (room+event_id) instead of killing the whole sync task. The ~1h this incident cost is institutionalized: external homeserver payloads are an untrusted data plane, and a single-event fault must never escalate into a pipeline-wide outage.
@@ -1770,7 +1770,7 @@
 
 ## 0.5.2-beta9.271 (1.2.9+ unified line · batch 9.271: room-message pipeline OPT-1~4 · 2026-12-14)
 
-> Background: the full-pipeline audit of the room-message chain (fetch/update/render/store/refresh/interaction; goal doc `state/r1-2/ROOM-MESSAGE-OPT-GOALS-20261214.md`) confirmed four real defects; this batch fixes all of them.
+> Background: the full-pipeline audit of the room-message chain (fetch/update/render/store/refresh/interaction; goal doc `internal notes`) confirmed four real defects; this batch fixes all of them.
 
 - **OPT-1 (P1, user-visible bug) pending double-render leak after successful send**: the old path, after `handleSend` succeeded, only called `refreshMessages`, while `mergeForward` dedupes by `event_id` — the optimistic copy's fake id (`pending-*`) never matches the real id → the "sending…" spinner stays forever + the real event double-renders; the fake id also rode `setCachedMessages` into the module-level messagesCache (still present after switching rooms and back). Fix = new pure function `roomHistory.stripInflightPending` (strips only in-flight copies with `pending===true` and a `pending-` id prefix; failed-state copies are kept) + the `handleSend` success path removes the optimistic copy immediately (the real event arrives via the SSE main path; since 16.23 one's own messages are also broadcast) + `refreshMessages`/`loadMore` strip in-flight copies from the merge base first.
 - **OPT-2 burst frame drops**: Matrix `/sync` timeline `limit=2` means each room returns only its **latest 2** events per 30s window — when a room gets >2 new events in a window, the trimmed events never enter the room_message broadcast / mention detection / approval parsing (active rooms have no fetch trigger, so the middle segment is invisible until a tab switch / visibility change / the 60s disconnect fallback). `limit` 2→10 covers most agent burst output; the extreme >10 events/30s/room case is closed by the frontend's existing catchup trigger. Cost = initial sync size rises (once at startup, not steady-state).
@@ -1801,7 +1801,7 @@
 > Background: the frontend `fetchTeamsSync` already sent conditional requests with ETags, but the connector's `/teams/sync` never returned an ETag → every 15s revalidation got a 200 with the full room tree.
 
 - **Backend**: `/teams/sync` now returns a stable ETag (sha256 of the payload excluding cached/elapsed fields) + `Cache-Control: no-cache`; an `If-None-Match` hit → **304 empty body**; `force=true` still returns the full 200.
-- **Effect**: steady-state room-list revalidation drops from full JSON to 304; live QP002 verified `ETag → 304`, force = 200.
+- **Effect**: steady-state room-list revalidation drops from full JSON to 304; live L1 instance verified `ETag → 304`, force = 200.
 - **Version**: 0.5.2-beta9.268; dist rebuilt.
 
 ## 0.5.2-beta9.267 (1.2.9+ unified line · batch 9.267: room-message paging/catchup cursor · 2026-12-14)
@@ -1864,7 +1864,7 @@
 - **New-project wizard**: switched to the plugin backend's `POST /api/agentteams-proxy/projects/create`: first create the project room (inviting the chosen Leader/Manager), then call the controller's project creation API with `project_room_id`; no longer calls `bindProjectRoom(DM)`. The DM / the registered Leader's DM is used only as `source_room_id` (provenance); the intake is sent into the project room.
 - **Project room list**: the server-side `rooms` now returns only authoritative `project_rooms` bindings; legacy meta/origin/task-origin moved into a separate `provenance` field, and the UI no longer displays DMs as project rooms.
 - **Version**: plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.261.
-- **Verification**: `tsc --noEmit` / wizard 23 pure-function tests / 2 new plugin-backend route tests / vite build passed; QP002/003 UI screenshots to be added after the live deployment.
+- **Verification**: `tsc --noEmit`/wizard 23 pure-function tests/2 new plugin-backend route tests/vite build passed; L1 instance/003 UI screenshots to be added after the live deployment.
 
 ## 0.5.2-beta9.260 (1.2.9+ unified line · batch 9.260: topology vertical row-spacing relaxed, arrows detached from branch lines · 2026-12-14)
 
@@ -1896,7 +1896,7 @@
 
 - **`load()` back-fills pendingRestart**: after `GET /api/members/{name}/config` succeeds, `setPendingKeys(config.pendingRestart)`; reopening the card still shows the pending keys and "restart now".
 - **Version**: plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.257.
-- **Deployment**: QP002 (L1) / QP003 (L2) hot-deployed .257; verified via a DSH worker's pending state that reopening the card still shows the restart entry.
+- **Deployment**: L1 instance (L1)/L2 instance (L2) hot-deployed .257; verified via a DSH worker's pending state that reopening the card still shows the restart entry.
 
 ## 0.5.2-beta9.256 (1.2.9+ unified line · batch 9.256: intake explicitly registers the public task · 2026-12-14)
 
@@ -1904,7 +1904,7 @@
 
 - **Intake gains a registration-requirement line**: in new-project mode, after 【Project ID】 it appends 【Registration Requirement】 — first run `agt task create --title "..." --leader <leader> --project-id <uid> --spec "see the original request in this room"` to register the task, then start executing; reply with the task id when done. The label goes through `tr("注册要求")` and is i18n-overridable.
 - **Version**: plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.256.
-- **Deployment**: QP002 (L1) / QP003 (L2) hot-deployed .256; E2E observation of whether the leader registers the task and carries the project_uid.
+- **Deployment**: L1 instance (L1)/L2 instance (L2) hot-deployed .256; E2E observation of whether the leader registers the task and carries the project_uid.
 
 ## 0.5.2-beta9.255 (1.2.9+ unified line · batch 9.255: project sidebar merges the project registry · 2026-12-14)
 
@@ -1913,23 +1913,23 @@
 - **Project sidebar merges the registry**: ProjectSidebar now pulls the project registry via fetchProjectSummaries (GET /api/v1/projects, 30s cache) and merges it with workflowEvents by project_id (deduplicated); workflow rows take priority (live DAG/status), registry rows fill in empty projects (runId=project_id, title=name, status/team_id passed through). Refreshed on a 60s poll.
 - **Verification**: a newly created E2E project appears in the Projects sidebar and is selectable; an empty project without workflow events can open the project page and see its room (GET /rooms already returns kind=project).
 - **Version**: plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.255.
-- **Deployment**: QP002 (L1) / QP003 (L2) hot-deployed .255; UI/API smoke ran with the release.
+- **Deployment**: L1 instance (L1)/L2 instance (L2) hot-deployed .255; UI/API smoke ran with the release.
 
 ## 0.5.2-beta9.254 (1.2.9+ unified line · batch 9.254: new-project wizard room binding + controller rooms contract close-out · 2026-12-14)
 
 > Background: project_rooms is the source of truth for project→room, but the new-task wizard's project creation only wrote projects.origin_room_id (provenance) and never wrote project_rooms → the project page was empty and task→project reverse lookup failed. Before .253 the workbench side only had the read face GET /projects/{id}/rooms, no binding write face.
 
 - **New-project wizard binds the intake room**: HomePageNewTask, after POST /projects succeeds, calls the new bindProjectRoom(project_uid, dm.room_id, role=project, is_primary=true) (PUT /api/v1/projects/{id}/rooms); failure only warns, does not block (project/room are already ready, binding can be completed manually). After binding the project page rail immediately has the room, and task intake can reverse-lookup the project from project_rooms.
-- **Controller rooms contract**: the service fixed the ref-resolution order in putProjectRoom/deleteProjectRoom (GetProjectByRef first, then authorize by UID); project_key addressing no longer 404s; by-UID and by-key both return 201/200 (measured on r182).
+- **Controller rooms contract**: the service fixed the ref-resolution order in putProjectRoom/deleteProjectRoom (GetProjectByRef first, then authorize by UID); project_key addressing no longer 404s; by-UID and by-key both return 201/200 (measured on).
 - **Version**: plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.254.
-- **Deployment**: .254 deployed to both QP002 (L1) and QP003 (L2) instances; health/UI smoke and the front-back regression ran with the release.
+- **Deployment**: .254 deployed to both L1 instance (L1) and L2 instance (L2) instances; health/UI smoke and the front-back regression ran with the release.
 
 ## 0.5.2-beta9.253 (1.2.9+ unified line · version-line completion · 2026-12-14)
 
-> Note: per-batch change records for .218–.252 are in AgentTeamGuide/state/r1-2/PROGRESS (items 946–1221); this entry sets the current version-line top value so the changelog does not stay frozen at .217 while the live version moves on.
+> Note: per-batch change records for .218–.252 are in internal notes notes (items 946–1221); this entry sets the current version-line top value so the changelog does not stay frozen at .217 while the live version moves on.
 
 - **Version**: plugin.json + frontend/package.json + dist/index.js → 0.5.2-beta9.253; no new functional changes (continuing the already-delivered DSH conversation face / subagent conversations / conversation deletion, MCP & Skills capability cards, and Runtime config dynamic face).
-- **Deployment**: QP002 (L1) / QP003 (L2) both instances deployed .253; health on both endpoints = .253, UI smoke passed on both, regression battery L1 20/20 + DSH 13/13 EXIT 0.
+- **Deployment**: L1 instance (L1)/L2 instance (L2) both instances deployed .253; health on both endpoints = .253, UI smoke passed on both, regression battery L1 20/20 + DSH 13/13 EXIT 0.
 
 ## 0.5.2-beta9.217 (1.2.9+ unified line · batch 9.217: non-QwenPaw runtime "chats" crash fix + entry-card gating · 2026-12-11)
 
@@ -1943,12 +1943,12 @@
 
 ## 0.5.2-beta9.216 (1.2.9+ unified line · batch 9.216: canonical-source convergence release · 2026-12-11)
 
-> **Background (version-line audit)**: the guide repo (canonical git source) stopped at beta9.213 while the live user instances (QP002/QP003) ran beta9.215 — the .214/.215 bumps were never committed, leaving the source of truth drift. This release converges: it lands the only real code change from live .215 (useMediaObjectUrl ref-count leak fix) plus the .214 dead-code removal (GAP-23) that was decided but never executed, into the canonical source with a fully rebuilt dist.
+> **Background (version-line audit)**: the guide repo (canonical git source) stopped at beta9.213 while the live user instances (L1/L2 instances) ran beta9.215 — the .214/.215 bumps were never committed, leaving the source of truth drift. This release converges: it lands the only real code change from live .215 (useMediaObjectUrl ref-count leak fix) plus the .214 dead-code removal (GAP-23) that was decided but never executed, into the canonical source with a fully rebuilt dist.
 
 - **GAP-23 dead-code removal executed** (decided at .214 as "remove dead code" but never landed because the dist rebuild was deferred): the m.reaction aggregation block in chat.ts is removed entirely (the proxy injects filter={types:[m.room.message]} on room /messages by default, so m.reaction events never reach the frontend = dead code). The Message.reactions type field + ReactionChips display component are kept (they render empty with no data); the sendReaction quick-emoji send path is an independent product surface and is untouched.
 - **useMediaObjectUrl ref-count leak fix** (the only real code change in live .215, located by reverse-reading the minified bundle): the ref-count increment for non-cached media objectURLs now happens inside the alive guard. The old semantics (all of .213/.214 bundles) incremented unconditionally in the .then callback before checking alive — a component unmounted while the fetch was in flight left its cleanup already run, then the callback still incremented, so nonCachedOwners never reached zero and the objectURL was never revoked (media blobs stayed resident, monotonically climbing in long sessions).
 - **Version + docs convergence**: retroactive .214/.215 entries added; plugin.json + frontend/package.json → 0.5.2-beta9.216 (plugin.json is the version source of truth, read dynamically by the connector /health endpoint); dist fully rebuilt as the first complete convergence bundle.
-- **Deployment**: QP002 (L1) + QP003 (L2) both updated (previous dist backed up as index.js.bak-beta9.215); the front-back combined regression on the post-switch RustFS stack ships with this release.
+- **Deployment**: L1 instance (L1) + L2 instance (L2) both updated (previous dist backed up as index.js.bak-beta9.215); the front-back combined regression on the post-switch RustFS stack ships with this release.
 
 ## 0.5.2-beta9.215 (1.2.9+ unified line · batch 9.215: media objectURL ref-count leak fix · 2026-12-10, retroactive entry)
 
@@ -2023,7 +2023,7 @@
 ## 0.5.2-beta9.179 (1.2.9+ unified line · batch 9.179: topology row-spacing bug · 2026-12-06)
 
 - Fixes the workflow overview leaf row spacing: after the orientation refactor the horizontal layout still used `colStep` (224 px) as the row step, producing huge vertical gaps; horizontal now uses `ROW_H` (54 px) while vertical uses `colStep`.
-- QP002 at 1500x1000 shows normal row spacing; both ends pass battery 28/28.
+- L1 instance at 1500x1000 shows normal row spacing; both ends pass battery 28/28.
 ## 0.5.2-beta9.178 (1.2.9+ unified line · batch 9.178: L2 team management scope + tighter topology · 2026-12-06)
 
 - Corrects L1/L2 permissions: worker runtime config/LLM/env/upgrade cards are no longer hidden solely because there is no L1 token; L2 (matrix_scoped, permissionLevel≤2) can open and manage workers of its own teams, while delete/runtime-switch remain gated by backend policy and `canControl`.
@@ -2205,7 +2205,7 @@
 - d41 E2E stack (`d41-e2e-*` names): before the fix `/api/agentteams-proxy/kb/agents` returned the
   hard-coded names and `/kb/manager/tree|graph` returned 404; after the fix the agents payload carries
   the real names (`d41-e2e-manager` / `d41-e2e-worker-*`) and tree/graph return 200.
-- Standard-named paths (QP002/QP003 boot path) still return 200; the Knowledge page shows no 404 copy.
+- Standard-named paths (L1/L2 instances boot path) still return 200; the Knowledge page shows no 404 copy.
 
 ## 0.5.2-beta9.100 (1.2.9+ unified line · batch 9.100: command palette L2 data leg and L1-only quick entries · 2026-12-05)
 
@@ -2233,10 +2233,10 @@
 
 ### Verification
 
-- QP003 (L2 @l2-tester) headless probe: opening the palette yielded 0 4xx responses (was a fixed 2; pressing
+- L2 instance (L2 @l2-tester) headless probe: opening the palette yielded 0 4xx responses (was a fixed 2; pressing
   Enter with no matches fell back to the first quick entry = Files and added 2 more); palette quick entries =
   Workflows / Messages / Settings; the four-tab + nine-card interaction battery stayed green.
-- QP002 (L1 @admin) control: humans/managers still 200 when opening the palette, file group and Files quick
+- L1 instance (L1 @admin) control: humans/managers still 200 when opening the palette, file group and Files quick
   entry unchanged, interaction battery green.
 
 ## 0.5.2-beta9.99 (1.2.9+ unified line · batch 9.99: the L2 data leg no longer dials L1-only endpoints (two guaranteed 403 console entries per load) · 2026-12-05)
@@ -2257,15 +2257,15 @@
 
 ### Verification
 
-- QP003 (L2 @l2-tester) headless probe: 14s load + all four tabs clicked, 4xx responses 0
+- L2 instance (L2 @l2-tester) headless probe: 14s load + all four tabs clicked, 4xx responses 0
   (previously exactly 2);
-- QP002 (L1 @admin) control: fetchAdminData keeps all four legs, humans/managers still 200 via the
+- L1 instance (L1 @admin) control: fetchAdminData keeps all four legs, humans/managers still 200 via the
   proxy, People/Managers surfaces unchanged;
 - L2 rendering identical to before (humans/managers were already empty via the 403 fallback).
 
 ## 0.5.2-beta9.94 (1.2.9+ unified line · batch 9.94: New Task wizard Entry line "label（team）" fullwidth-paren locale fix (defect #27) · 2026-12-02)
 
-> **Trigger**: Round-24 fullwidth-paren sweep continued = QW2 EN-face Home → New Task wizard step3 Confirm LIVE check = "Entry: mixed-a-lead（mixed-a）" = EN word + fullwidth parens = same family as #20/#24/#25/#26. Root cause = HomePageNewTask.tsx L545 `selTarget.label + (selTarget.team ? "（" + selTarget.team + "）" : "")` = parens hardcoded in data string (not through tr()).
+> **Trigger**: fullwidth-paren sweep continued = L1 instance EN-face Home → New Task wizard step3 Confirm LIVE check = "Entry: mixed-a-lead（mixed-a）" = EN word + fullwidth parens = same family as #20/#24/#25/#26. Root cause = HomePageNewTask.tsx L545 `selTarget.label + (selTarget.team ? "（" + selTarget.team + "）" : "")` = parens hardcoded in data string (not through tr()).
 
 ### Changes
 
@@ -2274,7 +2274,7 @@
 
 ## 0.5.2-beta9.93 (1.2.9+ unified line · batch 9.93: Model gateway upstream weight line "provider（n%）" fullwidth-paren locale fix (defect #26) · 2026-12-02)
 
-> **Trigger**: post-Round-23 systematic fullwidth-paren sweep = QW2 EN-face Manage → Model domain LIVE check = "openai-compat（100%）" = EN word + fullwidth parens = same family as defect #20/#24/#25. Root cause = ModelsTab.tsx L60 (console-source routeRowOf) and L230 (controller catalog source) `${u.provider}（${u.weight}%）` = parens hardcoded in data strings (never pass through tr()/render translation).
+> **Trigger**: post-systematic fullwidth-paren sweep = L1 instance EN-face Manage → Model domain LIVE check = "openai-compat（100%）" = EN word + fullwidth parens = same family as defect #20/#24/#25. Root cause = ModelsTab.tsx L60 (console-source routeRowOf) and L230 (controller catalog source) `${u.provider}（${u.weight}%）` = parens hardcoded in data strings (never pass through tr()/render translation).
 
 ### Changes
 
@@ -2283,7 +2283,7 @@
 
 ### Verification
 
-- tsc 0 + QW2 EN-face Model domain AI routes table upstreams column = "openai-compat (100%)" halfwidth ✓.
+- tsc 0 + L1 instance EN-face Model domain AI routes table upstreams column = "openai-compat (100%)" halfwidth ✓.
 
 ### Files
 
@@ -2293,7 +2293,7 @@
 
 ## 0.5.2-beta9.92 (1.2.9+ unified line · batch 9.92: project page room-section head "Task room（n）" fullwidth-paren closure (defect #25) · 2026-12-02)
 
-> **Trigger**: Round-22 QW2 EN-face project detail room list LIVE deep check = section head "Task room（1）" = EN word + hardcoded fullwidth parens = same family as defect #20 (room-category pills) / #24 (Task Board toolbar). Root cause = ProjectRoomsColumn.tsx L269 `{kindLabel(sec.kind)}（{sec.rooms.length}）` = parens in the JSX literal (outside the tr() key) = the #20 fix only collected the "all/group/dm" catBtns; the section-head classification labels (project room / task room / source room) were left behind.
+> **Trigger**: L1 instance EN-face project detail room list LIVE deep check = section head "Task room（1）" = EN word + hardcoded fullwidth parens = same family as defect #20 (room-category pills)/#24 (Task Board toolbar). Root cause = ProjectRoomsColumn.tsx L269 `{kindLabel(sec.kind)}（{sec.rooms.length}）` = parens in the JSX literal (outside the tr() key) = the #20 fix only collected the "all/group/dm" catBtns; the section-head classification labels (project room/task room/source room) were left behind.
 
 ### Changes
 
@@ -2302,7 +2302,7 @@
 
 ### Verification
 
-- tsc 0 + QW2 EN-face room section head = "Task rooms (1)" halfwidth ✓.
+- tsc 0 + L1 instance EN-face room section head = "Task rooms (1)" halfwidth ✓.
 
 ### Files
 
@@ -2312,7 +2312,7 @@
 
 ## 0.5.2-beta9.91 (1.2.9+ unified line · batch 9.91: Task Board toolbar "Projects（n）" fullwidth-paren closure (defect #24) · 2026-12-02)
 
-> **Trigger**: Round-21 QW2 EN-face Task Board drawer LIVE check = toolbar "Projects（1）" = EN word + hardcoded fullwidth parens = same family as defect #20 (Projects page room-category pill fullwidth parens). Root cause = WorkflowBoard.tsx L232 `{tr("项目")}（{events.length}）` = parens live in the JSX literal (outside the tr() key) = in EN mode tr("项目")="Projects" but the parens stay fullwidth.
+> **Trigger**: L1 instance EN-face Task Board drawer LIVE check = toolbar "Projects（1）" = EN word + hardcoded fullwidth parens = same family as defect #20 (Projects page room-category pill fullwidth parens). Root cause = WorkflowBoard.tsx L232 `{tr("项目")}（{events.length}）` = parens live in the JSX literal (outside the tr() key) = in EN mode tr("项目")="Projects" but the parens stay fullwidth.
 
 ### Changes
 
@@ -2320,7 +2320,7 @@
 
 ### Verification
 
-- tsc 0 + QW2 EN-face Task Board toolbar = "1 project(s)" halfwidth ✓.
+- tsc 0 + L1 instance EN-face Task Board toolbar = "1 project(s)" halfwidth ✓.
 
 ### Files
 
@@ -2330,7 +2330,7 @@
 
 ## 0.5.2-beta9.90 (1.2.9+ unified line · batch 9.90: Changelog Modal default-collapse fix (defect #23) · 2026-12-02)
 
-> **Trigger**: after beta9.89 deploy, QW2 EN-face Changelog Modal LIVE check = content defaulted to 416 chars + "Show full text (604 KB)" expand button = EN CHANGELOG-en.md had grown to 617K chars > `maxLength={100000}` = MdText isLong collapse semantics triggered (zh CHANGELOG.md ~319K also over). Root cause = the beta7.4-era "maxLength released, no-collapse" comment's 100000 threshold is insufficient for the current EN document.
+> **Trigger**: after beta9.89 deploy, L1 instance EN-face Changelog Modal LIVE check = content defaulted to 416 chars + "Show full text (604 KB)" expand button = EN CHANGELOG-en.md had grown to 617K chars > `maxLength={100000}` = MdText isLong collapse semantics triggered (zh CHANGELOG.md ~319K also over). Root cause = the beta7.4-era "maxLength released, no-collapse" comment's 100000 threshold is insufficient for the current EN document.
 
 ### Changes
 
@@ -2338,7 +2338,7 @@
 
 ### Verification
 
-- QW2 EN-face Changelog Modal = full text shown by default (9.81-9.89 entries all visible = stage-60 expanded face already verified content completeness) + banner beta9.90.
+- L1 instance EN-face Changelog Modal = full text shown by default (9.81-9.89 entries all visible = stage-60 expanded face already verified content completeness) + banner beta9.90.
 
 ### Files
 
@@ -2359,7 +2359,7 @@
 ### Verification
 
 - dist bundle verified (beta9.85/beta9.81 entry ASCII value-face ×1 each + "SWR probe hook after build_router" ×2 + beta9.89 ×2).
-- QW2/QW3 dual deploy + supervisorctl restart app + Changelog Modal version-history completeness check.
+- L1 instance/L2 instance dual deploy + supervisorctl restart app + Changelog Modal version-history completeness check.
 
 ### Files
 
@@ -2369,7 +2369,7 @@
 
 ## 0.5.2-beta9.88 (1.2.9+ unified line · batch 9.88: Projects task-row status Tag localized (defect #22) · 2026-12-02)
 
-> **Trigger**: Round-19 QW3 zh-face Home/Projects/Inbox reverse parity sweep (completing the dual-end × dual-locale matrix symmetry face) found the Projects page task-row status Tag "active" = raw backend task-status enum leaking into zh mode. Root cause = ProjectSidebar.tsx L500 `{td.status || "—"}` rendered the enum value as-is.
+> **Trigger**: L2 instance zh-face Home/Projects/Inbox reverse parity sweep (completing the dual-end × dual-locale matrix symmetry face) found the Projects page task-row status Tag "active" = raw backend task-status enum leaking into zh mode. Root cause = ProjectSidebar.tsx L500 `{td.status || "—"}` rendered the enum value as-is.
 
 ### Changes
 
@@ -2381,7 +2381,7 @@
 ### Verification
 
 - tsc 0 errors (first build attempt surfaced a duplicate property at workflow.ts L416「需修订」= existing key already registered cross-domain = removed my duplicate entry, then TSC 0) + dist rebuilt + bundle verified (Blocked ×3 / Assigned ×3 / To Do ×1).
-- QW2/QW3 dual deploy + supervisorctl restart app + Projects task-row status Tag re-check.
+- L1 instance/L2 instance dual deploy + supervisorctl restart app + Projects task-row status Tag re-check.
 
 ### Files
 
@@ -2391,7 +2391,7 @@
 
 ## 0.5.2-beta9.87 (1.2.9+ unified line · batch 9.87: Worker/Manager lifecycle phase labels localized (defect #21) · 2026-12-02)
 
-> **Trigger**: Round-18 QW3 zh-face L2 visible-domain deep test found the team-detail worker row status label "Running" = raw backend lifecycle phase enum leaking into zh mode. Root cause = WorkerManageShared.tsx phaseMeta() L56 `label: phase || "?"` returned the enum value untranslated.
+> **Trigger**: L2 instance zh-face L2 visible-domain deep test found the team-detail worker row status label "Running" = raw backend lifecycle phase enum leaking into zh mode. Root cause = WorkerManageShared.tsx phaseMeta() L56 `label: phase || "?"` returned the enum value untranslated.
 
 ### Changes
 
@@ -2402,7 +2402,7 @@
 ### Verification
 
 - tsc 0 errors + dist rebuilt (「运行中」ASCII-escaped ×19 / 「活跃」×24 grep-verified in bundle);
-- QW2/QW3 dual deploy + supervisorctl restart app + L2 team-detail worker row status label re-check (expect zh「运行中」/ en "Running").
+- L1 instance/L2 instance dual deploy + supervisorctl restart app + L2 team-detail worker row status label re-check (expect zh「运行中」/ en "Running").
 
 ### Files
 
@@ -2412,7 +2412,7 @@
 
 ## 0.5.2-beta9.86 (1.2.9+ unified line · batch 9.86: Projects room-category pill fullwidth-paren cosmetic fix (defect #20) · 2026-12-02)
 
-> **Trigger**: Round-17 Home/Projects/Inbox non-Manage-domain EN parity sweep found "All（1）" / "DMs（0）" fullwidth parens mixed into EN text on the Projects page ("Groups (1)" was correct). Root cause = ProjectRoomsColumn.tsx L230/L232 hard-coded the count parens outside tr() (`tr("全部") + "（" + n + "）"`), so the parens never localized; L231's "群聊（{n}）" (parens inside the key) is the correct pattern.
+> **Trigger**: Home/Projects/Inbox non-Manage-domain EN parity sweep found "All（1）"/"DMs（0）" fullwidth parens mixed into EN text on the Projects page ("Groups (1)" was correct). Root cause = ProjectRoomsColumn.tsx L230/L232 hard-coded the count parens outside tr() (`tr("全部") + "（" + n + "）"`), so the parens never localized; L231's "群聊（{n}）" (parens inside the key) is the correct pattern.
 
 ### Changes
 
@@ -2423,7 +2423,7 @@
 ### Verification
 
 - tsc 0 errors + dist rebuilt (both entries grep-verified in bundle);
-- Deploy = QW2/QW3 container plugin dir replace + supervisorctl restart app + LIVE pill text re-check (expect "All (1)" / "Groups (1)" / "DMs (0)" all halfwidth-paren EN).
+- Deploy = L1 instance/L2 instance container plugin dir replace + supervisorctl restart app + LIVE pill text re-check (expect "All (1)"/"Groups (1)"/"DMs (0)" all halfwidth-paren EN).
 
 ### Files
 
@@ -2442,7 +2442,7 @@
 
 ### Verification
 
-- After dual deploy, EN-mode Changelog Modal = English document / zh-mode = Chinese document (closed within Round-11..14 windows).
+- After dual deploy, EN-mode Changelog Modal = English document/zh-mode = Chinese document (closed within ..14 windows).
 
 ### Files
 
@@ -2497,8 +2497,8 @@
 
 ### Verification
 
-- tsc 0 errors + dist build materialized (working-tree dist/index.js = current build, deployed to QW2/QW3 containers, both-end banner = beta9.80);
-- R240 window = seven-route QW2/QW3 LIVE closed loop all-pass (code create → issue → exchange → bind → status → unbind full chain + negative paths) + 5 wiring points;
+- tsc 0 errors + dist build materialized (working-tree dist/index.js = current build, deployed to L1 instance/L2 instance containers, both-end banner = beta9.80);
+- R240 window = seven-route L1 instance/L2 instance LIVE closed loop all-pass (code create → issue → exchange → bind → status → unbind full chain + negative paths) + 5 wiring points;
 - R244 window = front+back regression both instances all PASS (API face 19 endpoints all 200 + UI SPA/assets 200 both-end same build hash; two suspicious items adjudicated non-defects = /events SSE stream design + /workflow/events first-query full-sync slow path, 0.1s after cache-hot; L1/L2 permission-domain scoping = correct contract behavior);
 - R246 window = UI deep tour both instances all PASS (L1 EN 4 tabs + task board + admin sections + code-management page render PASS / L2 CN all sections + identity row + L1/L2 permission-domain data-plane proof Teams 27 vs 53 / Worker 1L1W0C vs 3L5W0C / rail 6 vs 9 sections / badge 36 vs 93 + both-end JS pageerror = 0 console error = 0 + second-pass data/chat face + attention-face live-update proof);
 - attention suite = 17/17 (incl. 4 new dual-domain regression cases, R218 window on record); whole-repo suite baseline comparison = attention-related failures = 0.
@@ -2520,8 +2520,8 @@
 
 ### Verification
 
-- L2 (QW3 l2-tester ZH) = env card gone + workspace files memory root tree?path=memory 200 + >=400 count back to baseline 7 (was 7 + tree?path= 400 + runtime-env 502 = 9 → 7);
-- L1 (QW2 admin EN) = env card retained + workspace files memory root 200 + EN desc correct + no new >=400; both-end banner = beta9.55.
+- L2 (L2 instance l2-tester ZH) = env card gone + workspace files memory root tree?path=memory 200 + >=400 count back to baseline 7 (was 7 + tree?path= 400 + runtime-env 502 = 9 → 7);
+- L1 (L1 instance admin EN) = env card retained + workspace files memory root 200 + EN desc correct + no new >=400; both-end banner = beta9.55.
 
 ### Files
 
@@ -2537,8 +2537,8 @@ ResourceCards.tsx (L1_ONLY_CARD_IDS + env, desc) / WorkerWorkspaceFilesPanel.tsx
 
 ### Verification
 
-- QW3 L2 `/api/v1/skills?team=d41-team` 200 + skills section L2 rendering full;
-- QW2 L1 no-team 200 = dual-account regression clean;
+- L2 instance L2 `/api/v1/skills?team=d41-team` 200 + skills section L2 rendering full;
+- L1 instance L1 no-team 200 = dual-account regression clean;
 - dist = vite build 782 modules.
 
 ## 0.5.2-beta9.53 (1.2.9+ unified line · batch 9.53: dist artifact sync = materializing beta9.50–9.52 fixes · 2026-11-27)
@@ -2624,7 +2624,7 @@ Gates all green: tsc 0 / i18n DICT=3391 missing=0 dups=0 / vitest artifact-scope
 ---
 ## 0.5.2-beta9.46 (1.2.9+ unified line · batch 9.46: TOPO-Q4 = ManagePage artifacts opened to L1+L2 (L2 = team scope via accessibleTeams, fail-closed) · 2026-11-26)
 
-> **Trigger**: state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §6 user ruling TOPO-Q4 ("No — L1/L2 are both users": L1/L2 permission & visibility cross-validated against three sources: L1 = SA/admin token RoleAdmin full access; L2 = Human CRD permissionLevel=2 + Matrix token RoleHuman read-only + same-team write; L2 visible range = accessibleTeams ∪ humanMembers). Implementation per spec L280: ManagePage L1_SECTIONS drops "artifacts" + ManageRail artifacts row drops adminOnly (same treatment precedent as the beta9.38 knowledge row) + Artifacts global mode gains team-scope data filtering.
+> **Trigger**: internal notes §6 user ruling TOPO-Q4 ("No — L1/L2 are both users": L1/L2 permission & visibility cross-validated against three sources: L1 = SA/admin token RoleAdmin full access; L2 = Human CRD permissionLevel=2 + Matrix token RoleHuman read-only + same-team write; L2 visible range = accessibleTeams ∪ humanMembers). Implementation per spec L280: ManagePage L1_SECTIONS drops "artifacts" + ManageRail artifacts row drops adminOnly (same treatment precedent as the beta9.38 knowledge row) + Artifacts global mode gains team-scope data filtering.
 
 ### Changes
 
@@ -2642,7 +2642,7 @@ Gates all green: tsc 0 / i18n DICT=3391 missing=0 dups=0 / vitest artifact-scope
 
 ### Verification
 
-Gates: tsc 0 / i18n DICT=3391 missing=0 dups=0 / vitest topology-redesign 16/16 (no pure-function changes) / build dist/index.js md5 `88a06225355a1e70fc34a5949a9ef661`. LIVE dual-end = file-level docker cp trio + in-container .bak-beta9.45 chain + md5 readback match + container restart (18:50Z): `/api/agentteams-proxy/health` on both QW2 (:8089) and QW3 (:8090) returns `{"ok":true,"version":"0.5.2-beta9.46"}`, and both backend registration log lines print version 0.5.2-beta9.46 (18:50:41/18:50:44Z). L1 (admin) regression = visibleTeamIds=undefined → filter code path inactive = current behavior (verified at the tsc semantics level; L2 face pending live-account regression, see below).
+Gates: tsc 0/i18n DICT=3391 missing=0 dups=0/vitest topology-redesign 16/16 (no pure-function changes)/build dist/index.js md5 `88a06225355a1e70fc34a5949a9ef661`. LIVE dual-end = file-level docker cp trio + in-container .bak-beta9.45 chain + md5 readback match + container restart (18:50Z): `/api/agentteams-proxy/health` on both L1 instance (:8089) and L2 instance (:8090) returns `{"ok":true,"version":"0.5.2-beta9.46"}`, and both backend registration log lines print version 0.5.2-beta9.46 (18:50:41/18:50:44Z). L1 (admin) regression = visibleTeamIds=undefined → filter code path inactive = current behavior (verified at the tsc semantics level; L2 face pending live-account regression, see below).
 
 ### Pending live regression (L2 face)
 
@@ -2651,7 +2651,7 @@ Live verification with an L2 (Matrix login path) account: the "产物管理" rai
 ---
 ## 0.5.2-beta9.45 (1.2.9+ unified line · batch 9.45: TOPOLOGY-GAP spec line item 10 = P7 wording audit (Expand button / Drawer titles / empty-state wording; 2 micro fixes, no new features) · 2026-11-26)
 
-> **Trigger**: state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §5 execution order item 10 (the single P7 Delta line: one round of wording audit per the spec's "wording must not be written carelessly, keep it concise" (Expand button, Drawer titles, empty-state wording); no new features). Full audit record = state/r1-2/P7-WORDAUDIT-20261126.md (gitignored state dir, landing = done).
+> **Trigger**: internal notes §5 execution order item 10 (the single P7 Delta line: one round of wording audit per the spec's "wording must not be written carelessly, keep it concise" (Expand button, Drawer titles, empty-state wording); no new features). Full audit record = internal notes (gitignored state dir, landing = done).
 
 ### Changes
 
@@ -2670,16 +2670,16 @@ Live verification with an L2 (Matrix login path) account: the "产物管理" rai
 
 - No new features (spec P7 Delta verbatim constraint);
 - The worker-panel face (Worker* component group) = a separate domain, outside P7's object, not audited;
-- All 12-point spec line items are now executed (items 1-10; item 9 = research-only per spec, prestudy landed at state/r1-2/MFGRAPH-PARENT-EDGE-PRESTUDY-20261126.md, waiting on the data-plane parent pointer).
+- All 12-point spec line items are now executed (items 1-10; item 9 = research-only per spec, prestudy landed at internal notes, waiting on the data-plane parent pointer).
 
 ### Verification
 
-Gates: tsc 0 / i18n DICT=3390 missing=0 dups=0 / vitest topology-redesign 16/16 (no pure-function changes) / build dist/index.js md5 `9c8cc16ea0c5e025e811b2d698cc48ed`. LIVE dual-end = file-level docker cp trio + in-container .bak-beta9.44 chain + md5 readback match + container restart (18:40Z): `/api/agentteams-proxy/health` on both QW2 (:8089) and QW3 (:8090) returns `{"ok":true,"version":"0.5.2-beta9.45"}`, and both backend registration log lines print version 0.5.2-beta9.45 (18:40:25/18:40:28Z).
+Gates: tsc 0/i18n DICT=3390 missing=0 dups=0/vitest topology-redesign 16/16 (no pure-function changes)/build dist/index.js md5 `9c8cc16ea0c5e025e811b2d698cc48ed`. LIVE dual-end = file-level docker cp trio + in-container .bak-beta9.44 chain + md5 readback match + container restart (18:40Z): `/api/agentteams-proxy/health` on both L1 instance (:8089) and L2 instance (:8090) returns `{"ok":true,"version":"0.5.2-beta9.45"}`, and both backend registration log lines print version 0.5.2-beta9.45 (18:40:25/18:40:28Z).
 
 ---
 ## 0.5.2-beta9.44 (1.2.9+ unified line · batch 9.44: TOPOLOGY-GAP spec line item 8 = P1 face convergence: DagTopo revived as the real-DAG path (nodes>0 auto-switches to the source-of-truth) + orphan disposition finalized · 2026-11-26)
 
-> **Trigger**: state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §5 execution order item 8 (dependencies items 3/6 already done ✓). P1.2 design Delta verbatim recommendation: "auto-switch to the source-of-truth when real nodes appear (restore beta9.26's nodes>0→DagTopo else D+ decision; TOPOLOGY-VIEW-DESIGN-20261124.md acceptance item 5 was never verified at the time)". DagTopo (638L, the real-DAG face: workflowDagLayout + WorkflowDagSvg + zoom/pinch/wheel gestures + auto-fit + external-dependency annotations + stats bar / legend / task-distribution detail section) went orphaned when beta9.30 retired the board-page topo face; after this batch both orphans (NodeDetailPanel already revived in beta9.41 + DagTopo now) have consumers = orphan disposition finalized.
+> **Trigger**: internal notes §5 execution order item 8 (dependencies items 3/6 already done ✓). P1.2 design Delta verbatim recommendation: "auto-switch to the source-of-truth when real nodes appear (restore beta9.26's nodes>0→DagTopo else D+ decision; TOPOLOGY-VIEW-DESIGN-20261124.md acceptance item 5 was never verified at the time)". DagTopo (638L, the real-DAG face: workflowDagLayout + WorkflowDagSvg + zoom/pinch/wheel gestures + auto-fit + external-dependency annotations + stats bar/legend/task-distribution detail section) went orphaned when beta9.30 retired the board-page topo face; after this batch both orphans (NodeDetailPanel already revived in beta9.41 + DagTopo now) have consumers = orphan disposition finalized.
 
 ### Changes
 
@@ -2697,12 +2697,12 @@ Gates: tsc 0 / i18n DICT=3390 missing=0 dups=0 / vitest topology-redesign 16/16 
 
 ### Verification
 
-Gates: tsc 0 / i18n DICT=3389 missing=0 dups=0 / vitest topology-redesign 16/16 (no new pure functions this batch = the branch is at the JSX layer, no new unit tests) / build dist/index.js md5 `371b0806634f076f478076b9995f5e88`. LIVE dual-end = file-level docker cp trio + in-container .bak-beta9.43 chain + md5 readback match + container restart (18:34Z): `/api/agentteams-proxy/health` on both QW2 (:8089) and QW3 (:8090) returns `{"ok":true,"version":"0.5.2-beta9.44"}`, and both backend registration log lines print version 0.5.2-beta9.44 (18:34:30/18:34:33Z). The real-DAG path in practice = B-face auto-switches to DagTopo when a LIVE project's nodes are non-empty (interaction-level confirmation = user browser-side acceptance).
+Gates: tsc 0/i18n DICT=3389 missing=0 dups=0/vitest topology-redesign 16/16 (no new pure functions this batch = the branch is at the JSX layer, no new unit tests)/build dist/index.js md5 `371b0806634f076f478076b9995f5e88`. LIVE dual-end = file-level docker cp trio + in-container .bak-beta9.43 chain + md5 readback match + container restart (18:34Z): `/api/agentteams-proxy/health` on both L1 instance (:8089) and L2 instance (:8090) returns `{"ok":true,"version":"0.5.2-beta9.44"}`, and both backend registration log lines print version 0.5.2-beta9.44 (18:34:30/18:34:33Z). The real-DAG path in practice = B-face auto-switches to DagTopo when a LIVE project's nodes are non-empty (interaction-level confirmation = user browser-side acceptance).
 
 ---
 ## 0.5.2-beta9.43 (1.2.9+ unified line · batch 9.43: TOPOLOGY-GAP spec line item 7 = P8 left-column team-level scope + P12 left-column list/graph dual form (same selector) · 2026-11-26)
 
-> **Trigger**: state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §5 execution order item 7 (P8.1 third-level scope "group (team / project group)" above left-column col1 + P12 left-column "tree/graph" form toggle; dependency item 5 already done ✓). Data foundation = workflowEvents.team_id source-of-truth field (zero new endpoints); team list = deduplicated team_id from the project stream (same label basis as topologyModel.teamLabel team-node labels).
+> **Trigger**: internal notes §5 execution order item 7 (P8.1 third-level scope "group (team/project group)" above left-column col1 + P12 left-column "tree/graph" form toggle; dependency item 5 already done ✓). Data foundation = workflowEvents.team_id source-of-truth field (zero new endpoints); team list = deduplicated team_id from the project stream (same label basis as topologyModel.teamLabel team-node labels).
 
 ### Changes
 
@@ -2720,12 +2720,12 @@ Gates: tsc 0 / i18n DICT=3389 missing=0 dups=0 / vitest topology-redesign 16/16 
 
 ### Verification
 
-Gates: tsc 0 / i18n DICT=3388 missing=0 dups=0 (first run red on a cross-domain "List" duplicate key = removed the workflow.ts addition, then green) / vitest topology-redesign 16/16 (no new pure functions this batch = no new cases) / build dist/index.js md5 `c3a9544ac54c5c8c85eb0a2899f09587`. LIVE dual-end = file-level docker cp trio (index.js/index.js.map/plugin.json) + in-container .bak-beta9.42 chain + md5 readback match + container restart (18:28Z): `/api/agentteams-proxy/health` on both QW2 (:8089) and QW3 (:8090) returns `{"ok":true,"version":"0.5.2-beta9.43"}`, and both backend registration log lines print version 0.5.2-beta9.43 (18:28:36/18:28:40Z). Interaction-level confirmation (team-scope filtering, graph form rendering, B-face project-group graph) = user browser-side acceptance.
+Gates: tsc 0/i18n DICT=3388 missing=0 dups=0 (first run red on a cross-domain "List" duplicate key = removed the workflow.ts addition, then green)/vitest topology-redesign 16/16 (no new pure functions this batch = no new cases)/build dist/index.js md5 `c3a9544ac54c5c8c85eb0a2899f09587`. LIVE dual-end = file-level docker cp trio (index.js/index.js.map/plugin.json) + in-container .bak-beta9.42 chain + md5 readback match + container restart (18:28Z): `/api/agentteams-proxy/health` on both L1 instance (:8089) and L2 instance (:8090) returns `{"ok":true,"version":"0.5.2-beta9.43"}`, and both backend registration log lines print version 0.5.2-beta9.43 (18:28:36/18:28:40Z). Interaction-level confirmation (team-scope filtering, graph form rendering, B-face project-group graph) = user browser-side acceptance.
 
 ---
 ## 0.5.2-beta9.42 (1.2.9+ unified line · batch 9.42: TOPOLOGY-GAP spec line item 6 = P3 layout orientation parameter (narrow-screen vertical flow / wide-screen horizontal flow) · 2026-11-26)
 
-> **Trigger**: state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md §5 execution order item 6. Design ruling (§4-P3): wide-screen "horizontal" = layers flow left-to-right (user-confirmed TOPO-Q5 semantics); narrow-screen = top-to-bottom. Decision source = useWbViewport().narrow (viewport <800, existing single source of truth) + B-face container width <560px (beta9.30 560px semantics restored). MfGitGraph already has a narrow branch (ROW_H_NARROW) = out of scope.
+> **Trigger**: internal notes §5 execution order item 6. Design ruling (§4-P3): wide-screen "horizontal" = layers flow left-to-right (user-confirmed TOPO-Q5 semantics); narrow-screen = top-to-bottom. Decision source = useWbViewport().narrow (viewport <800, existing single source of truth) + B-face container width <560px (beta9.30 560px semantics restored). MfGitGraph already has a narrow branch (ROW_H_NARROW) = out of scope.
 
 ### Changes
 
@@ -2741,13 +2741,13 @@ Gates: tsc 0 / i18n DICT=3388 missing=0 dups=0 (first run red on a cross-domain 
 
 ### Verification
 
-Gates: tsc 0 / i18n DICT=3386 missing=0 dups=0 / vitest topology-redesign 16/16 / build dist/index.js md5 `01bc6e9ba30a4d1ff43fad2062f2eff6`. LIVE dual-end = file-level docker cp trio (index.js/index.js.map/plugin.json) + in-container .bak-beta9.41 chain + md5 readback match + container restart (18:16Z): `/api/agentteams-proxy/health` on both QW2 (:8089) and QW3 (:8090) returns `{"ok":true,"version":"0.5.2-beta9.42"}`, and both backend registration log lines print version 0.5.2-beta9.42. Interaction-level confirmation (horizontal-flow rendering in the ≥560px faces) = user browser-side acceptance. Horizontal-flow rendering in practice = faces with container ≥560px (e.g. the 960px home workflow overview Drawer; the typical project-page right rail 280-320px = always vertical flow = current behavior).
+Gates: tsc 0/i18n DICT=3386 missing=0 dups=0/vitest topology-redesign 16/16/build dist/index.js md5 `01bc6e9ba30a4d1ff43fad2062f2eff6`. LIVE dual-end = file-level docker cp trio (index.js/index.js.map/plugin.json) + in-container .bak-beta9.41 chain + md5 readback match + container restart (18:16Z): `/api/agentteams-proxy/health` on both L1 instance (:8089) and L2 instance (:8090) returns `{"ok":true,"version":"0.5.2-beta9.42"}`, and both backend registration log lines print version 0.5.2-beta9.42. Interaction-level confirmation (horizontal-flow rendering in the ≥560px faces) = user browser-side acceptance. Horizontal-flow rendering in practice = faces with container ≥560px (e.g. the 960px home workflow overview Drawer; the typical project-page right rail 280-320px = always vertical flow = current behavior).
 
 ---
 
 ## 0.5.2-beta9.41 (1.2.9+ unified line · batch 9.41: TOPOLOGY-GAP spec line items 1-5 = 2 LIVE bug fixes + NodeDetailPanel revival + P10 portfolio button disabled on project page + home workflow overview face · 2026-11-26)
 
-> **Trigger**: state/r1-2/TOPOLOGY-GAP-AND-DELTA-20261126.md (morning topology audit + user rulings Q1-Q5 all closed) §5 execution order items 1-5. Items 1/2 = the two bugs from the morning LIVE report (tree-column drag with zero feedback; wide-screen long filenames truncated unreadable). Items 3/5 = the spec-named core interactions (click node = detail + MFGraph link; open workflow from home = overview graph). Item 4 = a one-line contract change resolving a spec conflict (portfolio graph reachable from inside a project page).
+> **Trigger**: internal notes (morning topology audit + user rulings Q1-Q5 all closed) §5 execution order items 1-5. Items 1/2 = the two bugs from the morning LIVE report (tree-column drag with zero feedback; wide-screen long filenames truncated unreadable). Items 3/5 = the spec-named core interactions (click node = detail + MFGraph link; open workflow from home = overview graph). Item 4 = a one-line contract change resolving a spec conflict (portfolio graph reachable from inside a project page).
 
 ### Changes
 
@@ -2767,7 +2767,7 @@ Gates: tsc 0 / i18n DICT=3386 missing=0 dups=0 / vitest topology-redesign 16/16 
 
 ### Verification
 
-Gates: tsc 0 / i18n DICT=3386 missing=0 dups=0 / vitest topology-redesign 12/12 / build dist/index.js 3,878.49 kB md5 `e7c14f6f687bce5566c229e3f1f062c9`. LIVE dual-end = file-level docker cp trio (index.js/index.js.map/plugin.json) + in-container .bak-beta9.40 chain + md5 readback match + container restart: `/api/agentteams-proxy/health` on both QW2 (:8089) and QW3 (:8090) returns `{"ok":true,"version":"0.5.2-beta9.41"}`, and both backend registration log lines print version 0.5.2-beta9.41. Interaction-level confirmation (drag / wrap / node detail panel / overview face rendering) = user browser-side acceptance.
+Gates: tsc 0/i18n DICT=3386 missing=0 dups=0/vitest topology-redesign 12/12/build dist/index.js 3,878.49 kB md5 `e7c14f6f687bce5566c229e3f1f062c9`. LIVE dual-end = file-level docker cp trio (index.js/index.js.map/plugin.json) + in-container .bak-beta9.40 chain + md5 readback match + container restart: `/api/agentteams-proxy/health` on both L1 instance (:8089) and L2 instance (:8090) returns `{"ok":true,"version":"0.5.2-beta9.41"}`, and both backend registration log lines print version 0.5.2-beta9.41. Interaction-level confirmation (drag/wrap/node detail panel/overview face rendering) = user browser-side acceptance.
 
 ---
 
@@ -2818,12 +2818,12 @@ Gates: tsc 0 / i18n DICT=3384 missing=0 dups=0 / vitest topology-redesign 12/12 
 ### Verification
 
 - Gates: node --test new-task-wizard = 19/19 PASS (14 old + 5 new); tsc --noEmit = 0 errors; i18n gate DICT=3381 missing=0 dup=0 (key count conserved); topology-redesign vitest = 12/12 PASS; vite build OK (dist/index.js md5 = 9d1e7f3d4d8e02b1647ef54e5eb2e75f).
-- Delivery: QW2(:8089)/QW3(:8090) served dist/index.js md5 = 9d1e7f3d4d8e02b1647ef54e5eb2e75f = matches the host build; served plugin.json = 0.5.2-beta9.39 on both ends (the in-page banner still shows beta9.38 = manifest snapshot taken at app startup; refreshes after an app restart; cosmetic only).
-- LIVE (QW3 L2 ZH, Playwright, 2026-11-25 23:2xZ): opening the wizard fires **8 parallel GET /projects/{uid}/rooms?team=d41-team** (new code path evidenced; 7 projects return kind=source rooms + u43-recon = honest empty state rooms=[]) -> existing-project mode selects "UI E2E dispatch probe 11-25 22:5xZ · active" + entry d41-w2 -> **step1 room validation passes** (pre-fix the same selection was always blocked) -> step3 "will send the requirement message into the selected project's room" -> **PUT /rooms/!5BDh.../send/m.room.message** (intake = dual-contract text with team/entry/project/requester lines; the room is resolved from the mergeProjectRooms-enriched row = the project's source room) -> dialog auto-closes -> d41-w2 replies "processing..." + skill invocations (teamharness-project-management / filesync) = **existing-project mode PASS end-to-end** (this path was 100% unusable pre-fix for all 25 projects on the d41 stack). Screenshots state/r1-2/tmp/b939-step1-final.png / b939-step3.png / b939-post-confirm.png.
+- Delivery: L1 instance(:8089)/L2 instance(:8090) served dist/index.js md5 = 9d1e7f3d4d8e02b1647ef54e5eb2e75f = matches the host build; served plugin.json = 0.5.2-beta9.39 on both ends (the in-page banner still shows beta9.38 = manifest snapshot taken at app startup; refreshes after an app restart; cosmetic only).
+- LIVE (L2 instance L2 ZH, Playwright, 2026-11-25 23:2xZ): opening the wizard fires **8 parallel GET /projects/{uid}/rooms?team=d41-team** (new code path evidenced; 7 projects return kind=source rooms + u43-recon = honest empty state rooms=[]) -> existing-project mode selects "UI E2E dispatch probe 11-25 22:5xZ · active" + entry d41-w2 -> **step1 room validation passes** (pre-fix the same selection was always blocked) -> step3 "will send the requirement message into the selected project's room" -> **PUT /rooms/!5BDh.../send/m.room.message** (intake = dual-contract text with team/entry/project/requester lines; the room is resolved from the mergeProjectRooms-enriched row = the project's source room) -> dialog auto-closes -> d41-w2 replies "processing..." + skill invocations (teamharness-project-management/filesync) = **existing-project mode PASS end-to-end** (this path was 100% unusable pre-fix for all 25 projects on the d41 stack). Screenshots internal notes/b939-step3.png/b939-post-confirm.png.
 
 ## 0.5.2-beta9.38 (1.2.9+ unified line · batch 9.38: L2 KB/KG management surface opened (team-scoped workspace-files read-only channel) · 2026-11-25)
 
-> **Trigger**: user ruling (2026-11-25) "L2 should have KB/KG management too" + "did you actually figure out L1/L2's authority split and what each has?" -> systematic re-read of the `1.2.6-1.2.9+/` index and authoritative docs (SCOPE-MODEL-KB-KG L1/L2 authority table + 31-ledger D113/D115 + endpoint-audit L189-190 + KB-KG-SERVICE-INTERFACE-20261117 §5/§6 user rulings + 1412-02 §4.2) plus code re-verification: **the L2 backend channel was already fully implemented and LIVE** (kb_workspace.py = the #1208 workspace-files fallback channel; beta9.37 unified auth already wired). The only blockers = 2 frontend admin gates + 1 stale 401 copy string. Design record = state/r1-2/L2-KB-SURFACE-20261125.md (doc evidence chain + L1/L2 quick-reference table + honest note on the gap vs the strict publications-only model).
+> **Trigger**: user ruling (2026-11-25) "L2 should have KB/KG management too" + "did you actually figure out L1/L2's authority split and what each has?" -> systematic re-read of the `1.2.6-1.2.9+/` index and authoritative docs (SCOPE-MODEL-KB-KG L1/L2 authority table + 31-ledger D113/D115 + endpoint-audit L189-190 + KB-KG-SERVICE-INTERFACE-20261117 §5/§6 user rulings + 1412-02 §4.2) plus code re-verification: **the L2 backend channel was already fully implemented and LIVE** (kb_workspace.py = the #1208 workspace-files fallback channel; beta9.37 unified auth already wired). The only blockers = 2 frontend admin gates + 1 stale 401 copy string. Design record = internal notes (doc evidence chain + L1/L2 quick-reference table + honest note on the gap vs the strict publications-only model).
 
 ### Changes
 
@@ -2841,9 +2841,9 @@ Gates: tsc 0 / i18n DICT=3384 missing=0 dups=0 / vitest topology-redesign 12/12 
 ### Verification
 
 - Gates: tsc --noEmit = 0 errors; i18n gate DICT=3381 missing=0 dup=0 (1 old key removed + 1 new key added = count conserved); topology-redesign vitest = 12/12 PASS; vite build OK (dist/index.js 3,847.92 kB, md5 2aabc1dff7cea97dd527e71a67e4d36a).
-- Served-bundle check: QW2 (:8089) / QW3 (:8090) via the runtime endpoint /api/frontend_plugin/agentteams-qwenpaw-workbench/files/dist/index.js = 3,848,113 B + md5 2aabc1dff7cea97dd527e71a67e4d36a = identical to the host final build (plugin JS is read from disk per request by the runtime; no restart needed); served plugin.json = 0.5.2-beta9.38 on both ends.
-- LIVE (QW3 L2 ZH, Playwright): Manage rail = [Team Management, Files, **Knowledge base**, Self-check, Settings] = the "Knowledge base" row now appears (absent in beta9.37); banner = v0.5.2-beta9.38; KB page = honest "Knowledge API not deployed" tag + team agents (d41-w2 = Leader/d41-team/Running, Workspace: (controller #1208)) + honest empty states for graph/files (d41-w2 memory//digest/ currently empty); network = 200 /kb/agents + 200 /kb/d41-w2/tree + 200 /kb/d41-w2/graph; manager tree/graph 404 = manager has no #1208 endpoint (keeps the L1-only docker path, unchanged); zero JS errors. Screenshot state/r1-2/tmp/b938-kb-l2.png.
-- LIVE (QW2 L1 EN, Playwright): all 9 rail rows present, "Knowledge" at its original position = L1 regression unchanged; **after the fix: 200 /kb/d41-w2/tree + 200 /kb/d41-w2/graph (before = 404 "container does not exist") + card shows "Workspace: (controller #1208)" = both ends now symmetric, privilege inversion resolved**. Screenshot state/r1-2/tmp/b938-kb-l1.png.
+- Served-bundle check: L1 instance (:8089)/L2 instance (:8090) via the runtime endpoint /api/frontend_plugin/agentteams-qwenpaw-workbench/files/dist/index.js = 3,848,113 B + md5 2aabc1dff7cea97dd527e71a67e4d36a = identical to the host final build (plugin JS is read from disk per request by the runtime; no restart needed); served plugin.json = 0.5.2-beta9.38 on both ends.
+- LIVE (L2 instance L2 ZH, Playwright): Manage rail = [Team Management, Files, **Knowledge base**, Self-check, Settings] = the "Knowledge base" row now appears (absent in beta9.37); banner = v0.5.2-beta9.38; KB page = honest "Knowledge API not deployed" tag + team agents (d41-w2 = Leader/d41-team/Running, Workspace: (controller #1208)) + honest empty states for graph/files (d41-w2 memory//digest/ currently empty); network = 200 /kb/agents + 200 /kb/d41-w2/tree + 200 /kb/d41-w2/graph; manager tree/graph 404 = manager has no #1208 endpoint (keeps the L1-only docker path, unchanged); zero JS errors. Screenshot internal notes
+- LIVE (L1 instance L1 EN, Playwright): all 9 rail rows present, "Knowledge" at its original position = L1 regression unchanged; **after the fix: 200 /kb/d41-w2/tree + 200 /kb/d41-w2/graph (before = 404 "container does not exist") + card shows "Workspace: (controller #1208)" = both ends now symmetric, privilege inversion resolved**. Screenshot internal notes
 
 ## 0.5.2-beta9.37 (1.2.9+ unified line · batch 9.37: KB-domain wiring root-cause fix = unified Matrix auth migration (retiring the controller_token mandatory gate) · 2026-11-25)
 
@@ -2860,18 +2860,18 @@ Gates: tsc 0 / i18n DICT=3384 missing=0 dups=0 / vitest topology-redesign 12/12 
 
 - kb_core.py::_kb_require_token() -> controller_auth.preferred_controller_token() (unified strategy): L1 = Matrix access token (admin); L2 = own Matrix token (/docker/ = 403 -> existing KB-shape fallback = honest degrade); explicit controller_token only as legacy-Controller fallback. 401 now only when no usable credential at all (no Matrix login + no explicit token), with new-semantics detail.
 - KnowledgeBase.tsx 401 copy + i18n kb.ts = new unified-auth semantics (dropping the "fill in the Controller admin token" guidance).
-- Deploy side: QW2/QW3 plugin config controller_urls -> d41-e2e-controller:8090 (controller direct; same docker-network trust domain, bypasses the Higress no-/docker/-route issue; matrix_homeservers 8080 entry unchanged).
+- Deploy side: L1 instance/L2 instance plugin config controller_urls -> d41-e2e-controller:8090 (controller direct; same docker-network trust domain, bypasses the Higress no-/docker/-route issue; matrix_homeservers 8080 entry unchanged).
 
 ### Verification
 
 - Gates: tsc --noEmit = 0 errors; i18n gate DICT=3381 missing=0 dup=0; topology-redesign vitest = 12/12 PASS; vite build OK (dist/index.js 3,846.56 kB, md5 231728b52f093b3418c942a36b95ee3d).
-- Served-bundle check: QW2 (:8089) / QW3 (:8090) served dist/index.js md5 = 231728b52f093b3418c942a36b95ee3d = identical to the host final build.
-- LIVE (QW2 L1 EN, beta9.37 badge visible): /kb/agents went from pre-fix 401 to 200 + 9 agents (manager + d41/mixed 8 workers, team/role/runtime complete) = unified Matrix auth wired end-to-end; Knowledge page renders the agent selector + detail card + the honest "Knowledge API not deployed" tag; per-agent content reads = honest 404 banner (d41 stack containers are named d41-e2e-*, no agentteams-worker-* containers = deployment reality); zero JS errors, zero KB-401 responses.
-- LIVE (QW3 L2 ZH): /kb/agents = 200 + 3 agents (d41-team scoped: d41-w2/w3 + manager) = L2's own Matrix token -> /docker/ = 403 -> workers API team-scoped list (unified-auth matrix_scoped semantics proven end-to-end); the Manage rail shows no "Knowledge" row = L1 admin-surface design semantics (L1_SECTIONS guard) unchanged.
+- Served-bundle check: L1 instance (:8089)/L2 instance (:8090) served dist/index.js md5 = 231728b52f093b3418c942a36b95ee3d = identical to the host final build.
+- LIVE (L1 instance L1 EN, beta9.37 badge visible): /kb/agents went from pre-fix 401 to 200 + 9 agents (manager + d41/mixed 8 workers, team/role/runtime complete) = unified Matrix auth wired end-to-end; Knowledge page renders the agent selector + detail card + the honest "Knowledge API not deployed" tag; per-agent content reads = honest 404 banner (d41 stack containers are named d41-e2e-*, no agentteams-worker-* containers = deployment reality); zero JS errors, zero KB-401 responses.
+- LIVE (L2 instance L2 ZH): /kb/agents = 200 + 3 agents (d41-team scoped: d41-w2/w3 + manager) = L2's own Matrix token -> /docker/ = 403 -> workers API team-scoped list (unified-auth matrix_scoped semantics proven end-to-end); the Manage rail shows no "Knowledge" row = L1 admin-surface design semantics (L1_SECTIONS guard) unchanged.
 
 ## 0.5.2-beta9.36 (1.2.9+ unified line · batch 9.36: drag-lag root-cause fix (DOM-direct) + tree node long-name auto-wrap + project-list custom sort (D-SEL-1) · 2026-11-25)
 
-> **Trigger**: user design-doctrine live audit (night of 2026-11-25) exposed two defects + one gap: "the artifacts-management column-width drag is very laggy" (D-BUG-1); "the list cards also don't auto-wrap" (D-BUG-2); "the left-column project list ... should also support custom sorting" (D-SEL-1). Root-cause audit: state/r1-2/tmp/UI-DESIGN-doctrine-conformance-20261125.md.
+> **Trigger**: user design-doctrine live audit (night of 2026-11-25) exposed two defects + one gap: "the artifacts-management column-width drag is very laggy" (D-BUG-1); "the list cards also don't auto-wrap" (D-BUG-2); "the left-column project list ... should also support custom sorting" (D-SEL-1). Root-cause audit: internal notes
 
 ### D-BUG-1 drag lag (WorkbenchPageLayout.tsx + ProjectWorkspace.tsx + WorkbenchPage.tsx)
 
@@ -2894,7 +2894,7 @@ Gates: tsc 0 / i18n DICT=3384 missing=0 dups=0 / vitest topology-redesign 12/12 
 ### Verification
 
 - tsc --noEmit = 0 errors; vite build OK (dist/index.js 3,836.80 kB); i18n gate = DICT 3381 missing=0 dup=0; topology-redesign vitest = 12/12 PASS.
-- Dual-instance live verification (QW2 L1 EN / QW3 L2 ZH) pending after deploy: rail-divider drag frame-gap monitoring + long-name wrap screenshots + custom-sort drag round-trip.
+- Dual-instance live verification (L1 instance L1 EN/L2 instance L2 ZH) pending after deploy: rail-divider drag frame-gap monitoring + long-name wrap screenshots + custom-sort drag round-trip.
 
 ## 0.5.2-beta9.35 (1.2.9+ unified line · batch 9.35: artifacts panel dual fix — project-scope room-group filtering (F-R1) + narrow-rail drill-in single column (F-R2) · 2026-11-25)
 
@@ -2909,14 +2909,14 @@ Gates: tsc 0 / i18n DICT=3384 missing=0 dups=0 / vitest topology-redesign 12/12 
 ### Verification
 
 - tsc --noEmit = 0 errors; vite build OK; i18n gate = DICT 3381 missing=0 dup=0; topology-redesign vitest = 12/12 PASS.
-- QW2 (L1 EN) live: seed-project project-scope tree = [project node] + room group limited to this project's bound rooms (L1 has not joined the seed source room = room group disappears = honest empty); default 320px rail = drill-in single column (click project -> readable full-width workspace table); dragging the rail wider restores the two columns.
-- QW3 (L2 ZH) live: same path in ZH ("项目作用域" tag + drill-in + readable workspace table).
+- L1 instance (L1 EN) live: seed-project project-scope tree = [project node] + room group limited to this project's bound rooms (L1 has not joined the seed source room = room group disappears = honest empty); default 320px rail = drill-in single column (click project -> readable full-width workspace table); dragging the rail wider restores the two columns.
+- L2 instance (L2 ZH) live: same path in ZH ("项目作用域" tag + drill-in + readable workspace table).
 - Admin-page artifacts-management domain (L1) = full room group still present (global semantics unchanged) + no squeeze (full-page width).
-- Regression report: state/r1-2/tmp/regress-b934-report.md (PASS/FAIL matrix + DOM evidence + source locations).
+- Regression report: internal notes (PASS/FAIL matrix + DOM evidence + source locations).
 
 ## 0.5.2-beta9.34 (1.2.9+ unified line · batch 9.34: i18n module-level translate() always-falls-back-to-Chinese fix on EN pages — host useLocale is a React hook · 2026-11-25)
 
-> **Trigger**: during the beta9.33 live cross-instance verification: on the EN page (QW2/L1) clicking a private project source room -> server 403 M_FORBIDDEN -> the inline error rendered the **Chinese source text** ("Join failed: 该房间为私有且当前账号未被邀请，无法直接加入") even though the DICT holds the EN counterpart. Root cause = a pre-existing product bug (first exposure this round): the module-level translate() calls the host useLocale() from an event callback (non-render context), but useLocale is a React hook -> throws React #321 (Invalid hook call) -> the old try/catch swallowed it -> lang always fell back to "zh". Confirmed empirically on the live page: calling host.useLocale() from page context = THREW #321.
+> **Trigger**: during the beta9.33 live cross-instance verification: on the EN page (L1 instance/L1) clicking a private project source room -> server 403 M_FORBIDDEN -> the inline error rendered the **Chinese source text** ("Join failed: 该房间为私有且当前账号未被邀请，无法直接加入") even though the DICT holds the EN counterpart. Root cause = a pre-existing product bug (first exposure this round): the module-level translate() calls the host useLocale() from an event callback (non-render context), but useLocale is a React hook -> throws React #321 (Invalid hook call) -> the old try/catch swallowed it -> lang always fell back to "zh". Confirmed empirically on the live page: calling host.useLocale() from page context = THREW #321.
 
 ### Root cause
 
@@ -2930,13 +2930,13 @@ Among the host API surface (React/ReactDOM/antd/useTheme/useLocale/...), useLoca
 ### Verification
 
 - tsc --noEmit = 0 errors; vite build OK; i18n gate = DICT 3381 missing=0 dup=0; topology-redesign vitest = 12/12 PASS.
-- QW2 (EN) live: private room 403 -> inline = "Join failed: This room is private and your account has not been invited — it cannot be joined directly" (join POST genuinely sent + server 403 M_FORBIDDEN returned as-is).
-- QW3 (ZH) behavior unchanged (mirror always zh = source text).
-- Screenshots: state/r1-2/tmp/b934-qw{2,3}-s*.png.
+- L1 instance (EN) live: private room 403 -> inline = "Join failed: This room is private and your account has not been invited — it cannot be joined directly" (join POST genuinely sent + server 403 M_FORBIDDEN returned as-is).
+- L2 instance (ZH) behavior unchanged (mirror always zh = source text).
+- Screenshots: internal notes{2,3}-s*.png.
 
 ## 0.5.2-beta9.33 (1.2.9+ unified line · batch 9.33: workbench 5-item user batch — rail workflow tab topology revival / drag direction inversion / artifacts panel project scoping / Manage domain #10 "Artifact Management" / room-join error root cause · 2026-11-25)
 
-> **Trigger**: user screenshot batch of 5 items (verbatim quotes = state/r1-2/UI-FIX-beta9.33-9.34-workbench-rail-topology-artifacts.md §1): (1) workflow topology disappeared, task board entry = home page ONLY; (2) per-column widths adjustable + remembered, left-drag moves the rail the wrong way; (3) artifacts panel shows everything crammed together — scope it by the left-column project/room selection; (4) all-projects all-artifacts incl. MFGraph belongs in a Manage-page "Artifact Management" domain as the global manager, and the topology should follow the selection with drill-down; (5) clicking rooms gives 500 or "401". Design decisions first = state/r1-2/UI-DESIGN-20261125-workbench-rail-topology-artifacts.md (D-A…D-E).
+> **Trigger**: user screenshot batch of 5 items (verbatim quotes = internal notes §1): (1) workflow topology disappeared, task board entry = home page ONLY; (2) per-column widths adjustable + remembered, left-drag moves the rail the wrong way; (3) artifacts panel shows everything crammed together — scope it by the left-column project/room selection; (4) all-projects all-artifacts incl. MFGraph belongs in a Manage-page "Artifact Management" domain as the global manager, and the topology should follow the selection with drill-down; (5) clicking rooms gives 500 or "401". Design decisions first = internal notes (D-A…D-E).
 
 ### Implementation
 
@@ -2950,13 +2950,13 @@ Among the host API surface (React/ReactDOM/antd/useTheme/useLocale/...), useLoca
 ### Verification
 
 - tsc --noEmit = 0 errors; vite build OK; i18n gate = DICT 3381 missing=0 dup=0; topology-redesign vitest = 12/12 PASS.
-- QW2 (L1 EN) live: topology single-project-node state (0 task(s) · 1 Node / 0 links) + no board button; artifacts scopeTag "Project scope"; Manage "Artifact Management" row + global surface (no scope tag + MFGraph section); stale room preflight = 0 join POSTs + EN message; private room = 1 join POST + server 403 + EN friendly message; rail dragged left 96px -> railW 320->416 + persisted.
-- QW3 (L2 ZH) live: same paths rendered in ZH (Project scope tag); the "Artifact Management" row is invisible to L2 (adminOnly); clicking an already-joined room = opens the chat directly (correct semantics).
-- Screenshots: state/r1-2/tmp/b934-qw{2,3}-s*.png + b933-qw2-s*.png.
+- L1 instance (L1 EN) live: topology single-project-node state (0 task(s) · 1 Node/0 links) + no board button; artifacts scopeTag "Project scope"; Manage "Artifact Management" row + global surface (no scope tag + MFGraph section); stale room preflight = 0 join POSTs + EN message; private room = 1 join POST + server 403 + EN friendly message; rail dragged left 96px -> railW 320->416 + persisted.
+- L2 instance (L2 ZH) live: same paths rendered in ZH (Project scope tag); the "Artifact Management" row is invisible to L2 (adminOnly); clicking an already-joined room = opens the chat directly (correct semantics).
+- Screenshots: internal notes{2,3}-s*.png + b933-qw2-s*.png.
 
 ## 0.5.2-beta9.32 (1.2.9+ unified line · batch 9.32: Artifacts Tree sub-view selection navigation fix — off-by-one split indices on the consumer side of mf: keys · 2026-11-25)
 
-> **Trigger**: the round-64b cross-instance regression (beta9.31) found in the Artifacts "Tree" sub-view: the tree renders real data (project/workspace nodes fine), but selecting a project leaves the right pane at "No workspaces for this project yet", and selecting a workspace/room cannot load the file list — the whole artifacts-tree navigation chain was broken.
+> **Trigger**: the cross-instance regression (beta9.31) found in the Artifacts "Tree" sub-view: the tree renders real data (project/workspace nodes fine), but selecting a project leaves the right pane at "No workspaces for this project yet", and selecting a workspace/room cannot load the file list — the whole artifacts-tree navigation chain was broken.
 
 ### Root cause
 
@@ -2975,8 +2975,8 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 ### Verification
 
 - tsc --noEmit = 0 errors; vite build OK; the existing test-set results are unchanged (see below); the i18n gate has no key changes.
-- Live verification after deploying to both instances (QW2/QW3) with real seed data: Artifacts → Tree → click the "L2 write-path smoke 00:27Z" project row → the right pane lists 2 workspace rows (01M88CY2QY8D… / 01M88CYZSC2M…) → click a workspace row → the file list loads (notes/alpha.md etc.) → click a file → View content; passes on both QW2 EN and QW3 ZH.
-- Screenshots: state/r1-2/tmp/regress65-qw2-s1..s3, regress65-qw3-s4..s6.
+- Live verification after deploying to both instances (L1 instance/L2 instance) with real seed data: Artifacts → Tree → click the "L2 write-path smoke 00:27Z" project row → the right pane lists 2 workspace rows (01M88CY2QY8D…/01M88CYZSC2M…) → click a workspace row → the file list loads (notes/alpha.md etc.) → click a file → View content; passes on both L1 instance EN and L2 instance ZH.
+- Screenshots: internal notes, regress65-qw3-s4..s6.
 ## 0.5.2-beta9.31 (1.2.9+ unified line · batch 9.31: MFGraph git-style graph — "Graph" sub-view in the artifacts tab / lane-walk layout / row snapshot detail · 2026-11-25)
 
 > **Trigger**: user directive "MFGraph should also have a Git-like topology (search the web / SC directory for Git visualization source)" — the final T7 UI piece of the topology redesign. Algorithm precedent = GitHub iii-hq/workers `github/ui/src/page/graph-layout.ts` (classic Sourcetree/gitk-style git-log lane walk, pure function without dependencies; fetched and reviewed in full).
@@ -2995,11 +2995,11 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 - tsc --noEmit = 0 errors; vite build OK (zero errors/warnings; dist 3,809.57 kB).
 - node scripts/i18n-gate.mjs = DICT=3374 missing=0 duplicate=0 ✓.
 - New tests/mfgraph-lane-walk.vitest.test.ts = 7/7 pass (synthetic fixture: 3 workspaces × multiple events inserted out of order → desc row order / stable lane assignment (shuffled input yields identical layout) / linear same-lane edges / 8-color cycling (9 lanes wrap to 0) / snapshot & subject derivation / same-time tie-break / missing workspace_id placeholder lane / empty input).
-- No deployment in this batch (lead deploys to QW2/QW3 and runs the Playwright cross-instance acceptance; d41 has no MFGraph data, so the graph face will show the honest empty state and the lane visuals need real data).
+- No deployment in this batch (lead deploys to L1 instance/L2 instance and runs the Playwright cross-instance acceptance; d41 has no MFGraph data, so the graph face will show the honest empty state and the lane visuals need real data).
 
 ## 0.5.2-beta9.30 (1.2.9+ unified line · batch 9.30: topology redesign — board-only task page / scoped topology in the project rail / node detail panel / orientation adaptation / expand-to-large-window / remembered rail width · 2026-11-25)
 
-> **Trigger**: user directive "topology must not have a list; content and scope must follow the project/room opened in the left column; the board keeps its home entry only and topology is reachable by drilling into a project; clicking a node must show details plus a link from artifacts to MFGraph; narrow = vertical, wide = horizontal; workflow/artifacts can be shown in the sidebar or a large window (screen-adaptive); every column on the project page must be resizable and remembered". Design decision = state/r1-2/TOPO-REDESIGN-20261125.md (T1–T6 + T8; T7 MFGraph git graph delegated separately).
+> **Trigger**: user directive "topology must not have a list; content and scope must follow the project/room opened in the left column; the board keeps its home entry only and topology is reachable by drilling into a project; clicking a node must show details plus a link from artifacts to MFGraph; narrow = vertical, wide = horizontal; workflow/artifacts can be shown in the sidebar or a large window (screen-adaptive); every column on the project page must be resizable and remembered". Design decision = internal notes (T1–T6 + T8; T7 MFGraph git graph delegated separately).
 
 ### Changes
 
@@ -3017,7 +3017,7 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 - node scripts/i18n-gate.mjs = DICT=3362 missing=0 duplicate=0 ✓.
 - node scripts/vitest-gate.mjs tests/topology-redesign.vitest.test.ts = 12/12 pass; the existing vitest channel shows no regression (chat-replace-aggregate 0/3 fails identically on the HEAD a8f3b19 baseline — a pre-existing shim limitation, not caused by this batch).
 - Existing node --test suite (40 files): only 2 pre-existing baseline/environment failures (a1b-team-attention source assertion / files-v3-4 direct .tsx import under plain Node — both fail on the HEAD baseline), 99/101 pass; additionally hardened the birthday-collision flake in the new-task-wizard random-suffix test (50-sample tolerant assertion).
-- No deployment in this batch (lead deploys to QW2/QW3 and runs the Playwright acceptance).
+- No deployment in this batch (lead deploys to L1 instance/L2 instance and runs the Playwright acceptance).
 
 ## 0.5.2-beta9.29 (1.2.9+ unified line · batch 9.29: ACL level-aware new-task wizard — L1 full access unfiltered / L2 narrowed to accessibleTeams / L2 without teams shows an honest empty state · 2026-11-24)
 
@@ -3032,7 +3032,7 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 ### Verification
 
 - tsc --noEmit = 0 errors; vite build OK (zero errors/warnings); unit tests all green: tests/new-task-wizard.test.mts = 14/14 (+4 ACL level-aware cases: L1 full / L2 narrowed / L2-without-teams empty state / cross-team entry kept), room-attribution 7/7, project-rooms 12/12.
-- Live Playwright: QW2 (L1 admin, state=matrix_l1, accessibleTeams=[]) wizard still lists all 4 rows (d41-w2 / mixed-a-lead / mixed-b-lead / cross-team Manager); QW3 (L2 l2-tester, state=matrix_scoped, accessibleTeams=["d41-team"]) lists only the single d41-w2 row (no other teams). Screenshots: state/r1-2/tmp/acl-l1.png / acl-l2.png.
+- Live Playwright: L1 instance (L1 admin, state=matrix_l1, accessibleTeams=[]) wizard still lists all 4 rows (d41-w2/mixed-a-lead/mixed-b-lead/cross-team Manager); L2 instance (L2 l2-tester, state=matrix_scoped, accessibleTeams=["d41-team"]) lists only the single d41-w2 row (no other teams). Screenshots: internal notes/acl-l2.png.
 
 ## 0.5.2-beta9.28 (1.2.9+ unified line · batch 9.28: project room rows fully actionable with explicit Join + no full room dump before a project is selected (team-level rooms with classification/attribution/filtering) + clickable workflow rail that opens the board/topology · 2026-11-24)
 
@@ -3051,7 +3051,7 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 
 - tsc --noEmit = 0 errors; node --test tests/room-attribution.test.mts = 7/7 pass; existing tests/project-rooms.test.mts = 12/12 pass.
 - vite build OK (zero error/warning; the no-module-imports guard passes = dist still has zero imports).
-- Deployed to QW2 (L1 English) / QW3 (L2 Chinese) + real-browser Playwright screenshots: project-detail room rows clickable/join state, workflow rail click opens topology, team-level room view without a project (classification + ownership + filtered), multi-leader wizard selection visibly checked.
+- Deployed to L1 instance (L1 English)/L2 instance (L2 Chinese) + real-browser Playwright screenshots: project-detail room rows clickable/join state, workflow rail click opens topology, team-level room view without a project (classification + ownership + filtered), multi-leader wizard selection visibly checked.
 
 ## 0.5.2-beta9.27 (batch 9.27: spawns endpoint temporarily hidden + multi-leader selection in the new-task wizard, ACL-scoped to teams the user actually owns)
 
@@ -3064,17 +3064,17 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 - New frontend/src/workflowboard/topologyModel.ts (pure builders for the three graphs + BFS layered layout) and TopologyView.tsx (narrow: inverted-tree colored dots + info card; wide: status-colored node-card topology with hover highlight; level switcher + ACL badge + derived-view label).
 - WorkflowBoard topology tab wired: real nodes/edges (legacy/meta projects) keep DagTopo; new-generation task/v1 projects (always empty nodes) now render the derived topology instead of a blank state.
 - Data = existing APIs (fetchWorkflowEvents events/taskDetails/team_id); zero kernel change, zero new endpoints; when the kernel DAG data plane (option A) lands the same component switches transparently.
-- Design decision = state/r1-2/TOPOLOGY-VIEW-DESIGN-20261124.md.
+- Design decision = internal notes
 
 ## 0.5.2-beta9.25 (batch 9.25: selfcheck L0 version gate aligned to the plugin.json-declared constraint — hardcoded prefix removed, hosts on 2.3.x no longer show a false red)
 
 - agentteams_connector/selfcheck_levels.py: version gate now reads plugin.json qwenpaw_version {min, max} ([min, max) semver semantics) instead of a hardcoded startswith(("2.1","2.2")); hint text made neutral (old text claimed "requires QwenPaw 2.1.x/2.2.x" = inconsistent with the declared 2.0.0-3.0.0 range, misleading host troubleshooting).
-- Host proof: QW2/QW3 (QwenPaw 2.3.0.post1) selfcheck L0 "QwenPaw version" item red -> green; L1/L2 items unchanged (Matrix/Controller/whoami/rooms/projects all PASS).
+- Host proof: L1 instance/L2 instance (QwenPaw 2.3.0.post1) selfcheck L0 "QwenPaw version" item red -> green; L1/L2 items unchanged (Matrix/Controller/whoami/rooms/projects all PASS).
 - Scope = connector (Python) only; zero frontend change (dist not rebuilt), zero kernel change, zero contract change.
 
 ## 0.5.2-beta9.24 (batch 9.24: wizard project-creation body gains the service-required project_key — the true root-cause fix for the cutover-stack create 400 (beta9.23's dual-contract body was necessary but not sufficient) · 2026-11-24)
 
-> **Trigger**: after beta9.23 was deployed to both QW2/QW3 plugin dirs with served-bytes verification, the UI path (QW2 8089 → agentteams-proxy/controller/api/v1/projects) project create still returned 400 "task: project create: uid, key and name are required". Layer-by-layer isolation (plugin proxy = verbatim pass-through → controller gateway = verbatim body → service decodeBody = standard Unmarshal) plus an in-container A/B test against the d41 controller pinned it: **body with service fields only (project_key + name) = 201; body with legacy fields but no project_key = 400**. Root cause = **service Store.CreateProject rejects on any of UID/Key/Name missing, and project_key has no server-side generation path (only project_uid defaults via NewID), while the wizard body never carried project_key** = workbench project creation 100% broken on cutover stacks. beta9.23 added name but not key.
+> **Trigger**: after beta9.23 was deployed to both L1 instance/L2 instance plugin dirs with served-bytes verification, the UI path (L1 instance 8089 → agentteams-proxy/controller/api/v1/projects) project create still returned 400 "task: project create: uid, key and name are required". Layer-by-layer isolation (plugin proxy = verbatim pass-through → controller gateway = verbatim body → service decodeBody = standard Unmarshal) plus an in-container A/B test against the d41 controller pinned it: **body with service fields only (project_key + name) = 201; body with legacy fields but no project_key = 400**. Root cause = **service Store.CreateProject rejects on any of UID/Key/Name missing, and project_key has no server-side generation path (only project_uid defaults via NewID), while the wizard body never carried project_key** = workbench project creation 100% broken on cutover stacks. beta9.23 added name but not key.
 > **Correction**: the beta9.23 entry's verification line "d41 UI path create = 201" was recorded prematurely and never actually measured — the path that returned 201 at the time was the service internal API directly (Bearer + signed claims); the UI path was still 400. UI-path verification is backfilled after this fix.
 
 ### Changes
@@ -3085,7 +3085,7 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 ### Verification
 
 - node --test tests/*.mts = **59/59 pass** (+2: project_key format /^proj-\d+-[0-9a-f]{4}$/ + 200 same-second generations all distinct + deterministic now segment); tsc --noEmit = 0 error; vite build OK.
-- A/B test (direct from the QW2 container to the d41 controller): dual-contract body without key = 400; pure service-fields body = 201 (project_uid 01M87FBD4Q032C3H476X2S3N2J persisted).
+- A/B test (direct from the L1 instance container to the d41 controller): dual-contract body without key = 400; pure service-fields body = 201 (project_uid 01M87FBD4Q032C3H476X2S3N2J persisted).
 - Post-deploy UI-path create verification: see TRACKING.md §0.27.
 
 ## ## 0.5.2-beta9.23 (batch 9.23: new-task wizard project-creation body adapted to the service data-plane contract (dual-contract body) — root-cause fix for the 400 on workbench project creation on cutover stacks · 2026-11-24)
@@ -3101,7 +3101,7 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 ### Verification
 
 - node --test tests/*.mts = 58/58 pass (buildProjectBody assertions updated to the dual-contract shape incl. no-team/blank-team branches); tsc --noEmit = 0 errors; vite build OK (771 modules).
-- d41 UI path (QW2 8089 → agentteams-proxy/controller/api/v1/projects) project create with source_room_id = 201 + work.projects.origin_room_id persisted (backfilled after deploy).
+- d41 UI path (L1 instance 8089 → agentteams-proxy/controller/api/v1/projects) project create with source_room_id = 201 + work.projects.origin_room_id persisted (backfilled after deploy).
 
 ## 0.5.2-beta9.22 (batch 9.22: sidebar "Task board" menu item removed — the host sidebar keeps only "Team workbench" (sole board entry = the in-workbench home-page "Task board" button standalone page) · 2026-11-24)
 
@@ -3116,9 +3116,9 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 ### Verification
 
 - tsc --noEmit = 0 errors; tests/*.mts = 58/58 pass; i18n-gate missing=0 dup=0 GREEN; vite build OK.
-- QW2/QW3 dual deploy then /api/plugins = 0.5.2-beta9.22 + served-byte comparison + single sidebar entry confirmation.
+- L1 instance/L2 instance dual deploy then /api/plugins = 0.5.2-beta9.22 + served-byte comparison + single sidebar entry confirmation.
 
-## 0.5.2-beta9.21 (batch 9.21: board/workflow fully separated — "Open global board" button removed from the project-page workflow rail (sole entry = home-page "Task board" button) + QW2 data-plane root cause settled · 2026-11-24)
+## 0.5.2-beta9.21 (batch 9.21: board/workflow fully separated — "Open global board" button removed from the project-page workflow rail (sole entry = home-page "Task board" button) + L1 instance data-plane root cause settled · 2026-11-24)
 
 > **Trigger**: user directive (2026-11-24, with screenshot) — "Tell me this isn't a pile of crap: **the board is a standalone thing, it is not the same thing as workflows, they shouldn't be placed together**. This workflow topology has nothing in it — are you sure the new interface is wired up? What did your E2E tests actually test? **Not a single room inside any project — all the rooms are out there**."
 
@@ -3127,22 +3127,22 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 - **Board entry fully removed from the workflow surface** (beta9.20 leftover deviation): the "Open global board (all projects & tasks)" button in ProjectWorkflowPanel (project-page right rail, "Workflows" sub-tab empty state) is **deleted** = zero board entries in the right rail; the onGotoBoard prop chain removed entirely (WorkbenchPage rail wiring + component interface + orphan i18n key = DICT 3311→3310). The **sole entry** to the task board = the home-page quick-action "Task board" button (standalone page).
 - F4 room-scoped workflows / F1 L2 notice / F3 card rich info: unchanged.
 
-### QW2 "empty topology + rooms all outside" — root cause settled (per-endpoint live probes, no guessing)
+### L1 instance "empty topology + rooms all outside" — root cause settled (per-endpoint live probes, no guessing)
 
-- **Wiring verified** (docs/15 consumption matrix row-by-row + live probes on QW2 = d41 alpha10.21 night line): every task/v1-generation endpoint the frontend consumes is called and responds correctly — GET /api/v1/projects (9 projects, project_uid new-gen shape) ✓; GET /api/v1/tasks?project_uid={id} (S8A3 project = 1 completed task) ✓; GET /api/v1/projects/{id}/workflow?includeTasks=true (200) ✓; GET /api/v1/projects/{id}/rooms (200, night-only endpoint) ✓.
+- **Wiring verified** (docs/15 consumption matrix row-by-row + live probes on L1 instance = d41 alpha10.21 night line): every task/v1-generation endpoint the frontend consumes is called and responds correctly — GET /api/v1/projects (9 projects, project_uid new-gen shape) ✓; GET /api/v1/tasks?project_uid={id} (S8A3 project = 1 completed task) ✓; GET /api/v1/projects/{id}/workflow?includeTasks=true (200) ✓; GET /api/v1/projects/{id}/rooms (200, night-only endpoint) ✓.
 - **Empty topology root cause = service-side data fact**: all 9 projects were created by bare API e2e probes (name/status only) with **no real workflow execution ever run through them** → the workflow projection tables are empty for them (nodes=[]); the single task was an S8 lifecycle probe task (marked completed via direct API, not produced by a workflow execution path) → no DAG nodes to project. /workflow/events (plugin scans Matrix room messages for agentteams.workflow structured payloads) = empty too = both data tracks empty → honest empty state.
-- **"Rooms all outside" root cause = task/v1-generation task rows carry no room_id field + bare-API-created projects have no source room** → /projects/{id}/rooms = [] (service semantics: room↔project association requires a real execution chain or a creation path with a source room); the rooms visible on QW2 = team/task/DM rooms (belonging to teams and tasks, not to the 9 probe projects).
+- **"Rooms all outside" root cause = task/v1-generation task rows carry no room_id field + bare-API-created projects have no source room** → /projects/{id}/rooms = [] (service semantics: room↔project association requires a real execution chain or a creation path with a source room); the rooms visible on L1 instance = team/task/DM rooms (belonging to teams and tasks, not to the 9 probe projects).
 - **E2E test scope clarification**: earlier smoke battery (16/16) and joint regression (~40 endpoints ×3 rounds) tested **interface contracts** (response shapes / permission semantics / endpoint existence), **not business data content** ("project X has visible workflow/rooms" requires actually-executed tasks = gap now registered).
 
 ### Verification
 
 - tsc --noEmit = **0 errors**; tests/*.mts = **58/58 pass** (fail=0 ×8 files: 6+4+9+4+5+12+9+9); i18n-gate = `DICT=3310 literals=2857 missing=0 dup=0` **GREEN**; vite build OK (4.98s).
-- QW2/QW3 dual deploy then /api/plugins = 0.5.2-beta9.21 + served-byte comparison.
+- L1 instance/L2 instance dual deploy then /api/plugins = 0.5.2-beta9.21 + served-byte comparison.
 
 ## 0.5.2-beta9.20 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 20: task board refactor — homepage "Task Board" button entry + standalone global board page (beta9.19's "card-slot replacement + absolute overlay" retired; implemented per the documented IA in PROJECT-BOARD-NAV-REDESIGN-20261118 §B.3/§C.3) · 2026-11-24)
 
 > **Trigger**: user directive (2026-11-24, refactor demand) — "the workbench plugin is still sloppy: **the global board is standalone**; **the workflow should show the corresponding workflow for whichever task/room is opened — no separate selection column needed**; add a **Task Board button to the homepage**, not the current mess — **refactor it**! there are so many docs in the workspace you never read."
-> **Root cause in docs**: `state/r1-2/PROJECT-BOARD-NAV-REDESIGN-20261118.md` §B.3 routing table states it explicitly — home = "overview cards + project quick entries, **incl. a 'Board' button**"; the board = a **standalone page** (§C.3 entry ① = homepage "Board" button). beta9.19 F2 replaced the "Task Progress" overview card with a "Task Board" card and used an absolute overlay covering the home content = deviation from the documented IA = this refactor restores the documented design.
+> **Root cause in docs**: `internal notes` §B.3 routing table states it explicitly — home = "overview cards + project quick entries, **incl. a 'Board' button**"; the board = a **standalone page** (§C.3 entry ① = homepage "Board" button). beta9.19 F2 replaced the "Task Progress" overview card with a "Task Board" card and used an absolute overlay covering the home content = deviation from the documented IA = this refactor restores the documented design.
 
 - **Homepage**: the "Task Progress" overview card is **restored** (Team / Task Progress / Worker row unchanged; card click = project workflow view); the quick-actions row **gains a "Task Board" button** (click = home + open the standalone board page; visible on mobile's 2-column grid too).
 - **Task board = standalone page** (no more absolute overlay): when openTaskBoard is active, the home tab's content area **renders the board page exclusively** (HomePage unmounts; nothing is "covering" home) = the global board is standalone; header with "Task Board" title + Close button (Close = back to the home overview); body = WorkflowBoard dual view (board/topology) + project rail + F3 card rich-info (unchanged).
@@ -3153,7 +3153,7 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 
 ## 0.5.2-beta9.19 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 19: user four-part directive — L2 identity-neutral notice (red banner retired) + task board moved from top-level tab to homepage entry + full dashboard board-card rich-info port + room-scoped workflow (project–room–workflow relation fix) · 2026-11-24)
 
-> **Trigger**: user directive (2026-11-24, four parts) — ① the L2 red 401/403 failure banner on the projects tab is **meaningless** (QwenPaw003 is the L2 account by design; workspace docs define L2 semantics, repeatedly); ② last night's 10 PRs merged — verify and rebase locally onto fresh main (delegated to subagent rebase-mainline); ③ **the workflow and the task board are two different things** — move the task board to a homepage entry and fully port the dashboard's board UI + multi-form-factor adaptation; ④ **the project–room–workflow relation is still wrong** — opening any project/sub-project/room must show that scope's workflow portion.
+> **Trigger**: user directive (2026-11-24, four parts) — ① the L2 red 401/403 failure banner on the projects tab is **meaningless** (L2 instance is the L2 account by design; workspace docs define L2 semantics, repeatedly); ② last night's 10 PRs merged — verify and rebase locally onto fresh main (delegated to subagent rebase-mainline); ③ **the workflow and the task board are two different things** — move the task board to a homepage entry and fully port the dashboard's board UI + multi-form-factor adaptation; ④ **the project–room–workflow relation is still wrong** — opening any project/sub-project/room must show that scope's workflow portion.
 
 - **F1 · L2 identity-neutral notice (replaces the red banner)**: on the projects/tasks surface, 403 under an L2 identity is the expected permission-contract outcome (L1/L2/L3 are identity/capability attributes, not project roles; L2's usable surface = teams / Workers / team skills), not a fault. When `workflowFailReason==="auth"` and the plugin's own identity self-diagnosis reports `controllerAuth.state === "matrix_scoped"` (fetchControllerAuth; zero new API), render antd.Alert type="info" ("Current identity is team-level (L2)" + the L2 contract line). All other states (invalid credentials / unreachable / legacy without token / null first frame) keep the red error Alert.
 - **F2 · Task board out of the top-level tab → homepage entry**: top bar 5 → **4 tabs** (Home / Projects / Manage / Inbox; mobile quick bar 4 items). The homepage "Task Progress" card becomes the **"Task Board"** card = cross-project global board entry; clicking opens a full-area overlay (reuses WorkflowBoard dual view + project rail; header with close button; only covers the content area, top bar stays operable). The project page right rail "Workflow" = project/room-scoped view (F4). Persisted legacy key "board" (written during beta9.17) migrates losslessly via resolveTabRoute → home + open overlay.
@@ -3170,13 +3170,13 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 - F1 · "群" key added (missing 1→0): kanban domain + `"群": { en: "rooms" }`; the en-mode badge no longer falls back to raw Chinese.
 - F2 · "未命名任务" cross-domain dedup (dup 1→0): values identical = pure redundancy; remove the workflow-domain entry that is never effective after beta9.17 (call sites api/domains/workflow.ts L672 + ProjectWorkflowPanel L146 unchanged in semantics, runtime bytes unchanged).
 - **Verification**: i18n-gate = DICT=3299 literals-used=2850 missing=0 dup=0 **GREEN**; smoke battery 16/16 all green (15 smoke + i18n-gate); tsc 0 errors; tab-route 8/8; vite 771 modules (dist = 3,750,967 B).
-- **Deploy**: both instances, docker cp 7 files + sha256 7/7 MATCH + restart → /health both = 0.5.2-beta9.18 active diagnostics=[]; data-face regression zero change (QW2 9 projects / attention ND-2 preserved; QW3 403 surface unchanged = expected).
+- **Deploy**: both instances, docker cp 7 files + sha256 7/7 MATCH + restart → /health both = 0.5.2-beta9.18 active diagnostics=[]; data-face regression zero change (L1 instance 9 projects/attention ND-2 preserved; L2 instance 403 surface unchanged = expected).
 
 ## 0.5.2-beta9.17 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 17: ND-12 family UI hierarchy overhaul — independent global board top tab + project-scoped workflow rail + explicit top-bar rail toggle + room-count badge + honest 401/403 banner · 2026-11-24)
 
 > **User mandate (2026-11-24, verbatim sense)**: clicking a project shows no rooms and rooms look isolated; the right-rail workflow won't open and it dumps ALL projects' workflows instead of the current project's; the board/workflow must NOT collapse into a floating pill — put a button in the top bar or make them modals; the board is independent (all projects and tasks). Research on standard UI/UX patterns informed the IA below.
 >
-> **Root-cause table** (ND-12 family): ND-12a = project-page right rail carried the global WorkflowBoard (cross-project mix) regardless of selection = UI semantics fault; ND-12b = rail collapse exposed only via bottom-right floating pill = discoverability/design fault; ND-12c = QW2 d41 `/rooms` = 200 but `rooms:[]` (E2E API-created projects have no source_room_id association = data-plane fact; source-level closure 2026-11-24: service-served response, createProject API accepts no room fields, both-generation derivation semantics = correct behavior, not a bug) + QW3 stg 403 "task: forbidden" on projects/tasks surface (plugin identity @stg-h L2 + empty controller_token = backend permission contract; UI now honest-bannered) = user decision item.
+> **Root-cause table** (ND-12 family): ND-12a = project-page right rail carried the global WorkflowBoard (cross-project mix) regardless of selection = UI semantics fault; ND-12b = rail collapse exposed only via bottom-right floating pill = discoverability/design fault; ND-12c = L1 instance d41 `/rooms` = 200 but `rooms:[]` (E2E API-created projects have no source_room_id association = data-plane fact; source-level closure 2026-11-24: service-served response, createProject API accepts no room fields, both-generation derivation semantics = correct behavior, not a bug) + L2 instance stg 403 "task: forbidden" on projects/tasks surface (plugin identity @stg-h L2 + empty controller_token = backend permission contract; UI now honest-bannered) = user decision item.
 
 ### F1 · New top-level "看板" (Board) tab — global, independent view
 - 5-tab IA: home / projects / board / team / inbox (lib/tabRoute.ts WbTabKey += "board"; WB_TAB_KEYS order; resolveTabRoute; persisted ui-state migration idempotent).
@@ -3192,10 +3192,10 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 - "N 群" badge on project rows, rendered ONLY when authoritative /rooms data was fetched and is non-empty = no fake counts when unfetched.
 
 ### F5 · Honest 401/403 failure banner
-- antd.Alert error on the projects tab when workflowFailReason === "auth" (the QW3 "task: forbidden" scenario): message + description pointing at the controller admin token config (L1 identity) or identity change — no more silent "no projects".
+- antd.Alert error on the projects tab when workflowFailReason === "auth" (the L2 instance "task: forbidden" scenario): message + description pointing at the controller admin token config (L1 identity) or identity change — no more silent "no projects".
 
 - **Verification**: tsc 0 errors; tab-route unit 8/8; smoke battery green; vite 771 modules; bundle Chinese strings verified via \uXXXX escape sequences (terser uppercases non-ASCII — raw UTF-8 grep = false alarm).
-- **Deploy**: both instances (QwenPaw002 + QwenPaw003), file-level docker cp (not ZIP) + per-file .bak-beta9.16 in-container backups + sha256 host-vs-container readback 12/12 MATCH + restart; /health both = 0.5.2-beta9.17 active diagnostics=[]; data-face regression zero change.
+- **Deploy**: both instances (L1 instance + L2 instance), file-level docker cp (not ZIP) + per-file .bak-beta9.16 in-container backups + sha256 host-vs-container readback 12/12 MATCH + restart; /health both = 0.5.2-beta9.17 active diagnostics=[]; data-face regression zero change.
 ## 0.5.2-beta9.16 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 16: frontend test-face resolution TD-FE-PAG-1 + TD-FE-I18N-DUP (i18n gate red→green; zero runtime behavior change) · 2026-11-24 night)
 
 > **Trigger**: the full frontend smoke battery (15 smokes + i18n-gate) first run found 2 reds: ① paginationR2.smoke.mjs test-① assertion failure ("100+ page deep target found" false); ② i18n-gate red (dups=18). Both are **test-face / dictionary-hygiene debt**, not code defects.
@@ -3222,7 +3222,7 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 
 ## 0.5.2-beta9.15 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 15: sync-progress error-state reason face (NEW-8, L2 permission-contract identity self-diagnosis) · 2026-11-24 night)
 
-> **Trigger**: the joint-regression 21-route dual-end battery found = L2 (QwenPaw003, stg-h pl=2) /sync/progress **state=error persistent** (engine lastError="sync/status HTTP 403" = the L2 identity cannot read its own human's sync/status per the permission contract, by design) → the frontend S6 progress block renders a red exception progress bar at 0% + "files 0/0 · 0B/0B · remaining —" + "last run: time unknown · state unknown" = **the error reason is displayed nowhere** = the user cannot self-diagnose (same family as NEW-5's "token not configured" misdiagnosis: dishonest failure classification). The data plane already carries the answer (/sync/state returns lastError) = the frontend dropped the field.
+> **Trigger**: the joint-regression 21-route dual-end battery found = L2 (L2 instance, stg-h pl=2) /sync/progress **state=error persistent** (engine lastError="sync/status HTTP 403" = the L2 identity cannot read its own human's sync/status per the permission contract, by design) → the frontend S6 progress block renders a red exception progress bar at 0% + "files 0/0 · 0B/0B · remaining —" + "last run: time unknown · state unknown" = **the error reason is displayed nowhere** = the user cannot self-diagnose (same family as NEW-5's "token not configured" misdiagnosis: dishonest failure classification). The data plane already carries the answer (/sync/state returns lastError) = the frontend dropped the field.
 >
 > **Scope**: frontend/src/manage/files/SyncSettingsModal.tsx (LastRun type + loadLastRun mapping + S6 progress-area Alert render + file-header contract doc) + frontend/src/i18n/domains/manage.ts (one dict entry) + frontend/dist (rebuilt). **Zero backend changes** (lastError semantics = engine existing: refreshed after every run_once, cleared on success — file_sync_engine.py L994).
 
@@ -3284,7 +3284,7 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 - pytest tests/test_mention_inbox_d8.py = **7/7 PASS**.
 - node frontend/scripts/inboxHumanize.smoke.mjs = **9/9 PASS**.
 - vite build = 770 modules OK (dist/index.js rebuilt).
-- Live install verification (QwenPaw002/003): host-notification cards render transcripts as "🔧 工具调用：xxx" markers + "Clean up stale (7d)" button visible & usable (backfilled after install).
+- Live install verification (L1 instance/003): host-notification cards render transcripts as "🔧 工具调用：xxx" markers + "Clean up stale (7d)" button visible & usable (backfilled after install).
 
 
 ## 0.5.2-beta9.12 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 12: L2 attention permission-contract semantics fix (ND-2) · 2026-11-24 night)
@@ -3304,7 +3304,7 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 ### Verification
 
 - pytest tests/test_attention_api.py = A6 PASS; suite 11 pass + 2 pre-existing failures (same set as HEAD baseline, unrelated to this change).
-- Live install verification (QwenPaw002/003): L2 GET /api/agentteams-proxy/attention = **200 contract body + errors[] explanation** (was 502 non-contract body before the fix); L1 face behavior unchanged (200 contract body as before).
+- Live install verification (L1 instance/003): L2 GET /api/agentteams-proxy/attention = **200 contract body + errors[] explanation** (was 502 non-contract body before the fix); L1 face behavior unchanged (200 contract body as before).
 
 
 ## 0.5.2-beta9.11 (1.2.8–1.2.9+ unified line · batch 9 sub-batch 11: group-card layout pass 2 (title on top row) + workflow degradation banner honesty + room-binding/classification design documented · 2026-11-23 night)
@@ -3335,11 +3335,11 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 ### Verification
 
 - tsc --noEmit clean; vite build passes (770 modules).
-- Live install verification (QwenPaw002/003): group-card title on its own top row + meta below; 002 (L1) = no degradation banner; 003 (L2) = banner renders per the new copy rules.
+- Live install verification (L1 instance/003): group-card title on its own top row + meta below; 002 (L1) = no degradation banner; 003 (L2) = banner renders per the new copy rules.
 
 ## 0.5.2-beta9.10 (1.2.8–1.2.9+ unified line · batch 9.10: kanban/workflow empty-board root cause + room card layout · 2026-11-23 night)
 
-> **Trigger**: user ruling 「工作流接口没修，看板没有移出没有重构，群卡片排版有问题」= lead browser forensics (QwenPaw002 headless chromium full-view + API call logs + DOM geometry measurement) pinned two real root causes.
+> **Trigger**: user ruling 「工作流接口没修，看板没有移出没有重构，群卡片排版有问题」= lead browser forensics (L1 instance headless chromium full-view + API call logs + DOM geometry measurement) pinned two real root causes.
 >
 > **Scope**: frontend/src/kanban/model.ts + frontend/src/workflowboard/helpers.ts + frontend/src/api/domains/workflow.ts + frontend/src/components/TeamOverviewCards.tsx + frontend/src/components/TeamOverview.tsx.
 
@@ -3358,12 +3358,12 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 
 ### Verification
 
-- TS changes guaranteed by vite build; live install verification (QwenPaw002/003): board page 「Completed」 column shows tasks_detail task rows + Workflows rail board view non-empty + room card name ≤2 lines + embedded header height reduced.
+- TS changes guaranteed by vite build; live install verification (L1 instance/003): board page 「Completed」 column shows tasks_detail task rows + Workflows rail board view non-empty + room card name ≤2 lines + embedded header height reduced.
 - **Known boundary**: tasks_detail fallback rows carry no DAG deps (dependsOn=[]) nor creation time (createdAt=0) = honest absence for planning-state data without node info, not data loss.
 
 ## 0.5.2-beta9.9 (1.2.8–1.2.9+ unified line · batch 9.9: kanban sidebar dead entry + attention first-call 502 + artifacts first-view blank · 2026-11-23 night)
 
-> **Trigger**: user verdict "the workbench plugin is crap" (kanban not moved out / artifacts are crap / workflow API unfixed / unknown which endpoints were migrated) = lead browser evidence pass (QwenPaw002 headless chromium, full-view screenshots + API call log) + QwenPaw003 (L2 stg-h@STG) cross-check = defect map WB-DEFECT-MAP-20261123 (D1–D9). This release = 3 plugin-side defect fixes; controller-side issues (workflow task graph empty = d41 registry/OSS dual-source mismatch; L2 cannot list projects = controller authorization policy) are filed separately, not mixed in here.
+> **Trigger**: user verdict "the workbench plugin is crap" (kanban not moved out/artifacts are crap/workflow API unfixed/unknown which endpoints were migrated) = lead browser evidence pass (L1 instance headless chromium, full-view screenshots + API call log) + L2 instance (L2 stg-h@STG) cross-check = defect map WB-DEFECT-MAP-20261123 (D1–D9). This release = 3 plugin-side defect fixes; controller-side issues (workflow task graph empty = d41 registry/OSS dual-source mismatch; L2 cannot list projects = controller authorization policy) are filed separately, not mixed in here.
 >
 > **Scope**: frontend/src/index.tsx + frontend/src/components/Artifacts.tsx + agentteams_connector/attention_api.py + agentteams_connector/projects_workflow.py.
 
@@ -3387,8 +3387,8 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 ### Verification
 
 - Syntax gate: all 3 changed Python files pass py_compile; the TS changes are covered by vite build.
-- Pending live install verification (QwenPaw002/003, pre-approved installs): D1 = sidebar "Task Board" click enters the board page (no more /chat fallback); D7 = fresh-page attention first call returns 200 (no more 502); D5 = the artifacts right pane directly shows the first project's workspace list.
-- **Controller-side issues (not in this release)**: workflow task graph empty = d41 controller project list (registry/CRD) vs spawns resolution (OSS meta.json scan) dual-source mismatch → `/spawns` 404 × 9; L2 session (QwenPaw003 stg-h) `GET /projects` = 403 "task: forbidden" = L2 cannot list projects = controller authorization policy ("no project list" verdict: the L1 admin view lists 9 projects; the L2 view is 403).
+- Pending live install verification (L1 instance/003, pre-approved installs): D1 = sidebar "Task Board" click enters the board page (no more /chat fallback); D7 = fresh-page attention first call returns 200 (no more 502); D5 = the artifacts right pane directly shows the first project's workspace list.
+- **Controller-side issues (not in this release)**: workflow task graph empty = d41 controller project list (registry/CRD) vs spawns resolution (OSS meta.json scan) dual-source mismatch → `/spawns` 404 × 9; L2 session (L2 instance stg-h) `GET /projects` = 403 "task: forbidden" = L2 cannot list projects = controller authorization policy ("no project list" verdict: the L1 admin view lists 9 projects; the L2 view is 403).
 
 ## 0.5.2-beta9.8 (1.2.8–1.2.9+ unified line · batch 9.8: joint-regression root-cause fixes D2/D3/D4 · 2026-11-23)
 
@@ -3416,7 +3416,7 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 ### Verification
 
 - Syntax gate: py_compile passes on all 4 modified Python files.
-- Live install verification pending (QwenPaw002/003, no-approval install): D3 = file-sync 401 loop stops + worker lamps populated; D4 = boot TypeError gone + "file sync agent-stop trigger registered"; D2 = project panel task count = single-project task count (task/v1 stack).
+- Live install verification pending (L1 instance/003, no-approval install): D3 = file-sync 401 loop stops + worker lamps populated; D4 = boot TypeError gone + "file sync agent-stop trigger registered"; D2 = project panel task count = single-project task count (task/v1 stack).
 
 ## 0.5.2-beta9.7 (1.2.8–1.2.9+ unified line · batch 9.7: team group-card declutter — avatar removal · 2026-11-23 night)
 
@@ -3427,7 +3427,7 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 - **Name row re-layout**: name (flex:1, wraps) + time + favorite star + unread badge = single top-aligned row, card height follows line count.
 - **Kept**: project-name row, "N people" tag (member-chips toggle), pending-decision amber badge, last-message preview (72 chars + media markers), member chips (click member → DM).
 - Dead-import cleanup (UsersIcon / WbTooltip / PRIMARY — no remaining uses after avatar removal).
-- Verification: tsc --noEmit 0 errors + vite build (dist rebuilt) + i18n-gate pass (no new i18n keys); change surface = single file (TeamOverviewCards.tsx); live install on QwenPaw002/003 for visual sign-off (user approved no-approval installs for 002/003).
+- Verification: tsc --noEmit 0 errors + vite build (dist rebuilt) + i18n-gate pass (no new i18n keys); change surface = single file (TeamOverviewCards.tsx); live install on L1 instance/003 for visual sign-off (user approved no-approval installs for 002/003).
 
 ## 0.5.2-beta9.6 (1.2.8–1.2.9+ unified line · batch 9.6: meta editor named failure states on cutover stacks — W5 stop window + service-managed read-only · 2026-11-22 night)
 
@@ -3448,7 +3448,7 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 
 ## 0.5.2-beta9.3 (1.2.8–1.2.9+ unified line · batch 9.3: P1 conditional layer FastAPI-0.163.2 compatibility fix — kb-domain 5 endpoints move to endpoint-level ETag wrapping · 2026-11-22)
 
-> **Trigger**: After beta9.2's P1 frontend etagMiddleware (kb-tree + version conditional revalidation) shipped, the cross-check verification line measured QwenPaw002/003 live: **no ETag header on any plugin GET endpoint** (auth-status/config/health/teams-structure responses carry only date/server/content-length/content-type) → root-caused: host fastapi 0.163.2 turned include_router into a lazy `_IncludedRouter` proxy (no longer flattens child Route objects into router.routes) and dispatch rebuilds the ASGI app from the endpoint (`from_api_route(original_route.endpoint, ...)` → `context.app = request_response(original_route.get_route_handler())`) — **route.app is never consulted** → conditional.apply_to_router()'s route-level wrapping is a silent no-op on this host (in-container minimal repro: wrapping route.app then requesting yields wrapped_app_calls=0; endpoint-level replacement does inject ETags). i.e. beta9.2 P1's frontend half is done but the **server half is dead = no ETag source = the whole conditional-revalidation feature spins idle**.
+> **Trigger**: After beta9.2's P1 frontend etagMiddleware (kb-tree + version conditional revalidation) shipped, the cross-check verification line measured L1 instance/003 live: **no ETag header on any plugin GET endpoint** (auth-status/config/health/teams-structure responses carry only date/server/content-length/content-type) → root-caused: host fastapi 0.163.2 turned include_router into a lazy `_IncludedRouter` proxy (no longer flattens child Route objects into router.routes) and dispatch rebuilds the ASGI app from the endpoint (`from_api_route(original_route.endpoint, ...)` → `context.app = request_response(original_route.get_route_handler())`) — **route.app is never consulted** → conditional.apply_to_router()'s route-level wrapping is a silent no-op on this host (in-container minimal repro: wrapping route.app then requesting yields wrapped_app_calls=0; endpoint-level replacement does inject ETags). i.e. beta9.2 P1's frontend half is done but the **server half is dead = no ETag source = the whole conditional-revalidation feature spins idle**.
 >
 > **Scope**: agentteams_connector/conditional.py (new conditional_endpoint() endpoint-level wrapper + _endpoint_body_bytes() + apply_to_router compatibility note) + agentteams_connector/routers/kb_handlers.py (P1 whitelist kb-domain 5 endpoints: /kb/agents, /kb/{agent}/tree, /kb/{agent}/ls, /kb/{agent}/graph, /kb/graph/merged) + version carriers. controller /version (catch-all proxy domain) = handler-level `_passthrough_headers` ETag passthrough, version-independent = untouched.
 
@@ -3462,7 +3462,7 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 ### Verification
 
 - Syntax: ast.parse passes on both modified files.
-- In-container minimal repro (QwenPaw002 fastapi 0.163.2 + TestClient, fastapi-0163-test.py / test2.py): route.app wrapping dead (wrapped_app_calls=0) + endpoint replacement effective (X-Proof-Wrap header injected) = root cause proven both directions.
+- In-container minimal repro (L1 instance fastapi 0.163.2 + TestClient, fastapi-0163-test.py/test2.py): route.app wrapping dead (wrapped_app_calls=0) + endpoint replacement effective (X-Proof-Wrap header injected) = root cause proven both directions.
 - Unit (beta9.3-conditional-test.py, 12/12 PASS): 200 + ETag value matching independent recomputation / If-None-Match → 304 (empty body + ETag echo) / etag mismatch → 200 / ?force=true bypass → 200 / path-parameter endpoint ETag + 304 / Response-instance return ETag + 304.
 - Integration (beta9.3-integration-check2.py): real build_router() deep walk through _IncludedRouter proxies = all 5 target endpoints carry `__signature__` (wrapped), the 3 non-whitelist endpoints unwrapped (scope discipline).
 - **Live residual**: 002/003 controller_token = none (S8-era session tokens expired; both machines point at the prj-controller red-line stack; zero-secret convention = tokens never land in docs) → kb-endpoint live ETag verification = user-gated (re-verify If-None-Match → 304 end-to-end once the user configures L1/L2 session tokens). Deployment regression (config/health/auth-status 200 + kb/agents still 401 with the no-token semantics unchanged) is recorded in the STATUS entry.
@@ -3558,7 +3558,7 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
 
 ## 0.5.2-beta7.3 (1.2.8–1.2.9+ unified line · batch 7 sub-stamp 3: artifacts page real-data corrections (event_kind prefix + octet-stream text files) · 2026-11-21)
 
-> **Trigger**: after beta7.2 install, lead injected the prj fixture (2 demo projects / 10 workspaces / real commits+snapshots) for the round-2 artifacts evidence. The fixture's real payloads exposed 2 deviations between the patch and the real data: (1) event_kind carries the module prefix (mfgraph.branch_updated / mfgraph.commit_created …; d41 had been verified against the prefix-less variant) → beta7.2's head derivation compared against bare names, so every workspace's head was null and the whole tree fell into empty state; (2) the file endpoint returns application/octet-stream for .md (generic MIME) → classified binary by content-type, so text files could not be inline-previewed.
+> **Trigger**: after beta7.2 install, lead injected the prj fixture (2 demo projects/10 workspaces/real commits+snapshots) for the artifacts evidence. The fixture's real payloads exposed 2 deviations between the patch and the real data: (1) event_kind carries the module prefix (mfgraph.branch_updated/mfgraph.commit_created …; d41 had been verified against the prefix-less variant) → beta7.2's head derivation compared against bare names, so every workspace's head was null and the whole tree fell into empty state; (2) the file endpoint returns application/octet-stream for .md (generic MIME) → classified binary by content-type, so text files could not be inline-previewed.
 >
 > **Scope**: mfgraph.ts (2 spots: normEventKind normalization + TEXT_EXT extension override) + 2 version carriers + 2 changelogs + fresh dist. Explicit file list, no add -A. **Not pushed**.
 
@@ -3664,7 +3664,7 @@ Key construction was correct (kProj="mf:proj::PID" / kSp="mf:sp::PID::SID" / kWs
   - P1 ×3: runtime handoff switch UI (beta2 `8f8db06`) / recoverable-task visibility (beta3 `ac15e01`) / runtime diagnostics (beta4 `7972aa1`).
   - P2 ×4 + docs ×2: manager model connectivity / OpenClaw autonomy check / skill-failure badge / password reset + docs/15 endpoint table (zh+en) + runtimeLabels degradation note (beta5 `820c4d2`).
   - Chat-surface 16 items (task-room archive family #1652 etc.) = user-deferred, out of 0.5.2 scope.
-- **Next**: future refactors build on the 0.5.2 mainline (feat/project-nav-v2); 1.2.9+ increments tracked in `../state/r1-2/WB-1.2.9-GAPSCAN-DRAFT.md` (upstream v1.2.8..main currently 1 commit, zero consumption-surface change).
+- **Next**: future refactors build on the 0.5.2 mainline (feat/project-nav-v2); 1.2.9+ increments tracked in `../internal notes` (upstream v1.2.8..main currently 1 commit, zero consumption-surface change).
 - **This batch**: package-lock.json version alignment (3-way release-consistency gate; the 0.5.2-era bumps had missed the lock, fixed in beta6) + the framing note above. No new feature code.
 - **Gates**: tsc 0 / full vitest / pytest 11/11 / build + bundle probes (recorded per batch).
 - **Not pushed** (awaiting the user's "push").
@@ -3789,7 +3789,7 @@ Top bar converges from 10 tabs to **4 (Home / Projects / Manage / Inbox)**; the 
 - **Three-column Projects page**: new components/ProjectWorkspace.tsx — left: conversation list (collapsible/resizable, reuses the old chat list), center: chat, right: Workflows / Artifacts sub-tabs; persistent side rail at ≥1024, Drawer below; narrow screens keep list ↔ full-screen chat
 - **Manage temporary entry row**: Team management (ManagePage as-is) / Models (admins only) / Knowledge / Self-check / Settings; ManagePage internal navigation untouched (formal ManageRail merge in P1)
 - **i18n P0 ten items (P0-6)**: pending status-bar template, header title/subtitle, room-header back button (arrow aria-hidden + tr(Back) + aria-label), mobile back button, member badge, New Task button, Reply quote/composer labels, project-files title, App Center route and sidebar menu labels (new non-hook translate()); dictionary fixes: Chinese left in the en value of the project-files key and the n/x placeholder mismatch in the multi-user typing indicator
-- **Verification**: tsc --noEmit 0 errors / vite build green / i18n-gate DICT=2941 missing 0 dup 0 / node --test tab-route 8 + entryDraft 6 all pass / vitest-gate 8/8 / QwenPaw002 force hot-install 200
+- **Verification**: tsc --noEmit 0 errors/vite build green/i18n-gate DICT=2941 missing 0 dup 0/node --test tab-route 8 + entryDraft 6 all pass/vitest-gate 8/8/L1 instance force hot-install 200
 ## 0.5.1-beta1 (D41 single-entry settings: one entry URL + one L1 admin account · 2026-11-17)
 
 AgentTeams now converges to a single entry (Higress exposes one address: `/api` → Controller, `/_matrix` → Matrix, `/v1` → model gateway; Console is not public). Settings collapse from multiple addresses/credentials to **one entry URL + one admin account**; all other addresses are derived.
@@ -4835,9 +4835,9 @@ This batch = the plugin side consuming AgentTeams 1.2.5's three new capabilities
 
 ---
 
-## 0.5.0-beta.15.14 (2026-10-15 - portrait round 9 + offline diagnostics real dial: board thin-strip root fix / clamp unification / send button always visible / topic-window ghost fix / tab wheel scroll / config long-URL wrap / offline two-step probe)
+## 0.5.0-beta.15.14 (2026-10-15 - portrait + offline diagnostics real dial: board thin-strip root fix/clamp unification/send button always visible/topic-window ghost fix/tab wheel scroll/config long-URL wrap/offline two-step probe)
 
-**Portrait round 9 + offline-diagnostics root fix: the board card "thin strip" (title / project name collapsing to 0 height, only the tag row left) is root-fixed from the dual root cause of the card container's `overflow:hidden` + the Chromium 154 clamp; eight inline text-clamp sites are unified into a global standard class (safe across Chromium versions); the chat composer's send button is now always visible (disabled when empty, no longer disappears); the portrait "topic-window ghost popup" is fixed (only a topic the user explicitly opened on portrait may auto-open as a Drawer); every "pure horizontal scroll strip" in the plugin now supports mouse-wheel horizontal scroll (global delegation, does not steal the message list, releases at the boundary); long addresses on the config page no longer break narrow containers; the offline "connectivity test" is now a real two-step probe (reachability + whether CORS is enabled), with layered attribution pointing to the real switch**
+**Portrait + offline-diagnostics root fix: the board card "thin strip" (title/project name collapsing to 0 height, only the tag row left) is root-fixed from the dual root cause of the card container's `overflow:hidden` + the Chromium 154 clamp; eight inline text-clamp sites are unified into a global standard class (safe across Chromium versions); the chat composer's send button is now always visible (disabled when empty, no longer disappears); the portrait "topic-window ghost popup" is fixed (only a topic the user explicitly opened on portrait may auto-open as a Drawer); every "pure horizontal scroll strip" in the plugin now supports mouse-wheel horizontal scroll (global delegation, does not steal the message list, releases at the boundary); long addresses on the config page no longer break narrow containers; the offline "connectivity test" is now a real two-step probe (reachability + whether CORS is enabled), with layered attribution pointing to the real switch**
 
 - **Workflow / board**: root fix for the wide/landscape board card "thin strip" — the card container's `overflow:hidden + display:grid` makes the grid item's `min-height:auto` collapse to 0 (on Chromium 154 a 20-card column collapsed 18px per card), so the title / project-name rows collapse to 0 height and only the tag row remains (the "squeezed together" look). The container-level overflow is removed; the title / project-name clamp divs each carry their own `overflow:hidden` height cap and the tag row flex-wraps, so the container no longer needs to be the backstop.
 - **Global / text truncation**: eight inline `display:-webkit-box + -webkit-line-clamp` sites (board cards / global message search / notification center) are unified into the global standard class `wb-clamp-1/2/3` — the standardized `line-clamp` property (Chromium 135+) plus a `max-height` fallback (older versions degrade to "hard truncation, no mid-line cut"), consistent behavior across Chromium versions.
@@ -4851,9 +4851,9 @@ This batch = the plugin side consuming AgentTeams 1.2.5's three new capabilities
 
 ---
 
-## 0.5.0-beta.15.13 (2026-10-13 - portrait round 8: topo title scrolls, skill detail modal, board standard column width, tab scroll root fix)
+## 0.5.0-beta.15.13 (2026-10-13 - portrait : topo title scrolls, skill detail modal, board standard column width, tab scroll root fix)
 
-**Portrait (376px) round 8: the workflow topology detail title bar now scrolls with its content instead of staying pinned at the top (reclaiming the vertical space it used to occupy); the project board on wide/landscape viewports adopts a standard board layout (status columns fixed at 250px, never squeezed, horizontal scroll when they don't fit one screen) — root fix for columns with more than three cards collapsing into a single thin line in landscape; skill cards in both skill centers (resource management + skill center) drop the two-line truncated description in favor of a "Details" button that opens a modal with the full description / source / version / runtime / channels / used-by; on portrait the upload / new-skill buttons in the resource-management skill tab move below the search box (no more overflow); the MCP edit button no longer overflows its row; the tab-strip horizontal scrolling in the runtime-config / resource-management modals is root-fixed; and the two long auth-mode labels (Matrix login / L1 admin) stack vertically on portrait**
+**Portrait (376px) : the workflow topology detail title bar now scrolls with its content instead of staying pinned at the top (reclaiming the vertical space it used to occupy); the project board on wide/landscape viewports adopts a standard board layout (status columns fixed at 250px, never squeezed, horizontal scroll when they don't fit one screen) — root fix for columns with more than three cards collapsing into a single thin line in landscape; skill cards in both skill centers (resource management + skill center) drop the two-line truncated description in favor of a "Details" button that opens a modal with the full description/source/version/runtime/channels/used-by; on portrait the upload/new-skill buttons in the resource-management skill tab move below the search box (no more overflow); the MCP edit button no longer overflows its row; the tab-strip horizontal scrolling in the runtime-config/resource-management modals is root-fixed; and the two long auth-mode labels (Matrix login/L1 admin) stack vertically on portrait**
 
 - **Workflow / topology**: the project topology detail (interventions / interrupts / dependency graph / event stream) **title bar is no longer pinned to the top** — it scrolls together with the content below, reclaiming the vertical space on portrait so more of the graph and event stream is visible.
 - **Workflow / board**: the wide/landscape board now uses a **standard board layout** (Jira/Trello style) — each status column is a **fixed 250px wide and is no longer compressed to fit the screen**, column height adapts to the viewport, and columns that don't fit one screen are reached by **horizontal scroll**. Previously, on landscape/intermediate widths, columns with more than three cards were squeezed into a single thin line. Portrait (<800) keeps the mobile board layout (columns stacked full-width, cards scrolling horizontally).
@@ -4879,9 +4879,9 @@ This batch = the plugin side consuming AgentTeams 1.2.5's three new capabilities
 
 ---
 
-## 0.5.0-beta.15.11 (2026-10-13 - portrait round 7: board mobile layout + artifact name wrap + modal polish + container width alignment)
+## 0.5.0-beta.15.11 (2026-10-13 - portrait : board mobile layout + artifact name wrap + modal polish + container width alignment)
 
-**Round 7 on the 376px device: the project board in portrait switches to a mobile kanban layout (status columns stack vertically at full width, task cards inside a column scroll horizontally — no more squeezed strips); long project names in the artifacts list wrap and stay fully visible (no more row-stretching or name loss); the "runtime config / resource management" modals get horizontally scrollable tab strips and skill cards now render fully inside the modal without clipping; the knowledge base column heights use the dynamic viewport so the mobile browser chrome no longer pushes content off-screen**
+**on the 376px device: the project board in portrait switches to a mobile kanban layout (status columns stack vertically at full width, task cards inside a column scroll horizontally — no more squeezed strips); long project names in the artifacts list wrap and stay fully visible (no more row-stretching or name loss); the "runtime config/resource management" modals get horizontally scrollable tab strips and skill cards now render fully inside the modal without clipping; the knowledge base column heights use the dynamic viewport so the mobile browser chrome no longer pushes content off-screen**
 
 - **Workflow**: the project board in portrait (phone) now uses a **mobile kanban layout** — status columns (todo / dispatched / in progress / …) **stack vertically at full width**, and task cards inside a column keep a readable fixed width and **scroll horizontally** (about two and a half cards visible, native-list swipe feel). Previously a column with more than 3 cards collapsed into a vertical strip.
 - **Artifacts**: **long project names wrap and stay fully visible** in the project artifacts list (previously overflow squeezed them into vertical single characters or stretched the row); long file names wrap instead of truncating; the artifacts area is **pinned to screen width** — no page-level horizontal scrolling no matter the content.
@@ -4892,9 +4892,9 @@ This batch = the plugin side consuming AgentTeams 1.2.5's three new capabilities
 
 ---
 
-## 0.5.0-beta.15.10 (2026-10-13 - portrait round 6: root-cause fix for the 4 re-reported items + home workflow card)
+## 0.5.0-beta.15.10 (2026-10-13 - portrait : root-cause fix for the 4 re-reported items + home workflow card)
 
-**Round 6 on the 376px device: all 4 items re-reported as "still broken" fixed at the source level — the real root cause of horizontal drag in the team-management "runtime config / resource management" modals (150px fixed label column + 140–220px fixed-width controls exceeding the ~280px modal content width) is now a portrait-vertical form layout with controls clamped to the modal width; the workflow project topology (DAG) auto-fits the container width in portrait (whole graph visible at once) with node titles wrapping to 2 lines; board task-card worker tags wrap instead of bursting the card; the topology detail title bar now uses an opaque solid background (the previous "opaque" fix actually used a translucent color, so scrolling content still showed through); team-management topology-tree meta rows wrap to a second line in portrait**
+**on the 376px device: all 4 items re-reported as "still broken" fixed at the source level — the real root cause of horizontal drag in the team-management "runtime config/resource management" modals (150px fixed label column + 140–220px fixed-width controls exceeding the ~280px modal content width) is now a portrait-vertical form layout with controls clamped to the modal width; the workflow project topology (DAG) auto-fits the container width in portrait (whole graph visible at once) with node titles wrapping to 2 lines; board task-card worker tags wrap instead of bursting the card; the topology detail title bar now uses an opaque solid background (the previous "opaque" fix actually used a translucent color, so scrolling content still showed through); team-management topology-tree meta rows wrap to a second line in portrait**
 
 - **Team management**: the "runtime config / resource management" modals **no longer drag horizontally** in portrait — form rows (label + control) **switch to vertical layout** (label on top, full-width control below) and all select/input controls are **clamped to the modal content width** (the 150px fixed label column plus 220px fixed controls previously summed past the ~280px modal content width — the actual root cause of the horizontal drag); all containers inside the modals hug the modal width. In the topology tree, a worker row's secondary info (model / runtime / version / MXID / spawn badge / DM button) **moves as a group to a second line** in portrait; long MXIDs can break.
 - **Workflow**: the project topology (DAG) **auto-fits the container width** in portrait — when the DAG's layout width (columns × 200px nodes) exceeds the screen, it scales down so the whole graph is visible at once; pinch/zoom buttons explore in detail (reset = back to the fitted scale); DAG node titles **wrap to 2 lines** (previously hard-truncated at 14 chars); the topology detail **title bar uses an opaque solid background** (the previous "opaque" fix mistakenly used a translucent card color, so scrolled content still bled through), no more overlap when scrolling; the toolbar **back button is always leftmost**, with "Projects (xx)" to its right; board task-card worker tags **wrap / break** instead of overflowing the card.
@@ -4904,9 +4904,9 @@ This batch = the plugin side consuming AgentTeams 1.2.5's three new capabilities
 
 ---
 
-## 0.5.0-beta.15.9 (2026-10-13 - portrait round 5: composer rework + file bubble relayout + drag-jank root fix)
+## 0.5.0-beta.15.9 (2026-10-13 - portrait : composer rework + file bubble relayout + drag-jank root fix)
 
-**376px measured round 5: chat composer rebuilt (attach/send inlined to the sides, emoji removed, long text auto-grows to 5 lines), file bubbles relayouted so 376px no longer crushes content, compact header tightened + larger back button; workflow toolbar merged into one row + board cards auto-wrap + topology back moved up; artifact project-topology pinned to screen width; team-management modals hugging width + sticky tab bar; home quick-cards 2-column in portrait; window-drag jank root-caused and fixed**
+**376px measured : chat composer rebuilt (attach/send inlined to the sides, emoji removed, long text auto-grows to 5 lines), file bubbles relayouted so 376px no longer crushes content, compact header tightened + larger back button; workflow toolbar merged into one row + board cards auto-wrap + topology back moved up; artifact project-topology pinned to screen width; team-management modals hugging width + sticky tab bar; home quick-cards 2-column in portrait; window-drag jank root-caused and fixed**
 
 - **Chat**: the composer row is rebuilt — the **attach button sits on the left, the send button is inlined right next to the input**, and the **emoji button is removed**; the small bar above the input (the old manual height-drag handle) is gone, long text now **grows with content up to 5 lines max** (no manual dragging). File bubbles are relayouted into two rows — a name row (icon + full filename wrapping + size) and an action row (download/view right-aligned) — so at 376px nothing is crushed together. The portrait header is tightened further, content is **vertically centered**, and the **back button is enlarged for touch** (~40px target).
 - **Workflow**: the toolbar is merged into a single row — the "Project (xx)" selector shares it with the **sort and refresh** buttons; the topology view's back button moves to the **left of the sort button** (the old spot cost a whole title-row of vertical space); the title container is no longer transparent (no more overlap when scrolling down); worker tags inside project-board cards now **wrap automatically** instead of blowing past the card container; task details show the worker's **short name** (e.g. @tech-writer, not a long address).
@@ -4919,9 +4919,9 @@ This batch = the plugin side consuming AgentTeams 1.2.5's three new capabilities
 
 ---
 
-## 0.5.0-beta.15.8 (2026-10-12 - portrait round 4: per-page layout tightening + button inlining + cards no-overflow)
+## 0.5.0-beta.15.8 (2026-10-12 - portrait : per-page layout tightening + button inlining + cards no-overflow)
 
-**376px measured round-4 per-page refinement — chat composer buttons inlined / room name wraps / scroll-to-bottom stays round, workflow title removed / sort+refresh pinned to edges / board 2-column 3-card / cards no-overflow / topo back merged into title / worker short-name, artifacts kind under icon / actions stacked, team-management modal content hugging width**
+**376px measured per-page refinement — chat composer buttons inlined/room name wraps/scroll-to-bottom stays round, workflow title removed/sort+refresh pinned to edges/board 2-column 3-card/cards no-overflow/topo back merged into title/worker short-name, artifacts kind under icon/actions stacked, team-management modal content hugging width**
 
 - **Chat**: the emoji/attach/send buttons below the input are now **inlined into the same row as the input** (send hugs the right edge, shorter height; wide screens unchanged); the member @tag row drops the "tap a member to insert a mention" hint + no longer stretches vertically; the scroll-to-bottom button is a true circle (no longer stretched into a vertical bar in portrait); the portrait chat header is tightened further + the room name wraps (long names show fully instead of truncating)
 - **Workflow**: the "Workflow" title is removed (the top tab already says it); the sort + refresh buttons are pinned to the left/right ends of the toolbar; the narrow board is 2 columns again with ~3 cards per column and inner-column scrolling beyond that; board cards no longer blow past the column width (long strings shrink/wrap); the topology back button is merged into the bottom title bar (the duplicate top title is removed, saving vertical space); the task detail shows the worker's short name (e.g. @tech-writer, not a long address)
@@ -5322,7 +5322,7 @@ This batch = the plugin side consuming AgentTeams 1.2.5's three new capabilities
 
 ---
 
-## 0.5.0-beta.14.16 (2026-10-06 - acceptance round 4 + deep audit · six fixes)
+## 0.5.0-beta.14.16 (2026-10-06 - acceptance + deep audit · six fixes)
 
 **Config-memory root fix / settings cleanup / L2 gating / faster connectivity test / poller bug fix / god-file slimming**
 

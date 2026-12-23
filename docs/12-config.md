@@ -79,7 +79,7 @@
 
 - 装完先看 **自检 tab**：L0（后端存活）→ L1（连通性）→ L2（认证与 API）→ L3（房间实测）；单入口下 L1/L2 探测的就是派生后的地址。
 - 模型网关页（providers/alias 浏览与写操作）：现代 Controller 走 `/api/v1/gateway`（L1 Matrix token，单入口下即用 Matrix 账号，无需 Higress Console 会话）；仅旧版 Controller（404/405/501 回退）才需要 Higress Console 地址/账密，单入口模式下设置页已隐藏该段。
-- **模型授权探测（诚实降级）**：单 Worker 模型授权信息经 `GET /api/v1/model-access?worker=` 探测；404 时前端 by-design 降级为「无授权信息」（不抛错、UI 不炸）。**2026-12-18 实测**：`origin/main`（`bc66b6bd5`）与集成分支控制器（live r182 `extperm-20261227`）均已注册该端点；经工作台代理返回 200（live QP002/QP003 分别为 709 B / 754 B）。共享模型授权表清单 `GET /api/v1/model-access-tables` 为真实端点（两线控制器均有）。详见 [Controller 版本兼容](./15-controller-compatibility.md)「契约缺口探测」。
+- **模型授权探测（诚实降级）**：单 Worker 模型授权信息经 `GET /api/v1/model-access?worker=` 探测；404 时前端 by-design 降级为「无授权信息」（不抛错、UI 不炸）。**2026-12-18 实测**：`origin/main`（`bc66b6bd5`）与集成分支控制器（live `extperm-20261227`）均已注册该端点；经工作台代理返回 200（live L1/L2 instances 分别为 709 B/754 B）。共享模型授权表清单 `GET /api/v1/model-access-tables` 为真实端点（两线控制器均有）。详见 [Controller 版本兼容](./15-controller-compatibility.md)「契约缺口探测」。
 
 ## 凭据安全
 

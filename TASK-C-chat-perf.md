@@ -1,7 +1,7 @@
 # 任务 C：聊天页优化 + 性能 + 屎山清理
 
 ## 工作区
-/app/working/workspaces/AgentTeamGuide/.worktrees/manage-page
+/app/working/workspaces/internal notes
 
 ## 目标
 1. 聊天页（RoomChat / RoomChatCore / TurnTimeline）优化和重构

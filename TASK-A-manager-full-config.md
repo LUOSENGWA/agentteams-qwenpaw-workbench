@@ -1,7 +1,7 @@
 # 任务 A：ManagerDetailPane 完整配置 + Worker 模型弹窗 + 响应式
 
 ## 工作区
-/app/working/workspaces/AgentTeamGuide/.worktrees/manage-page
+/app/working/workspaces/internal notes
 
 ## 目标
 1. ManagerDetailPane 从"只有模型编辑"扩展为**完整配置面板**（和 WorkerDetailPane 的 ResourceCards 对齐）
