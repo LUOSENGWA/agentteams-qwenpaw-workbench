@@ -82,8 +82,7 @@ export function ChatConversationList(props: ChatConversationListProps) {
   const classLabel = React.useCallback(
     (row: AttributedRoom): string => {
       if (row.className === "dm") return tr("DM");
-      if (row.className === "group") return tr("群");
-      return tr("团队");
+      return tr("群聊");
     },
     [tr],
   );
