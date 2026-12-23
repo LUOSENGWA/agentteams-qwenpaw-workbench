@@ -107,6 +107,29 @@ def _retryable_status(status_code: int) -> bool:
     return status_code == 429 or 500 <= status_code < 600
 
 
+def _is_presign_unsupported(
+    method: str, kw: Dict[str, Any], status_code: int, content: bytes
+) -> bool:
+    """presign 探测（GET ?presign=1）撞上 controller 的文档化降级哨兵
+    ``501 presign_unsupported`` → 稳定条件，不需重试。
+
+    与 manifest 探测「501 = 旧控制器无该接口 → 降级、不重试」同款
+    惯例（_probe_manifest 路径）。真实瞬时故障（500/502/503）不受影响，
+    仍走常规退避重试。live 实测（2026-12-23 QP002/r185-d）：哨兵被当
+    5xx 重试 → 每文件每轮白烧 4 次探测 + ~3.5s 退避，conflicts.log
+    累计 2999 行 retry_exhausted 噪音。
+    """
+    if method.upper() != "GET" or status_code != 501:
+        return False
+    if (kw.get("params") or {}).get("presign") != "1":
+        return False
+    try:
+        j = json.loads(content)
+    except Exception:  # noqa: BLE001
+        return False
+    return isinstance(j, dict) and j.get("error") == "presign_unsupported"
+
+
 # ── 时间/路径工具 ─────────────────────────────────────────────────────
 
 
@@ -137,6 +160,24 @@ def _utc_stamp(ts: float) -> str:
 
 def _sha16(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()[:16]
+
+
+def _canonical_etag(value: Optional[str]) -> str:
+    """规范化 entity-tag 供比较（RFC 9110 §8.8）。
+
+    controller 文件下载响应的 ETag 响应头带引号
+    （``httputil.EtagQuoted``，如 ``"dab1d573…"``），而 manifest/state
+    里存的是裸 etag（无引号 md5 hex）。同一标签的两种表示必须比较
+    相等，故先剥弱指示符 ``W/`` 与包裹双引号再比——原实现直接比
+    原始字符串，引号形式永远「不匹配」→ TOCTOU 守卫误判丢弃已成功
+    下载的字节（file-sync 永久失败回归，2026-12-23 live 复现）。
+    """
+    v = str(value or "").strip()
+    if v.startswith("W/"):
+        v = v[2:]
+    if len(v) >= 2 and v.startswith('"') and v.endswith('"'):
+        v = v[1:-1]
+    return v
 
 
 def safe_rel_path(path: Any) -> Optional[str]:
@@ -727,6 +768,11 @@ class SyncEngine:
                 attempt += 1
                 continue
             if not _retryable_status(r.status_code):
+                return r
+            # presign 探测的文档化降级哨兵（501 presign_unsupported）=
+            # 稳定条件：立即返回不重试（调用方 _download 回落直连；
+            # 真实 5xx 瞬时故障仍走下方常规退避重试）。
+            if _is_presign_unsupported(method, kw, r.status_code, r.content):
                 return r
             if attempt >= RETRY_MAX:
                 self._note_retry_exhausted(method, path, r.status_code, None)
@@ -2142,6 +2188,10 @@ class SyncEngine:
         """
         base = f"/api/v1/humans/{self.human}/files/{rel}"
         try:
+            # presign 探测走 _call（真实 5xx 瞬时故障仍退避重试）；
+            # 文档化降级哨兵 501 presign_unsupported 在 _call 层豁免
+            # 重试（_is_presign_unsupported）——稳定条件不烧 4 次
+            # 探测（live 实测 2999 行 retry_exhausted 噪音，2026-12-23）。
             r = self._call("GET", base, params={"presign": "1"})
         except Exception as exc:  # noqa: BLE001
             logger.debug("file sync download presign failed: %s", exc)
@@ -2217,15 +2267,18 @@ class SyncEngine:
             return False
         if r.status_code not in (200, 206):
             return False
-        resp_etag = r.headers.get("etag")
-        if remote_etag and resp_etag and str(resp_etag) != str(remote_etag):
+        # ETag 比较走规范化（响应头带引号 vs manifest/state 裸 etag——
+        # 同一标签的不同表示，直接比原始字符串会永远误判 mismatch）。
+        resp_etag = _canonical_etag(r.headers.get("etag"))
+        remote_etag_c = _canonical_etag(remote_etag)
+        if remote_etag_c and resp_etag and resp_etag != remote_etag_c:
             # TOCTOU：响应 etag 与 listing/state 的 etag 不一致 → 丢弃本次字节。
             self._discard_part(part)
             logger.debug(
                 "file sync download etag mismatch %s: %s != %s",
                 rel,
                 resp_etag,
-                remote_etag,
+                remote_etag_c,
             )
             return False
         if r.status_code == 206:
