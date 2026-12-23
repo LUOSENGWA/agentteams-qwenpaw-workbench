@@ -3,9 +3,14 @@
 import type { TeamRoom, WorkerSpawnGroup, WorkerTreeTeam, WorkflowEvent } from "../api";
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
-import { useSharedTeamAvatar, useSharedWorkerAvatar } from "../useWorkerAvatar";
+import {
+  notifyTeamAvatarChanged,
+  useSharedTeamAvatar,
+  useSharedWorkerAvatar,
+} from "../useWorkerAvatar";
 import { avatarLetter } from "../lib/avatarLetter";
-import { SearchIcon } from "./icons";
+import WorkerAvatarEditor from "../manage/WorkerAvatarEditor";
+import { PictureIcon, SearchIcon } from "./icons";
 import {
   attributeRooms,
   buildProjectRoomIndex,
@@ -30,6 +35,9 @@ export interface ChatTeamNavProps {
   projects: WorkflowEvent[];
   scope: ChatScope | null;
   onSelect: (scope: ChatScope) => void;
+  /** L1 admin or an L2 human: show the per-team "change avatar" entry (the
+   * Controller still enforces per-team ownership on the write). */
+  canEditAvatars?: boolean;
 }
 
 export function workerDisplayName(worker: WorkerSpawnGroup): string {
@@ -160,13 +168,14 @@ function TeamAvatar({ name, leaderName }: { name: string; leaderName?: string })
 }
 
 export function ChatTeamNav(props: ChatTeamNavProps) {
-  const { teams, rooms, projects, scope, onSelect } = props;
+  const { teams, rooms, projects, scope, onSelect, canEditAvatars } = props;
   const t = useThemeColors();
   const tr = useT();
   const [query, setQuery] = React.useState("");
   const [expanded, setExpanded] = React.useState<Record<string, boolean>>(() =>
     scope?.team ? { [scope.team]: true } : {},
   );
+  const [avatarTeam, setAvatarTeam] = React.useState<string | null>(null);
 
   const projectIndex = React.useMemo(
     () => buildProjectRoomIndex(projects),
@@ -254,6 +263,8 @@ export function ChatTeamNav(props: ChatTeamNavProps) {
             const leader = workers.find((w) => w.role === "leader");
             return (
               <div key={name} style={{ marginBottom: 6 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
+
                 <button
                   type="button"
                   data-testid={"chat-team-group-" + name}
@@ -267,7 +278,8 @@ export function ChatTeamNav(props: ChatTeamNavProps) {
                     display: "flex",
                     alignItems: "center",
                     gap: 4,
-                    width: "100%",
+                    flex: 1,
+                    minWidth: 0,
                     padding: "5px 6px",
                     border: "none",
                     borderRadius: 8,
@@ -294,6 +306,31 @@ export function ChatTeamNav(props: ChatTeamNavProps) {
                   </span>
                   <span style={{ fontWeight: 400 }}>({count})</span>
                 </button>
+                  {canEditAvatars && name !== "未分组" ? (
+                    <button
+                      type="button"
+                      title={tr("更换团队头像")}
+                      aria-label={tr("更换团队头像")}
+                      data-testid={"chat-team-avatar-edit-" + name}
+                      onClick={() => setAvatarTeam(name)}
+                      style={{
+                        width: 24,
+                        height: 24,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        border: "none",
+                        background: "transparent",
+                        color: t.textSecondary,
+                        borderRadius: 6,
+                        cursor: "pointer",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <PictureIcon size={12} />
+                    </button>
+                  ) : null}
+                </div>
                 {isOpen ? (
                   <div>
                     {workers.map((w) => (
@@ -326,6 +363,15 @@ export function ChatTeamNav(props: ChatTeamNavProps) {
           })}
         </div>
       )}
+      {avatarTeam ? (
+        <WorkerAvatarEditor
+          key={avatarTeam}
+          teamName={avatarTeam}
+          displayName={avatarTeam}
+          onClose={() => setAvatarTeam(null)}
+          onSaved={() => notifyTeamAvatarChanged(avatarTeam)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -357,6 +357,8 @@ export interface ProjectSidebarProps {
   onDm?: (mxid: string, roomId?: string, name?: string) => Promise<void> | void;
   /** 团队结构（「聊天」tab 会话归属索引：团队↔房间/Worker MXID）。 */
   teams?: WorkerTreeTeam[];
+  /** L1 admin 或 L2 human：Chat 团队分组头显示「更换团队头像」入口（写权限仍由 Controller 按团队归属校验）。 */
+  canEditTeamAvatars?: boolean;
 }
 
 export function ProjectSidebar({
@@ -380,6 +382,7 @@ export function ProjectSidebar({
   onDm,
   teams,
   onRailTabChange,
+  canEditTeamAvatars,
 }: ProjectSidebarProps) {
   const t = useThemeColors();
   const tr = useT();
@@ -1404,6 +1407,7 @@ export function ProjectSidebar({
           teams={teams || []}
           scope={chatScope}
           onSelect={setChatScope}
+          canEditAvatars={canEditTeamAvatars}
         />
       )}
     </div>
