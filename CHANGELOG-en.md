@@ -1,3 +1,8 @@
+## 0.5.2-beta9.543 (2026-12-23): left-rail "Teams / DM" grouping — filter the team-level rooms column by team / worker
+
+- **Need**: with Projects as the top-level tab, team-level groups/DMs could only be shown as one flat list in the second column (restored in beta9.542); the user proposed adding Team / DM grouping in the left rail so the second column shows the rooms of the selected team and its workers.
+- **Implementation**: (1) `ProjectSidebar` col1 gets a "Teams / DM" group at the top (team row scopes to that team's rooms; worker rows under it scope to that worker's DMs; "All" clears); (2) `TeamRoomsPanel` accepts `scope` (`{kind:"team"}` / `{kind:"dm", mxid}`) to filter by team / DM membership, with a scope chip (✕ clear) next to the title; (3) `WorkbenchPage` owns the `roomScope` state and wires it (selecting a scope clears the project selection so col2 shows team-level rooms).
+- **Verification**: `npm run build` (vite) passes; live UI check after deploying to QP002/003.
 ## 0.5.2-beta9.542 (2026-12-23): team-level groups/DMs reachable under the Projects top-level — show the team-level rooms panel whenever no project is selected
 
 - **Symptom**: after Projects became the top-level tab, newly created team-level groups/DMs (no project attribution) were unreachable: with no project selected the second column only showed the "select a project first" placeholder, and the team-level rooms panel (TeamRoomsPanel) appeared only in workspaces with zero projects (since beta9.28).
