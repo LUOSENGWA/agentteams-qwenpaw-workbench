@@ -122,10 +122,12 @@ function WorkerCard(props: {
   );
 }
 
-/** Team 头像（Controller 共享存储）；未设置回落团队名首字母。 */
-function TeamAvatar({ name }: { name: string }) {
+/** Team 头像（Controller 共享存储）；未设置回退 Leader 的 Worker 头像，再回落团队名首字母。 */
+function TeamAvatar({ name, leaderName }: { name: string; leaderName?: string }) {
   const t = useThemeColors();
   const shared = useSharedTeamAvatar(name);
+  const leader = useSharedWorkerAvatar(leaderName);
+  const src = shared || leader;
   return (
     <span
       aria-hidden="true"
@@ -144,9 +146,9 @@ function TeamAvatar({ name }: { name: string }) {
         overflow: "hidden",
       }}
     >
-      {shared ? (
+      {src ? (
         <img
-          src={shared}
+          src={src}
           alt=""
           style={{ width: "100%", height: "100%", objectFit: "cover" }}
         />
@@ -249,6 +251,7 @@ export function ChatTeamNav(props: ChatTeamNavProps) {
               if (b.role === "leader" && a.role !== "leader") return 1;
               return workerDisplayName(a).localeCompare(workerDisplayName(b));
             });
+            const leader = workers.find((w) => w.role === "leader");
             return (
               <div key={name} style={{ marginBottom: 6 }}>
                 <button
@@ -277,7 +280,7 @@ export function ChatTeamNav(props: ChatTeamNavProps) {
                   }}
                 >
                   <span aria-hidden="true">{isOpen ? "▾" : "▸"}</span>
-                  <TeamAvatar name={name} />
+                  <TeamAvatar name={name} leaderName={leader ? workerDisplayName(leader) : undefined} />
                   <span
                     style={{
                       flex: 1,
