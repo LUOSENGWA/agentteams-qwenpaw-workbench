@@ -1,3 +1,13 @@
+## 0.5.2-beta9.548 (2026-12-23): Chat lists non-project conversations only; no project right rail in Chat
+
+- **Context**: the 9.547 hierarchical Chat listed every team-attributed room in col2 (including project/task rooms), and the right rail (Workflows/Artifacts/History) stayed visible in Chat (single-agent workflows are not designed yet).
+- **Change**:
+  - `ChatScopeRooms`: lists only **non-project** conversations (`owner == null`) for both team and Worker scopes — project/task rooms stay in the Projects tab.
+  - `ChatTeamNav`: team counts now count non-project conversations only.
+  - `WorkbenchPage`: new `col1Tab` state (Projects | Chat); the right rail is hidden in Chat (`railOpen && col1Tab === "projects"`) and the top-right rail toggle is hidden; switching back to Projects restores it (persisted value untouched).
+  - `ProjectSidebar`: new `onRailTabChange` callback reports the col1 sub-tab.
+- **Verification**: `npx tsc --noEmit` clean, `npm run build` passes; QP002 live: Chat team counts are non-project (deepteam 15, 未分组 39, atp2-133850-team 6…), no `[data-rail-tab]` / rail toggle, deepteam → Workers (deepworker/mf-27b-dev/r183nextgen) → 13 DM rooms → room opens; switching back to Projects restores the rail; 0 pageerrors.
+
 ## 0.5.2-beta9.547 (2026-12-23): hierarchical Chat rail (team groups → Worker cards → rooms → chat)
 
 - **Context**: the col1 "Chat" tab was a flat, team-grouped conversation list (`ChatConversationList`) with no hierarchy and letter-only avatars.

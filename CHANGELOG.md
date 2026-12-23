@@ -1,3 +1,13 @@
+# 0.5.2-beta9.548（2026-12-23）：Chat 只列项目外会话 + Chat 下不显示项目右栏
+
+- **背景**：9.547 的分级 Chat 把「归属团队」的房间都列进 col2（含项目房间/任务房），且 Chat 打开房间时右栏仍显示 工作流/产物/历史（单智能体工作流尚未设计）。
+- **改动**：
+  - `ChatScopeRooms`：只列**项目外**会话（`owner == null`）——团队作用域与 Worker 作用域均过滤掉项目房间/任务房（它们归 Projects tab）。
+  - `ChatTeamNav`：团队计数改为项目外会话数（不再含项目房间）。
+  - `WorkbenchPage`：新增 `col1Tab` 状态（Projects | Chat）；Chat tab 下右栏不显示（`railOpen && col1Tab === "projects"`）且隐藏顶部「右栏开合」按钮；切回 Projects 恢复原状态（不改持久化值）。
+  - `ProjectSidebar`：新增 `onRailTabChange` 回调上报 col1 子 tab 切换。
+- **验证**：`npx tsc --noEmit` 0 错、`npm run build` 通过；QP002 实测：Chat tab 团队计数 = 项目外（deepteam 15、未分组 39、atp2-133850-team 6…）、无 `[data-rail-tab]`/无右栏按钮、deepteam → Worker（deepworker/mf-27b-dev/r183nextgen）→ 13 个 DM 房间 → 点房间开聊；切回 Projects 后右栏（工作流/产物/历史）与按钮恢复；errs 0。
+
 # 0.5.2-beta9.547（2026-12-23）：聊天左栏分级（团队分组 → Worker 卡片 → 房间 → 聊天）
 
 - **背景**：col1「聊天」tab 原为按团队分组的平铺会话列表（`ChatConversationList`），没有下级，头像为字母占位。
