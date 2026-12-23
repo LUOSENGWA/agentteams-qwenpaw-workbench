@@ -1,5 +1,5 @@
 // 房间加入（Matrix join）错误语义（beta9.33）——
-// 复现证据见 state/r1-2/UI-DESIGN-20261125-workbench-rail-topology-artifacts.md §1 第 5 行：
+// 复现证据见 internal notes §1 第 5 行：
 // - 500 M_UNKNOWN "error sending request" = 房间 ID 的服务器名（!room:SERVER 的
 //   SERVER 段）≠ 本环境 homeserver（regtest 时代旧数据残留，homeserver 无法
 //   路由到旧服务器名）；

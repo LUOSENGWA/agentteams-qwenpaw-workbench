@@ -348,7 +348,7 @@ export function filterBoardTasks(tasks: BoardTask[], q: string): BoardTask[] {
 // ── beta9.19 F3 · dashboard 卡体富信息（SC/agentteams-dashboard tasks-section.tsx TaskCard
 // port：OutcomeBadge / SubtaskProgress / 来源会话行 / 相对时间行 / runId 短码）──
 // 字段全部派生自 WorkflowEvent/taskDetails 既有字段（零新增 API）；
-// 规格见 state/r1-2/WB-BETA9.19-SPEC-20261124.md F3。
+// 规格见 internal notes F3。
 
 /** dashboard TaskOutcome 语义（use-task-board.ts L37 + task-detail-sheet.tsx OUTCOME_LABEL）：
  * result_status 只存在这四个真值；未知/缺失 = 未终态，角标不显示。 */

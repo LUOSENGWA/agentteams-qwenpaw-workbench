@@ -64,7 +64,7 @@ const RAIL_ITEMS: {
   { key: "people", label: "人员管理", Icon: UsersIcon, adminOnly: true },
   { key: "files", label: "文件管理", Icon: FolderIcon },
   // beta9.46 TOPO-Q4：产物管理对 L1+L2 开放（L2 = 团队 scope，数据过滤在
-  // Artifacts visibleTeamIds；L1/L2 权限范围三源交叉验证见 state/r1-2
+ // Artifacts visibleTeamIds；L1/L2 权限范围三源交叉验证见 internal notes
   // TOPOLOGY-GAP-AND-DELTA-20261126.md TOPO-Q4 裁决）。
   { key: "artifacts", label: "产物管理", Icon: BoxIcon },
   { key: "cluster", label: "集群管理", Icon: WrenchIcon, adminOnly: true },

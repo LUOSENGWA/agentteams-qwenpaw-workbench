@@ -1,7 +1,7 @@
 // beta9.47 TOPO-Q4：L2 产物管理列表团队 scope fail-closed 语义单测。
 // 被测对象 = src/lib/artifactScope.ts（从 Artifacts.tsx 抽出的纯谓词，
 // 行为与组件内联逻辑逐条一致）。语义源 = TOPO-Q4 裁决（地图 §3.5.1 TOPO-Q4
-// 行）+ state/r1-2/REGRESSION-BETA9.46-DUAL-END-20261126.md §2。
+// 行）+ internal notes §2。
 
 import { describe, expect, it } from "vitest";
 

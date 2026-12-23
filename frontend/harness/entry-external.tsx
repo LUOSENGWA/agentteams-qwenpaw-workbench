@@ -4,7 +4,7 @@
  * 左栏 = L1 管理员视角（isAdmin=true，全页域渲染：绑定态横幅 + 名册 +
  * 创建表单 + 接入码面板）；右栏 = L2 视角（isAdmin=false，L1-only 域
  * 只渲染身份提示行）。
- * 断言与截图 = 临时 runner（state/r1-2/tmp/ui-harness-external.mjs，
+ * 断言与截图 = 临时 runner（internal notes，
  * QW2 容器内 playwright-core + /usr/bin/chromium）。
  */
 import type * as ReactNS from "react";
