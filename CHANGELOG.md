@@ -1,3 +1,9 @@
+# 0.5.2-beta9.552（2026-12-23）：Chat Worker 卡片可直接更换 Worker 头像
+
+- **背景**：9.551 给团队分组头加了头像编辑入口；Worker 头像的编辑入口此前只在「管理 → Worker 详情」。
+- **改动**：`ChatTeamNav` 的 `WorkerCard`（Worker 卡片）新增「更换 Worker 头像」入口 `chat-worker-avatar-edit-<name>`——仅 L1 admin 或 L2 human 显示（与团队头像入口同权；写权限仍由 Controller 按 Worker 所属团队校验）；复用 `WorkerAvatarEditor`（worker 目标），保存后 `notifyWorkerAvatarChanged` 刷新共享头像缓存，左栏/团队头即时更新。
+- **验证**：`npx tsc --noEmit` 0 错、`npm run build` 通过；QP002/QP003 浏览器验证（L1 与 L2 所有者各有入口；`deepworker` 选预设保存后 Worker 头像 200）。
+
 # 0.5.2-beta9.551（2026-12-23）：Chat 团队分组头可直接更换团队头像
 
 - **背景**：9.549 的团队头像编辑入口在「管理 → 团队」；在「聊天」左栏看到团队头像想换时需要切到管理页。

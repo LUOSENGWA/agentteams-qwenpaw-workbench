@@ -1,3 +1,9 @@
+## 0.5.2-beta9.552 (2026-12-23): change a Worker avatar straight from the Chat worker card
+
+- **Context**: 9.551 added a Team avatar edit entry to the Chat team header; Worker avatar editing previously lived only under Manage → Worker detail.
+- **Changes**: `ChatTeamNav`'s `WorkerCard` now carries a "Change Worker avatar" entry (`chat-worker-avatar-edit-<name>`), shown only to an L1 admin or an L2 human (same audience as the Team entry; the Controller still enforces team-scoped writes). It reuses `WorkerAvatarEditor` (worker target) and calls `notifyWorkerAvatarChanged` on save so the shared avatar cache updates immediately.
+- **Verification**: `npx tsc --noEmit` clean, `npm run build` passes; browser check on QP002/QP003 (entry present for L1 and for the L2 owner; a preset save returns 200 for the Worker avatar).
+
 ## 0.5.2-beta9.551 (2026-12-23): change a Team avatar straight from the Chat team header
 
 - **Context**: the 9.549 Team-avatar edit entry lived under Manage → Teams; changing the avatar seen in the Chat left rail required switching to Manage.
