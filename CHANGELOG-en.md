@@ -1,3 +1,9 @@
+## 0.5.2-beta9.557 (2026-12-23): message avatars prefer the shared Worker avatar
+
+- **Context**: `SenderAvatar` (group-room message avatars) only read the Matrix profile avatar (`member.avatar_url`); a Worker avatar set through shared storage only showed up after the Controller's Matrix mirror, so message avatars could lag.
+- **Changes**: `SenderAvatar` now prefers `useSharedWorkerAvatar(workerName)` and falls back to the Matrix profile avatar when none is set (same precedence as the Manager preference added in 9.556; a sender matches exactly one kind).
+- **Verification**: `npx tsc --noEmit` clean, `npm run build` passes; browser check on QP002: rooms open normally (live rooms have no message history, so message-row avatars rest on the type-check and the same hook path already proven live in 9.555/9.556).
+
 ## 0.5.2-beta9.556 (2026-12-23): message avatars prefer the shared Manager avatar
 
 - **Context**: `SenderAvatar` (group-room message avatars) only read the Matrix profile avatar (`member.avatar_url`); Manager avatars (shared storage since 9.555) never showed up on messages.

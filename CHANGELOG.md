@@ -1,3 +1,9 @@
+# 0.5.2-beta9.557（2026-12-23）：聊天消息头像优先共享存储 Worker 头像
+
+- **背景**：`SenderAvatar`（群聊消息头像）只读 Matrix profile 头像（`member.avatar_url`）；Worker 头像经共享存储设置后要靠 Controller 的 Matrix 镜像才同步，镜像失败或历史数据时消息头像会落后。
+- **改动**：`SenderAvatar` 优先使用 `useSharedWorkerAvatar(workerName)` 的共享头像（与 9.556 的 Manager 优先同口径），无共享头像时回落 Matrix profile 头像；Manager 优先与 Worker 优先互不干扰（同一发送者只会命中一种）。
+- **验证**：`npx tsc --noEmit` 0 错、`npm run build` 通过；QP002 浏览器验证：打开房间正常（live 房间无历史消息，消息行头像以类型检查 + 9.555/9.556 已验证的同一 hook 路径为准）。
+
 # 0.5.2-beta9.556（2026-12-23）：聊天消息头像优先共享存储 Manager 头像
 
 - **背景**：`SenderAvatar`（群聊消息头像）只读 Matrix profile 头像（`member.avatar_url`）；Manager 头像（9.555 起共享存储）不会出现在消息头像上。
