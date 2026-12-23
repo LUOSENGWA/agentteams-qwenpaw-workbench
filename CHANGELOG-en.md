@@ -1,3 +1,9 @@
+## 0.5.2-beta9.556 (2026-12-23): message avatars prefer the shared Manager avatar
+
+- **Context**: `SenderAvatar` (group-room message avatars) only read the Matrix profile avatar (`member.avatar_url`); Manager avatars (shared storage since 9.555) never showed up on messages.
+- **Changes**: `useWorkbenchMessages` now derives `memberManagerNames` (MXID → Manager name, from `adminData.managers`) and threads it through `RoomChat` → `RoomChatCore` → `RoomChatMessages`/`RoomChatThread` → `TurnHeader`; `SenderAvatar` prefers `useSharedManagerAvatar` and falls back to the Matrix profile avatar when none is set.
+- **Verification**: `npx tsc --noEmit` clean, `npm run build` passes; browser check on QP002: the Manager's (`default`) message avatar shows the shared avatar.
+
 ## 0.5.2-beta9.555 (2026-12-23): Manager avatars (display + L1 editing)
 
 - **Context**: Worker/Team avatars already live in shared storage; Manager (assistant) rows only showed a robot icon.

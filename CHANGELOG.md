@@ -1,3 +1,9 @@
+# 0.5.2-beta9.556（2026-12-23）：聊天消息头像优先共享存储 Manager 头像
+
+- **背景**：`SenderAvatar`（群聊消息头像）只读 Matrix profile 头像（`member.avatar_url`）；Manager 头像（9.555 起共享存储）不会出现在消息头像上。
+- **改动**：`useWorkbenchMessages` 新增 `memberManagerNames`（MXID → Manager 名，源 `adminData.managers`）；经 `RoomChat` → `RoomChatCore` → `RoomChatMessages`/`RoomChatThread` → `TurnHeader` 透传 `managerName`；`SenderAvatar` 优先使用 `useSharedManagerAvatar` 的共享头像，无共享头像时回落 Matrix profile 头像。
+- **验证**：`npx tsc --noEmit` 0 错、`npm run build` 通过；QP002 浏览器验证：Manager（`default`）消息头像显示共享头像。
+
 # 0.5.2-beta9.555（2026-12-23）：Manager 头像（显示 + L1 更换）
 
 - **背景**：Worker/Team 头像已共享存储；Manager（助手）行此前只有机器人图标，没有自己的头像面。
