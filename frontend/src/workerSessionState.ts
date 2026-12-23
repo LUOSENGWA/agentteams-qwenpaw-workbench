@@ -6,6 +6,7 @@ import type { TeamRoom, WorkerTreeTeam } from "./api";
 import { usePoller } from "./usePoller";
 import {
   TICK_MS,
+  mxidLocalPart,
   workerSessionState,
   type WorkerHeartbeatInfo,
   type WorkerSessionState,
@@ -80,6 +81,10 @@ export function useWorkerSessionStates(
   /** worker_name → session 级聚合（useWorkerChatStatuses；
  * 未传 = 旧行为，消息级启发式兜底）。 */
   chatStatuses?: Record<string, { running: boolean; lastUpdated: number }>,
+  /** HITL 待确认 → Worker 标识集合（纯名 / MXID / MXID localpart 三键；
+ * ATHP-ACTIVITY C6——工作台数据源 = pending store 待办 sender，
+ * 由页面层从既有 attention 轮询回填，零新请求）。未传 = 旧行为。 */
+  waitingWorkerIds?: ReadonlySet<string> | null,
 ): WorkerSessionStates {
   const React = window.QwenPaw.host.React;
   const [tick, setTick] = React.useState(0);
@@ -111,6 +116,10 @@ export function useWorkerSessionStates(
       if (w.name) hbByName.set(w.name, hb);
       if (w.matrixUserID) hbByMxid.set(w.matrixUserID, hb);
     }
+    // HITL 待确认集合（C6）：worker_name / mxid / mxid localpart 三键匹配
+    //（集合构建端 workerActivity.waitingWorkerIdsFromPending 已双写原始值+
+    // localpart，这里再按 worker 侧三个键各查一次，两端命名不一致也命中）。
+    const waiting = waitingWorkerIds || undefined;
     for (const team of workerTree || []) {
       for (const w of team.workers || []) {
         if (!w.worker_name) continue;
@@ -120,7 +129,21 @@ export function useWorkerSessionStates(
         // session 级正源（chats 任一 running）进 running
         // 判定，优先级 心跳 > chat.running > typing（见 derive）。
         const chatRunning = chatStatuses?.[w.worker_name]?.running;
-        const st = workerSessionState(w.mxid, rs, hb, now, chatRunning, hb?.phase);
+        const waitingUser =
+          waiting != null &&
+          (waiting.has(w.worker_name) ||
+            (w.mxid
+              ? waiting.has(w.mxid) || waiting.has(mxidLocalPart(w.mxid))
+              : false));
+        const st = workerSessionState(
+          w.mxid,
+          rs,
+          hb,
+          now,
+          chatRunning,
+          hb?.phase,
+          waitingUser,
+        );
         byName[w.worker_name] = st;
         if (w.mxid) byMxid[w.mxid] = st;
         if (w.room_id) byRoom[w.room_id] = st;
@@ -144,5 +167,5 @@ export function useWorkerSessionStates(
     }
     prevRef.current = next;
     return next;
-  }, [rooms, workerTree, workers, chatStatuses, tick]);
+  }, [rooms, workerTree, workers, chatStatuses, waitingWorkerIds, tick]);
 }

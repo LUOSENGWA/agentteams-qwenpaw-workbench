@@ -19,6 +19,7 @@ import {
   fetchControllerAuth,
   fetchAttention,
   fetchRoomApprovalsPage,
+  fetchProjectServiceTasks,
   probeControllerCapabilities,
   resolveAttentionRoom,
   type AdminData,
@@ -42,6 +43,7 @@ import { attentionPendingKind, detectMultiSelect } from "./pending/parse";
 import { LEGACY_APPROVAL_ID_PREFIX } from "./pending/approvalIds";
 import { legacyApprovalPendingItem } from "./pending/legacyApproval";
 import type { PendingItem } from "./pending/types";
+import { taskAssignees } from "./workerActivity";
 import {
   mergeControllerCapabilityProbe,
   shouldProbeControllerCapabilities,
@@ -672,6 +674,49 @@ export function useWorkbenchData(ctx: WorkbenchPageDataCtx) {
         });
       }
       store.upsertMany(live);
+      // HITL 待确认 → 执行人回填（ATHP-ACTIVITY C6 数据源）：controller
+      // attention 行没有 worker 字段（LIVE 实测）——「谁在等人回答」=
+      // 该 attention 项 task_id 对应服务域任务行的执行人（assignee_id /
+      // metadata_json.assigned_to）。按项目一次性取数（既有端点
+      // GET /api/v1/tasks?project_uid=P、30s 缓存；仅 sender 缺失时触发，
+      // 常规无待办项目零请求；每轮 ≤3 项目防突发）；取数失败保 sender
+      // 缺失（灯不亮、卡片照常显示问句）——诚实降级，不阻主路径。
+      // fire-and-forget：回填晚于本轮 upsert 落地，靠 store.upsert 按 id
+      // 更新（保留最初 createdAt，列表排序稳定）。
+      const senderMissing = live.filter(
+        (p) => !p.sender && p.projectId && p.taskId,
+      );
+      if (senderMissing.length > 0) {
+        void (async () => {
+          const projects = [
+            ...new Set(senderMissing.map((p) => p.projectId as string)),
+          ].slice(0, 3);
+          const rowsByProject = new Map<
+            string,
+            Promise<Map<string, string>>
+          >();
+          for (const pid of projects) {
+            rowsByProject.set(
+              pid,
+              fetchProjectServiceTasks(pid)
+                .then((rows) => taskAssignees(rows))
+                .catch(() => new Map<string, string>()),
+            );
+          }
+          let changed = false;
+          for (const p of senderMissing) {
+            const rowsPromise = rowsByProject.get(p.projectId as string);
+            if (!rowsPromise) continue;
+            const rows = await rowsPromise;
+            const assignee = rows.get(p.taskId as string);
+            if (assignee) {
+              p.sender = assignee;
+              changed = true;
+            }
+          }
+          if (changed) store.upsertMany(senderMissing);
+        })();
+      }
       if (partial) return;
       // room_message 影子去重（同一任务请求已由 attention 项承载）。
       const liveByTask = new Map<string, PendingItem["kind"]>();

@@ -39,6 +39,8 @@ import {
 import { useT } from "./i18n";
 import { useWorkerSessionStates } from "./workerSessionState";
 import { useWorkerChatStatuses } from "./workerChatStatus";
+import { usePendingStore } from "./pending/store";
+import { waitingWorkerIdsFromPending } from "./workerActivity";
 
 const host = window.QwenPaw.host;
 const React = host.React;
@@ -697,11 +699,21 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
     return Array.from(s).sort();
   }, [workerTree, adminData?.workers]);
   const chatStatuses = useWorkerChatStatuses(chatPollNames, true);
+  // HITL 待确认 → Worker 标识集合（ATHP-ACTIVITY C6）：工作台 HITL 观察面 =
+  // pending store（attention 轮询同步 + sender 回填，见 WorkbenchPageData）；
+  // 未过期且带 sender 的待办 → 该 Worker 灯转琥珀常亮（等待人工确认）。
+  // 纯读 store + 纯派生，零新请求。
+  const pendingStore = usePendingStore();
+  const waitingWorkerIds = React.useMemo(
+    () => waitingWorkerIdsFromPending(pendingStore.items),
+    [pendingStore.items],
+  );
   const workerSessionStates = useWorkerSessionStates(
     rooms,
     workerTree,
     adminData?.workers,
     chatStatuses,
+    waitingWorkerIds,
   );
   return {
     hist,
