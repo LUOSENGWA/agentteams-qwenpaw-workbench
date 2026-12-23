@@ -53,11 +53,6 @@ function fmtRoomTime(ts?: number): string {
     : d.getMonth() + 1 + "/" + d.getDate() + " " + hm;
 }
 
-/** 左栏「团队 / DM」分组作用域（beta9.543）：限定 col2 团队级房间的展示范围。 */
-export type RoomScope =
-  | { kind: "team"; teamName: string }
-  | { kind: "dm"; mxid: string; name?: string };
-
 export interface TeamRoomsPanelProps {
   /** 全量已加入房间（正源 = agentteams-matrix /rooms，本组件负责归属过滤）。 */
   rooms: TeamRoom[];
@@ -72,10 +67,6 @@ export interface TeamRoomsPanelProps {
   onInviteSettled?: () => void;
   /** 手动刷新房间列表（TeamOverview embedded 退役后保留刷新入口）。 */
   onRefresh?: () => void;
-  /** beta9.543：左栏「团队 / DM」分组作用域（空 = 全部团队级房间）。 */
-  scope?: RoomScope | null;
-  /** 清除作用域。 */
-  onClearScope?: () => void;
 }
 
 export function TeamRoomsPanel(props: TeamRoomsPanelProps) {
@@ -89,8 +80,6 @@ export function TeamRoomsPanel(props: TeamRoomsPanelProps) {
     onJoinRoom,
     onInviteSettled,
     onRefresh,
-    scope,
-    onClearScope,
   } = props;
   const t = useThemeColors();
   const tr = useT();
@@ -116,24 +105,8 @@ export function TeamRoomsPanel(props: TeamRoomsPanelProps) {
     [invites, projectIndex, teamIndex],
   );
   const filteredCount = attributed.length - attributable.length;
-  // beta9.543：左栏「团队 / DM」分组 → 只展示该团队 / 该 Worker 的 DM 房间。
-  const scoped = React.useMemo(() => {
-    if (!scope) return attributable;
-    if (scope.kind === "team") {
-      return attributable.filter((row) => row.teamName === scope.teamName);
-    }
-    const want = (scope.mxid || "").toLowerCase();
-    return attributable.filter((row) => {
-      if (row.className !== "dm") return false;
-      const keys =
-        row.room.members && typeof row.room.members === "object"
-          ? Object.keys(row.room.members)
-          : [];
-      return keys.some((key) => key.toLowerCase() === want);
-    });
-  }, [attributable, scope]);
   const groups = React.useMemo(() => {
-    const out = groupTeamLevelRooms(scoped).map((g) => ({
+    const out = groupTeamLevelRooms(attributable).map((g) => ({
       ...g,
       rooms: [...g.rooms].sort(
         (a, b) =>
@@ -142,13 +115,8 @@ export function TeamRoomsPanel(props: TeamRoomsPanelProps) {
       ),
     }));
     return out;
-  }, [scoped]);
+  }, [attributable]);
   const total = groups.reduce((n, g) => n + g.rooms.length, 0);
-  const scopeLabel = !scope
-    ? ""
-    : scope.kind === "team"
-      ? scope.teamName
-      : scope.name || scope.mxid;
 
   const classLabel = (row: AttributedRoom): string => {
     if (row.className === "project") return tr("项目群");
@@ -179,29 +147,6 @@ export function TeamRoomsPanel(props: TeamRoomsPanelProps) {
         <div style={{ fontSize: 12, fontWeight: 700, color: t.text, flex: 1, minWidth: 0 }}>
           {tr("团队级房间（{n}）", { n: total })}
         </div>
-        {scope ? (
-          <button
-            type="button"
-            onClick={() => onClearScope?.()}
-            title={tr("清除范围")}
-            style={{
-              border: "none",
-              background: t.accentBg,
-              color: t.text,
-              borderRadius: 6,
-              fontSize: 10.5,
-              padding: "1px 6px",
-              cursor: "pointer",
-              flexShrink: 0,
-              maxWidth: 170,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {tr("范围")}：{scopeLabel} ✕
-          </button>
-        ) : null}
         {onRefresh ? (
           <antd.Button
             type="text"

@@ -41,8 +41,8 @@ import { mergeRegistryProjects } from "../lib/projectRegistry.ts";
 import { TASK_STATUS_LABEL } from "../kanban/types";
 import { useThemeColors } from "../theme";
 import { MessageIcon, RobotIcon, SearchIcon } from "./icons";
+import { ChatConversationList } from "./ChatConversationList";
 import { ProjectRoomsColumn } from "./ProjectRoomsColumn";
-import type { RoomScope } from "./TeamRoomsPanel";
 import { ProjectOrgSyncNotice } from "./ProjectOrgSyncNotice";
 import {
   assignProjectGroup,
@@ -352,12 +352,8 @@ export interface ProjectSidebarProps {
   }>;
   /** Open a DM with an assistant (Manager) room. */
   onDm?: (mxid: string, roomId?: string, name?: string) => Promise<void> | void;
-  /** beta9.543：左栏「团队 / DM」分组——团队/Worker 列表（col2 团队级房间作用域）。 */
+  /** 团队结构（「聊天」tab 会话归属索引：团队↔房间/Worker MXID）。 */
   teams?: WorkerTreeTeam[];
-  /** 当前 col2 团队级房间作用域（空 = 全部团队）。 */
-  roomScope?: RoomScope | null;
-  /** 选择团队 / Worker DM 作用域（null = 清除）。 */
-  onSelectRoomScope?: (scope: RoomScope | null) => void;
 }
 
 export function ProjectSidebar({
@@ -380,8 +376,6 @@ export function ProjectSidebar({
   managers,
   onDm,
   teams,
-  roomScope,
-  onSelectRoomScope,
 }: ProjectSidebarProps) {
   const t = useThemeColors();
   const tr = useT();
@@ -491,6 +485,9 @@ export function ProjectSidebar({
   const [orgFilter, setOrgFilter] = React.useState<string>("all");
   const [newGroupName, setNewGroupName] = React.useState<string | null>(null);
   const [collapsedGroups, setCollapsedGroups] = React.useState<Record<string, boolean>>({});
+  // beta9.544：col1 顶部连排 tab——「项目」/「聊天」（聊天 = dashboard 风格
+  // 会话列表；原「团队 / DM」作用域列表从项目列表上方移入聊天 tab）。
+  const [railTab, setRailTab] = React.useState<"projects" | "chat">("projects");
   // 项目来源索引（固定来源分组 = project meta source 分类；快照已有字段，
   // 零新增请求）。分组桶 id 一把尺 = projectGroupBucketId（手动/固定/未分组同源）。
   const sourceByProject = React.useMemo(() => {
@@ -596,12 +593,6 @@ export function ProjectSidebar({
   const selectedEv =
     projects.find((p) => p.runId === selectedProjectId) ?? null;
 
-  // beta9.543：左栏「团队 / DM」分组的团队列表（空 = 不渲染分组区）。
-  const teamRows = React.useMemo(
-    () => (teams || []).filter((team) => !!team.team_name),
-    [teams],
-  );
-
   const col1 = (
     <div
       ref={col1Ref}
@@ -616,112 +607,63 @@ export function ProjectSidebar({
         borderRight: narrow ? undefined : `1px solid ${t.border}`,
       }}
     >
-      {teamRows.length > 0 ? (
+      {/* beta9.544：col1 顶部连排 tab（项目 | 聊天）——原「团队 / DM」分组
+          作用域列表不再占用项目列表上方空间；聊天 tab 内是 dashboard 风格的
+          会话列表（点会话直接打开房间）。 */}
+      <div
+        data-testid="col1-tabs"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 6,
+          padding: "6px 8px 4px",
+          flexShrink: 0,
+        }}
+      >
         <div
+          role="tablist"
+          aria-label={tr("项目 / 聊天")}
           style={{
-            flexShrink: 0,
-            padding: "6px 8px 4px",
-            borderBottom: `1px solid ${t.border}`,
-            maxHeight: 190,
-            overflowY: "auto",
+            display: "inline-flex",
+            border: `1px solid ${t.border}`,
+            borderRadius: 6,
+            overflow: "hidden",
           }}
         >
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              fontSize: 12,
-              fontWeight: 600,
-              color: t.text,
-            }}
-          >
-            <span>{tr("团队 / DM")}</span>
-            <div style={{ flex: 1 }} />
-            {roomScope ? (
+          {(["projects", "chat"] as const).map((key) => {
+            const active = railTab === key;
+            return (
               <button
+                key={key}
                 type="button"
-                onClick={() => onSelectRoomScope?.(null)}
+                role="tab"
+                aria-selected={active}
+                data-testid={`col1-tab-${key}`}
+                onClick={() => setRailTab(key)}
                 style={{
                   border: "none",
-                  background: "transparent",
-                  color: t.textSecondary,
-                  fontSize: 11,
+                  background: active ? t.accentBg : "transparent",
+                  color: active ? t.text : t.textSecondary,
+                  fontWeight: active ? 600 : 400,
+                  fontSize: 12,
+                  padding: "3px 10px",
                   cursor: "pointer",
-                  padding: 0,
                 }}
               >
-                {tr("全部")}
+                {key === "projects" ? tr("项目") : tr("聊天")}
               </button>
-            ) : null}
-          </div>
-          {teamRows.map((team) => {
-            const teamActive =
-              roomScope?.kind === "team" && roomScope.teamName === team.team_name;
-            return (
-              <div key={team.team_name} style={{ marginTop: 2 }}>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onSelectRoomScope?.({ kind: "team", teamName: team.team_name })
-                  }
-                  title={tr("只看该团队的群 / DM")}
-                  style={{
-                    display: "block",
-                    width: "100%",
-                    textAlign: "left",
-                    border: "none",
-                    background: teamActive ? t.accentBg : "transparent",
-                    color: t.text,
-                    fontSize: 12,
-                    padding: "2px 4px",
-                    borderRadius: 4,
-                    cursor: "pointer",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {tr("团队")} · {team.team_name}
-                </button>
-                {(team.workers || []).map((w) => {
-                  const label = w.workerName || w.worker_name;
-                  if (!label || !w.mxid) return null;
-                  const dmActive =
-                    roomScope?.kind === "dm" && roomScope.mxid === w.mxid;
-                  return (
-                    <button
-                      key={team.team_name + ":" + w.mxid}
-                      type="button"
-                      onClick={() =>
-                        onSelectRoomScope?.({ kind: "dm", mxid: w.mxid, name: label })
-                      }
-                      title={tr("只看该 Worker 的 DM")}
-                      style={{
-                        display: "block",
-                        width: "100%",
-                        textAlign: "left",
-                        border: "none",
-                        background: dmActive ? t.accentBg : "transparent",
-                        color: t.textSecondary,
-                        fontSize: 11.5,
-                        padding: "1px 4px 1px 14px",
-                        borderRadius: 4,
-                        cursor: "pointer",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      DM · {label}
-                    </button>
-                  );
-                })}
-              </div>
             );
           })}
         </div>
-      ) : null}
+        {railTab === "projects" && !compactTitle ? (
+          <span style={{ fontSize: 11, color: t.textSecondary }}>
+            ({visible.length})
+          </span>
+        ) : null}
+        <div style={{ flex: 1 }} />
+      </div>
+      {railTab === "projects" ? (
+        <>
       <div
         style={{
           display: "flex",
@@ -734,14 +676,6 @@ export function ProjectSidebar({
           flexShrink: 0,
         }}
       >
-        <span style={{ fontWeight: 600, fontSize: 12, color: t.text }}>
-          {tr("项目")}
-        </span>
-        {compactTitle ? null : (
-          <span style={{ fontSize: 11, color: t.textSecondary }}>
-            ({visible.length})
-          </span>
-        )}
         <div style={{ flex: 1 }} />
         {!compactToolbar && teamOptions.length > 1 ? (
           // beta9.43 P8：团队 scope（"" = 全部团队）——≥2 团队才渲染（单团队无选择意义）。
@@ -1453,6 +1387,15 @@ export function ProjectSidebar({
         </div>
       )}
         </>
+        </>
+      ) : (
+        <ChatConversationList
+          rooms={rooms}
+          projects={projects}
+          teams={teams || []}
+          onOpenRoom={onOpenRoom}
+        />
+      )}
     </div>
   );
 
