@@ -1,3 +1,9 @@
+# 0.5.2-beta9.542（2026-12-23）：顶层「项目」下团队级群/DM 找回——未选项目时始终显示团队级房间面板
+
+- **现象**：顶层改为「项目」后，新拉的团队级群/DM（无项目归属）在项目页找不到：未选项目时 col2 只显示「未选择项目——先选择左侧项目…」占位；团队级房间面板（TeamRoomsPanel）仅在「完全没有项目」的工作区才出现（beta9.28 起）。
+- **修复**：`WorkbenchPage.tsx` 未选项目时始终渲染 `TeamRoomsPanel`（团队级房间：按团队分组 + 群/DM 分类；只渲染能归属到团队的房间，来源未知仍过滤，不回退到全量房间摊开）。
+- **验证**：`npm run build`（vite）通过；dist 重建；待 QP002/003 实测。
+
 # 0.5.2-beta9.541（2026-12-23）：file-sync 人文件镜像「永久失败」根因修复——带引号 ETag 与裸 etag 比较误判 + presign 501 哨兵重试豁免
 
 - **现象**：QP002（L1 admin）文件镜像自 2026-12-18 起每 ~5min generation 重复 `failed:3 / remaining:3 / partial:true`（3 个 preview fixture 文件，conflicts.log 累计 2999 行 presign 501 retry_exhausted 噪音）。每轮：presign GET 501 → 烧 4 次退避重试 → 回落直连 GET → 200 字节拿全 → **TOCTOU 守卫丢弃** → 下轮照旧，文件永远落不了地。

@@ -1,3 +1,9 @@
+## 0.5.2-beta9.542 (2026-12-23): team-level groups/DMs reachable under the Projects top-level — show the team-level rooms panel whenever no project is selected
+
+- **Symptom**: after Projects became the top-level tab, newly created team-level groups/DMs (no project attribution) were unreachable: with no project selected the second column only showed the "select a project first" placeholder, and the team-level rooms panel (TeamRoomsPanel) appeared only in workspaces with zero projects (since beta9.28).
+- **Fix**: `WorkbenchPage.tsx` now always renders `TeamRoomsPanel` when no project is selected (team-level rooms grouped by team, group/DM classified; still only attributable rooms — unknown sources stay filtered, no full room dump).
+- **Verification**: `npm run build` (vite) passes; dist rebuilt; pending live check on QP002/003.
+
 ## 0.5.2-beta9.541 (2026-12-23): file-sync human-file mirror "eternal failure" root-cause fix — quoted ETag vs bare etag comparison + presign 501 sentinel retry exemption
 
 - **Symptom**: on QP002 (L1 admin) the file mirror had been failing `failed:3 / remaining:3 / partial:true` on every ~5-minute generation since 2026-12-18 (three preview fixture files; conflicts.log accumulated 2999 presign-501 retry_exhausted noise lines). Each generation: presign GET 501 -> 4 backoff retries burned -> fallback to the direct GET -> 200 bytes fully received -> **discarded by the TOCTOU guard** -> next generation identical; the files could never land locally.
