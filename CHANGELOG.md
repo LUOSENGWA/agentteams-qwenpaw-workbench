@@ -1,3 +1,9 @@
+# 0.5.2-beta9.550（2026-12-23）：Chat 团队分组头像回退 Leader 头像
+
+- **背景**：9.549 的 Chat 左栏团队分组头只显示团队头像（未设置回落团队名首字母）；设计口径是「团队头像 → Leader 的 Worker 头像 → 字母」，与 Manage 团队列表/详情一致。
+- **改动**：`ChatTeamNav` 的 `TeamAvatar` 增加 `leaderName`——在团队头像未设置（404）时回退该团队 Leader 的共享 Worker 头像（`useSharedWorkerAvatar`），仍无则回落团队名首字母；调用处从已排序的团队 Worker 里取 role=leader 的名字。
+- **验证**：`npx tsc --noEmit` 0 错、`npm run build` 通过；QP002/QP003 部署后浏览器回归（团队头像已设/未设两种情况）。
+
 # 0.5.2-beta9.549（2026-12-23）：团队头像（显示 + 更换）
 
 - **背景**：团队行图标此前复用 Leader 的 Worker 头像，团队没有自己的头像；Controller 已提供共享 Team 头像接口（`GET/PUT /api/v1/teams/{name}/avatar`，OSS + ETag；写权限 = admin 或该团队 L2 owner）。

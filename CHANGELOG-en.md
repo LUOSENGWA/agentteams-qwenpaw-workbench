@@ -1,3 +1,9 @@
+## 0.5.2-beta9.550 (2026-12-23): Chat team-group avatar falls back to the Leader avatar
+
+- **Context**: the 9.549 Chat left-rail team group header only showed the Team avatar (falling back to the team initial); the intended order is Team avatar → Leader's Worker avatar → initial, matching the Manage team list/detail.
+- **Changes**: `ChatTeamNav`'s `TeamAvatar` now takes `leaderName` — when the Team avatar is unset (404) it falls back to that team's Leader shared Worker avatar (`useSharedWorkerAvatar`), then to the team initial; the caller passes the name of the role=leader worker from the already-sorted team workers.
+- **Verification**: `npx tsc --noEmit` clean, `npm run build` passes; browser regression on QP002/QP003 after deployment (team avatar set / unset cases).
+
 ## 0.5.2-beta9.549 (2026-12-23): Team avatars (display + change)
 
 - **Context**: team rows reused the Leader's Worker avatar; a team had no avatar of its own. The Controller now exposes a shared Team avatar API (`GET/PUT /api/v1/teams/{name}/avatar`, OSS + ETag; writes = admin or an L2 owner of that team).
