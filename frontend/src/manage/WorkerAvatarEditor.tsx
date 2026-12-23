@@ -4,8 +4,8 @@
 import type * as ReactNS from "react";
 
 import { putWorkerAvatar, type WorkerAvatarSaveResult } from "../api";
-import { deleteWorkerAvatar } from "../api/domains/workerAvatar";
-import { deleteTeamAvatar, putTeamAvatar, type TeamAvatarSaveResult } from "../api/domains/teamAvatar";
+import { deleteWorkerAvatar, fetchWorkerAvatarBlob } from "../api/domains/workerAvatar";
+import { deleteTeamAvatar, fetchTeamAvatarBlob, putTeamAvatar, type TeamAvatarSaveResult } from "../api/domains/teamAvatar";
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
 import {
@@ -51,16 +51,37 @@ export default function WorkerAvatarEditor({
   const choices = agentAvatarPresetsForSeries(series);
   const selected = AGENT_AVATAR_PRESETS.find((item) => item.id === preset);
   const [preview, setPreview] = React.useState("");
+  // The avatar currently stored for the target, shown until the user picks
+  // a preset or a file (a letter is shown when none is set).
+  const [currentPreview, setCurrentPreview] = React.useState("");
+
+  React.useEffect(() => {
+    let alive = true;
+    let url = "";
+    (isTeam ? fetchTeamAvatarBlob(targetName) : fetchWorkerAvatarBlob(targetName))
+      .then((blob) => {
+        if (!alive || !blob) return;
+        url = URL.createObjectURL(blob);
+        setCurrentPreview(url);
+      })
+      .catch(() => {
+        /* Unset or out of scope: keep the letter fallback. */
+      });
+    return () => {
+      alive = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [isTeam, targetName]);
 
   React.useEffect(() => {
     if (!file) {
-      setPreview(selected?.src || "");
+      setPreview(selected?.src || currentPreview || "");
       return;
     }
     const url = URL.createObjectURL(file);
     setPreview(url);
     return () => URL.revokeObjectURL(url);
-  }, [file, selected?.src]);
+  }, [file, selected?.src, currentPreview]);
 
   const clearMessages = () => setError("");
 
