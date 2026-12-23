@@ -209,16 +209,18 @@ export function ChatScopeRooms(props: ChatScopeRoomsProps) {
   const rows = React.useMemo(() => {
     if (!scope) return [];
     let matched: AttributedRoom[];
+    // Chat 只列「项目外」会话：项目房间/任务房归 Projects tab。
+    const outside = attributed.filter((row) => !row.owner);
     if (scope.worker) {
       const mxid = target?.mxid || "";
       const personal = target?.room_id || "";
-      matched = attributed.filter(
+      matched = outside.filter(
         (row) =>
           (!!personal && row.room.room_id === personal) ||
           (!!mxid && !!row.room.members && mxid in row.room.members),
       );
     } else {
-      matched = attributed.filter((row) => row.teamName === scope.team);
+      matched = outside.filter((row) => row.teamName === scope.team);
     }
     return [...matched].sort(
       (a, b) =>

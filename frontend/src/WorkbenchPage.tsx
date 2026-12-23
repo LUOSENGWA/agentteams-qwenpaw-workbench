@@ -251,6 +251,9 @@ export default function WorkbenchPage() {
   // beta9.17 UI 层级改造：项目页右栏开合态提升到本层——顶部 tab 栏右侧的
   // 显式按钮是开合入口（ProjectWorkspace 内悬浮按钮已退役）。初值语义 =
   // 宽屏开 / 中窄屏关（与原内部 state 一致；窄屏自动收起逻辑仍在壳内）。
+  // col1 子 tab（Projects | Chat）：Chat 是「项目外会话」视图，不显示项目右栏
+  //（工作流/产物/历史 —— 单智能体工作流尚未设计），切回 Projects 恢复。
+  const [col1Tab, setCol1Tab] = React.useState<"projects" | "chat">("projects");
   const [railOpen, setRailOpen] = React.useState<boolean>(
     () => window.innerWidth >= 1440,
   );
@@ -1416,6 +1419,7 @@ export default function WorkbenchPage() {
       managers={adminData?.managers}
       onDm={handleDmStable}
       teams={workerTree}
+      onRailTabChange={setCol1Tab}
     >
       {teamRoomsEl}
     </ProjectSidebar>
@@ -1461,7 +1465,7 @@ export default function WorkbenchPage() {
       }
       rightTab={rightTab}
       onRightTabChange={setRightTab}
-      railOpen={railOpen}
+      railOpen={railOpen && col1Tab === "projects"}
       onRailOpenChange={setRailOpen}
       selectedProjectNode={
         selectedProjectEv ? (
@@ -2027,7 +2031,7 @@ export default function WorkbenchPage() {
         {/* beta9.17：顶部显式按钮 = 项目页右栏（工作流/产物/历史）开合入口——
             替代已退役的右下角悬浮钮（用户指令「顶部加按钮」）。仅项目 tab
             显示：右栏只存在于项目页。 */}
-        {tab === "projects" ? (
+        {tab === "projects" && col1Tab === "projects" ? (
           <button
             type="button"
             data-rail-toggle="1"

@@ -151,9 +151,10 @@ export function ChatTeamNav(props: ChatTeamNavProps) {
         byName.set(row.teamName, { team_name: row.teamName, workers: [] });
       }
     }
+    // 计数 = 项目外（团队级/DM）会话数：项目房间归 Projects tab。
     const counts = new Map<string, number>();
     for (const row of attributed) {
-      if (row.teamName) counts.set(row.teamName, (counts.get(row.teamName) || 0) + 1);
+      if (row.teamName && !row.owner) counts.set(row.teamName, (counts.get(row.teamName) || 0) + 1);
     }
     return Array.from(byName.values())
       .map((team) => ({ team, count: counts.get(team.team_name) || 0 }))

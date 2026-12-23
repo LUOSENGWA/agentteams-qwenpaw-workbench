@@ -340,6 +340,8 @@ export interface ProjectSidebarProps {
   roomsByProject: Record<string, ProjectRoomsResponse | null | undefined>;
   /** 全量会话列表（TeamOverview embedded）——未选中项目时占 col2。 */
   children?: ReactNS.ReactNode;
+  /** col1 子 tab 切换（Projects | Chat）——父级据此决定右栏（工作流/产物/历史）是否显示。 */
+  onRailTabChange?: (tab: "projects" | "chat") => void;
   /** 显式窄屏模式（测试用）；缺省按窗口宽自动。 */
   narrowMode?: boolean;
   /** Registered Manager assistants (the same list the dashboard assistant
@@ -377,6 +379,7 @@ export function ProjectSidebar({
   managers,
   onDm,
   teams,
+  onRailTabChange,
 }: ProjectSidebarProps) {
   const t = useThemeColors();
   const tr = useT();
@@ -642,7 +645,10 @@ export function ProjectSidebar({
                 role="tab"
                 aria-selected={active}
                 data-testid={`col1-tab-${key}`}
-                onClick={() => setRailTab(key)}
+                onClick={() => {
+                  setRailTab(key);
+                  onRailTabChange?.(key);
+                }}
                 style={{
                   border: "none",
                   background: active ? t.accentBg : "transparent",
