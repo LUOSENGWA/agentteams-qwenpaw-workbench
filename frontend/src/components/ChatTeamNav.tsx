@@ -3,7 +3,7 @@
 import type { TeamRoom, WorkerSpawnGroup, WorkerTreeTeam, WorkflowEvent } from "../api";
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
-import { useSharedWorkerAvatar } from "../useWorkerAvatar";
+import { useSharedTeamAvatar, useSharedWorkerAvatar } from "../useWorkerAvatar";
 import { avatarLetter } from "../lib/avatarLetter";
 import { SearchIcon } from "./icons";
 import {
@@ -119,6 +119,41 @@ function WorkerCard(props: {
         {worker.is_self ? " · " + tr("我") : ""}
       </span>
     </button>
+  );
+}
+
+/** Team 头像（Controller 共享存储）；未设置回落团队名首字母。 */
+function TeamAvatar({ name }: { name: string }) {
+  const t = useThemeColors();
+  const shared = useSharedTeamAvatar(name);
+  return (
+    <span
+      aria-hidden="true"
+      style={{
+        width: 22,
+        height: 22,
+        borderRadius: 11,
+        background: t.accentBg,
+        color: t.text,
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        fontSize: 10,
+        fontWeight: 700,
+        flexShrink: 0,
+        overflow: "hidden",
+      }}
+    >
+      {shared ? (
+        <img
+          src={shared}
+          alt=""
+          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+        />
+      ) : (
+        avatarLetter(name)
+      )}
+    </span>
   );
 }
 
@@ -242,6 +277,7 @@ export function ChatTeamNav(props: ChatTeamNavProps) {
                   }}
                 >
                   <span aria-hidden="true">{isOpen ? "▾" : "▸"}</span>
+                  <TeamAvatar name={name} />
                   <span
                     style={{
                       flex: 1,

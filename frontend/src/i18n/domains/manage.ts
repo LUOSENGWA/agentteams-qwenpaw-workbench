@@ -132,6 +132,10 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "千锻": { en: "Millforge" },
   "注入 / 模块更新 / 历史": { en: "Inject / module updates / history" },
   "团队设置": { en: "Team Settings" },
+  "更换团队头像": { en: "Change team avatar" },
+  "选择预设或上传图片；保存后写入共享存储。": {
+    en: "Pick a preset or upload an image; it is saved to shared storage.",
+  },
   "所选团队已不在最新数据中": { en: "Selected team no longer in the latest data" },
   "回团队列表": { en: "Back to team list" },
   "所选 Worker 已不在最新数据中": { en: "Selected worker no longer in the latest data" },

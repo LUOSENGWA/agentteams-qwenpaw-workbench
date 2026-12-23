@@ -4,6 +4,7 @@
 import type * as ReactNS from "react";
 
 import { putWorkerAvatar, type WorkerAvatarSaveResult } from "../api";
+import { putTeamAvatar, type TeamAvatarSaveResult } from "../api/domains/teamAvatar";
 import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
 import {
@@ -20,17 +21,22 @@ const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 const AVATAR_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 
 export default function WorkerAvatarEditor({
-  workerName,
+  workerName = "",
+  teamName,
   displayName,
   onClose,
   onSaved,
 }: {
-  workerName: string;
+  workerName?: string;
+  /** When set, the editor targets the Team avatar instead of a Worker avatar. */
+  teamName?: string;
   displayName?: string;
   onClose: () => void;
-  onSaved?: (result: WorkerAvatarSaveResult) => void;
+  onSaved?: (result: WorkerAvatarSaveResult | TeamAvatarSaveResult) => void;
 }) {
   const t = useThemeColors();
+  const isTeam = !!teamName;
+  const targetName = teamName || workerName;
   const tr = useT();
   const [series, setSeries] = React.useState<string>(
     AGENT_AVATAR_SERIES[0]?.id || "animal",
@@ -94,15 +100,22 @@ export default function WorkerAvatarEditor({
         image = await response.blob();
       }
       if (!image) throw new Error(tr("请选择头像图片"));
-      const result = await putWorkerAvatar(workerName, image);
+      const result = isTeam
+        ? await putTeamAvatar(targetName, image)
+        : await putWorkerAvatar(targetName, image);
       onSaved?.(result);
-      if (result.matrixSynced === false) {
-        setError(
-          tr("头像已保存，Matrix 同步失败：{err}", {
-            err: result.matrixError || tr("未知错误"),
-          }),
-        );
-        return;
+      // Team avatars are not mirrored to Matrix yet; only a Worker avatar
+      // reports a Matrix profile sync result.
+      if (!isTeam) {
+        const workerResult = result as WorkerAvatarSaveResult;
+        if (workerResult.matrixSynced === false) {
+          setError(
+            tr("头像已保存，Matrix 同步失败：{err}", {
+              err: workerResult.matrixError || tr("未知错误"),
+            }),
+          );
+          return;
+        }
       }
       antd.message.success(tr("头像已更新"));
       onClose();
@@ -144,9 +157,11 @@ export default function WorkerAvatarEditor({
     >
       <div style={{ display: "grid", gap: 10 }}>
         <div style={{ fontSize: 12, color: t.textSecondary, lineHeight: 1.6 }}>
-          {displayName || workerName} ·{" "}
+          {displayName || targetName} ·{" "}
           {tr(
-            "选择预设或上传图片；保存后写入共享存储，并通过 Matrix profile 同步给其他客户端。",
+            isTeam
+              ? "选择预设或上传图片；保存后写入共享存储。"
+              : "选择预设或上传图片；保存后写入共享存储，并通过 Matrix profile 同步给其他客户端。",
           )}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -172,7 +187,7 @@ export default function WorkerAvatarEditor({
                 style={{ width: "100%", height: "100%", objectFit: "cover" }}
               />
             ) : (
-              (displayName || workerName || "?").slice(0, 1).toUpperCase()
+              (displayName || targetName || "?").slice(0, 1).toUpperCase()
             )}
           </div>
           <div style={{ display: "grid", gap: 6 }}>

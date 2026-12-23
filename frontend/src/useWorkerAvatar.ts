@@ -1,97 +1,136 @@
-// Shared Worker avatar (Controller OSS) with Matrix fallback at call sites.
-// The Team list previously read only Matrix member avatars while Worker detail
-// read the shared image, so a just-updated avatar could appear twice with two
-// different images until Matrix profile sync / room refresh completed.
+// Shared avatar images (Controller OSS) for Workers and Teams, with Matrix
+// fallback at call sites. The Team list previously read only Matrix member
+// avatars while Worker detail read the shared image, so a just-updated avatar
+// could appear twice with two different images until Matrix profile sync /
+// room refresh completed.
 import type * as ReactNS from "react";
 
+import { fetchTeamAvatarBlob } from "./api/domains/teamAvatar";
 import { fetchWorkerAvatarBlob } from "./api/domains/workerAvatar";
+
+export type SharedAvatarKind = "worker" | "team";
 
 const host = window.QwenPaw.host;
 const React: typeof ReactNS = host.React;
 
-const CHANGED_EVENT = "agentteams-worker-avatar-changed";
+const CHANGED_EVENT = "agentteams-avatar-changed";
 const CACHE_CAP = 300;
+/** Cache key = "<kind>:<name>" so Worker and Team namespaces never collide. */
 const cache = new Map<string, string | null>();
 const inflight = new Map<string, Promise<string | null>>();
 const generations = new Map<string, number>();
 
-function generationOf(name: string): number {
-  return generations.get(name) || 0;
+const keyOf = (kind: SharedAvatarKind, name: string): string => kind + ":" + name;
+
+function generationOf(key: string): number {
+  return generations.get(key) || 0;
 }
 
-function remember(name: string, url: string | null): void {
+function remember(key: string, url: string | null): void {
   if (cache.size >= CACHE_CAP) {
     const oldest = cache.keys().next().value;
     if (oldest !== undefined) cache.delete(oldest);
   }
-  cache.set(name, url);
+  cache.set(key, url);
 }
 
-async function fetchShared(name: string, at: number): Promise<string | null> {
+async function fetchShared(
+  kind: SharedAvatarKind,
+  name: string,
+  key: string,
+  at: number,
+): Promise<string | null> {
   try {
-    const blob = await fetchWorkerAvatarBlob(name);
+    const blob =
+      kind === "team"
+        ? await fetchTeamAvatarBlob(name)
+        : await fetchWorkerAvatarBlob(name);
     if (!blob) {
-      if (generationOf(name) === at) remember(name, null);
+      if (generationOf(key) === at) remember(key, null);
       return null;
     }
     const url = URL.createObjectURL(blob);
-    if (generationOf(name) === at) remember(name, url);
+    if (generationOf(key) === at) remember(key, url);
     return url;
   } catch {
-    /* endpoint missing/network failure → Matrix fallback at call site */
+    /* endpoint missing/network failure → fallback at call site */
     return null;
   }
 }
 
-function loadShared(name: string, at: number): Promise<string | null> {
-  const pending = fetchShared(name, at);
+function loadShared(
+  kind: SharedAvatarKind,
+  name: string,
+  key: string,
+  at: number,
+): Promise<string | null> {
+  const pending = fetchShared(kind, name, key, at);
   pending.finally(() => {
-    if (inflight.get(name) === pending) inflight.delete(name);
+    if (inflight.get(key) === pending) inflight.delete(key);
   });
   return pending;
 }
 
-export function notifyWorkerAvatarChanged(name: string): void {
-  generations.set(name, generationOf(name) + 1);
-  cache.delete(name);
-  inflight.delete(name);
-  window.dispatchEvent(new CustomEvent(CHANGED_EVENT, { detail: { name } }));
+/** Invalidate one shared avatar and notify its subscribers. */
+export function notifyAvatarChanged(kind: SharedAvatarKind, name: string): void {
+  const key = keyOf(kind, name);
+  generations.set(key, generationOf(key) + 1);
+  cache.delete(key);
+  inflight.delete(key);
+  window.dispatchEvent(
+    new CustomEvent(CHANGED_EVENT, { detail: { kind, name } }),
+  );
 }
 
-/** Shared Worker avatar object URL; undefined while loading or unset. */
-export function useSharedWorkerAvatar(name?: string): string | undefined {
+export function notifyWorkerAvatarChanged(name: string): void {
+  notifyAvatarChanged("worker", name);
+}
+
+export function notifyTeamAvatarChanged(name: string): void {
+  notifyAvatarChanged("team", name);
+}
+
+/** Shared avatar object URL; undefined while loading or unset. */
+export function useSharedAvatar(
+  kind: SharedAvatarKind,
+  name?: string,
+): string | undefined {
+  const key = name ? keyOf(kind, name) : "";
   const [tick, setTick] = React.useState(0);
   const [src, setSrc] = React.useState<string | undefined>(() => {
-    if (!name) return undefined;
-    return cache.get(name) || undefined;
+    if (!key) return undefined;
+    return cache.get(key) || undefined;
   });
 
   React.useEffect(() => {
-    if (!name) return;
+    if (!key) return;
     const onChange = (event: Event) => {
-      const changed = (event as CustomEvent<{ name?: string }>).detail?.name;
-      if (changed === name) setTick((value) => value + 1);
+      const detail = (event as CustomEvent<{ kind?: string; name?: string }>)
+        .detail;
+      if (detail?.kind === kind && detail?.name === name) {
+        setTick((value) => value + 1);
+      }
     };
     window.addEventListener(CHANGED_EVENT, onChange);
     return () => window.removeEventListener(CHANGED_EVENT, onChange);
-  }, [name]);
+  }, [key, kind, name]);
 
   React.useEffect(() => {
-    if (!name) {
+    if (!key || !name) {
       setSrc(undefined);
       return;
     }
-    if (cache.has(name)) {
-      setSrc(cache.get(name) || undefined);
+    if (cache.has(key)) {
+      setSrc(cache.get(key) || undefined);
       return;
     }
     setSrc(undefined);
     let alive = true;
-    const at = generationOf(name);
-    let pending = inflight.get(name);
+    const at = generationOf(key);
+    let pending = inflight.get(key);
     if (!pending) {
-      pending = loadShared(name, at);
-      inflight.set(name, pending);
+      pending = loadShared(kind, name, key, at);
+      inflight.set(key, pending);
     }
     void pending.then((url) => {
       if (alive) setSrc(url || undefined);
@@ -99,7 +138,15 @@ export function useSharedWorkerAvatar(name?: string): string | undefined {
     return () => {
       alive = false;
     };
-  }, [name, tick]);
+  }, [key, name, kind, tick]);
 
   return src;
+}
+
+export function useSharedWorkerAvatar(name?: string): string | undefined {
+  return useSharedAvatar("worker", name);
+}
+
+export function useSharedTeamAvatar(name?: string): string | undefined {
+  return useSharedAvatar("team", name);
 }
