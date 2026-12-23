@@ -5,6 +5,7 @@ import { useT } from "../i18n";
 import { useThemeColors } from "../theme";
 import {
   notifyTeamAvatarChanged,
+  notifyWorkerAvatarChanged,
   useSharedTeamAvatar,
   useSharedWorkerAvatar,
 } from "../useWorkerAvatar";
@@ -55,13 +56,16 @@ function WorkerCard(props: {
   worker: WorkerSpawnGroup;
   active: boolean;
   onSelect: (scope: ChatScope) => void;
+  canEditAvatar?: boolean;
+  onEditAvatar?: (name: string) => void;
 }) {
-  const { teamName, worker, active, onSelect } = props;
+  const { teamName, worker, active, onSelect, canEditAvatar, onEditAvatar } = props;
   const t = useThemeColors();
   const tr = useT();
   const name = workerDisplayName(worker);
   const shared = useSharedWorkerAvatar(name);
   return (
+    <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
     <button
       type="button"
       data-testid={"chat-team-worker-" + name}
@@ -72,7 +76,8 @@ function WorkerCard(props: {
         display: "flex",
         alignItems: "center",
         gap: 8,
-        width: "100%",
+        flex: 1,
+        minWidth: 0,
         padding: "5px 8px 5px 22px",
         border: "none",
         borderRadius: 8,
@@ -127,6 +132,31 @@ function WorkerCard(props: {
         {worker.is_self ? " · " + tr("我") : ""}
       </span>
     </button>
+    {canEditAvatar && onEditAvatar ? (
+      <button
+        type="button"
+        title={tr("更换 Worker 头像")}
+        aria-label={tr("更换 Worker 头像")}
+        data-testid={"chat-worker-avatar-edit-" + name}
+        onClick={() => onEditAvatar(name)}
+        style={{
+          width: 24,
+          height: 24,
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          border: "none",
+          background: "transparent",
+          color: t.textSecondary,
+          borderRadius: 6,
+          cursor: "pointer",
+          flexShrink: 0,
+        }}
+      >
+        <PictureIcon size={12} />
+      </button>
+    ) : null}
+    </div>
   );
 }
 
@@ -176,6 +206,7 @@ export function ChatTeamNav(props: ChatTeamNavProps) {
     scope?.team ? { [scope.team]: true } : {},
   );
   const [avatarTeam, setAvatarTeam] = React.useState<string | null>(null);
+  const [avatarWorker, setAvatarWorker] = React.useState<string | null>(null);
 
   const projectIndex = React.useMemo(
     () => buildProjectRoomIndex(projects),
@@ -343,6 +374,8 @@ export function ChatTeamNav(props: ChatTeamNavProps) {
                           scope?.worker === workerDisplayName(w)
                         }
                         onSelect={onSelect}
+                        canEditAvatar={canEditAvatars}
+                        onEditAvatar={setAvatarWorker}
                       />
                     ))}
                     {workers.length === 0 ? (
@@ -370,6 +403,15 @@ export function ChatTeamNav(props: ChatTeamNavProps) {
           displayName={avatarTeam}
           onClose={() => setAvatarTeam(null)}
           onSaved={() => notifyTeamAvatarChanged(avatarTeam)}
+        />
+      ) : null}
+      {avatarWorker ? (
+        <WorkerAvatarEditor
+          key={avatarWorker}
+          workerName={avatarWorker}
+          displayName={avatarWorker}
+          onClose={() => setAvatarWorker(null)}
+          onSaved={() => notifyWorkerAvatarChanged(avatarWorker)}
         />
       ) : null}
     </div>
