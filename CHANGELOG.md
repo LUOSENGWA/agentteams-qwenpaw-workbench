@@ -1,3 +1,14 @@
+# 0.5.2-beta9.547（2026-12-23）：聊天左栏分级（团队分组 → Worker 卡片 → 房间 → 聊天）
+
+- **背景**：col1「聊天」tab 原为按团队分组的平铺会话列表（`ChatConversationList`），没有下级，头像为字母占位。
+- **改动**：
+  - 新增 `ChatTeamNav`（col1）：团队分组可折叠（团队名 + 房间数）；展开后是 Worker 卡片（Leader 优先，含 Worker/Critic 角色与「我」标记），头像优先读共享 Worker 头像（`useSharedWorkerAvatar`），未设置回退字母。
+  - 新增 `ChatScopeRooms`（col2）：选中**团队** → 归属该团队的群（含相关项目群/任务房）；选中 **Worker** → 成员含其 MXID 的房间（含个人房）；行内显示头像/类型/最近消息/时间/未读，点房间进入右侧聊天。
+  - `ProjectSidebar`：聊天 tab 下 col2 使用 `ChatScopeRooms`（窄屏选中作用域后直接显示房间列表 + 返回）。
+  - 提取 `lib/avatarLetter.ts` 去重；删除已被替换的 `ChatConversationList.tsx`。
+  - i18n 新增 5 键（选择左侧团队或 Worker 查看房间 / 该团队暂无房间 / 该 Worker 暂无房间 / 暂无 Worker / 我）。
+- **验证**：`npx tsc --noEmit` 0 错、`npm run build` 通过；QP002 实测：7 个团队分组、团队 → col2 14 房、Worker → col2 13 房、点房间开聊，errs 0（4xx 仅 404 未设置头像）。
+
 # 0.5.2-beta9.546（2026-12-23）：Home 快捷卡补 `data-testid`（11 张卡全部可稳定定位）
 
 - **背景**：Home 快捷卡（`QuickBtn`，`HomePage.tsx`）此前仅 4 张带 `testId`（`home-quick-workflows / home-quick-board / home-quick-assistant / home-quick-agentteams-chat`），UI 回归用文本匹配不稳定（弹层遮挡/加载时序）。

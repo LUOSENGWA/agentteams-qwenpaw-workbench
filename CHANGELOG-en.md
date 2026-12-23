@@ -1,3 +1,14 @@
+## 0.5.2-beta9.547 (2026-12-23): hierarchical Chat rail (team groups → Worker cards → rooms → chat)
+
+- **Context**: the col1 "Chat" tab was a flat, team-grouped conversation list (`ChatConversationList`) with no hierarchy and letter-only avatars.
+- **Change**:
+  - New `ChatTeamNav` (col1): collapsible team groups (name + room count); expanding shows Worker cards (Leader first, with Worker/Critic role and a "Me" marker); avatars use the shared Worker avatar (`useSharedWorkerAvatar`) and fall back to a letter.
+  - New `ChatScopeRooms` (col2): selecting a **team** lists rooms attributed to that team (incl. related project rooms); selecting a **Worker** lists rooms whose members include that Worker's MXID (plus their personal room). Rows show avatar/kind/last message/time/unread; clicking a room opens the chat on the right.
+  - `ProjectSidebar`: chat tab uses `ChatScopeRooms` in col2 (narrow layout shows the room list with a Back button after picking a scope).
+  - Extracted `lib/avatarLetter.ts`; removed the replaced `ChatConversationList.tsx`.
+  - i18n: 5 new keys.
+- **Verification**: `npx tsc --noEmit` clean, `npm run build` passes; QP002 live: 7 team groups, team → 14 rooms in col2, Worker → 13 rooms, room click opens chat, 0 pageerrors (only 404 for unset avatars).
+
 ## 0.5.2-beta9.546 (2026-12-23): data-testid on the remaining Home quick cards (all 11 cards addressable)
 
 - **Context**: only 4 Home quick cards (`QuickBtn`, `HomePage.tsx`) carried a `testId` (`home-quick-workflows / home-quick-board / home-quick-assistant / home-quick-agentteams-chat`); UI regression by text matching was unstable (modal occlusion / load timing).
