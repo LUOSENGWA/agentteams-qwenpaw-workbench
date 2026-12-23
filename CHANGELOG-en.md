@@ -1,3 +1,9 @@
+## 0.5.2-beta9.546 (2026-12-23): data-testid on the remaining Home quick cards (all 11 cards addressable)
+
+- **Context**: only 4 Home quick cards (`QuickBtn`, `HomePage.tsx`) carried a `testId` (`home-quick-workflows / home-quick-board / home-quick-assistant / home-quick-agentteams-chat`); UI regression by text matching was unstable (modal occlusion / load timing).
+- **Change**: `frontend/src/components/HomePage.tsx` adds `testId` to the other 7 cards: `home-quick-new-task`, `home-quick-open-chat`, `home-quick-search`, `home-quick-notifications`, `home-quick-knowledge`, `home-quick-skills`, `home-quick-setup` — no behavior change.
+- **Verification**: `npm run build` (vite) passes; after deploying to QP002/QP003 every card is clicked via `data-testid` (see below).
+
 ## 0.5.2-beta9.545 (2026-12-23): Chat tab kind labels and i18n completion
 
 - **Change**: `ChatConversationList` kind labels are now `DM` / `群聊` (English: Group; previously the group label reused the "群" key which rendered as "Room" in English); added English entries in `i18n/domains/general.ts` for the new Chat-tab strings (group, Projects / Chat, Search conversations, No matching conversations, empty state, Team · {team}).

@@ -1,3 +1,9 @@
+# 0.5.2-beta9.546（2026-12-23）：Home 快捷卡补 `data-testid`（11 张卡全部可稳定定位）
+
+- **背景**：Home 快捷卡（`QuickBtn`，`HomePage.tsx`）此前仅 4 张带 `testId`（`home-quick-workflows / home-quick-board / home-quick-assistant / home-quick-agentteams-chat`），UI 回归用文本匹配不稳定（弹层遮挡/加载时序）。
+- **改动**：`frontend/src/components/HomePage.tsx` 为其余 7 张卡补 `testId`：`home-quick-new-task`（发起任务）、`home-quick-open-chat`（打开群聊）、`home-quick-search`（全局搜索）、`home-quick-notifications`（通知中心）、`home-quick-knowledge`（知识库）、`home-quick-skills`（技能中心）、`home-quick-setup`（快速配置）；不改行为。
+- **验证**：`npm run build`（vite）通过；QP002/QP003 部署后按 `data-testid` 逐卡点击实测（见下）。
+
 # 0.5.2-beta9.545（2026-12-23）：「聊天」tab 类型标签与 i18n 补全
 
 - **改动**：`ChatConversationList` 类型标签改为 `DM` / `群聊`（英文 Group；此前 group 用「群」键在英文下显示 Room）；补全 `i18n/domains/general.ts` 中「群聊」「项目 / 聊天」「搜索会话」「没有匹配的会话」「暂无会话——团队群 / DM 出现后显示」「团队 · {team}」的英文键。
