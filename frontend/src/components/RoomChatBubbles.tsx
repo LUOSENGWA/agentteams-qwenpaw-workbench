@@ -7,7 +7,7 @@ import {
 } from "../api";
 import { useMediaObjectUrl } from "../useMediaObjectUrl";
 import { MxcAvatar } from "../MxcAvatar";
-import { useSharedManagerAvatar } from "../useWorkerAvatar";
+import { useSharedManagerAvatar, useSharedWorkerAvatar } from "../useWorkerAvatar";
 import MdText from "./MdText";
 import {
   FilePreview,
@@ -320,6 +320,7 @@ function SenderAvatar({
   const name = senderShortName(mxid, room);
   const member = room?.members?.[mxid];
   const sharedManager = useSharedManagerAvatar(managerName);
+  const sharedWorker = useSharedWorkerAvatar(workerName);
   const isMe = mxid === myUserId;
   // 左键点击弹层（需求：「点击头像可以@和改 worker 配置」）
   // worker chats 是 QwenPaw 独有面——非
@@ -328,7 +329,7 @@ function SenderAvatar({
   const visual = (
     <span style={{ position: "relative", display: "inline-flex" }} title={interactive ? undefined : name}>
       <MxcAvatar
-        url={sharedManager || member?.avatar_url}
+        url={sharedWorker || sharedManager || member?.avatar_url}
         size={28}
         style={{
           backgroundColor: isMe ? PRIMARY : senderToneColor(mxid),
