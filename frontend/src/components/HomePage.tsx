@@ -526,12 +526,14 @@ function HomePage(props: HomePageProps) {
             icon={<SendIcon size={20} />}
             label={tr("发起任务")}
             desc={tr("选 Leader 派发新任务")}
+            testId="home-quick-new-task"
             onClick={openNewTask}
           />
           <QuickBtn
             icon={<MessageIcon size={20} />}
             label={tr("打开群聊")}
             desc={unreadTotal > 0 ? tr("有 {n} 条未读", { n: unreadTotal }) : tr("进入团队群聊")}
+            testId="home-quick-open-chat"
             onClick={() => onGotoTab("chat")}
           />
           <QuickBtn
@@ -559,12 +561,14 @@ function HomePage(props: HomePageProps) {
             icon={<SearchIcon size={20} />}
             label={tr("全局搜索")}
             desc={tr("搜消息和群聊")}
+            testId="home-quick-search"
             onClick={() => onGlobalSearch?.()}
           />
           <QuickBtn
             icon={<BellIcon size={20} />}
             label={tr("通知中心")}
             desc={inboxUnread > 0 ? tr("有 {n} 条通知", { n: inboxUnread }) : tr("审批与房间 @你")}
+            testId="home-quick-notifications"
             onClick={() => onGotoTab("inbox")}
           />
           {knowledgeAvailable ? (
@@ -572,6 +576,7 @@ function HomePage(props: HomePageProps) {
               icon={<NotesIcon size={20} />}
               label={tr("知识库")}
               desc={tr("团队知识一屏览")}
+              testId="home-quick-knowledge"
               onClick={() => onGotoTab("knowledge")}
             />
           ) : null}
@@ -579,12 +584,14 @@ function HomePage(props: HomePageProps) {
             icon={<BoltIcon size={20} />}
             label={tr("技能中心")}
             desc={tr("团队技能与 MCP 矩阵")}
+            testId="home-quick-skills"
             onClick={() => onGotoTab("skills")}
           />
           <QuickBtn
             icon={<SettingsIcon size={20} />}
             label={tr("快速配置")}
             desc={tr("检查连接与自检")}
+            testId="home-quick-setup"
             onClick={() => onGotoTab("settings")}
           />
           <QuickBtn
