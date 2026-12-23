@@ -1,3 +1,8 @@
+## 0.5.2-beta9.545 (2026-12-23): Chat tab kind labels and i18n completion
+
+- **Change**: `ChatConversationList` kind labels are now `DM` / `群聊` (English: Group; previously the group label reused the "群" key which rendered as "Room" in English); added English entries in `i18n/domains/general.ts` for the new Chat-tab strings (group, Projects / Chat, Search conversations, No matching conversations, empty state, Team · {team}).
+- **Verification**: `npm run build` (vite) passes; live UI check after deploying to QP002/003 (see below).
+
 ## 0.5.2-beta9.544 (2026-12-23): left-rail "Projects | Chat" segmented tabs — the Chat tab is a dashboard-style conversation list
 
 - **Need** (user): do not put the "Teams / DM" grouping above the project list; add a segmented tab switch next to Projects and show a traditional dashboard-style conversation list under "Chat".
