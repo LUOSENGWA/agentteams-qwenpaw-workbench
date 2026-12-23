@@ -1,3 +1,12 @@
+# 0.5.2-beta9.540（2026-12-23）：HITL 待确认 → worker 会话灯 `waiting_user`（第四态，ATHP-ACTIVITY C6）
+
+- **四态派生**：`workerActivity.ts` 增加 `waiting_user`（位置/优先级与 dashboard `worker-session-state.ts` 同向量：inactive-phase 强制 idle ＞ `waitingUser` 输入 / 心跳 `agentStatus === "waiting_user"` → waiting_user ＞ 心跳/session/typing → running ＞ 10min 衰减 → done ＞ idle）；`.538`/`.539` 三态语义全保留，既有调用方不传新参数时行为不变。
+- **数据源 = 工作台 HITL 观察面（pending store）**：未解决且未过期、带 sender 的待办项 → 对应 Worker 琥珀常亮（不算运行中、不呼吸）。零新增轮询请求：读既有 attention 轮询（30s）已同步的 pending store。
+- **attention 项 sender 回填**：controller attention 行**没有 worker 字段**（2026-12-23 对部署态 controller payload 结构实测，项目视角与团队视角均无）→ sender 缺失的 attention 项按其 task_id 对应服务域任务行的执行人（assignee_id / metadata_json.assigned_to，两形态：纯名或 MXID）回填：走既有端点 `GET /api/v1/tasks?project_uid=P`（30s 缓存），仅对有 pending 项的项目一次性取数（每轮 ≤3 项目防突发；无待办项目零请求）；取数失败保 sender 缺失（灯不亮、卡片照常显示问句）——诚实降级。
+- **渲染**：`WorkerSessionDot` 琥珀 #faad14 常亮（C6 契约：琥珀、不呼吸）+ Tooltip「等待人工确认 / Waiting for human input」。
+- **团队房语义不变**：`waiting_user` 不计入团队房 running（房间活动语义保持原样）。
+- **验证**：真 tsc（TypeScript 5.9.3）0 错；vitest 门 11 文件 143/143（含新增 9 例：与 dashboard 同优先级向量 + attention→任务执行人 join）；真 vitest 全量 868 passed / 9 failed（与 `.539` 同基线失败集合，无新增）；vite build 通过，dist/index.js 语法校验 OK（内嵌 `0.5.2-beta9.540` 版本串）。
+
 # 0.5.2-beta9.539（2026-12-22）：修复 .538 运行时 `TICK_MS is not defined`
 
 - **根因**：9.538 把纯派生拆进 `frontend/src/workerActivity.ts` 时，`TICK_MS`（15s 老化 tick）既未 export 也未在 `workerSessionState.ts` import；hook 里 `usePoller({ intervalMs: TICK_MS })` 运行时报 `ReferenceError: TICK_MS is not defined`（整页渲染错误）。`WorkerHeartbeatInfo` 同样未 export（真 tsc 报 TS2459）。
