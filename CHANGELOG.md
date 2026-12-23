@@ -1,3 +1,12 @@
+# 0.5.2-beta9.541（2026-12-23）：file-sync 人文件镜像「永久失败」根因修复——带引号 ETag 与裸 etag 比较误判 + presign 501 哨兵重试豁免
+
+- **现象**：QP002（L1 admin）文件镜像自 2026-12-18 起每 ~5min generation 重复 `failed:3 / remaining:3 / partial:true`（3 个 preview fixture 文件，conflicts.log 累计 2999 行 presign 501 retry_exhausted 噪音）。每轮：presign GET 501 → 烧 4 次退避重试 → 回落直连 GET → 200 字节拿全 → **TOCTOU 守卫丢弃** → 下轮照旧，文件永远落不了地。
+- **根因**（连接器侧；controller 侧 RFC 合规）：controller 文件下载响应的 `ETag` 响应头**带引号**（`httputil.EtagQuoted`，如 `"dab1d573…"`），而 manifest/state 存的是**裸 etag**（无引号 md5 hex）。`_download_direct` 的 TOCTOU 守卫直接比原始字符串（`str(resp_etag) != str(remote_etag)`）→ 引号形式永远「不匹配」→ 已成功下载的字节永远被丢弃 → `_download` 恒返回 False。单测漏检原因：既有下载用例走 presign-200 路径或直连 200 **不带 ETag 头**，从未覆盖「200 + 带引号 ETag 头 + manifest 裸 etag」的生产形态。
+- **修复**：① 新增 `_canonical_etag()`（剥 RFC 9110 §8.8 弱指示符 `W/` 与包裹双引号），TOCTOU 守卫两侧规范化后比较；② `_call()` 重试循环中 presign 探测（GET `?presign=1`）撞上 controller 文档化降级哨兵 `501 presign_unsupported`（`_is_presign_unsupported`）= 稳定条件 → 立即返回不重试（与 manifest 探测「501 → 降级、不重试」同款惯例）；**真实瞬时故障（500/502/503）仍走常规退避重试**，语义不变（既有 retry-exhaust 用例保真）。
+- **回归测试**：新增 `test_direct_download_quoted_etag_header_not_mismatch`（生产形态：presign 501 → 直连 200 + 带引号 ETag 头 + manifest 裸 etag → 下载成功、state 记裸 etag、presign 探测恰好一次拨号）。
+- **验证**：pytest 9.2.0（Python 3.14）sync 相关 6 套件 **86/86**（test_sync_engine 43 含新例 / test_sync_backpressure 7 含 retry-exhaust 语义例 / test_sync_store / test_sync_triggers / test_sync_last_sender / test_teams_sync_etag）；纯 Python 后端变更，前端源码零改动，dist 仅版本串更新（vite build 15.5s 通过，`node --check` OK，内嵌 `0.5.2-beta9.541`）。
+- **live 验证**：QP002/QP003 热部署后 QP002 首个 generation（3228）`changed:3, downloaded:3, retries:0, remaining:0, partial:false`——3 文件镜像落地（3991/606720/1787 字节，size 与 controller 直读一致）；watch 触发轮 `skipped:3`（已同步不再重复写）；conflicts.log 无新增 501 retry_exhausted 行。QP003（L2 human=`l2-tester`，file 面 403、files:0）同步部署保持一致性。
+
 # 0.5.2-beta9.540（2026-12-23）：HITL 待确认 → worker 会话灯 `waiting_user`（第四态，ATHP-ACTIVITY C6）
 
 - **四态派生**：`workerActivity.ts` 增加 `waiting_user`（位置/优先级与 dashboard `worker-session-state.ts` 同向量：inactive-phase 强制 idle ＞ `waitingUser` 输入 / 心跳 `agentStatus === "waiting_user"` → waiting_user ＞ 心跳/session/typing → running ＞ 10min 衰减 → done ＞ idle）；`.538`/`.539` 三态语义全保留，既有调用方不传新参数时行为不变。
