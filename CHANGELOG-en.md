@@ -1,13 +1,13 @@
 ## 0.5.2-beta9.545 (2026-12-23): Chat tab kind labels and i18n completion
 
 - **Change**: `ChatConversationList` kind labels are now `DM` / `群聊` (English: Group; previously the group label reused the "群" key which rendered as "Room" in English); added English entries in `i18n/domains/general.ts` for the new Chat-tab strings (group, Projects / Chat, Search conversations, No matching conversations, empty state, Team · {team}).
-- **Verification**: `npm run build` (vite) passes; live UI check after deploying to QP002/003 (see below).
+- **Verification**: `npm run build` (vite) passes; live UI check after deploying to QP002/003: kind labels show `Group` / `DM` in English (QP002) and `群聊` / `DM` in Chinese (QP003); the new English keys resolve; 0 page errors, no 4xx.
 
 ## 0.5.2-beta9.544 (2026-12-23): left-rail "Projects | Chat" segmented tabs — the Chat tab is a dashboard-style conversation list
 
 - **Need** (user): do not put the "Teams / DM" grouping above the project list; add a segmented tab switch next to Projects and show a traditional dashboard-style conversation list under "Chat".
 - **Implementation**: (1) the top of `ProjectSidebar` col1 now has a joined **Projects | Chat** tab switch (`data-testid="col1-tabs"` / `"col1-tab-projects"` / `"col1-tab-chat"`) instead of the Teams / DM grouping; the Projects tab keeps the project list, sorting, filters, groups and drag-sort; (2) new `ChatConversationList` (col1 Chat tab): dashboard-style conversation list grouped by team — initial avatar, conversation name, kind (group/DM), last message preview, time/unread badge; clicking a row opens that room (`onOpenRoom`); includes a conversation search box; data reuses `rooms` + authoritative `roomAttribution` (unattributed rooms stay hidden); (3) the `roomScope` mechanism is removed (`ProjectSidebar` / `TeamRoomsPanel` / `WorkbenchPage` scope props and the "range" chip) so col2 shows all attributable team-level rooms again.
-- **Verification**: `npm run build` (vite) passes; live UI check after deploying to QP002/003 (see below).
+- **Verification**: `npm run build` (vite) passes; live UI check after deploying to QP002/003: QP002 (L1) Projects rail shows the `Projects | Chat` segmented tabs (`data-testid=col1-tabs` / `col1-tab-projects` / `col1-tab-chat`); the Chat tab lists team-grouped conversations (`Team · atp2-133850-team (6)` etc.; rows = initial avatar + name + Group/DM + last message + time/unread); clicking a row opens that room (Back appears); 0 page errors, no 4xx. QP003 (L2) verified too (Chinese labels `项目 | 聊天`, `团队 · deepteam (1)`).
 
 ## 0.5.2-beta9.543 (2026-12-23): left-rail "Teams / DM" grouping — filter the team-level rooms column by team / worker
 
