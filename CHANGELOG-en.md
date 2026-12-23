@@ -1,3 +1,9 @@
+## 0.5.2-beta9.551 (2026-12-23): change a Team avatar straight from the Chat team header
+
+- **Context**: the 9.549 Team-avatar edit entry lived under Manage → Teams; changing the avatar seen in the Chat left rail required switching to Manage.
+- **Changes**: `ChatTeamNav` team group headers (except `Ungrouped`) now carry a "Change team avatar" entry (`chat-team-avatar-edit-<team>`), shown only to an L1 admin or an L2 human (same audience as Manage; the Controller still enforces per-team ownership on the write). It reuses `WorkerAvatarEditor` (team target) and calls `notifyTeamAvatarChanged` on save so the shared avatar cache, the Chat rail and the team header update immediately.
+- **Verification**: `npx tsc --noEmit` clean, `npm run build` passes; browser check on QP002/QP003 (entry present for L1 and for the L2 owner, absent for Ungrouped; avatar refreshes after save).
+
 ## 0.5.2-beta9.550 (2026-12-23): Chat team-group avatar falls back to the Leader avatar
 
 - **Context**: the 9.549 Chat left-rail team group header only showed the Team avatar (falling back to the team initial); the intended order is Team avatar → Leader's Worker avatar → initial, matching the Manage team list/detail.

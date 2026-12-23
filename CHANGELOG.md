@@ -1,3 +1,9 @@
+# 0.5.2-beta9.551（2026-12-23）：Chat 团队分组头可直接更换团队头像
+
+- **背景**：9.549 的团队头像编辑入口在「管理 → 团队」；在「聊天」左栏看到团队头像想换时需要切到管理页。
+- **改动**：`ChatTeamNav` 团队分组头（`未分组` 除外）新增「更换团队头像」入口（`chat-team-avatar-edit-<team>`）——仅 L1 admin 或 L2 human 显示（与 Manage 同权；写权限仍由 Controller 按团队归属校验）；复用 `WorkerAvatarEditor`（team 目标），保存后 `notifyTeamAvatarChanged` 刷新共享头像缓存，左栏/团队头/列表即时更新。
+- **验证**：`npx tsc --noEmit` 0 错、`npm run build` 通过；QP002/QP003 浏览器验证（L1 与 L2 所有者各有入口；`未分组` 无入口；保存后团队头像即时刷新）。
+
 # 0.5.2-beta9.550（2026-12-23）：Chat 团队分组头像回退 Leader 头像
 
 - **背景**：9.549 的 Chat 左栏团队分组头只显示团队头像（未设置回落团队名首字母）；设计口径是「团队头像 → Leader 的 Worker 头像 → 字母」，与 Manage 团队列表/详情一致。
