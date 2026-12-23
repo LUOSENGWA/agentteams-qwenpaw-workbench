@@ -68,6 +68,7 @@ export interface RoomChatMessageRowProps {
   tr: (text: string, vars?: Record<string, string | number>) => string;
   workerSessionByMxid?: Record<string, WorkerSessionState>;
   memberWorkerNames?: Record<string, string>;
+  memberManagerNames?: Record<string, string>;
   workerRuntimeByMxid?: Record<string, string>;
   visibleMessages: RoomMessage[];
   liveByRunId: Map<string, WorkflowEvent>;
@@ -129,6 +130,7 @@ function RoomChatMessageRow(props: RoomChatMessageRowProps) {
     tr,
     workerSessionByMxid,
     memberWorkerNames,
+    memberManagerNames,
     workerRuntimeByMxid,
     visibleMessages,
     liveByRunId,
@@ -245,6 +247,7 @@ function RoomChatMessageRow(props: RoomChatMessageRowProps) {
                 compact
                 workerSessionByMxid={workerSessionByMxid}
                 memberWorkerNames={memberWorkerNames}
+                memberManagerNames={memberManagerNames}
                 workerRuntimeByMxid={workerRuntimeByMxid}
                 insertMention={insertMention}
                 openDetailMxid={openDetailMxid}
@@ -284,6 +287,7 @@ function RoomChatMessageRow(props: RoomChatMessageRowProps) {
                 showTime={showTime}
                 workerSessionByMxid={workerSessionByMxid}
                 memberWorkerNames={memberWorkerNames}
+                memberManagerNames={memberManagerNames}
                 workerRuntimeByMxid={workerRuntimeByMxid}
                 insertMention={insertMention}
                 openDetailMxid={openDetailMxid}

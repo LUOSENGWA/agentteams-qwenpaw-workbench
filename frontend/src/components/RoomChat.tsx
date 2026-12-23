@@ -143,6 +143,8 @@ export interface RoomChatProps {
   memberRoles?: Record<string, string>;
   /** MXID → Worker 容器名（5.0.0-beta.3：成员卡显示审批卡用）。 */
   memberWorkerNames?: Record<string, string>;
+  /** MXID → Manager 名（消息头像优先共享存储 Manager 头像）。 */
+  memberManagerNames?: Record<string, string>;
   /** ：MXID → runtime（头像「查看会话」入口门控）。 */
   workerRuntimeByMxid?: Record<string, string>;
   /** 当前房间对应 Worker 的 phase/runtime 徽章

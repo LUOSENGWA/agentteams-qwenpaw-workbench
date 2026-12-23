@@ -651,6 +651,15 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
     return map;
   }, [workerTree]);
 
+  // MXID → Manager 名（聊天消息头像优先共享存储 Manager 头像）。
+  const memberManagerNames = React.useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const m of adminData?.managers || []) {
+      if (m.matrixUserID && m.name) map[m.matrixUserID] = m.name;
+    }
+    return map;
+  }, [adminData]);
+
   // room_id → Worker phase/runtime 徽章（聊天头注入）。
   // 数据 = Worker CR 字段：admin 数据优先（全量），tree 兜底（L2/未配 token）。
   // runtimeDeprecated 同批透传（legacy 角标 #8）。
@@ -731,6 +740,7 @@ export function useWorkbenchMessages(ctx: WorkbenchPageMessagesCtx) {
     handleGotoRoom,
     memberRoles,
     memberWorkerNames,
+    memberManagerNames,
     workerBadgeMap,
     chatPollNames,
     chatStatuses,

@@ -337,6 +337,7 @@ export default function WorkbenchPage() {
     handleGotoRoom,
     memberRoles,
     memberWorkerNames,
+    memberManagerNames,
     workerBadgeMap,
     workerSessionStates,
     messagesFromCache,
@@ -1130,6 +1131,7 @@ export default function WorkbenchPage() {
       onJumpHandled={handleJumpHandledWrapped}
       memberRoles={memberRoles}
       memberWorkerNames={memberWorkerNames}
+      memberManagerNames={memberManagerNames}
       workerBadge={
         activeRoom ? workerBadgeMap[activeRoom.room_id] : undefined
       }

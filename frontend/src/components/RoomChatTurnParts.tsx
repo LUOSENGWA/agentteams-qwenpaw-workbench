@@ -39,6 +39,7 @@ export interface TurnHeaderProps {
   showTime: boolean;
   workerSessionByMxid?: Record<string, WorkerSessionState>;
   memberWorkerNames?: Record<string, string>;
+  memberManagerNames?: Record<string, string>;
   workerRuntimeByMxid?: Record<string, string>;
   insertMention: (mxid: string) => void;
   openDetailMxid: (m: string) => void;
@@ -58,6 +59,7 @@ export function TurnHeader({
   showTime,
   workerSessionByMxid,
   memberWorkerNames,
+  memberManagerNames,
   workerRuntimeByMxid,
   insertMention,
   openDetailMxid,
@@ -85,6 +87,7 @@ export function TurnHeader({
           onMention={insertMention}
           onDm={onDm}
           workerName={memberWorkerNames?.[msg.sender]}
+          managerName={memberManagerNames?.[msg.sender]}
           workerRuntime={workerRuntimeByMxid?.[msg.sender]}
           onDetail={openDetailMxid}
           sessionState={workerSessionByMxid?.[msg.sender]}
@@ -115,6 +118,7 @@ export function TurnHeader({
         onMention={insertMention}
         onDm={onDm}
         workerName={memberWorkerNames?.[msg.sender]}
+          managerName={memberManagerNames?.[msg.sender]}
         workerRuntime={workerRuntimeByMxid?.[msg.sender]}
         onDetail={openDetailMxid}
         // （灯在头像角落，不再名字旁）：

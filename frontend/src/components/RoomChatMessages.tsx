@@ -74,6 +74,7 @@ export default function RoomChatMessages(props: {
     activeThread,
     workerSessionByMxid,
     memberWorkerNames,
+    memberManagerNames,
     workerRuntimeByMxid,
     onOpenProject,
     onDm,
@@ -473,6 +474,7 @@ minHeight: 0 是 flex 高度链必配项（教训 #615：
                         showTime={turnHeaderShowTime}
                         workerSessionByMxid={workerSessionByMxid}
                         memberWorkerNames={memberWorkerNames}
+                        memberManagerNames={memberManagerNames}
                         workerRuntimeByMxid={workerRuntimeByMxid}
                         insertMention={insertMention}
                         openDetailMxid={openDetailMxid}
@@ -589,6 +591,7 @@ minHeight: 0 是 flex 高度链必配项（教训 #615：
                       tr={tr}
                       workerSessionByMxid={workerSessionByMxid}
                       memberWorkerNames={memberWorkerNames}
+                      memberManagerNames={memberManagerNames}
                       workerRuntimeByMxid={workerRuntimeByMxid}
                       visibleMessages={visibleMessages}
                       liveByRunId={liveByRunId}

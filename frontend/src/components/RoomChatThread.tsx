@@ -90,6 +90,7 @@ export function ThreadPanelView({
   onJump,
   workerSessionByMxid,
   memberWorkerNames,
+  memberManagerNames,
   workerRuntimeByMxid,
   workerMxids,
   liveByRunId,
@@ -120,6 +121,7 @@ export function ThreadPanelView({
   workerSessionByMxid?: Record<string, WorkerSessionState>;
   /** 成员 worker 名表（TurnHeader 头像弹层显示名）。 */
   memberWorkerNames?: Record<string, string>;
+  memberManagerNames?: Record<string, string>;
   /** worker runtime 表（TurnHeader 头像「查看会话」门控）。 */
   workerRuntimeByMxid?: Record<string, string>;
   /** worker 判定表（四集合并，core 经 mergeWorkerMxids 预算）。 */
@@ -563,6 +565,7 @@ export function ThreadPanelView({
                         showTime
                         workerSessionByMxid={workerSessionByMxid}
                         memberWorkerNames={memberWorkerNames}
+                        memberManagerNames={memberManagerNames}
                         workerRuntimeByMxid={workerRuntimeByMxid}
                         insertMention={insertMentionThread}
                         openDetailMxid={openDetailMxid}
