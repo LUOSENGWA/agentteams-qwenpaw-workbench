@@ -18,6 +18,7 @@ import {
   type ProjectRoomsResponse,
   type TaskDetail,
   type TeamRoom,
+  type WorkerTreeTeam,
   type WorkflowEvent,
 } from "../api";
 import { useT, translate } from "../i18n";
@@ -41,6 +42,7 @@ import { TASK_STATUS_LABEL } from "../kanban/types";
 import { useThemeColors } from "../theme";
 import { MessageIcon, RobotIcon, SearchIcon } from "./icons";
 import { ProjectRoomsColumn } from "./ProjectRoomsColumn";
+import type { RoomScope } from "./TeamRoomsPanel";
 import { ProjectOrgSyncNotice } from "./ProjectOrgSyncNotice";
 import {
   assignProjectGroup,
@@ -350,6 +352,12 @@ export interface ProjectSidebarProps {
   }>;
   /** Open a DM with an assistant (Manager) room. */
   onDm?: (mxid: string, roomId?: string, name?: string) => Promise<void> | void;
+  /** beta9.543：左栏「团队 / DM」分组——团队/Worker 列表（col2 团队级房间作用域）。 */
+  teams?: WorkerTreeTeam[];
+  /** 当前 col2 团队级房间作用域（空 = 全部团队）。 */
+  roomScope?: RoomScope | null;
+  /** 选择团队 / Worker DM 作用域（null = 清除）。 */
+  onSelectRoomScope?: (scope: RoomScope | null) => void;
 }
 
 export function ProjectSidebar({
@@ -371,6 +379,9 @@ export function ProjectSidebar({
   onSelectTeam,
   managers,
   onDm,
+  teams,
+  roomScope,
+  onSelectRoomScope,
 }: ProjectSidebarProps) {
   const t = useThemeColors();
   const tr = useT();
@@ -585,6 +596,12 @@ export function ProjectSidebar({
   const selectedEv =
     projects.find((p) => p.runId === selectedProjectId) ?? null;
 
+  // beta9.543：左栏「团队 / DM」分组的团队列表（空 = 不渲染分组区）。
+  const teamRows = React.useMemo(
+    () => (teams || []).filter((team) => !!team.team_name),
+    [teams],
+  );
+
   const col1 = (
     <div
       ref={col1Ref}
@@ -599,6 +616,112 @@ export function ProjectSidebar({
         borderRight: narrow ? undefined : `1px solid ${t.border}`,
       }}
     >
+      {teamRows.length > 0 ? (
+        <div
+          style={{
+            flexShrink: 0,
+            padding: "6px 8px 4px",
+            borderBottom: `1px solid ${t.border}`,
+            maxHeight: 190,
+            overflowY: "auto",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              fontSize: 12,
+              fontWeight: 600,
+              color: t.text,
+            }}
+          >
+            <span>{tr("团队 / DM")}</span>
+            <div style={{ flex: 1 }} />
+            {roomScope ? (
+              <button
+                type="button"
+                onClick={() => onSelectRoomScope?.(null)}
+                style={{
+                  border: "none",
+                  background: "transparent",
+                  color: t.textSecondary,
+                  fontSize: 11,
+                  cursor: "pointer",
+                  padding: 0,
+                }}
+              >
+                {tr("全部")}
+              </button>
+            ) : null}
+          </div>
+          {teamRows.map((team) => {
+            const teamActive =
+              roomScope?.kind === "team" && roomScope.teamName === team.team_name;
+            return (
+              <div key={team.team_name} style={{ marginTop: 2 }}>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSelectRoomScope?.({ kind: "team", teamName: team.team_name })
+                  }
+                  title={tr("只看该团队的群 / DM")}
+                  style={{
+                    display: "block",
+                    width: "100%",
+                    textAlign: "left",
+                    border: "none",
+                    background: teamActive ? t.accentBg : "transparent",
+                    color: t.text,
+                    fontSize: 12,
+                    padding: "2px 4px",
+                    borderRadius: 4,
+                    cursor: "pointer",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {tr("团队")} · {team.team_name}
+                </button>
+                {(team.workers || []).map((w) => {
+                  const label = w.workerName || w.worker_name;
+                  if (!label || !w.mxid) return null;
+                  const dmActive =
+                    roomScope?.kind === "dm" && roomScope.mxid === w.mxid;
+                  return (
+                    <button
+                      key={team.team_name + ":" + w.mxid}
+                      type="button"
+                      onClick={() =>
+                        onSelectRoomScope?.({ kind: "dm", mxid: w.mxid, name: label })
+                      }
+                      title={tr("只看该 Worker 的 DM")}
+                      style={{
+                        display: "block",
+                        width: "100%",
+                        textAlign: "left",
+                        border: "none",
+                        background: dmActive ? t.accentBg : "transparent",
+                        color: t.textSecondary,
+                        fontSize: 11.5,
+                        padding: "1px 4px 1px 14px",
+                        borderRadius: 4,
+                        cursor: "pointer",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      DM · {label}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
       <div
         style={{
           display: "flex",

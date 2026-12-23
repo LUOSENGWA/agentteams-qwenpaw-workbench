@@ -71,6 +71,7 @@ import {
 } from "./components/ProjectMembersModal";
 import { WorkflowOverviewDrawer } from "./components/WorkflowOverviewDrawer";
 import { TeamRoomsPanel } from "./components/TeamRoomsPanel";
+import type { RoomScope } from "./components/TeamRoomsPanel";
 import { resolveTabRoute, type WbManageSection } from "./lib/tabRoute";
 import {
   gateManageSection,
@@ -473,6 +474,9 @@ export default function WorkbenchPage() {
     },
     [mergeUiState],
   );
+  // beta9.543：左栏「团队 / DM」分组作用域——col2 团队级房间只展示该团队 /
+  // 该 Worker 的 DM（null = 全部）；选中时清空项目选中（col2 走团队级房间）。
+  const [roomScope, setRoomScope] = React.useState<RoomScope | null>(null);
   // beta9.43 P8：团队 scope（「群」级作用域）= 左栏 col1 过滤到该团队项目 +
   // B 面未选项目态渲染该团队「项目群」子图（"" = 全部团队）。与 selectedProject
   // 同一 ui-state-v2 持久化路径。
@@ -1204,6 +1208,8 @@ export default function WorkbenchPage() {
       onJoinRoom={handleJoinRoom}
       onInviteSettled={handleInviteSettled}
       onRefresh={handleRoomsRefresh}
+      scope={roomScope}
+      onClearScope={() => setRoomScope(null)}
     />
   );
   // P0-5 / beta1.5：项目页窗口壳——左=两列（col1 项目列表 / col2 选中项目的
@@ -1415,6 +1421,12 @@ export default function WorkbenchPage() {
       roomsByProject={roomsByProject}
       managers={adminData?.managers}
       onDm={handleDmStable}
+      teams={workerTree}
+      roomScope={roomScope}
+      onSelectRoomScope={(scope) => {
+        setRoomScope(scope);
+        if (scope) setSelProject("");
+      }}
     >
       {teamRoomsEl}
     </ProjectSidebar>
