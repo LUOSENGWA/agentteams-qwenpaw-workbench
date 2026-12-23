@@ -1,3 +1,15 @@
+## 0.5.2-beta9.549 (2026-12-23): Team avatars (display + change)
+
+- **Context**: team rows reused the Leader's Worker avatar; a team had no avatar of its own. The Controller now exposes a shared Team avatar API (`GET/PUT /api/v1/teams/{name}/avatar`, OSS + ETag; writes = admin or an L2 owner of that team).
+- **Changes**:
+  - `api/domains/teamAvatar.ts`: Team avatar read/write (`/agentteams-proxy/controller/api/v1/teams/{name}/avatar`).
+  - `useWorkerAvatar.ts`: the avatar cache/hooks are keyed by `kind` (worker / team) — `useSharedWorkerAvatar` / `useSharedTeamAvatar`, `notifyWorkerAvatarChanged` / `notifyTeamAvatarChanged`; both namespaces share one fetch/cache path.
+  - `ChatTeamNav`: the team group header shows the Team avatar (falls back to the team initial).
+  - `TeamSection`: the team list rows and team header show the Team avatar (priority: Team avatar → Leader's Worker avatar → Team icon); the team header gains a "Change team avatar" action (**team owner**: L1 admin or an L2 owner of that team, `canManage`; matches the Controller write permission) that reuses the avatar picker (preset / upload) and refreshes the team tree on save.
+  - `WorkerAvatarEditor`: supports a team target (writes the Team avatar; Team avatars are not Matrix-synced yet, so no Matrix sync failure is reported).
+  - i18n: `Change team avatar`, Team save hint.
+- **Verification**: `npx tsc --noEmit` clean, `npm run build` passes; 9.549 deployed to QP002/003; **QP002 (L1)**: Manage → Team Management → `r185-e2e-team` → "Change team avatar" (Picture button, data-testid `team-avatar-edit`) → pick the DeepSeek preset → Save → the team header and Team list row show the new avatar; controller `GET /api/v1/teams/r185-e2e-team/avatar` → **200 (10828 B WebP)**; the Chat tab team group header shows the team avatar (other teams fall back to the initial / the Leader's Worker avatar on 404); **QP003 (L2, team owner)**: the team header shows "Change team avatar" (`canManage`, L2's own team) → pick the DeepSeek preset → Save → `PUT /api/v1/teams/deepteam/avatar` **200** (was 404) → GET 200; L2 does not see teams it does not own; 0 page errors on both instances.
+
 ## 0.5.2-beta9.548 (2026-12-23): Chat lists non-project conversations only; no project right rail in Chat
 
 - **Context**: the 9.547 hierarchical Chat listed every team-attributed room in col2 (including project/task rooms), and the right rail (Workflows/Artifacts/History) stayed visible in Chat (single-agent workflows are not designed yet).

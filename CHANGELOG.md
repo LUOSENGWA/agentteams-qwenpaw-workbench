@@ -1,3 +1,15 @@
+# 0.5.2-beta9.549（2026-12-23）：团队头像（显示 + 更换）
+
+- **背景**：团队行图标此前复用 Leader 的 Worker 头像，团队没有自己的头像；Controller 已提供共享 Team 头像接口（`GET/PUT /api/v1/teams/{name}/avatar`，OSS + ETag；写权限 = admin 或该团队 L2 owner）。
+- **改动**：
+  - `api/domains/teamAvatar.ts`：新增 Team 头像读写（`/agentteams-proxy/controller/api/v1/teams/{name}/avatar`）。
+  - `useWorkerAvatar.ts`：头像缓存/hook 泛化为 `kind`（worker / team）键——`useSharedWorkerAvatar` / `useSharedTeamAvatar`、`notifyWorkerAvatarChanged` / `notifyTeamAvatarChanged`；worker 与 team 共用同一条 fetch/cache 路径。
+  - `ChatTeamNav`：团队分组头显示团队头像（未设置回退团队名首字母）。
+  - `TeamSection`：团队列表行与团队头显示团队头像（优先级：团队头像 → Leader 的 Worker 头像 → Team 图标）；团队头新增「更换团队头像」入口（**团队所有者**：L1 admin 或 L2 自己团队，`canManage`；与 Controller 写权限一致）→ 复用头像选择器（预设 / 上传），保存后刷新团队树。
+  - `WorkerAvatarEditor`：支持 team 目标（写入 Team 头像；Team 头像暂不做 Matrix 同步，因此不提示 Matrix 同步失败）。
+  - i18n：`更换团队头像`、Team 保存说明。
+- **验证**：`npx tsc --noEmit` 0 错、`npm run build` 通过；QP002/003 部署 9.549；**QP002 L1 实测**：Manage → Team Management → `r185-e2e-team` → 「更换团队头像」（Picture 按钮，data-testid `team-avatar-edit`）→ 选预设 DeepSeek → 保存 → 团队头与团队列表行头像更新；controller `GET /api/v1/teams/r185-e2e-team/avatar` → **200（10828B WebP）**；Chat tab 团队分组头显示团队头像（其余团队 404 回退首字母、有 Leader 头像的团队回退 Leader 头像）；**QP003 L2 实测（团队所有者）**：团队头出现「更换团队头像」入口（`canManage`，L2 自己团队）→ 选 DeepSeek 预设 → 保存 → `PUT /api/v1/teams/deepteam/avatar` **200**（此前 404）→ GET 200；L2 看不到非自己团队的团队列表；两实例 pageerror 0。
+
 # 0.5.2-beta9.548（2026-12-23）：Chat 只列项目外会话 + Chat 下不显示项目右栏
 
 - **背景**：9.547 的分级 Chat 把「归属团队」的房间都列进 col2（含项目房间/任务房），且 Chat 打开房间时右栏仍显示 工作流/产物/历史（单智能体工作流尚未设计）。
