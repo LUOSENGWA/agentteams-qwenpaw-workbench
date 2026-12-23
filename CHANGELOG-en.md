@@ -1,3 +1,9 @@
+## 0.5.2-beta9.555 (2026-12-23): Manager avatars (display + L1 editing)
+
+- **Context**: Worker/Team avatars already live in shared storage; Manager (assistant) rows only showed a robot icon.
+- **Changes**: the Controller now exposes `GET/PUT/DELETE /api/v1/managers/{name}/avatar` (shared OSS `agentteams-config/avatars/managers/<name>`; writes are L1-admin only; reads follow the Manager read scope; DELETE is idempotent; #2010 branch). Assistant rows show the shared Manager avatar (falling back to the robot icon), and L1 admins get a "Change manager avatar" entry (`project-assistant-avatar-edit-<name>`) reusing `WorkerAvatarEditor` (manager target), refreshing via `notifyManagerAvatarChanged` on save/delete.
+- **Verification**: Controller handler tests 15/15 (3 new Manager cases); `npx tsc --noEmit` clean; browser check on QP002: assistant rows show the Manager avatar, the editor previews the current avatar, and a save returns 200 on `GET /api/v1/managers/<name>/avatar`.
+
 ## 0.5.2-beta9.554 (2026-12-23): avatar editor shows the current avatar on open
 
 - **Context**: `WorkerAvatarEditor` opened with only a letter in the preview area, so the target's currently set avatar was invisible before picking a preset or a file.

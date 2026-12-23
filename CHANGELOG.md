@@ -1,3 +1,9 @@
+# 0.5.2-beta9.555（2026-12-23）：Manager 头像（显示 + L1 更换）
+
+- **背景**：Worker/Team 头像已共享存储；Manager（助手）行此前只有机器人图标，没有自己的头像面。
+- **改动**：Controller 新增 `GET/PUT/DELETE /api/v1/managers/{name}/avatar`（共享 OSS `agentteams-config/avatars/managers/<name>`；写权限仅 L1 admin；读走 Manager 读范围；DELETE 幂等；#2010 分支 `feat/worker-avatar-shared`）；工作台助手行显示共享 Manager 头像（未设置回退机器人图标），L1 显示「更换 Manager 头像」入口（`project-assistant-avatar-edit-<name>`），复用 `WorkerAvatarEditor`（manager 目标），保存/删除后 `notifyManagerAvatarChanged` 刷新。
+- **验证**：Controller handler 测试 15/15（新增 Manager 3 例）；`npx tsc --noEmit` 0 错；QP002 浏览器验证：助手行显示 Manager 头像、L1 打开编辑器即显示当前头像、保存后 `GET /api/v1/managers/<name>/avatar` 200。
+
 # 0.5.2-beta9.554（2026-12-23）：头像编辑器打开时显示当前头像
 
 - **背景**：`WorkerAvatarEditor` 打开时预览区只显示字母（未选预设/文件时），看不到目标当前已设置的头像，难以判断要改什么。
