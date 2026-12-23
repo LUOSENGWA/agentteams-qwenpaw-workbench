@@ -1,3 +1,9 @@
+## 0.5.2-beta9.554 (2026-12-23): avatar editor shows the current avatar on open
+
+- **Context**: `WorkerAvatarEditor` opened with only a letter in the preview area, so the target's currently set avatar was invisible before picking a preset or a file.
+- **Changes**: on open, the editor first reads the stored shared avatar (`fetchTeamAvatarBlob` / `fetchWorkerAvatarBlob`) and shows it as the initial preview; unset (404) or out-of-scope targets keep the letter fallback, and the preview switches as soon as a preset or file is chosen. Preview object URLs are revoked on unmount.
+- **Verification**: `npx tsc --noEmit` clean, `npm run build` passes; browser check on QP002: `deepteam` (avatar set) previews its current avatar on open, `dsh-lab` (reset) shows the letter.
+
 ## 0.5.2-beta9.553 (2026-12-23): avatar editor "Reset to default" (delete the shared avatar)
 
 - **Context**: a set avatar could only be overwritten, never revoked (the documented delete/reset gap); test-set avatars on `dsh-lab` and `deepworker` could not be cleanly reverted.
