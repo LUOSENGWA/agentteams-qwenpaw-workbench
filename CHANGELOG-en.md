@@ -1,3 +1,9 @@
+## 0.5.2-beta9.564 (2026-12-24): thread summary "last reply" avatar prefers the shared Worker / Manager avatar
+
+- **Context**: chat bubbles (9.556/9.557), the member detail card (9.562) and the @ mention picker (9.563) prefer the shared stored avatar; the small (18px) last-reply avatar in a row's thread summary still showed initials.
+- **Changes**: `RoomChatMessageRow.tsx` adds `ThreadSummaryAvatar` (`useSharedWorkerAvatar(workerName) || useSharedManagerAvatar(managerName)`, initials fallback); rows resolve the mapping from `memberWorkerNames` / `memberManagerNames` (already on the row props).
+- **Verification**: `npx tsc --noEmit` clean, `vite build` passes; browser on QP003: `应用→AT工作台` renders, version 9.564, 0 pageerror.
+
 ## 0.5.2-beta9.563 (2026-12-24): mention picker avatars prefer the shared Worker / Manager avatar
 
 - **Context**: chat bubbles (9.556/9.557) and the member detail card (9.562) already prefer the shared stored avatar; the composer's `@` mention rows still showed initials, so the same member looked different in the picker.

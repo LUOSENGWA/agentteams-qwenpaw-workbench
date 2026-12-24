@@ -1,3 +1,9 @@
+# 0.5.2-beta9.564（2026-12-24）：线程摘要里「最后回复人」头像优先共享 Worker / Manager 头像
+
+- **背景**：消息气泡（9.556/9.557）、成员详情卡（9.562）、@ 候选（9.563）已优先共享存储头像；消息行下方线程摘要里的最后回复人小头像（18px）仍只显示首字母。
+- **改动**：`RoomChatMessageRow.tsx` 新增 `ThreadSummaryAvatar`（`useSharedWorkerAvatar(workerName) || useSharedManagerAvatar(managerName)`，回退首字母）；按 `memberWorkerNames` / `memberManagerNames` 取映射（行已持有这两个 prop）。
+- **验证**：`npx tsc --noEmit` 0 错、`vite build` 通过；QP003 浏览器：`应用→AT工作台` 渲染、版本 9.564、0 pageerror。
+
 # 0.5.2-beta9.563（2026-12-24）：@ 候选列表头像优先共享 Worker / Manager 头像
 
 - **背景**：消息头像（9.556/9.557）与成员详情卡（9.562）已优先共享存储头像；聊天输入框的「@ 提及」候选行仍只显示首字母，同一个成员在候选列表里又是另一副头像。
