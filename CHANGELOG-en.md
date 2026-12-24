@@ -1,3 +1,9 @@
+## 0.5.2-beta9.568 (2026-12-24): "Retry sync" also for a failed Worker avatar Matrix sync
+
+- **Context**: 9.567 added the retry action for Team sync failures; a failed Worker Matrix-profile sync only showed the error text.
+- **Changes**: `WorkerAvatarEditor` also records the failed action for the Worker save branch, so the hint gets the same "Retry sync" button (re-sends the save). The message keeps the `matrixError` detail.
+- **Verification**: `npx tsc --noEmit` clean, `vite build` passes; QP002/QP003 hot-reload 9.568; browser smoke on QP003, 0 pageerror.
+
 ## 0.5.2-beta9.567 (2026-12-24): a "Retry sync" action after a failed Team avatar sync
 
 - **Context**: 9.566 kept the avatar and showed a hint on sync failure, but retrying meant pressing Save / Reset again; Dashboard (#435) offers a dedicated "Retry sync" button for the same case.
