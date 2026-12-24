@@ -1,3 +1,9 @@
+# 0.5.2-beta9.560（2026-12-24）：Manage 页 Manager 行显示共享 Manager 头像
+
+- **背景**：Chat/Projects 的助手行已显示共享 Manager 头像（9.555 起），Manage 页「Managers」列表仍固定显示紫色「M」徽标，两处不一致。
+- **改动**：`TeamSection.tsx` 新增 `ManagerAvatarBadge`（`useSharedManagerAvatar`；有头像显示图片，未设置回退紫色「M」徽标）。
+- **验证**：`npx tsc --noEmit` 0 错、`npm run build` 通过；QP002 浏览器：Manage → Managers 行显示已设置的 Manager 头像。
+
 # 0.5.2-beta9.559（2026-12-24）：Manager 头像保存后对话框不再误报 Matrix 同步失败
 
 - **背景**：Manager 头像保存成功（Controller 200）后，编辑器弹出「头像已保存，Matrix 同步失败：未知错误」且对话框不关闭——`save()` 对非 Team 目标都检查 `matrixSynced === false`，而 Manager 头像响应不带 Matrix 镜像（`matrixSynced=false`），被误判为 Worker 的同步失败。
