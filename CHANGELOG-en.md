@@ -1,3 +1,9 @@
+## 0.5.2-beta9.562 (2026-12-24): member detail card prefers the shared Worker / Manager avatar
+
+- **Context**: chat bubbles already prefer the shared stored avatar (9.556 Worker / 9.557 Manager), but the member detail card opened from a message avatar still read only the Matrix `avatar_url`, so the same member showed different avatars in the bubble and in the card (letter fallback when no Matrix avatar).
+- **Changes**: `MemberDetail.tsx` resolves `useSharedWorkerAvatar(workerName) || useSharedManagerAvatar(managerName) || avatarSrc` (same rule as chat bubbles, Matrix avatar as fallback); `RoomChatSidebar.tsx` passes `p.memberManagerNames?.[detailMxid]` as `managerName`.
+- **Verification**: `npx tsc --noEmit` clean, `npm run build` passes; browser on QP002: click a message avatar → detail card shows the shared avatar (no letter fallback), 0 pageerror.
+
 ## 0.5.2-beta9.561 (2026-12-24): Manager detail pane header shows the shared Manager avatar
 
 - **Context**: Manage manager rows show the shared Manager avatar since 9.560, but the detail pane header for a selected Manager still rendered a static purple "M" badge.

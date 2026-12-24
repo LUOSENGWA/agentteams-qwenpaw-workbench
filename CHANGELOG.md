@@ -1,3 +1,9 @@
+# 0.5.2-beta9.562（2026-12-24）：成员详情卡头像优先共享 Worker / Manager 头像
+
+- **背景**：消息头像已优先共享存储头像（9.556 Worker / 9.557 Manager），但点开消息头像弹出的「成员详情」卡仍只读 Matrix `avatar_url`，同一成员在气泡与详情卡里头像不一致（未设 Matrix 头像时详情卡还是字母回退）。
+- **改动**：`MemberDetail.tsx` 用 `useSharedWorkerAvatar(workerName) || useSharedManagerAvatar(managerName) || avatarSrc`（与聊天气泡同口径，矩阵头像作回退）；`RoomChatSidebar.tsx` 把 `p.memberManagerNames?.[detailMxid]` 作为 `managerName` 传入。
+- **验证**：`npx tsc --noEmit` 0 错、`npm run build` 通过；QP002 浏览器：点消息头像 → 成员详情卡显示共享头像（不再是字母回退）、0 pageerror。
+
 # 0.5.2-beta9.561（2026-12-24）：Manager 详情面板头部显示共享 Manager 头像
 
 - **背景**：Manage 页 Managers 列表行（9.560）已显示共享 Manager 头像；点开 Manager 后详情面板头部仍是固定紫色「M」徽标。
