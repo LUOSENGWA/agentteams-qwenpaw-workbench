@@ -124,7 +124,14 @@ export default function WorkerAvatarEditor({
     clearMessages();
     try {
       if (isTeam) {
-        await deleteTeamAvatar(targetName);
+        const teamResult = await deleteTeamAvatar(targetName);
+        if (teamResult?.matrixSynced === false) {
+          // The shared avatar is gone but other clients may still show the old
+          // team room avatar; keep the dialog open so resetting again retries.
+          onSaved?.();
+          setError(tr("头像已重置，但尚未同步到其他设备"));
+          return;
+        }
       } else if (isManager) {
         await deleteManagerAvatar(targetName);
       } else {
@@ -160,9 +167,16 @@ export default function WorkerAvatarEditor({
           ? await putManagerAvatar(targetName, image)
           : await putWorkerAvatar(targetName, image);
       onSaved?.(result);
-      // Only Worker avatars are mirrored to Matrix and report a sync
-      // result; Team and Manager avatars live in shared storage only.
-      if (!isTeam && !isManager) {
+      // Team avatars mirror to the team main room, Worker avatars to the Matrix
+      // profile; Manager avatars live in shared storage only. A sync failure
+      // keeps the stored avatar and leaves the dialog open so saving again retries.
+      if (isTeam) {
+        const teamResult = result as TeamAvatarSaveResult;
+        if (teamResult.matrixSynced === false) {
+          setError(tr("头像已保存，但尚未同步到其他设备"));
+          return;
+        }
+      } else if (!isManager) {
         const workerResult = result as WorkerAvatarSaveResult;
         if (workerResult.matrixSynced === false) {
           setError(
@@ -224,9 +238,11 @@ export default function WorkerAvatarEditor({
         <div style={{ fontSize: 12, color: t.textSecondary, lineHeight: 1.6 }}>
           {displayName || targetName} ·{" "}
           {tr(
-            isTeam || isManager
-              ? "选择预设或上传图片；保存后写入共享存储。"
-              : "选择预设或上传图片；保存后写入共享存储，并通过 Matrix profile 同步给其他客户端。",
+            isTeam
+              ? "选择预设或上传图片；保存后写入共享存储并同步到团队主房间。"
+              : isManager
+                ? "选择预设或上传图片；保存后写入共享存储。"
+                : "选择预设或上传图片；保存后写入共享存储，并通过 Matrix profile 同步给其他客户端。",
           )}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
