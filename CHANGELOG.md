@@ -1,3 +1,9 @@
+# 0.5.2-beta9.558（2026-12-24）：共享头像缓存释放 object URL（内存）
+
+- **背景**：`useWorkerAvatar` 的共享头像缓存把 `URL.createObjectURL(blob)` 的 URL 存进 Map；缓存淘汰/替换或头像变更（`notifyAvatarChanged`）时只删除条目、**不 revoke**，被淘汰的 blob 会一直保留到页面关闭（长会话内存累积）。
+- **改动**：新增 `release(key)`（删除条目并 `URL.revokeObjectURL`）；`remember` 替换已有条目与淘汰最旧条目时调用 `release`；`notifyAvatarChanged` 改为 `release`；过期的 fetch 结果（generation 已变）不再缓存，直接 revoke 并返回 `null`。
+- **验证**：`npx tsc --noEmit` 0 错、`npm run build` 通过；QP002/QP003 部署后头像显示正常（助手行/团队分组/Chat 消息头像）。
+
 # 0.5.2-beta9.557（2026-12-23）：聊天消息头像优先共享存储 Worker 头像
 
 - **背景**：`SenderAvatar`（群聊消息头像）只读 Matrix profile 头像（`member.avatar_url`）；Worker 头像经共享存储设置后要靠 Controller 的 Matrix 镜像才同步，镜像失败或历史数据时消息头像会落后。

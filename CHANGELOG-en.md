@@ -1,3 +1,9 @@
+## 0.5.2-beta9.558 (2026-12-24): release shared-avatar object URLs (memory)
+
+- **Context**: the shared avatar cache in `useWorkerAvatar` stored `URL.createObjectURL(blob)` URLs in a Map, but cache eviction/replacement and avatar changes (`notifyAvatarChanged`) only deleted entries without revoking them, so evicted blobs stayed alive until the page closed.
+- **Changes**: new `release(key)` drops an entry and calls `URL.revokeObjectURL`; `remember` releases the previous entry and the evicted oldest entry; `notifyAvatarChanged` uses `release`; a stale fetch result (generation already superseded) is no longer cached — it is revoked and returns `null`.
+- **Verification**: `npx tsc --noEmit` clean, `npm run build` passes; after deploy on QP002/QP003 avatars still render (assistant row, team groups, chat message avatars).
+
 ## 0.5.2-beta9.557 (2026-12-23): message avatars prefer the shared Worker avatar
 
 - **Context**: `SenderAvatar` (group-room message avatars) only read the Matrix profile avatar (`member.avatar_url`); a Worker avatar set through shared storage only showed up after the Controller's Matrix mirror, so message avatars could lag.
