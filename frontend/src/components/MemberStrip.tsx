@@ -8,8 +8,8 @@
 import type * as ReactNS from "react";
 
 import type { TeamMember, TeamRoom } from "../api";
-import { MxcAvatar } from "../MxcAvatar";
 import WorkerSessionDot from "./WorkerSessionDot";
+import SharedMemberAvatar from "./SharedMemberAvatar";
 import type { WorkerSessionState } from "../workerSessionState";
 import { useT } from "../i18n";
 import { useWbViewport } from "../WbViewportContext";
@@ -45,10 +45,14 @@ function displayNameOf(mxid: string, room: TeamRoom | null): string {
 export default function MemberStrip({
   room,
   workerSessionByMxid,
+  memberWorkerNames,
+  memberManagerNames,
   onOpenPanel,
 }: {
   room: TeamRoom | null;
   workerSessionByMxid?: Record<string, WorkerSessionState>;
+  memberWorkerNames?: Record<string, string>;
+  memberManagerNames?: Record<string, string>;
   onOpenPanel?: () => void;
 }) {
   const tr = useT();
@@ -93,13 +97,16 @@ export default function MemberStrip({
               {/* 内层 relative 容器只裹头像本体——corner 状态灯
  absolute 挂此盒的右下，外层 padding 扩热区时灯仍贴头像角。 */}
               <span style={{ position: "relative", display: "inline-flex" }}>
-                <MxcAvatar
-                  url={member?.avatar_url}
+                <SharedMemberAvatar
+                  name={name}
+                  avatarUrl={member?.avatar_url}
+                  workerName={memberWorkerNames?.[mxid]}
+                  managerName={memberManagerNames?.[mxid]}
                   size={24}
  style={{ backgroundColor: "var(--app-accent, #FF7F16)", fontSize: 11, flexShrink: 0 }}
                 >
                   {name.slice(0, 1).toUpperCase()}
-                </MxcAvatar>
+                </SharedMemberAvatar>
                 {state ? <WorkerSessionDot state={state} size={7} corner /> : null}
               </span>
             </span>

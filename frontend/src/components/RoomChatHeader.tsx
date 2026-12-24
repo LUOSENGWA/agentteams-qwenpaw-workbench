@@ -196,6 +196,8 @@ export function RoomChatHeader(props: { p: RoomChatProps; c: RoomChatCoreState }
           <MemberStrip
             room={room}
             workerSessionByMxid={workerSessionByMxid}
+            memberWorkerNames={p.memberWorkerNames}
+            memberManagerNames={p.memberManagerNames}
             onOpenPanel={() => setMemberPanelOpen(true)}
           />
         ) : null}
