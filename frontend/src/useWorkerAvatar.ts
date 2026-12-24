@@ -27,10 +27,18 @@ function generationOf(key: string): number {
   return generations.get(key) || 0;
 }
 
+/** Drop one cache entry and release its object URL, if it had one. */
+function release(key: string): void {
+  const existing = cache.get(key);
+  if (typeof existing === "string") URL.revokeObjectURL(existing);
+  cache.delete(key);
+}
+
 function remember(key: string, url: string | null): void {
+  if (cache.has(key)) release(key);
   if (cache.size >= CACHE_CAP) {
     const oldest = cache.keys().next().value;
-    if (oldest !== undefined) cache.delete(oldest);
+    if (oldest !== undefined) release(oldest);
   }
   cache.set(key, url);
 }
@@ -53,7 +61,13 @@ async function fetchShared(
       return null;
     }
     const url = URL.createObjectURL(blob);
-    if (generationOf(key) === at) remember(key, url);
+    // A newer generation superseded this fetch: drop the result and release
+    // its object URL instead of caching a stale image.
+    if (generationOf(key) !== at) {
+      URL.revokeObjectURL(url);
+      return null;
+    }
+    remember(key, url);
     return url;
   } catch {
     /* endpoint missing/network failure → fallback at call site */
@@ -78,7 +92,7 @@ function loadShared(
 export function notifyAvatarChanged(kind: SharedAvatarKind, name: string): void {
   const key = keyOf(kind, name);
   generations.set(key, generationOf(key) + 1);
-  cache.delete(key);
+  release(key);
   inflight.delete(key);
   window.dispatchEvent(
     new CustomEvent(CHANGED_EVENT, { detail: { kind, name } }),
