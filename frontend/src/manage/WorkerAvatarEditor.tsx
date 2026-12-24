@@ -190,6 +190,7 @@ export default function WorkerAvatarEditor({
               err: workerResult.matrixError || tr("未知错误"),
             }),
           );
+          setRetryAction("save");
           return;
         }
       }
