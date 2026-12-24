@@ -1,3 +1,9 @@
+## 0.5.2-beta9.566 (2026-12-24): warn when a Team avatar fails to sync to the main room
+
+- **Context**: since Core #2010, the Controller mirrors Team avatars to the team main room best-effort and reports `matrixSynced` / `matrixError` (not present on older builds). The avatar editor only checked the Worker sync result, so a failed Team sync looked like success.
+- **Changes**: `TeamAvatarSaveResult` gains `matrixSynced` / `matrixError`; `deleteTeamAvatar` returns the delete result; `WorkerAvatarEditor` keeps the stored/reset Team avatar and shows "avatar saved (or reset), but not yet synced to other devices" on an explicit `matrixSynced: false`, leaving the dialog open so saving / resetting again retries. `matrixSynced: true` or an older payload without the field still counts as success. Team description now mentions the main-room sync.
+- **Verification**: `npx tsc --noEmit` clean, `vite build` passes; browser on QP003: the avatar editor opens, 0 pageerror.
+
 ## 0.5.2-beta9.565 (2026-12-24): member panel / header member strip avatars prefer the shared Worker / Manager avatar
 
 - **Context**: chat bubbles (9.556/9.557), the member detail card (9.562), the @ mention picker (9.563) and thread summaries (9.564) prefer the shared stored avatar; the room "members" panel and the header member strip still read only the Matrix avatar (initials when unset).

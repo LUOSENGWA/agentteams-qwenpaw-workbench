@@ -1,3 +1,9 @@
+# 0.5.2-beta9.566（2026-12-24）：团队头像同步到主房间失败时给出提示（不误报成功）
+
+- **背景**：Core #2010 起，团队头像写入/恢复后 Controller 会尽力把头像同步到团队主房间，并在响应里返回 `matrixSynced` / `matrixError`（旧版不返回）。头像编辑器此前只检查 Worker 头像的同步结果，切换或恢复团队头像时同步失败会被当成成功。
+- **改动**：`teamAvatar.ts` 的 `TeamAvatarSaveResult` 补 `matrixSynced` / `matrixError`，`deleteTeamAvatar` 返回删除结果；`WorkerAvatarEditor` 在团队头像保存 / 恢复默认收到明确的 `matrixSynced: false` 时保留已保存 / 已重置的头像，提示「头像已保存（或已重置），但尚未同步到其他设备」并保持对话框打开（再次保存 / 恢复默认即重试）；`matrixSynced: true` 或旧版无字段仍按成功处理。团队说明文案改为"写入共享存储并同步到团队主房间"。
+- **验证**：`npx tsc --noEmit` 0 错、`vite build` 通过；QP003 浏览器：头像编辑器正常打开、0 pageerror（live 控制器同步成功路径）。
+
 # 0.5.2-beta9.565（2026-12-24）：成员面板 / 标题栏成员条头像优先共享 Worker / Manager 头像
 
 - **背景**：消息气泡（9.556/9.557）、成员详情卡（9.562）、@ 候选（9.563）、线程摘要（9.564）已优先共享存储头像；房间「成员」面板与标题栏右侧成员头像条仍只读 Matrix 头像（未设置即首字母）。
