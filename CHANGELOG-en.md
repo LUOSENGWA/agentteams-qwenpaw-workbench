@@ -1,3 +1,9 @@
+## 0.5.2-beta9.563 (2026-12-24): mention picker avatars prefer the shared Worker / Manager avatar
+
+- **Context**: chat bubbles (9.556/9.557) and the member detail card (9.562) already prefer the shared stored avatar; the composer's `@` mention rows still showed initials, so the same member looked different in the picker.
+- **Changes**: `RoomChatComposer.tsx` adds `MentionAvatar` (`useSharedWorkerAvatar(workerName) || useSharedManagerAvatar(managerName)`, initials as fallback); rows resolve the worker/manager mapping from `p.memberWorkerNames` / `p.memberManagerNames`.
+- **Verification**: `npx tsc --noEmit` clean, `vite build` passes; browser on QP003: typing `@` opens the picker with 0 pageerror.
+
 ## 0.5.2-beta9.562 (2026-12-24): member detail card prefers the shared Worker / Manager avatar
 
 - **Context**: chat bubbles already prefer the shared stored avatar (9.556 Worker / 9.557 Manager), but the member detail card opened from a message avatar still read only the Matrix `avatar_url`, so the same member showed different avatars in the bubble and in the card (letter fallback when no Matrix avatar).

@@ -1,3 +1,9 @@
+# 0.5.2-beta9.563（2026-12-24）：@ 候选列表头像优先共享 Worker / Manager 头像
+
+- **背景**：消息头像（9.556/9.557）与成员详情卡（9.562）已优先共享存储头像；聊天输入框的「@ 提及」候选行仍只显示首字母，同一个成员在候选列表里又是另一副头像。
+- **改动**：`RoomChatComposer.tsx` 新增 `MentionAvatar`（`useSharedWorkerAvatar(workerName) || useSharedManagerAvatar(managerName)`，无共享头像回退首字母）；候选行按 `p.memberWorkerNames` / `p.memberManagerNames` 取映射。
+- **验证**：`npx tsc --noEmit` 0 错、`vite build` 通过；QP003 浏览器：聊天输入 `@` 弹出候选、`0 pageerror`。
+
 # 0.5.2-beta9.562（2026-12-24）：成员详情卡头像优先共享 Worker / Manager 头像
 
 - **背景**：消息头像已优先共享存储头像（9.556 Worker / 9.557 Manager），但点开消息头像弹出的「成员详情」卡仍只读 Matrix `avatar_url`，同一成员在气泡与详情卡里头像不一致（未设 Matrix 头像时详情卡还是字母回退）。
