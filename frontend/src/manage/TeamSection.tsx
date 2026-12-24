@@ -36,6 +36,7 @@ import {
 import { useAvatarUrl } from "../useAvatar";
 import {
   notifyTeamAvatarChanged,
+  useSharedManagerAvatar,
   useSharedTeamAvatar,
   useSharedWorkerAvatar,
 } from "../useWorkerAvatar";
@@ -866,6 +867,23 @@ function TeamTopologyPane({
   );
 }
 
+function ManagerAvatarBadge({ name }: { name: string }) {
+  const shared = useSharedManagerAvatar(name);
+  return (
+    <div style={{
+      width: 28, height: 28, borderRadius: 6,
+      background: "linear-gradient(135deg, #722ed1, #9254de)",
+      display: "flex", alignItems: "center", justifyContent: "center",
+      color: "#fff", fontWeight: 700, fontSize: 13,
+      overflow: "hidden", flexShrink: 0,
+    }}>
+      {shared ? (
+        <img src={shared} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+      ) : "M"}
+    </div>
+  );
+}
+
 export default function TeamSection({ nav, cols, data, variant }: ManageSectionProps) {
   const t = useThemeColors();
   const tr = useT();
@@ -1024,14 +1042,7 @@ export default function TeamSection({ nav, cols, data, variant }: ManageSectionP
               }}
               onClick={() => nav.openManager(m.name)}
             >
-              <div style={{
-                width: 28, height: 28, borderRadius: 6,
-                background: "linear-gradient(135deg, #722ed1, #9254de)",
-                display: "flex", alignItems: "center", justifyContent: "center",
-                color: "#fff", fontWeight: 700, fontSize: 13,
-              }}>
-                {"M"}
-              </div>
+              <ManagerAvatarBadge name={m.name} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 600, color: t.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{tr("Manager")}</div>
                 <div style={{ fontSize: 10, color: t.textSecondary }}>{m.runtime ?? "qwenpaw"} · {m.model || "-"}</div>
