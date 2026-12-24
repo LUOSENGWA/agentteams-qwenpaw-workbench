@@ -1,3 +1,8 @@
+## 0.5.2-beta9.570 (2026-12-24): cluster-info container resolution error text
+
+- `_controller_container()` now returns `(name, image, err)`; a non-200 Docker API listing surfaces as `Docker API 403` etc. instead of "container not found" for non-admin tokens. `_higress_version` only reports "container missing" when access was granted.
+- Verification: QP003 (L2) `cluster-info` → `higress_version_error: "Docker API 403"`; QP002 (L1) still reads `agentteams_version` (`all-useful-20261222d`).
+
 ## 0.5.2-beta9.569 (2026-12-24): cluster-info works for embedded deployments + image fallback
 
 - **Context**: the `cluster-info` probe hard-coded the `agentteams-controller` container; embedded/all-in-one deployments run the controller inside the embedded container (name chosen by the deployment, e.g. `r185-embedded`) → Docker API 404 → neither AgentTeams nor Higress version was readable (L2 accounts still get 403 as designed).

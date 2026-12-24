@@ -1,3 +1,8 @@
+# 0.5.2-beta9.570（2026-12-24）：cluster-info 容器解析错误文案（L2 不再误报「找不到容器」）
+
+- `_controller_container()` 返回 `(name, image, err)`：Docker API 非 200 时带出 `Docker API 403` 等原因；`_higress_version` 的「找不到容器」错误仅在没有权限问题时使用。
+- 验证：QP003（L2）`cluster-info` → `higress_version_error: "Docker API 403"`；QP002（L1）仍读到 `agentteams_version`（`all-useful-20261222d`）。
+
 # 0.5.2-beta9.569（2026-12-24）：集群信息（AgentTeams/Higress 版本）兼容 embedded 部署 + 镜像兜底
 
 - **背景**：`cluster-info` 的容器探测写死 `agentteams-controller` 容器；embedded/all-in-one 部署（控制器跑在 embedded 容器里，容器名由部署决定，如 `r185-embedded`）→ Docker API 404 → Higress/AgentTeams 版本都读不到（L2 账号仍按预期 403）。
