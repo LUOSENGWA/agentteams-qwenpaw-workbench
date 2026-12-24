@@ -1,3 +1,9 @@
+## 0.5.2-beta9.567 (2026-12-24): a "Retry sync" action after a failed Team avatar sync
+
+- **Context**: 9.566 kept the avatar and showed a hint on sync failure, but retrying meant pressing Save / Reset again; Dashboard (#435) offers a dedicated "Retry sync" button for the same case.
+- **Changes**: `WorkerAvatarEditor` remembers the failed action (save / reset) and renders a "Retry sync" button next to the hint that re-sends the same request; it clears on a new file/preset or another action. The Worker Matrix-failure hint stays without the button.
+- **Verification**: `npx tsc --noEmit` clean, `vite build` passes; QP002/QP003 hot-reload 9.567; browser smoke on QP003, 0 pageerror.
+
 ## 0.5.2-beta9.566 (2026-12-24): warn when a Team avatar fails to sync to the main room
 
 - **Context**: since Core #2010, the Controller mirrors Team avatars to the team main room best-effort and reports `matrixSynced` / `matrixError` (not present on older builds). The avatar editor only checked the Worker sync result, so a failed Team sync looked like success.
