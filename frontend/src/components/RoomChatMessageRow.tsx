@@ -11,6 +11,7 @@ import {
 import WorkerSessionDot from "./WorkerSessionDot";
 import { type WorkerSessionState } from "../workerSessionState";
 import type { AddressedSend, HitlTimelineState } from "../lib/runtimeHitl";
+import { useSharedManagerAvatar, useSharedWorkerAvatar } from "../useWorkerAvatar";
 import {
   PRIMARY,
   TOUCH_ONLY,
@@ -37,6 +38,30 @@ import type { ThemeColors } from "../theme";
 const host = window.QwenPaw.host;
 const React = host.React;
 const antd = host.antd;
+
+// 线程摘要旁「最后回复人」角落头像：与消息气泡同口径，Worker/Manager 优先
+// 共享存储头像，未设置回退首字母。
+function ThreadSummaryAvatar(props: {
+  name: string;
+  workerName?: string;
+  managerName?: string;
+}) {
+  const worker = useSharedWorkerAvatar(props.workerName);
+  const manager = useSharedManagerAvatar(props.managerName);
+  return (
+    <antd.Avatar
+      size={18}
+      src={worker || manager}
+      style={{
+        backgroundColor: PRIMARY,
+        fontSize: 10,
+        flexShrink: 0,
+      }}
+    >
+      {props.name.slice(0, 1).toUpperCase()}
+    </antd.Avatar>
+  );
+}
 
 export interface RoomChatMessageRowProps {
   msg: RoomMessage;
@@ -475,16 +500,11 @@ function RoomChatMessageRow(props: RoomChatMessageRowProps) {
                 <>
                   {/* 线程摘要最后回复人头像角落灯。 */}
                   <span style={{ position: "relative", display: "inline-flex", flexShrink: 0 }}>
-                    <antd.Avatar
-                      size={18}
-                      style={{
-                        backgroundColor: PRIMARY,
-                        fontSize: 10,
-                        flexShrink: 0,
-                      }}
-                    >
-                      {name.slice(0, 1).toUpperCase()}
-                    </antd.Avatar>
+                    <ThreadSummaryAvatar
+                      name={name}
+                      workerName={memberWorkerNames?.[last.sender]}
+                      managerName={memberManagerNames?.[last.sender]}
+                    />
                     {workerSessionByMxid?.[last.sender] ? (
                       <WorkerSessionDot state={workerSessionByMxid[last.sender]} size={6} corner />
                     ) : null}
