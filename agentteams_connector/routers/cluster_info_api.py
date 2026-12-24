@@ -102,17 +102,19 @@ def build_cluster_info_router() -> APIRouter:
     _CONTROLLER_NAMES = ("agentteams-controller", "agentteams-embedded")
 
     async def _controller_container(token: str) -> tuple:
-        """Resolve the AgentTeams controller container → (name, image|None).
+        """Resolve the AgentTeams controller container → (name, image, err).
 
         Compose deployments run a dedicated ``agentteams-controller`` container;
         the embedded all-in-one deployment runs the controller inside the
         embedded container (its name is deployment-defined, e.g. r185-embedded).
         Prefer the exact names, then fall back to an embedded container/image.
+        err is set when the Docker API itself refused the listing (e.g. 403 for a
+        non-admin token), so the reason is not reported as "container missing".
         """
-        st, r, _ = await _ctl_call(
+        st, r, call_err = await _ctl_call(
             token, "GET", "/docker/v1.41/containers/json?all=true")
         if st != 200 or r is None:
-            return None, None
+            return None, None, f"Docker API {st}" if st else (call_err or "Docker API 不可用")
         fallback = (None, None)
         try:
             for c in r.json() or []:
@@ -122,7 +124,7 @@ def build_cluster_info_router() -> APIRouter:
                 img = str(c.get("Image") or "")
                 for name in names:
                     if name in _CONTROLLER_NAMES:
-                        return name, img
+                        return name, img, ""
                 if fallback == (None, None):
                     for name in names:
                         if name.endswith("embedded") or "agentteams-embedded" in img or "agentteams-controller" in img:
@@ -130,11 +132,11 @@ def build_cluster_info_router() -> APIRouter:
                             break
         except Exception as exc:  # noqa: BLE001
             logger.warning("cluster-info: 容器清单解析失败：%s", exc)
-        return fallback
+        return fallback[0], fallback[1], ""
 
     async def _controller_image_tag(token: str) -> Optional[str]:
         """AgentTeams 控制器容器 → 镜像 tag（去 registry 前缀/去 v）。"""
-        _, img = await _controller_container(token)
+        _, img, _ = await _controller_container(token)
         if not img or ":" not in img.rsplit("/", 1)[-1]:
             return None
         return img.rsplit(":", 1)[-1].lstrip("v")
@@ -158,9 +160,9 @@ def build_cluster_info_router() -> APIRouter:
 
     async def _higress_version(token: str) -> tuple:
         """controller 容器 exec 探测 → (version|None, source|None, err)。"""
-        container, _ = await _controller_container(token)
+        container, _, container_err = await _controller_container(token)
         if not container:
-            return None, None, "未找到 AgentTeams 控制器/embedded 容器"
+            return None, None, container_err or "未找到 AgentTeams 控制器/embedded 容器"
         urls = [u.rstrip("/") for u in _ordered_addresses(
             config_mod.load_config(), "controller")]
         last_err = ""
