@@ -25,6 +25,7 @@ import type {
   SpeechErrorKind,
   SpeechStatus,
 } from "../lib/speechInput";
+import { useSharedManagerAvatar, useSharedWorkerAvatar } from "../useWorkerAvatar";
 import type {RoomChatProps } from "./RoomChat";
 import type {RoomChatCoreState } from "./RoomChatCore";
 
@@ -71,6 +72,26 @@ function MicIcon({ size = 16 }: { size?: number }) {
     </svg>
   );
 }
+// @ 候选行的头像：与消息头像 / 成员详情卡同一口径——Worker/Manager 优先共享
+// 存储头像，未设置时回退首字母。
+function MentionAvatar(props: {
+  name: string;
+  workerName?: string;
+  managerName?: string;
+}) {
+  const worker = useSharedWorkerAvatar(props.workerName);
+  const manager = useSharedManagerAvatar(props.managerName);
+  return (
+    <antd.Avatar
+      size={24}
+      src={worker || manager}
+      style={{ backgroundColor: PRIMARY, fontSize: 12, flexShrink: 0 }}
+    >
+      {props.name.slice(0, 1).toUpperCase()}
+    </antd.Avatar>
+  );
+}
+
 export function RoomChatComposer(props: { p: RoomChatProps; c: RoomChatCoreState }) {
   const { p, c } = props;
   const {
@@ -529,12 +550,11 @@ export function RoomChatComposer(props: { p: RoomChatProps; c: RoomChatCoreState
                             : "transparent",
                       }}
                     >
-                      <antd.Avatar
-                        size={24}
-                        style={{ backgroundColor: PRIMARY, fontSize: 12, flexShrink: 0 }}
-                      >
-                        {name.slice(0, 1).toUpperCase()}
-                      </antd.Avatar>
+                      <MentionAvatar
+                        name={name}
+                        workerName={p.memberWorkerNames?.[c.mxid]}
+                        managerName={p.memberManagerNames?.[c.mxid]}
+                      />
                       <span style={{ fontSize: 13, fontWeight: 600, flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                         {name}
                       </span>
