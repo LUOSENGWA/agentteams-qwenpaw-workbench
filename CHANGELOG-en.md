@@ -1,3 +1,9 @@
+## 0.5.2-beta9.561 (2026-12-24): Manager detail pane header shows the shared Manager avatar
+
+- **Context**: Manage manager rows show the shared Manager avatar since 9.560, but the detail pane header for a selected Manager still rendered a static purple "M" badge.
+- **Changes**: `ManagerDetailPane.tsx` adds `ManagerHeaderAvatar` (via `useSharedManagerAvatar`): 40px tile, shared image when set, purple "M" fallback.
+- **Verification**: `npx tsc --noEmit` clean, `npm run build` passes; browser check on QP002: Manage → click Manager → the detail pane header shows the shared avatar; QP003 has no manager entry (L2 by design).
+
 ## 0.5.2-beta9.560 (2026-12-24): Manage page Manager rows show the shared Manager avatar
 
 - **Context**: Chat/Projects assistant rows already show the shared Manager avatar (since 9.555), while the Manage page "Managers" list still rendered a static purple "M" badge.

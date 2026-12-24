@@ -1,3 +1,9 @@
+# 0.5.2-beta9.561（2026-12-24）：Manager 详情面板头部显示共享 Manager 头像
+
+- **背景**：Manage 页 Managers 列表行（9.560）已显示共享 Manager 头像；点开 Manager 后详情面板头部仍是固定紫色「M」徽标。
+- **改动**：`ManagerDetailPane.tsx` 新增 `ManagerHeaderAvatar`（`useSharedManagerAvatar`；40px 瓦片，有头像显示图片、未设置回退「M」）。
+- **验证**：`npx tsc --noEmit` 0 错、`npm run build` 通过；QP002 浏览器：Manage → 点 Manager → 详情面板头部显示共享头像；QP003 无 Manager 入口（L2 设计内）。
+
 # 0.5.2-beta9.560（2026-12-24）：Manage 页 Manager 行显示共享 Manager 头像
 
 - **背景**：Chat/Projects 的助手行已显示共享 Manager 头像（9.555 起），Manage 页「Managers」列表仍固定显示紫色「M」徽标，两处不一致。
