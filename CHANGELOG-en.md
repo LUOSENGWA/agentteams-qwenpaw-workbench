@@ -1,3 +1,7 @@
+# 0.5.2-beta9.571 (2026-12-24): maintenance beta bump (no behavior change)
+
+- No functional/behavioral change; repackaged (dist rebuilt) to keep the 0.5.2 beta line moving so QP002/QP003 can pick up the latest build.
+
 ## 0.5.2-beta9.570 (2026-12-24): cluster-info container resolution error text
 
 - `_controller_container()` now returns `(name, image, err)`; a non-200 Docker API listing surfaces as `Docker API 403` etc. instead of "container not found" for non-admin tokens. `_higress_version` only reports "container missing" when access was granted.

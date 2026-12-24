@@ -1,3 +1,7 @@
+# 0.5.2-beta9.571（2026-12-24）：维护性 beta bump（无行为变更）
+
+- 无功能/行为变更；按 0.5.2 beta 线持续 bump 重新打包（dist 重建），便于 QP002/QP003 更新到最新构建。
+
 # 0.5.2-beta9.570（2026-12-24）：cluster-info 容器解析错误文案（L2 不再误报「找不到容器」）
 
 - `_controller_container()` 返回 `(name, image, err)`：Docker API 非 200 时带出 `Docker API 403` 等原因；`_higress_version` 的「找不到容器」错误仅在没有权限问题时使用。
