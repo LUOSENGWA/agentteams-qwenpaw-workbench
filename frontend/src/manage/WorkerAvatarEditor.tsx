@@ -160,9 +160,9 @@ export default function WorkerAvatarEditor({
           ? await putManagerAvatar(targetName, image)
           : await putWorkerAvatar(targetName, image);
       onSaved?.(result);
-      // Team avatars are not mirrored to Matrix yet; only a Worker avatar
-      // reports a Matrix profile sync result.
-      if (!isTeam) {
+      // Only Worker avatars are mirrored to Matrix and report a sync
+      // result; Team and Manager avatars live in shared storage only.
+      if (!isTeam && !isManager) {
         const workerResult = result as WorkerAvatarSaveResult;
         if (workerResult.matrixSynced === false) {
           setError(
@@ -224,7 +224,7 @@ export default function WorkerAvatarEditor({
         <div style={{ fontSize: 12, color: t.textSecondary, lineHeight: 1.6 }}>
           {displayName || targetName} ·{" "}
           {tr(
-            isTeam
+            isTeam || isManager
               ? "选择预设或上传图片；保存后写入共享存储。"
               : "选择预设或上传图片；保存后写入共享存储，并通过 Matrix profile 同步给其他客户端。",
           )}
