@@ -19,6 +19,7 @@
 import type * as ReactNS from "react";
 
 import { useThemeColors } from "../theme";
+import { useSharedManagerAvatar } from "../useWorkerAvatar";
 import { useT } from "../i18n";
 import {
   fetchManagerFull,
@@ -186,6 +187,38 @@ function CfgField({
         disabled={disabled}
         onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
       />
+    </div>
+  );
+}
+
+function ManagerHeaderAvatar({ name }: { name: string }) {
+  const shared = useSharedManagerAvatar(name);
+  return (
+    <div
+      style={{
+        width: 40,
+        height: 40,
+        borderRadius: 8,
+        background: "linear-gradient(135deg, #722ed1, #9254de)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        color: "#fff",
+        fontWeight: 700,
+        fontSize: 18,
+        flexShrink: 0,
+        overflow: "hidden",
+      }}
+    >
+      {shared ? (
+        <img
+          src={shared}
+          alt=""
+          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+        />
+      ) : (
+        "M"
+      )}
     </div>
   );
 }
@@ -665,23 +698,7 @@ export default function ManagerDetailPane({
     <div style={{ display: "grid", gap: 12, padding: 12 }}>
       {/* 头部 */}
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <div
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 8,
-            background: "linear-gradient(135deg, #722ed1, #9254de)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            color: "#fff",
-            fontWeight: 700,
-            fontSize: 18,
-            flexShrink: 0,
-          }}
-        >
-          {"M"}
-        </div>
+        <ManagerHeaderAvatar name={manager.name} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <span
