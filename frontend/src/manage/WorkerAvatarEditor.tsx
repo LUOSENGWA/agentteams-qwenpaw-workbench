@@ -52,6 +52,7 @@ export default function WorkerAvatarEditor({
   const [saving, setSaving] = React.useState(false);
   const [removing, setRemoving] = React.useState(false);
   const [error, setError] = React.useState("");
+  const [retryAction, setRetryAction] = React.useState<null | "save" | "remove">(null);
   const inputRef = React.useRef<HTMLInputElement | null>(null);
   const choices = agentAvatarPresetsForSeries(series);
   const selected = AGENT_AVATAR_PRESETS.find((item) => item.id === preset);
@@ -92,7 +93,10 @@ export default function WorkerAvatarEditor({
     return () => URL.revokeObjectURL(url);
   }, [file, selected?.src, currentPreview]);
 
-  const clearMessages = () => setError("");
+  const clearMessages = () => {
+    setError("");
+    setRetryAction(null);
+  };
 
   const choosePreset = (id: string) => {
     setPreset(id);
@@ -127,9 +131,10 @@ export default function WorkerAvatarEditor({
         const teamResult = await deleteTeamAvatar(targetName);
         if (teamResult?.matrixSynced === false) {
           // The shared avatar is gone but other clients may still show the old
-          // team room avatar; keep the dialog open so resetting again retries.
+          // team room avatar; keep the dialog open and offer a retry.
           onSaved?.();
           setError(tr("头像已重置，但尚未同步到其他设备"));
+          setRetryAction("remove");
           return;
         }
       } else if (isManager) {
@@ -174,6 +179,7 @@ export default function WorkerAvatarEditor({
         const teamResult = result as TeamAvatarSaveResult;
         if (teamResult.matrixSynced === false) {
           setError(tr("头像已保存，但尚未同步到其他设备"));
+          setRetryAction("save");
           return;
         }
       } else if (!isManager) {
@@ -366,9 +372,29 @@ export default function WorkerAvatarEditor({
         {error ? (
           <div
             role="alert"
-            style={{ fontSize: 12, color: t.mode === "dark" ? "#ff7875" : "#cf1322" }}
+            style={{
+              fontSize: 12,
+              color: t.mode === "dark" ? "#ff7875" : "#cf1322",
+              display: "flex",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: 4,
+            }}
           >
-            {error}
+            <span>{error}</span>
+            {retryAction ? (
+              <antd.Button
+                size="small"
+                type="link"
+                style={{ padding: 0, height: "auto", fontSize: 12 }}
+                onClick={() => {
+                  if (retryAction === "save") void save();
+                  else void remove();
+                }}
+              >
+                {tr("重试同步")}
+              </antd.Button>
+            ) : null}
           </div>
         ) : null}
       </div>

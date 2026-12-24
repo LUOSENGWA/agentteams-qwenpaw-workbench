@@ -138,6 +138,7 @@ export const manageDict: Record<string, { en: string; zh?: string }> = {
   "恢复默认": { en: "Reset to default" },
   "已恢复默认头像": { en: "Avatar reset to default" },
   "头像已保存，但尚未同步到其他设备": { en: "Avatar saved, but not yet synced to other devices" },
+  "重试同步": { en: "Retry sync" },
   "头像已重置，但尚未同步到其他设备": { en: "Avatar reset, but not yet synced to other devices" },
   "选择预设或上传图片；保存后写入共享存储并同步到团队主房间。": { en: "Pick a preset or upload an image. Saving stores it in shared storage and syncs the team main room." },
   "头像删除失败": { en: "Failed to delete avatar" },
