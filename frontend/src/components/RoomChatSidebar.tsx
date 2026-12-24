@@ -343,6 +343,7 @@ export default function RoomChatSidebar(props: {
           avatarUrl={room.members?.[detailMxid]?.avatar_url}
           role={c.memberRoles?.[detailMxid]}
           workerName={memberWorkerNames?.[detailMxid]}
+          managerName={p.memberManagerNames?.[detailMxid]}
           onOpenChats={onOpenWorkerChats}
           workerRuntime={workerRuntimeByMxid?.[detailMxid]}
           onMention={insertMention}
