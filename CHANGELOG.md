@@ -1,3 +1,9 @@
+# 0.5.2-beta9.565（2026-12-24）：成员面板 / 标题栏成员条头像优先共享 Worker / Manager 头像
+
+- **背景**：消息气泡（9.556/9.557）、成员详情卡（9.562）、@ 候选（9.563）、线程摘要（9.564）已优先共享存储头像；房间「成员」面板与标题栏右侧成员头像条仍只读 Matrix 头像（未设置即首字母）。
+- **改动**：新增 `SharedMemberAvatar`（`useSharedWorkerAvatar || useSharedManagerAvatar || Matrix 头像`，回退首字母）；`RoomChatSidebar` 成员面板行、`MemberStrip`（标题栏成员条）改用它；`RoomChatHeader` 把 `memberWorkerNames` / `memberManagerNames` 传给成员条。
+- **验证**：`npx tsc --noEmit` 0 错、`vite build` 通过；QP003 浏览器：进入房间、成员面板与标题栏成员条渲染正常、0 pageerror。
+
 # 0.5.2-beta9.564（2026-12-24）：线程摘要里「最后回复人」头像优先共享 Worker / Manager 头像
 
 - **背景**：消息气泡（9.556/9.557）、成员详情卡（9.562）、@ 候选（9.563）已优先共享存储头像；消息行下方线程摘要里的最后回复人小头像（18px）仍只显示首字母。
