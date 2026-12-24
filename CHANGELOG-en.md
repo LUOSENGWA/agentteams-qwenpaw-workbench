@@ -1,3 +1,9 @@
+## 0.5.2-beta9.559 (2026-12-24): Manager avatar save no longer reports a Matrix sync failure
+
+- **Context**: after a successful Manager avatar save (Controller 200), the editor showed "Avatar saved, but Matrix sync failed: Unknown error" and stayed open: `save()` checked `matrixSynced === false` for every non-Team target, and the Manager response has no Matrix mirror (`matrixSynced=false`), so it was misread as a Worker sync failure.
+- **Changes**: `matrixSynced` is now checked only for Worker avatars (`!isTeam && !isManager`); the Manager hint text is shared-storage only (same as Team, no Matrix mirror claim).
+- **Verification**: `npx tsc --noEmit` clean, `npm run build` passes; browser check on QP002: Manager avatar save → success toast, dialog closes, assistant row updates.
+
 ## 0.5.2-beta9.558 (2026-12-24): release shared-avatar object URLs (memory)
 
 - **Context**: the shared avatar cache in `useWorkerAvatar` stored `URL.createObjectURL(blob)` URLs in a Map, but cache eviction/replacement and avatar changes (`notifyAvatarChanged`) only deleted entries without revoking them, so evicted blobs stayed alive until the page closed.

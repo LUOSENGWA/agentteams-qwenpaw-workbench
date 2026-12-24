@@ -1,3 +1,9 @@
+# 0.5.2-beta9.559（2026-12-24）：Manager 头像保存后对话框不再误报 Matrix 同步失败
+
+- **背景**：Manager 头像保存成功（Controller 200）后，编辑器弹出「头像已保存，Matrix 同步失败：未知错误」且对话框不关闭——`save()` 对非 Team 目标都检查 `matrixSynced === false`，而 Manager 头像响应不带 Matrix 镜像（`matrixSynced=false`），被误判为 Worker 的同步失败。
+- **改动**：`save()` 只在 Worker 头像上检查 `matrixSynced`（`!isTeam && !isManager`）；Manager 的说明文案改为「选择预设或上传图片；保存后写入共享存储。」（与 Team 同口径，不再声称 Matrix 镜像）。
+- **验证**：`npx tsc --noEmit` 0 错、`npm run build` 通过；QP002 浏览器：Manager 头像保存 → 成功提示、对话框关闭、助手行头像更新。
+
 # 0.5.2-beta9.558（2026-12-24）：共享头像缓存释放 object URL（内存）
 
 - **背景**：`useWorkerAvatar` 的共享头像缓存把 `URL.createObjectURL(blob)` 的 URL 存进 Map；缓存淘汰/替换或头像变更（`notifyAvatarChanged`）时只删除条目、**不 revoke**，被淘汰的 blob 会一直保留到页面关闭（长会话内存累积）。
