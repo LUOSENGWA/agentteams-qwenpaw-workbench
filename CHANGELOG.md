@@ -1,3 +1,9 @@
+# 0.5.2-beta9.569（2026-12-24）：集群信息（AgentTeams/Higress 版本）兼容 embedded 部署 + 镜像兜底
+
+- **背景**：`cluster-info` 的容器探测写死 `agentteams-controller` 容器；embedded/all-in-one 部署（控制器跑在 embedded 容器里，容器名由部署决定，如 `r185-embedded`）→ Docker API 404 → Higress/AgentTeams 版本都读不到（L2 账号仍按预期 403）。
+- **改动**：`_controller_container()` 先找 `agentteams-controller`/`agentteams-embedded`，再回退到名字以 `embedded` 结尾或镜像含 `agentteams-embedded`/`agentteams-controller` 的容器；image tag 与 Higress 探测都用解析到的容器。Higress 探测在容器内无 `HIGRESS_VERSION`/`/etc/higress_version`（旧镜像）时回退到宿主 `higress/all-in-one` 镜像 tag（新增 source `image`，前端显示「镜像标签」）。
+- **验证**：`py_compile`、`tsc --noEmit`、`vite build`；QP002（L1）`cluster-info` 现在能读到 AgentTeams 版本（embedded 镜像 tag）；Higress 版本在容器无 env/文件且无 all-in-one 镜像时仍为 null（等重建 embedded 镜像，AgentTeams #2030 已加 `HIGRESS_VERSION`/文件）。
+
 # 0.5.2-beta9.568（2026-12-24）：Worker 头像 Matrix 同步失败也可点「重试同步」
 
 - **背景**：9.567 给团队头像的同步失败加了「重试同步」按钮；Worker 头像保存失败（Matrix profile 同步失败）只有错误文案，重试只能再点「保存」。

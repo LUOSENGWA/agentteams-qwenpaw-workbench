@@ -1,3 +1,9 @@
+## 0.5.2-beta9.569 (2026-12-24): cluster-info works for embedded deployments + image fallback
+
+- **Context**: the `cluster-info` probe hard-coded the `agentteams-controller` container; embedded/all-in-one deployments run the controller inside the embedded container (name chosen by the deployment, e.g. `r185-embedded`) → Docker API 404 → neither AgentTeams nor Higress version was readable (L2 accounts still get 403 as designed).
+- **Changes**: `_controller_container()` prefers `agentteams-controller`/`agentteams-embedded`, then falls back to a container whose name ends with `embedded` or whose image contains `agentteams-embedded`/`agentteams-controller`; both the image tag and the Higress probe use the resolved container. When the container has neither `HIGRESS_VERSION` nor `/etc/higress_version` (older image), the Higress probe falls back to the host's `higress/all-in-one` image tag (new source `image`, labelled 「镜像标签」 in the UI).
+- **Verification**: `py_compile`, `tsc --noEmit`, `vite build`; QP002 (L1) `cluster-info` now reads the AgentTeams version (embedded image tag); the Higress version stays null while the running image lacks env/file and no all-in-one image exists (a rebuilt embedded image carries it — AgentTeams #2030).
+
 ## 0.5.2-beta9.568 (2026-12-24): "Retry sync" also for a failed Worker avatar Matrix sync
 
 - **Context**: 9.567 added the retry action for Team sync failures; a failed Worker Matrix-profile sync only showed the error text.

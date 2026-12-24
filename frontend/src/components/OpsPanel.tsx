@@ -401,7 +401,14 @@ export function OpsOverview({
                   value={clusterInfo.higress_version}
                   sub={
                     clusterInfo.higress_version_source
-                      ? tr("来源：{s}", { s: clusterInfo.higress_version_source === "file" ? "集群容器配置" : "集群容器环境变量" })
+                      ? tr("来源：{s}", {
+                          s:
+                            clusterInfo.higress_version_source === "file"
+                              ? "集群容器配置"
+                              : clusterInfo.higress_version_source === "image"
+                                ? "镜像标签"
+                                : "集群容器环境变量",
+                        })
                       : clusterInfo.higress_version_error
                         ? tr("探测失败")
                         : null
