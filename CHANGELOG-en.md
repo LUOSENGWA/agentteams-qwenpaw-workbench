@@ -1,4 +1,9 @@
-## 0.5.2-beta9.588 (2026-12-26): template version panel — project workflow panel adds template version list, diff summary vs the bound version, and restore-as-draft (T-59 UI)
+## 0.5.2-beta9.589 (2026-12-26): Template versions panel extracted + interaction regression — `TemplateVersionsPanel` with jsdom test
+
+- Refactor: the toggle (`TemplateVersionsToggle`) and list/diff/restore body (`TemplateVersionsPanel`) moved out of `ProjectWorkflowPanel`; the panel keeps only open state and wiring; a bound-version change clears stale diffs.
+- Tests: new `tests/template-versions-panel.test.mts` (toggle, list, bound highlight, diff, restore+refresh, stale-diff reset, empty states); 9.588 static guard now asserts wiring. Baseline 9.588.
+
+## 0.5.2-beta9.589 (2026-12-26): template version panel — project workflow panel adds template version list, diff summary vs the bound version, and restore-as-draft (T-59 UI)
 
 - UI: header "Template versions" toggle → version tags (current highlighted) → diff summary (node/edge add/remove/change counts) → restore as draft (refreshes the list). Baseline 9.587.
 

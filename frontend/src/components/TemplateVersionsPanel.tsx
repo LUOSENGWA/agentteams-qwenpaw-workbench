@@ -1,0 +1,159 @@
+// 模板版本面板（T-59，9.588 起）：项目工作流面板头部「模板版本」开关 +
+// 展开后的版本列表 / 与当前绑定版本的差异摘要 / 恢复为草稿。
+// 只对模板绑定项目渲染（调用方按 templateId 决定是否挂载）；数据全部来自 API，
+// 无版本时诚实空态，不造数据。
+
+import {
+  fetchTemplateVersions,
+  fetchTemplateDiff,
+  restoreTemplateDraft,
+  type TemplateVersionMeta,
+  type TemplateDiff,
+} from "../api";
+import { useT } from "../i18n";
+import { useThemeColors } from "../theme";
+
+const host = window.QwenPaw.host;
+const React = host.React;
+const antd = host.antd;
+
+export interface TemplateVersionsToggleProps {
+  open: boolean;
+  onToggle: () => void;
+}
+
+export function TemplateVersionsToggle(props: TemplateVersionsToggleProps) {
+  const tr = useT();
+  return (
+    <span
+      role="button"
+      onClick={props.onToggle}
+      style={{ cursor: "pointer", textDecoration: "underline", flexShrink: 0 }}
+    >
+      {props.open ? tr("收起模板版本") : tr("模板版本")}
+    </span>
+  );
+}
+
+export interface TemplateVersionsPanelProps {
+  /** 模板 id（空串 = 未绑定模板，不渲染）。 */
+  templateId: string;
+  /** 实例当前绑定的版本（0 = 未绑定版本）。 */
+  boundVersion: number;
+}
+
+export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
+  const { templateId, boundVersion } = props;
+  const t = useThemeColors();
+  const tr = useT();
+  const [list, setList] = React.useState<TemplateVersionMeta[] | null>(null);
+  const [diff, setDiff] = React.useState<{ v: number; diff: TemplateDiff } | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [note, setNote] = React.useState("");
+
+  React.useEffect(() => {
+    setList(null);
+    if (!templateId) return undefined;
+    let dead = false;
+    void fetchTemplateVersions(templateId).then((items) => {
+      if (!dead) setList(items);
+    });
+    return () => {
+      dead = true;
+    };
+  }, [templateId]);
+
+  // 绑定版本变化后，旧差异不再可信。
+  React.useEffect(() => {
+    setDiff(null);
+    setNote("");
+  }, [boundVersion]);
+
+  const inspectVersion = React.useCallback(
+    (v: number) => {
+      if (!templateId || !boundVersion || v === boundVersion) {
+        setDiff(null);
+        return;
+      }
+      setBusy(true);
+      void fetchTemplateDiff(templateId, v, boundVersion)
+        .then((d) => setDiff({ v, diff: d }))
+        .catch(() => setDiff(null))
+        .finally(() => setBusy(false));
+    },
+    [templateId, boundVersion],
+  );
+
+  const restoreDraft = React.useCallback(
+    (v: number) => {
+      setBusy(true);
+      setNote("");
+      void restoreTemplateDraft(templateId, v)
+        .then((res) => {
+          setNote(tr("已生成草稿 v{n}", { n: res.version }));
+          return fetchTemplateVersions(templateId);
+        })
+        .then((items) => setList(items))
+        .catch(() => setNote(tr("恢复草稿失败")))
+        .finally(() => setBusy(false));
+    },
+    [templateId, tr],
+  );
+
+  if (!templateId) return null;
+  return (
+    <div
+      style={{
+        borderTop: `1px solid ${t.border}`,
+        marginTop: 6,
+        paddingTop: 6,
+        fontSize: 11,
+        color: t.textSecondary,
+      }}
+    >
+      {list === null ? (
+        <span>{tr("加载模板版本中…")}</span>
+      ) : list.length === 0 ? (
+        <span>{tr("暂无模板版本记录")}</span>
+      ) : (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
+          {list.map((v) => (
+            <antd.Tag
+              key={v.version}
+              color={v.version === boundVersion ? "blue" : undefined}
+              style={{ marginRight: 0, cursor: "pointer" }}
+              onClick={() => inspectVersion(v.version)}
+            >
+              {tr("v{n}", { n: v.version })} · {v.status}
+            </antd.Tag>
+          ))}
+        </div>
+      )}
+      {busy ? <div style={{ marginTop: 4 }}>{tr("处理中…")}</div> : null}
+      {diff ? (
+        <div style={{ marginTop: 4 }}>
+          {tr("v{from} → v{to}：节点 +{na} −{nr} ~{nc}，边 +{ea} −{er}", {
+            from: diff.v,
+            to: boundVersion,
+            na: diff.diff.nodes_added.length,
+            nr: diff.diff.nodes_removed.length,
+            nc: diff.diff.nodes_changed.length,
+            ea: diff.diff.edges_added.length,
+            er: diff.diff.edges_removed.length,
+          })}
+        </div>
+      ) : null}
+      {diff ? (
+        <antd.Button
+          size="small"
+          loading={busy}
+          onClick={() => restoreDraft(diff.v)}
+          style={{ marginTop: 4 }}
+        >
+          {tr("恢复为草稿")}
+        </antd.Button>
+      ) : null}
+      {note ? <div style={{ marginTop: 4 }}>{note}</div> : null}
+    </div>
+  );
+}
