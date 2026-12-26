@@ -1,3 +1,5 @@
+## 0.5.2-beta9.590 (2026-12-26): version bump only — no functional change; 9.589 panel and tests unchanged.
+
 ## 0.5.2-beta9.589 (2026-12-26): Template versions panel extracted + interaction regression — `TemplateVersionsPanel` with jsdom test
 
 - Refactor: the toggle (`TemplateVersionsToggle`) and list/diff/restore body (`TemplateVersionsPanel`) moved out of `ProjectWorkflowPanel`; the panel keeps only open state and wiring; a bound-version change clears stale diffs.

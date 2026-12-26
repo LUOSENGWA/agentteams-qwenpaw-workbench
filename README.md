@@ -1,6 +1,6 @@
 # AgentTeams Workbench（AT工作台）
 
-**版本 Version**：0.5.2-beta9.589 ｜ **作者 Author**：LUOSENGWA
+**版本 Version**：0.5.2-beta9.590 ｜ **作者 Author**：LUOSENGWA
 **依赖要求 Requirements**：QwenPaw 2.0–2.3（`qwenpaw_version: >=2.0.0, <3.0.0`，2.1+ 解锁宿主技能详情/知识图谱/重索引；2.0 下对应功能自动降级）+ AgentTeams Controller 1.3.2 目标线（含 1.3.1 对齐能力；1.3.1 正式交付见 v0.5.2-beta2；HiClaw 集群）
 
 > 英文版: [README-en.md](README-en.md) ｜ 更新日志: [CHANGELOG.md](CHANGELOG.md)（[en](CHANGELOG-en.md)）
@@ -42,27 +42,27 @@ A team workbench for AgentTeams (HiClaw) clusters through QwenPaw: manage teams,
 **方式一：控制台界面（推荐）** / **Option 1: Console UI (recommended)**
 
 1. 打开 QwenPaw 控制台 → **设置 → 插件管理**（Settings → Plugin Manager）
-2. 点击 **安装**（Install），选择本 ZIP 文件（`agentteams-qwenpaw-workbench-v0.5.2-beta9.589.zip`）
+2. 点击 **安装**（Install），选择本 ZIP 文件（`agentteams-qwenpaw-workbench-v0.5.2-beta9.590.zip`）
 3. 安装完成后刷新控制台，侧边栏出现 **AgentTeams**（AgentTeams logo 图标）
 
 **方式二：CLI** / **Option 2: CLI**
 
 ```bash
 # 从本地安装（先停 QwenPaw）/ install from local path (stop QwenPaw first)
-qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.2-beta9.589.zip
+qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.2-beta9.590.zip
 
 # 从 URL 安装（支持 ZIP）/ install from URL (ZIP supported)
-qwenpaw plugin install https://example.com/agentteams-qwenpaw-workbench-v0.5.2-beta9.589.zip
+qwenpaw plugin install https://example.com/agentteams-qwenpaw-workbench-v0.5.2-beta9.590.zip
 
 # 强制重新安装（覆盖升级）/ force reinstall (upgrade in place)
-qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.2-beta9.589.zip --force
+qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.2-beta9.590.zip --force
 ```
 
 **方式三：GitHub Release 资产** / **Option 3: GitHub Release asset**
 
-在 [Releases](https://github.com/agentteams-group/agentteams-qwenpaw-workbench/releases) 下载对应版本的 ZIP，再按方式一/二安装。`0.5.2-beta9.589` 面向 AgentTeams 1.3.2，随 1.3.2 发布；当前已发布的是 `v0.5.2-beta2`（1.3.1 交付线）。控制台「安装」弹窗同样支持粘贴 URL 安装。
+在 [Releases](https://github.com/agentteams-group/agentteams-qwenpaw-workbench/releases) 下载对应版本的 ZIP，再按方式一/二安装。`0.5.2-beta9.590` 面向 AgentTeams 1.3.2，随 1.3.2 发布；当前已发布的是 `v0.5.2-beta2`（1.3.1 交付线）。控制台「安装」弹窗同样支持粘贴 URL 安装。
 
-Download the matching ZIP from [Releases](https://github.com/agentteams-group/agentteams-qwenpaw-workbench/releases) and install it via Option 1/2. `0.5.2-beta9.589` targets AgentTeams 1.3.2 and ships with the 1.3.2 release; the latest published release is `v0.5.2-beta2` (the 1.3.1 delivery line). The Console install dialog also accepts a URL.
+Download the matching ZIP from [Releases](https://github.com/agentteams-group/agentteams-qwenpaw-workbench/releases) and install it via Option 1/2. `0.5.2-beta9.590` targets AgentTeams 1.3.2 and ships with the 1.3.2 release; the latest published release is `v0.5.2-beta2` (the 1.3.1 delivery line). The Console install dialog also accepts a URL.
 
 **升级提示 Upgrade**：
 - 控制台：先在「已安装」列表**删除旧版**，再安装新版 ZIP（宿主对已安装插件的直接重复上传返回 409「Uninstall it first before reinstalling」，不支持 UI 原位覆盖）

@@ -1,3 +1,5 @@
+## 0.5.2-beta9.590（2026-12-26）：仅版本号 bump — 无功能变更；9.589 面板与测试不变。
+
 ## 0.5.2-beta9.589（2026-12-26）：模板版本面板拆组件 + 交互回归 — 抽出 `TemplateVersionsPanel`，补 jsdom 交互测试
 
 - 重构：开关（`TemplateVersionsToggle`）与列表/差异/恢复（`TemplateVersionsPanel`）从 `ProjectWorkflowPanel` 抽出；主面板只留展开态与接线；换绑时清旧差异。
