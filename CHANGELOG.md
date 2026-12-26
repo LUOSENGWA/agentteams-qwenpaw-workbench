@@ -1,3 +1,5 @@
+## 0.5.2-beta9.592（2026-12-26）：`TemplateVersionsToggle` 改为真 `<button>` + `aria-expanded`（键盘可达，原为 span role=button）。
+
 ## 0.5.2-beta9.591（2026-12-26）：仅版本号 bump — 无功能变更；9.590 不变。
 
 ## 0.5.2-beta9.590（2026-12-26）：仅版本号 bump — 无功能变更；9.589 面板与测试不变。

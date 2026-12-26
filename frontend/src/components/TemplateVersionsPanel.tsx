@@ -25,13 +25,23 @@ export interface TemplateVersionsToggleProps {
 export function TemplateVersionsToggle(props: TemplateVersionsToggleProps) {
   const tr = useT();
   return (
-    <span
-      role="button"
+    <button
+      type="button"
+      aria-expanded={props.open}
       onClick={props.onToggle}
-      style={{ cursor: "pointer", textDecoration: "underline", flexShrink: 0 }}
+      style={{
+        cursor: "pointer",
+        textDecoration: "underline",
+        flexShrink: 0,
+        background: "none",
+        border: "none",
+        padding: 0,
+        font: "inherit",
+        color: "inherit",
+      }}
     >
       {props.open ? tr("收起模板版本") : tr("模板版本")}
-    </span>
+    </button>
   );
 }
 

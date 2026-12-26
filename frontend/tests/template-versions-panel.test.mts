@@ -169,14 +169,16 @@ test("TemplateVersionsPanel：开关/列表/差异/恢复交互", async () => {
         React.createElement(mod.TemplateVersionsToggle, { open: false, onToggle: () => (toggles += 1) }),
       );
     });
-    const toggleEl = container.querySelector('[role="button"]') as HTMLElement;
+    const toggleEl = container.querySelector("button") as HTMLElement;
     assert.equal(toggleEl.textContent, "模板版本");
+    assert.equal(toggleEl.getAttribute("aria-expanded"), "false");
     await act(async () => toggleEl.click());
     assert.equal(toggles, 1);
     await act(async () => {
       root!.render(React.createElement(mod.TemplateVersionsToggle, { open: true, onToggle: () => {} }));
     });
-    assert.equal(container.querySelector('[role="button"]')?.textContent, "收起模板版本");
+    assert.equal(container.querySelector("button")?.textContent, "收起模板版本");
+    assert.equal(container.querySelector("button")?.getAttribute("aria-expanded"), "true");
 
     // 2) 版本列表 + 绑定版本高亮。
     await act(async () => {
