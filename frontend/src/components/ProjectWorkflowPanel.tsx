@@ -15,6 +15,11 @@ import {
   type TaskRoomBinding,
   fetchProjectTransitionEvents,
   fetchProjectServiceTasks,
+  fetchTemplateVersions,
+  fetchTemplateDiff,
+  restoreTemplateDraft,
+  type TemplateVersionMeta,
+  type TemplateDiff,
   mergeServiceTaskRows,
 } from "../api";
 import { useT } from "../i18n";
@@ -256,6 +261,52 @@ function ProjectTopologyBody(
   const projectEvents = React.useMemo(() => [scopedProject], [scopedProject]);
   const meta = statusMeta(project.status || "unknown");
 
+  // 模板版本面板（9.588，T-59）：版本列表 / 与当前绑定版本的差异摘要 / 恢复为草稿。
+  const [verOpen, setVerOpen] = React.useState(false);
+  const [verList, setVerList] = React.useState<TemplateVersionMeta[] | null>(null);
+  const [verDiff, setVerDiff] = React.useState<{ v: number; diff: TemplateDiff } | null>(null);
+  const [verBusy, setVerBusy] = React.useState(false);
+  const [verNote, setVerNote] = React.useState("");
+  const projectTplId = project.templateId || "";
+  const projectTplVer = project.templateVersion || 0;
+  React.useEffect(() => {
+    setVerList(null);
+    setVerDiff(null);
+    setVerNote("");
+    setVerOpen(false);
+    if (!projectTplId) return undefined;
+    let dead = false;
+    void fetchTemplateVersions(projectTplId).then((list) => {
+      if (!dead) setVerList(list);
+    });
+    return () => {
+      dead = true;
+    };
+  }, [projectTplId]);
+  const inspectVersion = React.useCallback((v: number) => {
+    if (!projectTplId || !projectTplVer || v === projectTplVer) {
+      setVerDiff(null);
+      return;
+    }
+    setVerBusy(true);
+    void fetchTemplateDiff(projectTplId, v, projectTplVer)
+      .then((diff) => setVerDiff({ v, diff }))
+      .catch(() => setVerDiff(null))
+      .finally(() => setVerBusy(false));
+  }, [projectTplId, projectTplVer]);
+  const restoreDraft = React.useCallback((v: number) => {
+    setVerBusy(true);
+    setVerNote("");
+    void restoreTemplateDraft(projectTplId, v)
+      .then((res) => {
+        setVerNote(tr("已生成草稿 v{n}", { n: res.version }));
+        return fetchTemplateVersions(projectTplId);
+      })
+      .then((list) => setVerList(list))
+      .catch(() => setVerNote(tr("恢复草稿失败")))
+      .finally(() => setVerBusy(false));
+  }, [projectTplId, tr]);
+
 
   // beta9.40 B-4：项目转换事件流 = 服务侧 F1 `GET /projects/{uid}/events`
   // （B25/B26 双面暴露；controller 面 = /api/v1/projects/{id}/events，上游 #1233）。
@@ -381,7 +432,71 @@ function ProjectTopologyBody(
             {tr("任务 {n} 个", { n: tasksScoped.length })}
             {project.ts ? " · " + fmtTime(project.ts) : ""}
           </span>
+          {projectTplId ? (
+            <span
+              role="button"
+              onClick={() => setVerOpen((x) => !x)}
+              style={{ cursor: "pointer", textDecoration: "underline", flexShrink: 0 }}
+            >
+              {verOpen ? tr("收起模板版本") : tr("模板版本")}
+            </span>
+          ) : null}
         </div>
+        {verOpen && projectTplId ? (
+          <div
+            style={{
+              borderTop: `1px solid ${t.border}`,
+              marginTop: 6,
+              paddingTop: 6,
+              fontSize: 11,
+              color: t.textSecondary,
+            }}
+          >
+            {verList === null ? (
+              <span>{tr("加载模板版本中…")}</span>
+            ) : verList.length === 0 ? (
+              <span>{tr("暂无模板版本记录")}</span>
+            ) : (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
+                {verList.map((v) => (
+                  <antd.Tag
+                    key={v.version}
+                    color={v.version === projectTplVer ? "blue" : undefined}
+                    style={{ marginRight: 0, cursor: "pointer" }}
+                    onClick={() => inspectVersion(v.version)}
+                  >
+                    {tr("v{n}", { n: v.version })} · {v.status}
+                  </antd.Tag>
+                ))}
+              </div>
+            )}
+            {verBusy ? <div style={{ marginTop: 4 }}>{tr("处理中…")}</div> : null}
+            {verDiff ? (
+              <div style={{ marginTop: 4 }}>
+                {tr("v{from} → v{to}：节点 +{na} −{nr} ~{nc}，边 +{ea} −{er}", {
+                  from: verDiff.v,
+                  to: projectTplVer,
+                  na: verDiff.diff.nodes_added.length,
+                  nr: verDiff.diff.nodes_removed.length,
+                  nc: verDiff.diff.nodes_changed.length,
+                  ea: verDiff.diff.edges_added.length,
+                  er: verDiff.diff.edges_removed.length,
+                })}
+              </div>
+            ) : null}
+            {verDiff ? (
+              <antd.Button
+                size="small"
+                loading={verBusy}
+                onClick={() => restoreDraft(verDiff.v)}
+                style={{ marginTop: 4 }}
+              >
+                {tr("恢复为草稿")}
+              </antd.Button>
+            ) : null}
+            {verNote ? <div style={{ marginTop: 4 }}>{verNote}</div> : null}
+          </div>
+        ) : null}
         {scopeTag}
       </div>
 

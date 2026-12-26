@@ -1,3 +1,7 @@
+## 0.5.2-beta9.588 (2026-12-26): template version panel — project workflow panel adds template version list, diff summary vs the bound version, and restore-as-draft (T-59 UI)
+
+- UI: header "Template versions" toggle → version tags (current highlighted) → diff summary (node/edge add/remove/change counts) → restore as draft (refreshes the list). Baseline 9.587.
+
 ## 0.5.2-beta9.587 (2026-12-26): template version APIs — `fetchTemplateVersions` / `fetchTemplateDiff` / `restoreTemplateDraft` (T-59 frontend wiring)
 
 - API: controller gateway `/api/v1/templates/{tid}/versions`, `/versions/{v}/diff?against=`, `/versions/{v}/restore-draft`. Baseline 9.586.
