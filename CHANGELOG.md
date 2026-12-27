@@ -1,3 +1,5 @@
+## 0.5.2-beta9.609（2026-12-27）：`TemplateVersionsPanel` 点已绑定版本时清掉旧差异错误态。
+
 ## 0.5.2-beta9.608（2026-12-27）：`TemplateVersionsPanel` 绑定版本变化时清 `restoreFailed`（防陈旧重试态）。
 
 ## 0.5.2-beta9.607（2026-12-27）：`TemplateVersionsPanel` `loadVersions` 防重复 in-flight fetch（重试双击不再并发）。

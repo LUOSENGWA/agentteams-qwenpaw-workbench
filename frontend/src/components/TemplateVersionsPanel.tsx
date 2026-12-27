@@ -104,6 +104,7 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
       if (busy || restoring) return;
       if (!templateId || !boundVersion || v === boundVersion) {
         setDiff(null);
+        setDiffError(false);
         return;
       }
       setBusy(true);

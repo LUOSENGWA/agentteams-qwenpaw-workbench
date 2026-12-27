@@ -1,3 +1,5 @@
+## 0.5.2-beta9.609 (2026-12-27): TemplateVersionsPanel clears a stale diff error when clicking the bound version.
+
 ## 0.5.2-beta9.608 (2026-12-27): TemplateVersionsPanel clears restoreFailed when the bound version changes.
 
 ## 0.5.2-beta9.607 (2026-12-27): TemplateVersionsPanel loadVersions guards duplicate in-flight fetches.
