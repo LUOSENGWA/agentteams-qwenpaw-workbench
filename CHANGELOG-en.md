@@ -1,3 +1,5 @@
+## 0.5.2-beta9.614 (2026-12-27): Add missing English translations for template version panel strings.
+
 ## 0.5.2-beta9.613 (2026-12-27): TemplateVersionsPanel clears the note on bound-version click; panel test scenarios 4b/6c/6b fixed (pre-existing failures).
 
 ## 0.5.2-beta9.612 (2026-12-27): TemplateVersionsPanel loadVersions uses a loading state (9.607 in-flight guard could drop a template change).

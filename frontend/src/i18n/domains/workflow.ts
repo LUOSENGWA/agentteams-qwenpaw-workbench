@@ -1356,4 +1356,8 @@ export const workflowDict: Record<string, { en: string }> = {
   "合计约 {n} tokens（估算，字符数/4）": { en: "Total about {n} tokens (estimate, chars/4)" },
   "条": { en: "entries" },
   "历史记录": { en: "History" },
+  // ── 模板版本面板（9.595–9.599）──
+  "模板版本加载失败": { en: "Failed to load template versions" },
+  "查看版本 v{n} 的差异": { en: "View diff for version v{n}" },
+  "差异加载失败": { en: "Failed to load diff" },
 };
