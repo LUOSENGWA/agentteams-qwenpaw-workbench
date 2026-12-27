@@ -1,3 +1,5 @@
+## 0.5.2-beta9.603（2026-12-27）：修复 9.600：`antd.Tag` 无 `disabled` prop（被丢弃）；`inspectVersion` 改回调守卫 busy/restoring，标签改 `aria-disabled`。
+
 ## 0.5.2-beta9.602（2026-12-27）：恢复草稿前清掉旧差异错误态。
 
 ## 0.5.2-beta9.601（2026-12-27）：`TemplateVersionsPanel` 恢复草稿失败时显示重试按钮。

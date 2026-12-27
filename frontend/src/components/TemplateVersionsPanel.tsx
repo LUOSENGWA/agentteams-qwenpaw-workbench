@@ -94,6 +94,8 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
 
   const inspectVersion = React.useCallback(
     (v: number) => {
+      // antd.Tag has no `disabled` prop; guard duplicate diff fetches here.
+      if (busy || restoring) return;
       if (!templateId || !boundVersion || v === boundVersion) {
         setDiff(null);
         return;
@@ -107,7 +109,7 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
         .catch(() => setDiffError(true))
         .finally(() => setBusy(false));
     },
-    [templateId, boundVersion],
+    [templateId, boundVersion, busy, restoring],
   );
 
   const restoreDraft = React.useCallback(
@@ -161,8 +163,12 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
             <antd.Tag
               key={v.version}
               color={v.version === boundVersion ? "blue" : undefined}
-              disabled={busy || restoring}
-              style={{ marginRight: 0, cursor: busy || restoring ? "wait" : "pointer" }}
+              aria-disabled={busy || restoring}
+              style={{
+                marginRight: 0,
+                cursor: busy || restoring ? "wait" : "pointer",
+                opacity: busy || restoring ? 0.5 : 1,
+              }}
               onClick={() => inspectVersion(v.version)}
               onKeyDown={(e: React.KeyboardEvent) => {
                 if (e.key === "Enter" || e.key === " ") {

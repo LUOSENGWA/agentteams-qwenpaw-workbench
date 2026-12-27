@@ -1,3 +1,5 @@
+## 0.5.2-beta9.603 (2026-12-27): Fix 9.600: antd.Tag has no `disabled` prop (dropped); inspectVersion now guards busy/restoring and tags use aria-disabled.
+
 ## 0.5.2-beta9.602 (2026-12-27): Restore clears a stale diff error before running.
 
 ## 0.5.2-beta9.601 (2026-12-27): TemplateVersionsPanel restore failure shows a retry button.
