@@ -125,7 +125,8 @@ test("TemplateVersionsPanel：开关/列表/差异/恢复交互", async () => {
     },
     restoreTemplateDraft: async (tid: string, v: number) => {
       state.restores.push([tid, v]);
-      return { version: 5 };
+      // The bound version (2) restores as a no-op; other versions generate.
+      return { version: 5, changed: v !== 2 };
     },
   };
 
@@ -208,6 +209,12 @@ test("TemplateVersionsPanel：开关/列表/差异/恢复交互", async () => {
     assert.deepEqual(state.restores, [["tpl-1", 1]]);
     assert.ok(text().includes("已生成草稿 v5"), "restore note rendered: " + text());
     assert.equal(state.versionsFetched.length, 2, "versions refetched after restore");
+
+    // 4b) 恢复当前绑定版本（changed=false）→ 提示「已是当前版本」，不谎称生成草稿。
+    await act(async () => tagByVersion(2)!.click());
+    await settle();
+    assert.equal(state.diffs.length, 1, "bound version click must not fetch diff");
+    assert.ok(!text().includes("已生成草稿"), "no-op restore must not claim a new draft");
 
     // 5) 点绑定版本自身 → 不取差异（清空旧差异）。
     await act(async () => tagByVersion(2)!.click());

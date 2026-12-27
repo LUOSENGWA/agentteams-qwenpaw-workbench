@@ -100,7 +100,9 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
       setNote("");
       void restoreTemplateDraft(templateId, v)
         .then((res) => {
-          setNote(tr("已生成草稿 v{n}", { n: res.version }));
+          // Restoring the already-bound version is a no-op (changed=false):
+          // do not claim a new draft was generated.
+          setNote(res.changed ? tr("已生成草稿 v{n}", { n: res.version }) : tr("已是当前版本"));
           return fetchTemplateVersions(templateId);
         })
         .then((items) => setList(items))
