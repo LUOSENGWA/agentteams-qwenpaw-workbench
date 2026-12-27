@@ -114,6 +114,7 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
     (v: number) => {
       setRestoring(true);
       setRestoreFailed(false);
+      setDiffError(false);
       setNote("");
       void restoreTemplateDraft(templateId, v)
         .then((res) => {

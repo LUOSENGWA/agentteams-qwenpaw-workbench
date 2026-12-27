@@ -1,3 +1,5 @@
+## 0.5.2-beta9.602 (2026-12-27): Restore clears a stale diff error before running.
+
 ## 0.5.2-beta9.601 (2026-12-27): TemplateVersionsPanel restore failure shows a retry button.
 
 ## 0.5.2-beta9.600 (2026-12-27): Template version tags disable while a diff fetch or restore is in flight.
