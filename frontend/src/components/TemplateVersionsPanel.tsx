@@ -62,6 +62,7 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
   const [diffError, setDiffError] = React.useState(false);
   const [diffRequested, setDiffRequested] = React.useState(0);
   const [busy, setBusy] = React.useState(false);
+  const [restoring, setRestoring] = React.useState(false);
   const [note, setNote] = React.useState("");
 
   const loadVersions = React.useCallback(() => {
@@ -110,7 +111,7 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
 
   const restoreDraft = React.useCallback(
     (v: number) => {
-      setBusy(true);
+      setRestoring(true);
       setNote("");
       void restoreTemplateDraft(templateId, v)
         .then((res) => {
@@ -121,7 +122,7 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
         })
         .then((items) => setList(items))
         .catch(() => setNote(tr("恢复草稿失败")))
-        .finally(() => setBusy(false));
+        .finally(() => setRestoring(false));
     },
     [templateId, tr],
   );
@@ -187,7 +188,8 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
       {diff ? (
         <antd.Button
           size="small"
-          loading={busy}
+          loading={restoring}
+          disabled={restoring}
           onClick={() => restoreDraft(diff.v)}
           style={{ marginTop: 4 }}
         >

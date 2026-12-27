@@ -1,3 +1,5 @@
+## 0.5.2-beta9.598 (2026-12-27): Restore button uses its own `restoring` state (was shared `busy` with diff fetch).
+
 ## 0.5.2-beta9.597 (2026-12-27): TemplateVersionsPanel result note is `role=status` aria-live polite so screen readers announce restore outcomes.
 
 ## 0.5.2-beta9.596 (2026-12-27): TemplateVersionsPanel clears the stale diff while a new diff is loading.

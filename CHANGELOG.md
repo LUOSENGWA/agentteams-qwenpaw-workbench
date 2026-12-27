@@ -1,3 +1,5 @@
+## 0.5.2-beta9.598（2026-12-27）：恢复按钮用独立 `restoring` 状态（原与差异 fetch 共用 `busy`）。
+
 ## 0.5.2-beta9.597（2026-12-27）：`TemplateVersionsPanel` 结果提示加 `role=status` + `aria-live=polite`，读屏可播报恢复结果。
 
 ## 0.5.2-beta9.596（2026-12-27）：`TemplateVersionsPanel` 新差异加载时先清旧差异（不再残留上一个版本的摘要）。
