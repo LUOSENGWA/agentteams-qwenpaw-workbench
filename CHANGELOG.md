@@ -1,3 +1,5 @@
+## 0.5.2-beta9.610（2026-12-27）：`TemplateVersionsPanel` 忽略旧绑定版本的差异迟到 resolve（防陈旧摘要复活）。
+
 ## 0.5.2-beta9.609（2026-12-27）：`TemplateVersionsPanel` 点已绑定版本时清掉旧差异错误态。
 
 ## 0.5.2-beta9.608（2026-12-27）：`TemplateVersionsPanel` 绑定版本变化时清 `restoreFailed`（防陈旧重试态）。

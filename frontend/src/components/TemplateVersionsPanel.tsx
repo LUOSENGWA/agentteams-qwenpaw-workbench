@@ -67,6 +67,12 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
   const [note, setNote] = React.useState("");
 
   const loadInFlight = React.useRef(false);
+  // Track the bound version at fetch time: a late resolve for a previous
+  // binding must not resurrect a stale diff.
+  const boundVersionRef = React.useRef(boundVersion);
+  React.useEffect(() => {
+    boundVersionRef.current = boundVersion;
+  }, [boundVersion]);
   const loadVersions = React.useCallback(() => {
     if (!templateId || loadInFlight.current) return;
     loadInFlight.current = true;
@@ -112,7 +118,9 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
       setDiffError(false);
       setDiffRequested(v);
       void fetchTemplateDiff(templateId, v, boundVersion)
-        .then((d) => setDiff({ v, diff: d }))
+        .then((d) => {
+          if (boundVersionRef.current === boundVersion) setDiff({ v, diff: d });
+        })
         .catch(() => setDiffError(true))
         .finally(() => setBusy(false));
     },
