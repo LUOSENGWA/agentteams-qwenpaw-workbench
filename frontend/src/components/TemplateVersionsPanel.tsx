@@ -211,7 +211,7 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
           ))}
         </div>
       )}
-      {busy ? <div style={{ marginTop: 4 }}>{tr("处理中…")}</div> : null}
+      {busy || restoring ? <div style={{ marginTop: 4 }}>{tr("处理中…")}</div> : null}
       {diffError ? (
         <div style={{ marginTop: 4, display: "flex", gap: 6, alignItems: "center" }}>
           <span>{tr("差异加载失败")}</span>
