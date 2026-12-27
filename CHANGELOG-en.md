@@ -1,3 +1,5 @@
+## 0.5.2-beta9.611 (2026-12-27): TemplateVersionsPanel ignores a stale restore list when the template changes.
+
 ## 0.5.2-beta9.610 (2026-12-27): TemplateVersionsPanel ignores a diff resolve for a previous bound version.
 
 ## 0.5.2-beta9.609 (2026-12-27): TemplateVersionsPanel clears a stale diff error when clicking the bound version.

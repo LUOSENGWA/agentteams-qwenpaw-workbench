@@ -73,6 +73,10 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
   React.useEffect(() => {
     boundVersionRef.current = boundVersion;
   }, [boundVersion]);
+  const templateIdRef = React.useRef(templateId);
+  React.useEffect(() => {
+    templateIdRef.current = templateId;
+  }, [templateId]);
   const loadVersions = React.useCallback(() => {
     if (!templateId || loadInFlight.current) return;
     loadInFlight.current = true;
@@ -143,7 +147,9 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
           setNote(res.changed ? tr("已生成草稿 v{n}", { n: res.version }) : tr("已是当前版本"));
           return fetchTemplateVersions(templateId);
         })
-        .then((items) => setList(items))
+        .then((items) => {
+          if (templateIdRef.current === templateId) setList(items);
+        })
         .catch(() => {
           setNote(tr("恢复草稿失败"));
           setRestoreFailed(true);
