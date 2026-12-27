@@ -1,3 +1,5 @@
+## 0.5.2-beta9.605 (2026-12-27): TemplateVersionsPanel clears the inspected diff after a successful restore.
+
 ## 0.5.2-beta9.604 (2026-12-27): restoreDraft guards against re-entry while a restore is in flight.
 
 ## 0.5.2-beta9.603 (2026-12-27): Fix 9.600: antd.Tag has no `disabled` prop (dropped); inspectVersion now guards busy/restoring and tags use aria-disabled.

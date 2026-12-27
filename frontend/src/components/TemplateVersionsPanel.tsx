@@ -122,7 +122,9 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
       void restoreTemplateDraft(templateId, v)
         .then((res) => {
           // Restoring the already-bound version is a no-op (changed=false):
-          // do not claim a new draft was generated.
+          // do not claim a new draft was generated. The inspected diff is
+          // stale once a restore ran; clear it so it cannot be restored twice.
+          setDiff(null);
           setNote(res.changed ? tr("已生成草稿 v{n}", { n: res.version }) : tr("已是当前版本"));
           return fetchTemplateVersions(templateId);
         })
