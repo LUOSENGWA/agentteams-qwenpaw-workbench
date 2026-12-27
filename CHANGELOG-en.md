@@ -1,3 +1,5 @@
+## 0.5.2-beta9.596 (2026-12-27): TemplateVersionsPanel clears the stale diff while a new diff is loading.
+
 ## 0.5.2-beta9.595 (2026-12-27): TemplateVersionsPanel diff fetch failure shows an error state with retry instead of silently dropping the restore button.
 
 ## 0.5.2-beta9.594 (2026-12-27): TemplateVersionsPanel shows a load-error state with retry instead of silently hanging on fetch failure.

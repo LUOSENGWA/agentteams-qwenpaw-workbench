@@ -97,6 +97,7 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
         return;
       }
       setBusy(true);
+      setDiff(null);
       setDiffError(false);
       setDiffRequested(v);
       void fetchTemplateDiff(templateId, v, boundVersion)
