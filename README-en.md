@@ -1,6 +1,6 @@
 # AgentTeams Workbench
 
-**Version**: 0.5.2-beta9.611 ｜ **Author**: LUOSENGWA
+**Version**: 0.5.2-beta9.612 ｜ **Author**: LUOSENGWA
 **Requirements**: QwenPaw 2.0 – 2.3 (`qwenpaw_version: >=2.0.0, <3.0.0` — 2.1+ unlocks host-skill details / knowledge graph / reindex; on 2.0 those features auto-degrade) + AgentTeams Controller 1.3.2 target line (includes 1.3.1 alignment; the 1.3.1 delivery is v0.5.2-beta2; HiClaw cluster)
 
 > 中文版本: [README.md](README.md)
@@ -34,25 +34,25 @@ Product-grade feature docs (bilingual, one page per feature): [docs/](./docs/REA
 **Option 1: Console UI (recommended)**
 
 1. Open the QwenPaw console → **Settings → Plugin Manager**
-2. Click **Install** and select the ZIP file (`agentteams-qwenpaw-workbench-v0.5.2-beta9.611.zip`, available in [Releases](https://github.com/agentteams-group/agentteams-qwenpaw-workbench/releases))
+2. Click **Install** and select the ZIP file (`agentteams-qwenpaw-workbench-v0.5.2-beta9.612.zip`, available in [Releases](https://github.com/agentteams-group/agentteams-qwenpaw-workbench/releases))
 3. Refresh the console after install — **AgentTeams** (with the AgentTeams logo icon) appears in the sidebar
 
 **Option 2: CLI**
 
 ```bash
 # stop QwenPaw first, then install from a local path
-qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.2-beta9.611.zip
+qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.2-beta9.612.zip
 
 # install from a URL (ZIP supported)
-qwenpaw plugin install https://example.com/agentteams-qwenpaw-workbench-v0.5.2-beta9.611.zip
+qwenpaw plugin install https://example.com/agentteams-qwenpaw-workbench-v0.5.2-beta9.612.zip
 
 # force reinstall (in-place upgrade)
-qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.2-beta9.611.zip --force
+qwenpaw plugin install /path/to/agentteams-qwenpaw-workbench-v0.5.2-beta9.612.zip --force
 ```
 
 **Option 3: GitHub Release asset**
 
-Download the matching ZIP from [Releases](https://github.com/agentteams-group/agentteams-qwenpaw-workbench/releases) and install it via Option 1/2. `0.5.2-beta9.611` targets AgentTeams 1.3.2 and ships with the 1.3.2 release; the latest published release is `v0.5.2-beta2` (the 1.3.1 delivery line). The Console install dialog also accepts a URL.
+Download the matching ZIP from [Releases](https://github.com/agentteams-group/agentteams-qwenpaw-workbench/releases) and install it via Option 1/2. `0.5.2-beta9.612` targets AgentTeams 1.3.2 and ships with the 1.3.2 release; the latest published release is `v0.5.2-beta2` (the 1.3.1 delivery line). The Console install dialog also accepts a URL.
 
 **Upgrading**:
 

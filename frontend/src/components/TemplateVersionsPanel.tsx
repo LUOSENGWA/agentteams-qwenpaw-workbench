@@ -66,7 +66,7 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
   const [restoreFailed, setRestoreFailed] = React.useState(false);
   const [note, setNote] = React.useState("");
 
-  const loadInFlight = React.useRef(false);
+  const [loading, setLoading] = React.useState(false);
   // Track the bound version at fetch time: a late resolve for a previous
   // binding must not resurrect a stale diff.
   const boundVersionRef = React.useRef(boundVersion);
@@ -78,8 +78,8 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
     templateIdRef.current = templateId;
   }, [templateId]);
   const loadVersions = React.useCallback(() => {
-    if (!templateId || loadInFlight.current) return;
-    loadInFlight.current = true;
+    if (!templateId) return;
+    setLoading(true);
     setLoadError(false);
     setList(null);
     let dead = false;
@@ -91,7 +91,7 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
         if (!dead) setLoadError(true);
       })
       .finally(() => {
-        loadInFlight.current = false;
+        setLoading(false);
       });
     return () => {
       dead = true;
@@ -173,7 +173,7 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
       {loadError ? (
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
           <span>{tr("模板版本加载失败")}</span>
-          <antd.Button size="small" onClick={loadVersions}>
+          <antd.Button size="small" loading={loading} disabled={loading} onClick={loadVersions}>
             {tr("重试")}
           </antd.Button>
         </div>
