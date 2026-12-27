@@ -1,3 +1,5 @@
+## 0.5.2-beta9.599（2026-12-27）：模板版本标签支持键盘操作（Enter/Space + aria-label）。
+
 ## 0.5.2-beta9.598（2026-12-27）：恢复按钮用独立 `restoring` 状态（原与差异 fetch 共用 `busy`）。
 
 ## 0.5.2-beta9.597（2026-12-27）：`TemplateVersionsPanel` 结果提示加 `role=status` + `aria-live=polite`，读屏可播报恢复结果。

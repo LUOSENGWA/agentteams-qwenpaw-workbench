@@ -157,6 +157,15 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
               color={v.version === boundVersion ? "blue" : undefined}
               style={{ marginRight: 0, cursor: "pointer" }}
               onClick={() => inspectVersion(v.version)}
+              onKeyDown={(e: React.KeyboardEvent) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  inspectVersion(v.version);
+                }
+              }}
+              tabIndex={0}
+              role="button"
+              aria-label={tr("查看版本 v{n} 的差异", { n: v.version })}
             >
               {tr("v{n}", { n: v.version })} · {v.status}
             </antd.Tag>
