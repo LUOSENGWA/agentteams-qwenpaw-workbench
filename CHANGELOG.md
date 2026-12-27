@@ -1,3 +1,5 @@
+## 0.5.2-beta9.616（2026-12-27）：修 i18n 字典重复键（`名称`/`条`）——`i18n-gate` 归零（0 缺/0 重）；`条` 保留 workflow 的 `entries`（移除 chat 中未使用的 `events` 条目）；version 载体对齐（package-lock 同步 9.616）。
+
 ## 0.5.2-beta9.615（2026-12-27）：`TemplateVersionsPanel` “处理中…” 指示覆盖恢复（原仅差异 fetch）。
 
 ## 0.5.2-beta9.614（2026-12-27）：补模板版本面板 3 条缺失的英文翻译（i18n-coverage 通过）。

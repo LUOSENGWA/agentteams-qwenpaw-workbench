@@ -1,3 +1,5 @@
+## 0.5.2-beta9.616 (2026-12-27): Fix duplicate i18n dictionary keys (`名称`/`条`) — `i18n-gate` is clean (0 missing / 0 duplicate); `条` keeps workflow's `entries` (unused chat `events` entry removed); version carriers aligned (package-lock synced to 9.616).
+
 ## 0.5.2-beta9.615 (2026-12-27): TemplateVersionsPanel processing indicator covers restore too.
 
 ## 0.5.2-beta9.614 (2026-12-27): Add missing English translations for template version panel strings.

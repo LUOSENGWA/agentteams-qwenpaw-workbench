@@ -123,7 +123,6 @@ export const chatDict: Record<string, { en: string }> = {
   "聊天布局诊断（客户端）": { en: "Chat layout diagnostics (client-side)" },
   "重新测量": { en: "Measure again" },
   "排查「聊天分栏/滚动」问题时：把上面几行原样发我（数字即现场）。": { en: "When debugging chat split/scroll issues: send me those lines verbatim (the numbers are the scene)." },
-  "名称": { en: "Name" },
   "添加提供商": { en: "Add provider" },
   "添加路由": { en: "Add route" },
   "协议": { en: "Protocol" },
@@ -247,7 +246,6 @@ export const chatDict: Record<string, { en: string }> = {
   },
   // ── 跳转上下文窗（jumpContext，已退役；键留档）──
   "展开全部上下文": { en: "Expand all context" },
-  "条": { en: "events" },
   // ── 批次 3：聊天页优化（过程折叠条 / 任务事件卡）──
   // 过程条父头（17.4）：主标签恒「执行过程」，思考/工具各自计数段，时长挂工具段尾
   "执行过程": { en: "Execution" },
