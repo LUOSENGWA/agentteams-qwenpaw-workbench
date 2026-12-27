@@ -63,6 +63,7 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
   const [diffRequested, setDiffRequested] = React.useState(0);
   const [busy, setBusy] = React.useState(false);
   const [restoring, setRestoring] = React.useState(false);
+  const [restoreFailed, setRestoreFailed] = React.useState(false);
   const [note, setNote] = React.useState("");
 
   const loadVersions = React.useCallback(() => {
@@ -112,6 +113,7 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
   const restoreDraft = React.useCallback(
     (v: number) => {
       setRestoring(true);
+      setRestoreFailed(false);
       setNote("");
       void restoreTemplateDraft(templateId, v)
         .then((res) => {
@@ -121,7 +123,10 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
           return fetchTemplateVersions(templateId);
         })
         .then((items) => setList(items))
-        .catch(() => setNote(tr("恢复草稿失败")))
+        .catch(() => {
+          setNote(tr("恢复草稿失败"));
+          setRestoreFailed(true);
+        })
         .finally(() => setRestoring(false));
     },
     [templateId, tr],
@@ -207,8 +212,13 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
         </antd.Button>
       ) : null}
       {note ? (
-        <div role="status" aria-live="polite" style={{ marginTop: 4 }}>
-          {note}
+        <div role="status" aria-live="polite" style={{ marginTop: 4, display: "flex", gap: 6, alignItems: "center" }}>
+          <span>{note}</span>
+          {restoreFailed ? (
+            <antd.Button size="small" onClick={() => diff && restoreDraft(diff.v)}>
+              {tr("重试")}
+            </antd.Button>
+          ) : null}
         </div>
       ) : null}
     </div>
