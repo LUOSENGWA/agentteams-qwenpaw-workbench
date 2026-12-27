@@ -194,7 +194,11 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
           {tr("恢复为草稿")}
         </antd.Button>
       ) : null}
-      {note ? <div style={{ marginTop: 4 }}>{note}</div> : null}
+      {note ? (
+        <div role="status" aria-live="polite" style={{ marginTop: 4 }}>
+          {note}
+        </div>
+      ) : null}
     </div>
   );
 }
