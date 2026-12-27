@@ -94,6 +94,7 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
   React.useEffect(() => {
     setDiff(null);
     setDiffError(false);
+    setRestoreFailed(false);
     setNote("");
   }, [boundVersion]);
 
