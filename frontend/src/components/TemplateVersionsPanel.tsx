@@ -202,11 +202,11 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
           {tr("v{from} → v{to}：节点 +{na} −{nr} ~{nc}，边 +{ea} −{er}", {
             from: diff.v,
             to: boundVersion,
-            na: diff.diff.nodes_added.length,
-            nr: diff.diff.nodes_removed.length,
-            nc: diff.diff.nodes_changed.length,
-            ea: diff.diff.edges_added.length,
-            er: diff.diff.edges_removed.length,
+            na: (diff.diff.nodes_added ?? []).length,
+            nr: (diff.diff.nodes_removed ?? []).length,
+            nc: (diff.diff.nodes_changed ?? []).length,
+            ea: (diff.diff.edges_added ?? []).length,
+            er: (diff.diff.edges_removed ?? []).length,
           })}
         </div>
       ) : null}
