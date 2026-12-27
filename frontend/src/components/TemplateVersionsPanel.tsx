@@ -155,7 +155,8 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
             <antd.Tag
               key={v.version}
               color={v.version === boundVersion ? "blue" : undefined}
-              style={{ marginRight: 0, cursor: "pointer" }}
+              disabled={busy || restoring}
+              style={{ marginRight: 0, cursor: busy || restoring ? "wait" : "pointer" }}
               onClick={() => inspectVersion(v.version)}
               onKeyDown={(e: React.KeyboardEvent) => {
                 if (e.key === "Enter" || e.key === " ") {
