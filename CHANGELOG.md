@@ -1,3 +1,5 @@
+## 0.5.2-beta9.613（2026-12-27）：`TemplateVersionsPanel` 点已绑定版本清旧提示；修复面板测试 4b/6c/6b 预存失败（陈旧断言 + 场景键）。
+
 ## 0.5.2-beta9.612（2026-12-27）：`TemplateVersionsPanel` `loadVersions` 改用 loading 状态（修复 9.607 守卫丢弃模板切换请求的回归）。
 
 ## 0.5.2-beta9.611（2026-12-27）：`TemplateVersionsPanel` 模板变化时忽略恢复的陈旧列表 resolve。

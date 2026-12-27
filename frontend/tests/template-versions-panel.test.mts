@@ -248,12 +248,13 @@ test("TemplateVersionsPanel：开关/列表/差异/恢复交互", async () => {
     await act(async () => diffRetry!.click());
     await settle();
     await settle();
-    assert.ok(text().includes("v1 → v2"), "diff rendered after retry: " + text());
+    assert.ok(text().includes("v1 → v4"), "diff rendered after retry: " + text());
 
     // 6b) 版本列表加载失败 → 错误态 + 重试按钮，恢复后正常渲染。
     state.failFetch = true;
+    // loadVersions 仅依赖 templateId：换模板才触发新 fetch（boundVersion 变化不重取列表）。
     await act(async () => {
-      root!.render(React.createElement(mod.TemplateVersionsPanel, { templateId: "tpl-1", boundVersion: 2 }));
+      root!.render(React.createElement(mod.TemplateVersionsPanel, { templateId: "tpl-2", boundVersion: 2 }));
     });
     await settle();
     await settle();
