@@ -59,6 +59,8 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
   const [list, setList] = React.useState<TemplateVersionMeta[] | null>(null);
   const [loadError, setLoadError] = React.useState(false);
   const [diff, setDiff] = React.useState<{ v: number; diff: TemplateDiff } | null>(null);
+  const [diffError, setDiffError] = React.useState(false);
+  const [diffRequested, setDiffRequested] = React.useState(0);
   const [busy, setBusy] = React.useState(false);
   const [note, setNote] = React.useState("");
 
@@ -84,6 +86,7 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
   // 绑定版本变化后，旧差异不再可信。
   React.useEffect(() => {
     setDiff(null);
+    setDiffError(false);
     setNote("");
   }, [boundVersion]);
 
@@ -94,11 +97,11 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
         return;
       }
       setBusy(true);
+      setDiffError(false);
+      setDiffRequested(v);
       void fetchTemplateDiff(templateId, v, boundVersion)
         .then((d) => setDiff({ v, diff: d }))
-        .catch(() => setDiff(null))
-        // Diff fetch failure stays silent (the restore button simply does
-        // not appear); the list-level error state covers load failures.
+        .catch(() => setDiffError(true))
         .finally(() => setBusy(false));
     },
     [templateId, boundVersion],
@@ -159,6 +162,14 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
         </div>
       )}
       {busy ? <div style={{ marginTop: 4 }}>{tr("处理中…")}</div> : null}
+      {diffError ? (
+        <div style={{ marginTop: 4, display: "flex", gap: 6, alignItems: "center" }}>
+          <span>{tr("差异加载失败")}</span>
+          <antd.Button size="small" onClick={() => inspectVersion(diffRequested)}>
+            {tr("重试")}
+          </antd.Button>
+        </div>
+      ) : null}
       {diff ? (
         <div style={{ marginTop: 4 }}>
           {tr("v{from} → v{to}：节点 +{na} −{nr} ~{nc}，边 +{ea} −{er}", {

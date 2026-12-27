@@ -102,7 +102,7 @@ test("TemplateVersionsPanel：开关/列表/差异/恢复交互", async () => {
   };
   (win as unknown as { QwenPaw: unknown }).QwenPaw = { host: { React, antd: antdStub } };
 
-  const state: TestState & { failFetch?: boolean } = { versionsFetched: [], diffs: [], restores: [], versions: [] };
+  const state: TestState & { failFetch?: boolean; failDiff?: boolean } = { versionsFetched: [], diffs: [], restores: [], versions: [] };
   state.versions = [
     { version: 1, status: "published" },
     { version: 2, status: "published" },
@@ -116,6 +116,7 @@ test("TemplateVersionsPanel：开关/列表/差异/恢复交互", async () => {
     },
     fetchTemplateDiff: async (tid: string, v: number, against: number) => {
       state.diffs.push([tid, v, against]);
+      if (state.failDiff) throw new Error("boom");
       return {
         nodes_added: [{ id: "a" }],
         nodes_removed: [{ id: "b" }],
@@ -234,6 +235,20 @@ test("TemplateVersionsPanel：开关/列表/差异/恢复交互", async () => {
     await settle();
     assert.ok(!text().includes("v1 → v2"), "diff cleared when bound version changes");
     assert.equal(tagByVersion(4)!.getAttribute("data-bound"), "1");
+
+    // 6c) 差异加载失败 → 错误态 + 重试按钮，恢复后正常显示差异。
+    state.failDiff = true;
+    await act(async () => tagByVersion(1)!.click());
+    await settle();
+    await settle();
+    assert.ok(text().includes("差异加载失败"), "diff error state rendered: " + text());
+    const diffRetry = Array.from(container.querySelectorAll("button")).find((b) => (b.textContent || "").includes("重试"));
+    assert.ok(diffRetry, "diff retry button present");
+    state.failDiff = false;
+    await act(async () => diffRetry!.click());
+    await settle();
+    await settle();
+    assert.ok(text().includes("v1 → v2"), "diff rendered after retry: " + text());
 
     // 6b) 版本列表加载失败 → 错误态 + 重试按钮，恢复后正常渲染。
     state.failFetch = true;
