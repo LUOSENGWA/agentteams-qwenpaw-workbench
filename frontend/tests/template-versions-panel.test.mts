@@ -102,7 +102,7 @@ test("TemplateVersionsPanel：开关/列表/差异/恢复交互", async () => {
   };
   (win as unknown as { QwenPaw: unknown }).QwenPaw = { host: { React, antd: antdStub } };
 
-  const state: TestState = { versionsFetched: [], diffs: [], restores: [], versions: [] };
+  const state: TestState & { failFetch?: boolean } = { versionsFetched: [], diffs: [], restores: [], versions: [] };
   state.versions = [
     { version: 1, status: "published" },
     { version: 2, status: "published" },
@@ -111,6 +111,7 @@ test("TemplateVersionsPanel：开关/列表/差异/恢复交互", async () => {
   (globalThis as Record<string, unknown>).__tvTest = {
     fetchTemplateVersions: async (tid: string) => {
       state.versionsFetched.push(tid);
+      if (state.failFetch) throw new Error("boom");
       return state.versions.slice();
     },
     fetchTemplateDiff: async (tid: string, v: number, against: number) => {
@@ -233,6 +234,22 @@ test("TemplateVersionsPanel：开关/列表/差异/恢复交互", async () => {
     await settle();
     assert.ok(!text().includes("v1 → v2"), "diff cleared when bound version changes");
     assert.equal(tagByVersion(4)!.getAttribute("data-bound"), "1");
+
+    // 6b) 版本列表加载失败 → 错误态 + 重试按钮，恢复后正常渲染。
+    state.failFetch = true;
+    await act(async () => {
+      root!.render(React.createElement(mod.TemplateVersionsPanel, { templateId: "tpl-1", boundVersion: 2 }));
+    });
+    await settle();
+    await settle();
+    assert.ok(text().includes("模板版本加载失败"), "load error state rendered: " + text());
+    const retryBtn = Array.from(container.querySelectorAll("button")).find((b) => (b.textContent || "").includes("重试"));
+    assert.ok(retryBtn, "retry button present");
+    state.failFetch = false;
+    await act(async () => retryBtn!.click());
+    await settle();
+    await settle();
+    assert.ok(text().includes("v1"), "versions rendered after retry: " + text());
 
     // 7) 空模板 → 不渲染、不取数；空版本列表 → 诚实空态。
     state.versionsFetched.length = 0;

@@ -57,21 +57,29 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
   const t = useThemeColors();
   const tr = useT();
   const [list, setList] = React.useState<TemplateVersionMeta[] | null>(null);
+  const [loadError, setLoadError] = React.useState(false);
   const [diff, setDiff] = React.useState<{ v: number; diff: TemplateDiff } | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [note, setNote] = React.useState("");
 
-  React.useEffect(() => {
+  const loadVersions = React.useCallback(() => {
+    if (!templateId) return;
+    setLoadError(false);
     setList(null);
-    if (!templateId) return undefined;
     let dead = false;
-    void fetchTemplateVersions(templateId).then((items) => {
-      if (!dead) setList(items);
-    });
+    void fetchTemplateVersions(templateId)
+      .then((items) => {
+        if (!dead) setList(items);
+      })
+      .catch(() => {
+        if (!dead) setLoadError(true);
+      });
     return () => {
       dead = true;
     };
   }, [templateId]);
+
+  React.useEffect(loadVersions, [loadVersions]);
 
   // 绑定版本变化后，旧差异不再可信。
   React.useEffect(() => {
@@ -89,6 +97,8 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
       void fetchTemplateDiff(templateId, v, boundVersion)
         .then((d) => setDiff({ v, diff: d }))
         .catch(() => setDiff(null))
+        // Diff fetch failure stays silent (the restore button simply does
+        // not appear); the list-level error state covers load failures.
         .finally(() => setBusy(false));
     },
     [templateId, boundVersion],
@@ -123,7 +133,14 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
         color: t.textSecondary,
       }}
     >
-      {list === null ? (
+      {loadError ? (
+        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <span>{tr("模板版本加载失败")}</span>
+          <antd.Button size="small" onClick={loadVersions}>
+            {tr("重试")}
+          </antd.Button>
+        </div>
+      ) : list === null ? (
         <span>{tr("加载模板版本中…")}</span>
       ) : list.length === 0 ? (
         <span>{tr("暂无模板版本记录")}</span>

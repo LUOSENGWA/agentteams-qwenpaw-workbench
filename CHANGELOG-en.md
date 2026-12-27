@@ -1,3 +1,5 @@
+## 0.5.2-beta9.594 (2026-12-27): TemplateVersionsPanel shows a load-error state with retry instead of silently hanging on fetch failure.
+
 ## 0.5.2-beta9.593 (2026-12-27): Restore-as-draft no-op no longer claims a new draft (changed=false shows "already current").
 
 ## 0.5.2-beta9.592 (2026-12-26): TemplateVersionsToggle is a real `<button>` with `aria-expanded` (keyboard accessible, was a span with role=button).

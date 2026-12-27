@@ -1,3 +1,5 @@
+## 0.5.2-beta9.594（2026-12-27）：`TemplateVersionsPanel` 版本列表加载失败显示错误态 + 重试按钮（此前静默挂起）。
+
 ## 0.5.2-beta9.593（2026-12-27）：恢复当前绑定版本（changed=false）不再谎称生成草稿，提示「已是当前版本」。
 
 ## 0.5.2-beta9.592（2026-12-26）：`TemplateVersionsToggle` 改为真 `<button>` + `aria-expanded`（键盘可达，原为 span role=button）。
