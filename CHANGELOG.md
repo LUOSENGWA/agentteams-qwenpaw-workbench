@@ -1,3 +1,5 @@
+## 0.5.2-beta9.607（2026-12-27）：`TemplateVersionsPanel` `loadVersions` 防重复 in-flight fetch（重试双击不再并发）。
+
 ## 0.5.2-beta9.606（2026-12-27）：`TemplateVersionsPanel` 差异摘要对缺失数组字段做 `?? []` 防护。
 
 ## 0.5.2-beta9.605（2026-12-27）：`TemplateVersionsPanel` 恢复成功后清掉已查看的差异（防重复恢复旧摘要）。

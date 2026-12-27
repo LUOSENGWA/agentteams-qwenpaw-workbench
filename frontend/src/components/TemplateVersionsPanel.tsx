@@ -66,8 +66,10 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
   const [restoreFailed, setRestoreFailed] = React.useState(false);
   const [note, setNote] = React.useState("");
 
+  const loadInFlight = React.useRef(false);
   const loadVersions = React.useCallback(() => {
-    if (!templateId) return;
+    if (!templateId || loadInFlight.current) return;
+    loadInFlight.current = true;
     setLoadError(false);
     setList(null);
     let dead = false;
@@ -77,6 +79,9 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
       })
       .catch(() => {
         if (!dead) setLoadError(true);
+      })
+      .finally(() => {
+        loadInFlight.current = false;
       });
     return () => {
       dead = true;

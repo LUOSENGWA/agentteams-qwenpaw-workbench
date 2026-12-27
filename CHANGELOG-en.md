@@ -1,3 +1,5 @@
+## 0.5.2-beta9.607 (2026-12-27): TemplateVersionsPanel loadVersions guards duplicate in-flight fetches.
+
 ## 0.5.2-beta9.606 (2026-12-27): TemplateVersionsPanel diff summary guards missing array fields.
 
 ## 0.5.2-beta9.605 (2026-12-27): TemplateVersionsPanel clears the inspected diff after a successful restore.
