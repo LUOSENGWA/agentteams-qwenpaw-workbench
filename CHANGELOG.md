@@ -1,3 +1,5 @@
+## 0.5.2-beta9.604（2026-12-27）：`restoreDraft` 恢复进行中防重入（重试按钮双击不再重复触发）。
+
 ## 0.5.2-beta9.603（2026-12-27）：修复 9.600：`antd.Tag` 无 `disabled` prop（被丢弃）；`inspectVersion` 改回调守卫 busy/restoring，标签改 `aria-disabled`。
 
 ## 0.5.2-beta9.602（2026-12-27）：恢复草稿前清掉旧差异错误态。

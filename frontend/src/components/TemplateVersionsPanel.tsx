@@ -114,6 +114,7 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
 
   const restoreDraft = React.useCallback(
     (v: number) => {
+      if (restoring) return;
       setRestoring(true);
       setRestoreFailed(false);
       setDiffError(false);
@@ -132,7 +133,7 @@ export function TemplateVersionsPanel(props: TemplateVersionsPanelProps) {
         })
         .finally(() => setRestoring(false));
     },
-    [templateId, tr],
+    [templateId, tr, restoring],
   );
 
   if (!templateId) return null;
