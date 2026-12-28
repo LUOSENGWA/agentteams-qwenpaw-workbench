@@ -150,13 +150,22 @@ def _task_v1_to_detail(t: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _build_task_v1_workflow(
-    project: Dict[str, Any], tasks: list
+    project: Dict[str, Any],
+    tasks: list,
+    template_id: str = "",
+    template_version: int = 0,
 ) -> Dict[str, Any]:
     """task/v1 扁平任务列表 → 旧 /workflow 响应形状（前端
     mapProjectWorkflow 契约：nodes/edges/interrupts/tasks_detail/
     title/status/summary）。DAG 拓扑与人工中断不在新面 →
     nodes/edges/interrupts 恒空（诚实降级，看板面接管渲染），
-    tasks_detail 全量任务状态。"""
+    tasks_detail 全量任务状态。
+
+    T-59：模板钉子（template_id/template_version）来自
+    ``GET /api/v1/workflows/{project_uid}``（服务层 getWorkflow 已
+    透出 workflow_instances 钉子）；任务枚举面不含该字段，此前装配
+    丢弃 → 前端模板版本面板开关无源。未拉到（非 200/无钉子）时
+    恒落空值 ``""``/``0``（与服务层 COALESCE 语义一致，不造假）。"""
     return {
         "nodes": [],
         "edges": [],
@@ -165,6 +174,8 @@ def _build_task_v1_workflow(
         "title": str(project.get("name") or ""),
         "status": str(project.get("status") or ""),
         "summary": "",
+        "template_id": str(template_id or ""),
+        "template_version": int(template_version or 0),
     }
 
 # ── 前台让权参数（sweep 逐项目拨号前退避） ─────────────
@@ -344,8 +355,9 @@ async def _do_sweep() -> None:
 
     # 2) 工作流取数，两代际（代际判定见 _is_newgen）：
     #    - task/v1 代际：整名单任务按 /api/v1/tasks 的 has_more 分页读全，
-    #      再按 project_uid 分组（新面没有逐项目 workflow 子端点，实测
-    #      404）→ 本地装配快照，零逐项目扇出；
+    #      再按 project_uid 分组（新面没有逐项目 /projects/{id}/workflow
+    #      子端点，实测 404）→ 本地装配快照；模板钉子另逐项目
+    #      GET /api/v1/workflows/{pid}（并发 4 + 让权，见 _one）；
     #    - 旧代际：逐项目 /workflow?includeTasks=true（并发 4 + 渐进 + 让权）。
     newgen = any(_is_newgen(p) for p in projects)
     tasks_by_project: Optional[Dict[str, list]] = None
@@ -401,10 +413,36 @@ async def _do_sweep() -> None:
                 _snap["workflows"][pid] = _build_task_v1_workflow(proj, raw_tasks)
                 return pid, (200, {}, "")
         if newgen and tasks_by_project is not None:
-            # task/v1 代际：本地装配（零拨号）。无任务的项目 → 空
-            # tasks_detail（项目本身照常进快照，前端按无任务渲染）。
+            # task/v1 代际：任务面单飞枚举后本地装配；模板钉子需
+            # 逐项目 GET /api/v1/workflows/{pid}（无列表端点，服务层
+            # getWorkflow 透出钉子）。并发 4 + 前台让权（与旧面同规格），
+            # 拉取失败/非 200 → 无钉子装配（任务仍落地，钉子恒空值
+            # 不造假）；不保旧值——钉子随实例钉子走，过期由下一轮
+            # 重新拉取纠正。
+            template_id, template_version = "", 0
+            await _yield_to_foreground()
+            async with sem:
+                try:
+                    wst, wdata, _wtext = await worker_status._ctl_get(
+                        f"{base}/api/v1/workflows/{_quote(pid, safe='')}",
+                        token,
+                    )
+                except Exception:  # noqa: BLE001 - 钉子拉取失败不拖垮任务装配
+                    wst, wdata = 0, {}
+            if wst == 200 and isinstance(wdata, dict):
+                tid = wdata.get("template_id")
+                if isinstance(tid, str):
+                    template_id = tid
+                tv = wdata.get("template_version")
+                if isinstance(tv, int) and not isinstance(tv, bool):
+                    template_version = tv
+            # 无任务的项目 → 空 tasks_detail（项目本身照常进快照，
+            # 前端按无任务渲染）。
             _snap["workflows"][pid] = _build_task_v1_workflow(
-                proj, tasks_by_project.get(pid, [])
+                proj,
+                tasks_by_project.get(pid, []),
+                template_id=template_id,
+                template_version=template_version,
             )
             return pid, (200, {}, "")
         team = proj.get("team_id")

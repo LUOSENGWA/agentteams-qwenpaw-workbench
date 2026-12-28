@@ -78,11 +78,13 @@ TASKS = {
 
 
 class _FakeCtlGetNewgen:
-    """假取数：新代际名单 + /api/v1/tasks 枚举；tasks_status 可配
-    （回落边界测试）。"""
+    """假取数：新代际名单 + /api/v1/tasks 枚举 + 逐项目
+    GET /api/v1/workflows/{uid} 模板钉子；tasks_status / workflow_status
+    可配（回落/钉子失败边界测试）。"""
 
-    def __init__(self, tasks_status=200):
+    def __init__(self, tasks_status=200, workflow_status=200):
         self.tasks_status = tasks_status
+        self.workflow_status = workflow_status
         self.calls: list[str] = []
 
     async def __call__(self, url: str, token: str):
@@ -94,6 +96,15 @@ class _FakeCtlGetNewgen:
             if self.tasks_status != 200:
                 return self.tasks_status, {}, "upstream down"
             return 200, json.loads(json.dumps(TASKS)), ""
+        if p.path.startswith("/api/v1/workflows/"):
+            if self.workflow_status != 200:
+                return self.workflow_status, {}, "upstream down"
+            uid = p.path.rsplit("/", 1)[-1]
+            if uid == "uid-a":
+                return 200, {"instance_id": "inst-a", "status": "active",
+                             "version": 7, "template_id": "tpl-1",
+                             "template_version": 3}, ""
+            return 404, {}, "not found"  # 未实例化 → 无钉子
         return 404, {}, "not found"  # 逐项目 /workflow 新面不存在
 
 
@@ -127,12 +138,17 @@ def test_sweep_taskv1_normalized_and_grouped(monkeypatch):
 
     asyncio.run(pw._sweep())
 
-    # 取数：1 次名单 + 1 次任务枚举——无逐项目 /workflow 拨号。
-    assert [_up.urlparse(u).path for u in fake.calls] == [
+    # 取数：1 次名单 + 1 次任务枚举 + 逐项目 GET /workflows/{uid}
+    # （模板钉子，无列表端点）；无逐项目 /projects/{id}/workflow 拨号。
+    assert [_up.urlparse(u).path for u in fake.calls][:2] == [
         "/api/v1/projects",
         "/api/v1/tasks",
     ]
     assert "limit=200" in fake.calls[1]
+    assert sorted(_up.urlparse(u).path for u in fake.calls[2:]) == [
+        "/api/v1/workflows/uid-a",
+        "/api/v1/workflows/uid-b",
+    ]
     # 归一化：快照 projects 恒旧契约键。
     projects = {p["project_id"]: p for p in pw._snap["projects"]}
     assert set(projects) == {"uid-a", "uid-b"}
@@ -164,6 +180,12 @@ def test_sweep_taskv1_normalized_and_grouped(monkeypatch):
     # 项目级元数据透传：title/status 来自项目条目。
     assert wf_a["title"] == "项目一"
     assert wf_b["status"] == "paused"
+    # T-59 模板钉子透传：uid-a 实例化钉子 tpl-1/3 落入聚合；
+    # uid-b GET 404 → 恒空值 ""/0（不造假）。
+    assert wf_a["template_id"] == "tpl-1"
+    assert wf_a["template_version"] == 3
+    assert wf_b["template_id"] == ""
+    assert wf_b["template_version"] == 0
     assert pw._snap["projects_status"] == 200
 
 
@@ -263,6 +285,35 @@ def test_normalize_matrix_handle_pure():
     assert pw._normalize_matrix_handle("@d41-w2:d41.example") == "d41-w2"
     assert pw._normalize_matrix_handle("d41-w2") == "d41-w2"
     assert pw._normalize_matrix_handle("") == ""
+
+
+def test_build_task_v1_workflow_carries_template_pin():
+    """8) T-59：_build_task_v1_workflow 透传模板钉子；缺省恒空值
+    ""/0（前端按空判定无钉子，不造假）。"""
+    wf = pw._build_task_v1_workflow(
+        {"name": "P", "status": "active"}, [], template_id="tpl-9", template_version=2
+    )
+    assert wf["template_id"] == "tpl-9"
+    assert wf["template_version"] == 2
+    bare = pw._build_task_v1_workflow({"name": "P"}, [])
+    assert bare["template_id"] == ""
+    assert bare["template_version"] == 0
+
+
+def test_sweep_taskv1_workflow_fetch_fail_still_lands_tasks(monkeypatch):
+    """9) T-59：GET /workflows/{uid} 失败（500）→ 任务仍本地装配
+    落地，钉子恒空值（不因钉子拉取失败丢任务/保旧误导）。"""
+    fake = _FakeCtlGetNewgen(workflow_status=500)
+    monkeypatch.setattr(ws, "_ctl_get", fake)
+
+    asyncio.run(pw._sweep())
+
+    assert [d["task_id"] for d in pw._snap["workflows"]["uid-a"]["tasks_detail"]] == [
+        "task-1",
+        "task-2",
+    ]
+    assert pw._snap["workflows"]["uid-a"]["template_id"] == ""
+    assert pw._snap["workflows"]["uid-a"]["template_version"] == 0
     assert pw._normalize_matrix_handle("  @x:dom  ") == "x"
 
 

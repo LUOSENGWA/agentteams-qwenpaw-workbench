@@ -123,6 +123,11 @@ export interface WorkflowEvent {
   /** 项目群房间（controller workflowResponse.project_room_id = meta room_id；
    * 旧 Controller 不透出 → 缺。注意 room_id 字段是 source_room_id=发起房，两者不同）。 */
   projectRoomId?: string;
+  /** 工作流模板钉子（GET /workflows/{uid} 的 template_id/template_version；
+   * 聚合 _build_task_v1_workflow 透传；无钉子 → undefined，模板版本面板
+   * 据此决定开关渲染）。 */
+  templateId?: string;
+  templateVersion?: number;
   room_id: string;
   room_name: string;
   sender: string;
@@ -925,6 +930,32 @@ async function fetchProjectsWorkflow(
   );
 }
 
+/** T-59：直拉单个项目工作流实例的模板钉子
+ * （GET /api/v1/workflows/{uid}，gateway 转发 service getWorkflow）。
+ * 聚合快照已透传钉子（_build_task_v1_workflow），此为面板兜底直取
+ * （聚合过期/钉子缺失时用）。失败/无钉子 → null（不抛，不拖垮面板）。 */
+export async function fetchWorkflowTemplatePin(
+  projectUid: string,
+): Promise<{ templateId: string; templateVersion: number } | null> {
+  if (!projectUid) return null;
+  try {
+    const raw = (await requestJson(
+      `/agentteams-proxy/controller/api/v1/workflows/${encodeURIComponent(projectUid)}`,
+    )) as Record<string, unknown>;
+    if (
+      typeof raw.template_id === "string" &&
+      raw.template_id &&
+      typeof raw.template_version === "number" &&
+      raw.template_version > 0
+    ) {
+      return { templateId: raw.template_id, templateVersion: raw.template_version };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 // // fetchWorkflowMermaid（13.21 引入）与 MermaidDagView 一并退役——
 // 两图同结构、快照非交互，自绘 DAG 保留（交互）且撤 mermaid 内联依赖
 // 主包 −5.1MB。上游 `?format=mermaid` 端点仍在（#1230），插件不再消费。
@@ -1085,6 +1116,13 @@ function mapProjectWorkflow(
       typeof wf.project_room_id === "string" && wf.project_room_id
         ? wf.project_room_id
         : undefined,
+    // T-59：模板钉子透传（聚合已带；缺失/空值 → undefined，面板不渲染开关）。
+    ...(typeof wf.template_id === "string" && wf.template_id
+      ? { templateId: wf.template_id }
+      : {}),
+    ...(typeof wf.template_version === "number" && wf.template_version > 0
+      ? { templateVersion: wf.template_version }
+      : {}),
     room_name: "",
     sender: "",
     team_id:
