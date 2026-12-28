@@ -17,6 +17,8 @@ const antd = host.antd;
 const { message } = antd;
 
 const DISMISS_KEY = "agentteams-qwenpaw-workbench:controller-token-dismissed";
+/** 自动开窗的稳定等待（ms）：够合批一次 probe 抖动，人眼不可察觉。 */
+const STABLE_DELAY_MS = 50;
 
 function readDismissed(): boolean {
   try {
@@ -51,6 +53,10 @@ export default function ControllerTokenGate({
   const t = useThemeColors();
   const [manualOpen, setManualOpen] = React.useState(false);
   const [dismissed, setDismissed] = React.useState(readDismissed);
+  // 自动弹出需「稳定」一拍：首个 probe 结果落定即弹会把瞬时探测抖动
+  // （kick 清缓存→重探的中间态）变成用户可见弹窗；tokenRequired 连续
+  // STABLE_DELAY_MS 仍为真才自动开窗（manualOpen 立即开，不受此限）。
+  const [stableRequired, setStableRequired] = React.useState(false);
   const [token, setToken] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
@@ -77,7 +83,16 @@ export default function ControllerTokenGate({
     writeDismissed(false);
   }, [userId]);
 
-  const open = manualOpen || (tokenRequired && !dismissed);
+  React.useEffect(() => {
+    if (!tokenRequired) {
+      setStableRequired(false);
+      return;
+    }
+    const timer = setTimeout(() => setStableRequired(true), STABLE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [tokenRequired]);
+
+  const open = manualOpen || (stableRequired && !dismissed);
 
   const dismiss = React.useCallback(() => {
     setManualOpen(false);
@@ -96,7 +111,8 @@ export default function ControllerTokenGate({
     try {
       const res = await verifyAdmin({ controller_token: value });
       if (!res.ok) {
-        setError(res.error || tr("验证失败"));
+        // 后端 error 为中文静态串（DICT 命中即译；动态插值串回退原文）。
+        setError(res.error ? tr(res.error) : tr("验证失败"));
         return;
       }
       setToken("");
@@ -104,7 +120,9 @@ export default function ControllerTokenGate({
       setDismissed(false);
       writeDismissed(false);
       message.success(
-        res.message || tr("验证通过（{mode}）", { mode: tr("管理员 token") }),
+        res.message
+          ? tr(res.message)
+          : tr("验证通过（{mode}）", { mode: tr("管理员 token") }),
       );
       onVerified();
     } catch (e) {

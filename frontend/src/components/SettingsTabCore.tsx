@@ -715,7 +715,9 @@ export function useSettingsTabCore({
           void refreshControllerAuth();
         } else if (entryAuth.error) {
           message.warning(
-            tr("配置已保存，但入口登录失败：{err}", { err: entryAuth.error }),
+            tr("配置已保存，但入口登录失败：{err}", {
+              err: tr(entryAuth.error),
+            }),
             8,
           );
         }
@@ -819,7 +821,7 @@ export function useSettingsTabCore({
           // token 模式带来源说明（config/env——env 不落盘，轮换=更新宿主 env）。
           message.success(
             res.mode === "token" && res.message
-              ? tr("{msg}", { msg: res.message })
+              ? tr(res.message)
               : tr("验证通过（{mode}）", {
                   mode:
                     res.mode === "password"

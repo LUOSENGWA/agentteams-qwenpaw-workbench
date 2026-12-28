@@ -1882,7 +1882,9 @@ export function SettingsTabView(props: {
                     borderRadius: 6,
                   }}
                 >
-                  {tr("验证失败：{err}", { err: verifyRes.error || "" })}
+                  {tr("验证失败：{err}", {
+                    err: verifyRes.error ? tr(verifyRes.error) : "",
+                  })}
                 </div>
               ) : null}
             </div>
@@ -1975,7 +1977,9 @@ export function SettingsTabView(props: {
                     borderRadius: 6,
                   }}
                 >
-                  {tr("验证失败：{err}", { err: verifyRes.error || "" })}
+                  {tr("验证失败：{err}", {
+                    err: verifyRes.error ? tr(verifyRes.error) : "",
+                  })}
                 </div>
               ) : null}
               {/* 验证成功常驻回报——alias 层自检
