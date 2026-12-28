@@ -11,6 +11,8 @@ token（粘贴或 env ``AGENTTEAMS_CONTROLLER_TOKEN``）。
   缓存键含 Matrix token 身份哈希 + Controller 地址列表 + 显式 token 身份
   哈希；token 值不进日志/响应）；显式 token 另用 ``GET /api/v1/audit``
   实测有效性（配置了 token ≠ token 可用：陈旧的 token 会被 401/403 拒绝）；
+  存 Matrix token 被拒（``matrix_invalid``）且配置了 entry admin 账密时，
+  用账密密码重登一次并刷新落盘 token，再以新 token 重探（只一次，不循环）；
   探测端点必须管理员专属——``/api/v1/teams`` 对 L2 也返回 200（authorizer
   允许 ``ActionList`` 且 handler 只过滤可见团队），不能用来判定管理员；
 - ``preferred_controller_token(cfg)``：按能力状态选择拨号凭据
@@ -380,9 +382,24 @@ async def _probe_uncached(cfg: Dict[str, Any]) -> Dict[str, Any]:
     return payload
 
 
+def _has_entry_relogin_creds(cfg: Dict[str, Any]) -> bool:
+    """单入口密码重登所需三件套齐全（entry_url + admin 账密）。"""
+    return bool(
+        str((cfg or {}).get("entry_url") or "").strip()
+        and str((cfg or {}).get("admin_username") or "").strip()
+        and str((cfg or {}).get("admin_password") or "").strip()
+    )
+
+
 async def probe_controller_auth(cfg: Dict[str, Any]) -> Dict[str, Any]:
     """探测/返回 Controller 认证能力（真实状态 30s 缓存 + 并发单飞；
-    unreachable 仅 2s 短缓存，避免一次瞬时抖动把能力锁死 30s）。"""
+    unreachable 仅 2s 短缓存，避免一次瞬时抖动把能力锁死 30s）。
+
+    存 Matrix token 被 Controller 拒（``matrix_invalid``）且配了 entry
+    admin 账密时，用账密密码重登一次并刷新落盘 token，再以新 token
+    重探——重启后 token 过期不再停在 ``matrix_invalid``。重登只做一次
+    （失败/新 token 仍被拒都保留原始判定，不循环）；无账密则不重登。
+    """
     key = _cache_key(cfg)
     with _cache_lock:
         hit = _controller_auth_cache.get(key)
@@ -395,6 +412,24 @@ async def probe_controller_auth(cfg: Dict[str, Any]) -> Dict[str, Any]:
             if hit and hit[0] > time.monotonic():
                 return dict(hit[1])
         payload = await _probe_uncached(cfg)
+        if payload.get("state") == "matrix_invalid" and _has_entry_relogin_creds(cfg):
+            try:
+                from . import entry_auth  # noqa: PLC0415 - 避免模块级循环导入
+
+                session = await entry_auth.ensure_admin_session(cfg, force=True)
+            except Exception:  # noqa: BLE001 - 重登异常按原判定报
+                session = {}
+            if session.get("logged_in"):
+                try:
+                    from . import config as config_mod  # noqa: PLC0415
+
+                    cfg = config_mod.load_config()
+                except Exception:  # noqa: BLE001 - 重载失败用原 cfg 重探
+                    pass
+                invalidate_controller_auth_cache()
+                payload = await _probe_uncached(cfg)
+        # 重登可能换了 cfg（token 刷新）→ 缓存键按重探后的 cfg 重算。
+        key = _cache_key(cfg)
         ttl = (
             _UNREACHABLE_TTL_SECONDS
             if payload.get("state") == "unreachable"
