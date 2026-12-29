@@ -25,7 +25,7 @@
 /** 顶层 tab key（导航唯一契约，与 WorkbenchPage/移动端快捷条共用）。
  * beta9.19 起任务看板移出顶层 = 首页入口独立页（见 openTaskBoard）；
  * beta9.290 新增「接入/纳管」(join) 用户入口（本机 QwenPaw 助手绑定）。 */
-export type WbTabKey = "home" | "projects" | "team" | "join" | "inbox";
+export type WbTabKey = "home" | "projects" | "workflow" | "team" | "join" | "inbox";
 
 /** 项目页右栏子 tab（工作流 / 产物 / 历史——三者都是选中项目的次级只读面）。 */
 export type WbRightTab = "workflow" | "artifacts" | "history";
@@ -49,7 +49,7 @@ export type WbManageSection =
 
 /** 顶层 tab 顺序 = 顶栏/移动端快捷条渲染顺序（权威 IA：首页/项目/管理/
  * 接入纳管/通知；beta9.19 起任务看板 = 首页入口，不在顶层）。 */
-export const WB_TAB_KEYS: readonly WbTabKey[] = ["home", "projects", "team", "join", "inbox"];
+export const WB_TAB_KEYS: readonly WbTabKey[] = ["home", "projects", "workflow", "team", "join", "inbox"];
 
 export const WB_RIGHT_TABS: readonly WbRightTab[] = ["workflow", "artifacts", "history"];
 
@@ -96,7 +96,7 @@ export function resolveTabRoute(raw: string | null | undefined): TabRoute {
     case "board":
       return { tab: "home", openTaskBoard: true };
     case "workflow":
-      return { tab: "projects", rightTab: "workflow" };
+      return { tab: "workflow" };
     case "artifacts":
       return { tab: "projects", rightTab: "artifacts" };
     case "inbox":

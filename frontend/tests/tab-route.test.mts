@@ -32,11 +32,8 @@ test("旧 chat tab 收敛进项目页（不记忆右栏）", () => {
   assert.deepEqual(resolveTabRoute("chat"), { tab: "projects" });
 });
 
-test("旧 workflow/artifacts tab 收敛进项目页并记忆右栏子 tab", () => {
-  assert.deepEqual(resolveTabRoute("workflow"), {
-    tab: "projects",
-    rightTab: "workflow",
-  });
+test("workflow 为顶层工作流拓扑 tab；artifacts 收敛进项目页并记忆右栏子 tab", () => {
+  assert.deepEqual(resolveTabRoute("workflow"), { tab: "workflow" });
   assert.deepEqual(resolveTabRoute("artifacts"), {
     tab: "projects",
     rightTab: "artifacts",

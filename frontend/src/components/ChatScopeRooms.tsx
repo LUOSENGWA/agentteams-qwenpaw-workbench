@@ -109,15 +109,14 @@ function ScopeRoomRow(props: {
         )}
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 5, minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 5, minWidth: 0 }}>
           <span
             style={{
               fontSize: 12.5,
               fontWeight: 600,
               color: t.text,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
+              overflowWrap: "anywhere",
+              wordBreak: "break-word",
             }}
           >
             {displayName}
@@ -139,9 +138,8 @@ function ScopeRoomRow(props: {
           <MessageIcon size={10} style={{ color: t.textSecondary, flexShrink: 0 }} />
           <span
             style={{
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
+              overflowWrap: "anywhere",
+              wordBreak: "break-word",
             }}
           >
             {row.room.last_body || tr("暂无消息")}

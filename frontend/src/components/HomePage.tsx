@@ -521,10 +521,10 @@ function HomePage(props: HomePageProps) {
           />
           <QuickBtn
             icon={<MessageIcon size={20} />}
-            label={tr("打开群聊")}
-            desc={unreadTotal > 0 ? tr("有 {n} 条未读", { n: unreadTotal }) : tr("进入团队群聊")}
-            testId="home-quick-open-chat"
-            onClick={() => onGotoTab("chat")}
+            label={tr("打开项目")}
+            desc={unreadTotal > 0 ? tr("有 {n} 条未读", { n: unreadTotal }) : tr("进入项目")}
+            testId="home-quick-open-project"
+            onClick={() => onGotoTab("projects")}
           />
           <QuickBtn
             icon={<TopologyIcon size={20} />}

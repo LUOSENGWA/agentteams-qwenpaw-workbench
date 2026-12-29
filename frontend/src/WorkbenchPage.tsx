@@ -77,6 +77,7 @@ import {
   type ProjectMembershipContext,
 } from "./components/ProjectMembersModal";
 import { WorkflowOverviewDrawer } from "./components/WorkflowOverviewDrawer";
+import { WorkflowTopologyPage } from "./components/WorkflowTopologyPage";
 import { TeamRoomsPanel } from "./components/TeamRoomsPanel";
 import { resolveTabRoute, type WbManageSection } from "./lib/tabRoute";
 import {
@@ -2531,6 +2532,18 @@ export default function WorkbenchPage() {
                   )
                 }
                 onGlobalSearch={openGlobalSearch}
+                onWorkflowOverview={() => navigateToTab("workflow")}
+              />
+            ),
+          },
+          {
+            key: "workflow",
+            label: tr("工作流拓扑"),
+            children: (
+              <WorkflowTopologyPage
+                events={workflowEvents}
+                onSelectProject={(runId) => setSelProject(runId)}
+                onOpenRoom={(roomId) => handleGotoRoom(roomId)}
               />
             ),
           },

@@ -1,6 +1,9 @@
 // workflow 域 i18n 字典（自 i18n.ts 按域拆分）：工作流与产物（看板/卡片/项目文件面板/干预/审批卡）。
 
-export const workflowDict: Record<string, { en: string }> = {
+export const workflowDict: Record<string, {
+ en: string }> = {
+  "工作流拓扑": { en: "Workflow Topology" },
+  "选择项目查看其房间": { en: "Select a project to view its rooms" },
   // ── 阶段 1「项目→房间」导航：项目页左栏 / 项目概览 ──
   "搜索项目": { en: "Search projects" },
   "来源房": { en: "Source room" },

@@ -51,6 +51,7 @@ export const adminDict: Record<string, { en: string; zh?: string }> = {
   "AgentTeams 工作台": { en: "AgentTeams Workbench" },
   "团队协作总览": { en: "Team Overview" },
   "打开群聊": { en: "Open Chat" },
+  "进入项目": { en: "Open Projects" },
   "有 {n} 条未读": { en: "{n} unread" },
   "进入团队群聊": { en: "Go to team chat" },
   "快速配置": { en: "Quick Setup" },

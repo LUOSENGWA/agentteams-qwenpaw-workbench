@@ -5,8 +5,7 @@
 //   左栏只承担项目列表（搜索/排序/分组/拖拽）；拓扑 DAG 留在右栏与 Expand，
 //   不再提供列表/图形态切换或全屏关系图。
 // col2 = 选中项目的群/会话列表（ProjectRoomsColumn，权威 /rooms 端点数据；
-//   未选中项目时 = 团队级房间列表（TeamRoomsPanel）——beta9.28 起不再摊开
-//   全量会话列表：只展示能归属到团队/项目的房间，来源未知房间过滤不渲染）；
+//   未选中项目时 = 占位提示（团队级房间只在聊天 tab 显示，TeamRoomsPanel）；
 // 窄屏（<768）= 单窗 back-stack：本组件只渲染 col1，col2/聊天由
 //   ProjectWorkspace 的返回栈接管（项目列表 → 项目群 → 聊天）。
 // 点项目行 = 选中（col2 过滤到该项目房间）；再点 = 取消选中（返回全量）。
@@ -1494,6 +1493,11 @@ export function ProjectSidebar({
 
   if (narrow) {
     // 窄屏单窗：聊天 tab 选中团队/Worker 后直接显示房间列表（返回键回团队列表）。
+    // 团队级房间（children）只在聊天 tab 无作用域时显示；项目 tab 未选项目
+    // 时不显示团队级房间（占位提示）。
+    if (railTab === "chat" && !chatScope) {
+      return <>{children}</>;
+    }
     if (railTab === "chat" && chatScope) {
       return (
         <ChatScopeRooms
@@ -1513,7 +1517,9 @@ export function ProjectSidebar({
     <div style={{ display: "flex", height: "100%", minHeight: 0, overflow: "hidden" }}>
       {col1}
       <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
-        {railTab === "chat" ? (
+        {railTab === "chat" && !chatScope ? (
+          children
+        ) : railTab === "chat" ? (
           <ChatScopeRooms
             scope={chatScope}
             teams={teams || []}
@@ -1531,7 +1537,16 @@ export function ProjectSidebar({
             onBackToAll={onClearSelection}
           />
         ) : (
-          children
+          <div
+            style={{
+              padding: "16px 12px",
+              textAlign: "center",
+              fontSize: 12,
+              color: t.textSecondary,
+            }}
+          >
+            {tr("选择项目查看其房间")}
+          </div>
         )}
       </div>
     </div>
