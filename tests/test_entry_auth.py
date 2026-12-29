@@ -25,6 +25,7 @@ class _Resp:
 
 class _FakeClient:
     records: list = []
+    bodies: list = []
 
     def __init__(self, spec, *a, **k):
         self.spec = spec
@@ -37,6 +38,7 @@ class _FakeClient:
 
     def _match(self, method, url, **k):
         _FakeClient.records.append((method, url))
+        _FakeClient.bodies.append(k.get("json"))
         for key, resp in self.spec:
             if key in url:
                 return resp
@@ -51,6 +53,7 @@ class _FakeClient:
 
 def _install(monkeypatch, spec):
     _FakeClient.records = []
+    _FakeClient.bodies = []
     monkeypatch.setattr(
         entry_auth, "GatedAsyncClient", lambda *a, **k: _FakeClient(spec)
     )
@@ -320,3 +323,81 @@ def test_probe_me_slot_auth_override(monkeypatch):
     )
     assert out["ok"] is False
     assert out.get("reason") == "slot_auth_overrides_bearer"
+
+
+# --- admin_password ENC: 密文解密（宿主 secret_store） ---
+
+
+def _stub_secret_store(monkeypatch, mapping):
+    """以 sys.modules 替身模拟宿主 qwenpaw.security.secret_store.decrypt。"""
+    import sys
+    import types
+
+    calls = []
+
+    def _decrypt(value):
+        calls.append(value)
+        return mapping.get(value, value)
+
+    module = types.ModuleType("qwenpaw.security.secret_store")
+    module.decrypt = _decrypt
+    monkeypatch.setitem(sys.modules, "qwenpaw.security.secret_store", module)
+    return calls
+
+
+def test_ensure_admin_session_decrypts_enc_admin_password(monkeypatch, tmp_path):
+    calls = _stub_secret_store(monkeypatch, {"ENC:deadbeef": "real-pw"})
+    _write_cfg(monkeypatch, tmp_path, {
+        "entry_url": ENTRY,
+        "admin_username": "admin",
+        "admin_password": "ENC:deadbeef",
+        "matrix": {"user_id": "", "access_token": "", "device_id": ""},
+    })
+    _install(
+        monkeypatch,
+        [
+            ("/_matrix/client/v3/login", _Resp(200, LOGIN_OK)),
+            ("/api/v1/me", _Resp(200, {"name": "admin", "permissionLevel": 1})),
+        ],
+    )
+    cfg = config_mod.load_config()
+    out = asyncio.run(entry_auth.ensure_admin_session(cfg))
+    assert out["ok"] is True
+    assert out["logged_in"] is True
+    assert calls == ["ENC:deadbeef"]
+    login_bodies = [b for b in _FakeClient.bodies if isinstance(b, dict) and "password" in b]
+    assert login_bodies and login_bodies[0]["password"] == "real-pw"
+
+
+def test_verify_entry_decrypts_enc_admin_password(monkeypatch):
+    _stub_secret_store(monkeypatch, {"ENC:deadbeef": "real-pw"})
+    _install(
+        monkeypatch,
+        [
+            ("/_matrix/client/v3/login", _Resp(200, LOGIN_OK)),
+            (
+                "/api/v1/me",
+                _Resp(200, {"name": "admin", "permissionLevel": 1, "accessibleTeams": []}),
+            ),
+        ],
+    )
+    out = asyncio.run(entry_auth.verify_entry(ENTRY, "admin", "ENC:deadbeef"))
+    assert out["ok"] is True
+    login_bodies = [b for b in _FakeClient.bodies if isinstance(b, dict) and "password" in b]
+    assert login_bodies and login_bodies[0]["password"] == "real-pw"
+
+
+def test_decrypt_secret_passthrough_and_degrades(monkeypatch):
+    # 明文不调宿主 decrypt；宿主不可用/解密异常时原样返回，不抛。
+    import sys
+
+    monkeypatch.delitem(sys.modules, "qwenpaw.security.secret_store", raising=False)
+    monkeypatch.setitem(
+        sys.modules,
+        "qwenpaw.security.secret_store",
+        __import__("types").ModuleType("qwenpaw.security.secret_store"),
+    )
+    # 无 decrypt 属性 → 导入成功但调用失败：仍返回原值
+    assert entry_auth._decrypt_secret("ENC:x") == "ENC:x"
+    assert entry_auth._decrypt_secret("plain-pw") == "plain-pw"
+    assert entry_auth._decrypt_secret("") == ""

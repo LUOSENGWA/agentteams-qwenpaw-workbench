@@ -70,6 +70,28 @@ def entry_slots(cfg: Dict[str, Any]) -> List[Dict[str, Any]]:
     )
 
 
+def _decrypt_secret(value: str) -> str:
+    """解密宿主加密的秘密字段值（``ENC:...`` → 明文）。
+
+    宿主 QwenPaw 以 ``ENC:`` 前缀落盘敏感字段（如 ``admin_password``）；
+    登录前必须还原明文，否则把密文当密码提交 → 401。委托
+    ``qwenpaw.security.secret_store.decrypt``（非 ``ENC:`` 值原样透传，
+    解密失败返回原值）。宿主模块不可用（独立测试/离线导入）时原样返回，
+    永不抛异常、永不记录值。
+    """
+    text = str(value or "")
+    if not text.startswith("ENC:"):
+        return text
+    try:
+        from qwenpaw.security.secret_store import decrypt  # noqa: PLC0415
+    except Exception:  # noqa: BLE001 - 宿主不可用时降级为原值
+        return text
+    try:
+        return decrypt(text)
+    except Exception:  # noqa: BLE001 - 解密异常不掩盖登录流程
+        return text
+
+
 def entry_base(cfg: Dict[str, Any]) -> str:
     """当前单一入口地址（内网优先，其次外网；空=旧多地址形态/未配置）。"""
     slots = entry_slots(cfg)
@@ -457,7 +479,8 @@ async def verify_entry(
                 "error": blocked.get("error") or "入口地址认证被拒",
                 "reason": blocked.get("reason"),
             }
-    login = await _login_any(slots, username, password, timeout)
+        # 调用方可能回填已存的 ENC: 密文——登录前解密为明文；草稿明文原样透传。
+    login = await _login_any(slots, username, _decrypt_secret(password), timeout)
     if not login.get("ok"):
         return {
             "ok": False,
@@ -512,7 +535,9 @@ async def ensure_admin_session(
         return {"ok": False, "skipped": True, "error": "未配置单一入口地址"}
     base = slots[0]["url"]
     username = str((cfg or {}).get("admin_username") or "").strip()
-    password = str((cfg or {}).get("admin_password") or "").strip()
+    # cfg.admin_password 可能为宿主 ENC: 密文——登录前解密为明文，
+    # 否则把密文当密码提交会被入口以 401 拒绝。
+    password = _decrypt_secret(str((cfg or {}).get("admin_password") or "").strip())
     if not username or not password:
         return {
             "ok": False,
