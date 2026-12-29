@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import httpx
 from fastapi import APIRouter, HTTPException, Request, Response
 
-from .. import config as config_mod, selfcheck
+from .. import config as config_mod, controller_auth, selfcheck
 from .. import workspace_files_policy
 from ..dial_gate import GatedAsyncClient, should_failover_status
 from ..router import (
@@ -868,6 +868,13 @@ def build_approval_router(kb_shared: Dict[str, Any]) -> APIRouter:
             if wf_error:
                 raise HTTPException(status_code=400, detail=wf_error)
             headers = {}
+            # 拨号前先刷能力探测（30s 缓存 + 单飞，命中不发请求）：凭据
+            # 选择依赖探测缓存，缓存过期/未探时 controller_bearer 会回落
+            # 到可能已失效的显式 token（QP002 实测：Matrix L1 有效但显式
+            # token controllerTokenValid=false）→ diff/restore-draft 间歇
+            # 401（GET 换地址同 token 照样 401、POST 不跨址重放）。
+            # 与后台 dialer 同款 ensure_probe_before_dial（D3）。
+            await controller_auth.ensure_probe_before_dial(cfg)
             # 唯一凭据策略（controller_auth.controller_bearer）：Matrix L1 /
             # L2 scoped → Matrix token；否则显式 token > Matrix 兜底；非法显式
             # token 回落 Matrix（校验错误由 /config 的 tokenPath 显形）。

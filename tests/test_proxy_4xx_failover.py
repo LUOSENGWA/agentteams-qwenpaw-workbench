@@ -216,7 +216,9 @@ def test_proxy_get_409_no_failover(p4):
         r = tc.get("/controller/healthz")
     assert r.status_code == 409
     assert r.content == b'{"detail":"ambiguous"}'
-    urls = [u for c in clients for (_m, u) in c.records]
+    # 仅业务请求（healthz）判 failover：拨号前能力探测（/me、/audit）
+    # 按地址链逐址探测，合法地会触及 WAN，不计入本断言。
+    urls = [u for c in clients for (_m, u) in c.records if "healthz" in u]
     assert any(LAN in u for u in urls)
     assert all(WAN not in u for u in urls), "409 不应换地址"
 
