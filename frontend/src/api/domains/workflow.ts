@@ -123,11 +123,6 @@ export interface WorkflowEvent {
   /** 项目群房间（controller workflowResponse.project_room_id = meta room_id；
    * 旧 Controller 不透出 → 缺。注意 room_id 字段是 source_room_id=发起房，两者不同）。 */
   projectRoomId?: string;
-  /** 工作流模板钉子（GET /workflows/{uid} 的 template_id/template_version；
-   * 聚合 _build_task_v1_workflow 透传；无钉子 → undefined，模板版本面板
-   * 据此决定开关渲染）。 */
-  templateId?: string;
-  templateVersion?: number;
   room_id: string;
   room_name: string;
   sender: string;
