@@ -1,7 +1,7 @@
 {
   "name": "agentteams-qwenpaw-workbench-ui",
   "private": true,
-  "version": "0.5.2-beta9.669",
+  "version": "0.5.2-beta9.670",
   "scripts": {
     "build": "vite build",
     "test": "node scripts/test-all.mjs",
